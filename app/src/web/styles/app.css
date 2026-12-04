@@ -285,10 +285,11 @@
   .side-handle { position: relative; width: 100%; min-height: 0; cursor: col-resize; touch-action: none; }
   .side-handle::before { content: ""; position: absolute; top: var(--s-2); bottom: 0; left: -2px; width: 3px; border-radius: 2px; background: transparent; transition: background var(--t) var(--ease); }
   .side-handle:hover::before, .side-handle:focus-visible::before, .side-handle:active::before { background: var(--line-strong); }
-  /* AI に頼む欄の左の縁のつまみ（同じ見た目。右に常設のときだけ出す） */
+  /* AI に頼む欄の左の縁のつまみ（同じ見た目。ルームの右に常設のときと、761px 以上で開いたシートのときに出す） */
   .ai-handle { display: none; position: absolute; z-index: 1; top: 0; bottom: 0; left: -4px; width: 8px; }
   .ai-handle::before { top: 0; left: 3px; }
   @media (min-width: 761px) {
+    .ai-panel[data-open] > .ai-handle { display: block; }
     .split[data-side="hidden"] { grid-template-columns: auto minmax(0, 1fr); }
     .split[data-side="hidden"] > .side { display: none; }
     .split[data-side="hidden"] > .side-rail { border-left: 0; border-right: 1px solid var(--line); }
@@ -477,11 +478,14 @@
   .pick select { width: 100%; }
 
   /* AI に頼む：ルームの右に常設（1100px 以上）。それより狭い幅・ほかのページでは、開いたときだけのシート */
+  /* 背景・線・幅は、ルームの右に常設のときも、開いたシートのときも同じ（対象を全体に替えても色が変わらない） */
   .ai-panel { display: none; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--paper); }
-  .ai-panel[data-open] { position: fixed; z-index: 20; inset: auto 0 0 auto; display: grid; width: min(420px, 100vw); height: calc(100dvh - 56px); border-left: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-float); animation: appear var(--t) var(--ease) backwards; }
+  .ai-panel[data-open] { position: fixed; z-index: 20; inset: auto 0 0 auto; display: grid; width: min(var(--ai-w, 360px), max(300px, 100vw - 420px)); height: calc(100dvh - 56px); border-left: 1px solid var(--line); box-shadow: var(--shadow-float); animation: appear var(--t) var(--ease) backwards; }
   .ai-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--line); }
   .ai-title { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-body); font-weight: 600; }
   .ai-head .pick { flex: 0 1 auto; max-width: 9em; }
+  /* ルームの外の対象（全体だけ）：選ぶ欄と同じ高さ・線で、選べない札 */
+  .ai-scope { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-s); font-size: var(--fs-note); color: var(--ink-2); }
   .ai-close { width: 32px; height: 32px; margin-left: auto; }
   .ai-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-4) 0; }
   .ai-log { display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: var(--s-3) var(--s-4); list-style: none; }

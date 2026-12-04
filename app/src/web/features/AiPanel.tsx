@@ -14,8 +14,9 @@ import { formatDay } from '../when';
 import { AiText, useRun } from './parts';
 import { RichText } from './RichText';
 
-/** 定型の頼み（押すと入力に入る） */
+/** 定型の頼み（押すと入力に入る）。対象（この論点・全体）ごとに、同じ場所・同じ形で出す */
 const PRESETS = ['この論点の質問を考えて', '資料から確認事項を足して'] as const;
+const PRESETS_ALL = ['まだ聞いていないことを教えて', '似た論点や食い違いを探して'] as const;
 /** 幅のつまみの ← → の 1 回 */
 const STEP = 16;
 
@@ -104,9 +105,10 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
       aria-label="AI に頼む"
       data-open={ai.open ? '' : undefined}
       data-docked={issue ? '' : undefined}
-      style={issue && set !== null ? ({ '--ai-w': `${set}px` } as CSSProperties) : undefined}
+      style={set !== null ? ({ '--ai-w': `${set}px` } as CSSProperties) : undefined}
     >
-      {issue ? <AiHandle width={set ?? AI_DEFAULT} onDrag={setDragging} /> : null}
+      {/* 幅のつまみ：ルームの右に常設のときも、ほかのページで開いたシートのときも同じ（狭い幅の下からのシートでは CSS で隠す） */}
+      <AiHandle width={set ?? AI_DEFAULT} onDrag={setDragging} />
       <div className="ai-top">
         <div className="ai-head">
           <h3 className="ai-title">
@@ -126,7 +128,8 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
               </select>
             </label>
           ) : (
-            <span className="small muted">全体</span>
+            // ルームの外では対象は全体だけ：選ぶ欄と同じ位置・同じ大きさで、選べない札として出す
+            <span className="ai-scope">全体</span>
           )}
           <button
             type="button"
@@ -237,18 +240,15 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
               {asMemo ? 'メモする' : '頼む'}
             </button>
           </div>
-          {all || !issue ? null : (
-            <>
-              <div className="ai-presets">
-                {PRESETS.map((p) => (
-                  <button key={p} type="button" className="chip" onClick={() => setText(p)}>
-                    {p}
-                  </button>
-                ))}
-              </div>
-              <ConclusionAsk issue={issue} />
-            </>
-          )}
+          {/* 定型の頼み：この論点・全体のどちらでも同じ場所に（結論の案を頼むは、論点のときだけ） */}
+          <div className="ai-presets">
+            {(all ? PRESETS_ALL : PRESETS).map((p) => (
+              <button key={p} type="button" className="chip" onClick={() => setText(p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+          {all || !issue ? null : <ConclusionAsk issue={issue} />}
         </form>
       ) : null}
     </aside>
@@ -281,7 +281,7 @@ function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
   );
 }
 
-/** ルームの右に常設のときの、左の縁の幅のつまみ（左へ引くと広がる。狭い幅のシートでは CSS で隠す） */
+/** 左の縁の幅のつまみ（左へ引くと広がる。ルームの右に常設のときも、開いたシートのときも。狭い幅の下からのシートでは CSS で隠す）。最大は、欄の入れ物（ルームか画面）の幅から決める */
 function AiHandle({ width, onDrag }: { readonly width: number; readonly onDrag: (width: number | null) => void }) {
   const store = useRontenStore();
   const ref = useRef<HTMLDivElement>(null);

@@ -1240,6 +1240,23 @@ describe('AI に頼む', () => {
     expect(within(aiPanel()).getByRole('combobox', { name: '頼む対象' })).toHaveValue('issue');
   });
 
+  it('ルームの外の全体の AI に頼むも、同じ幅のつまみ（同じ覚えた幅）・同じ場所の定型の頼み（全体向け）。結論の案を頼むは無い', async () => {
+    const user = userEvent.setup();
+    live();
+    await user.click(screen.getByRole('button', { name: 'AI に頼む（全体）' }));
+    const sheet = () => screen.getByRole('complementary', { name: 'AI に頼む' });
+    const handle = within(sheet()).getByRole('separator', { name: 'AI に頼む欄の幅' });
+    handle.focus();
+    expect(handle).toHaveAttribute('aria-valuenow', '360');
+    await user.keyboard('{ArrowLeft}');
+    // ルームの右の欄と同じ幅（--ai-w）を使う
+    expect(sheet().style.getPropertyValue('--ai-w')).toBe('376px');
+    expect(sheet()).toHaveTextContent('全体');
+    await user.click(within(sheet()).getByRole('button', { name: 'まだ聞いていないことを教えて' }));
+    expect(within(sheet()).getByRole('textbox', { name: 'AI に頼むこと' })).toHaveValue('まだ聞いていないことを教えて');
+    expect(within(sheet()).queryByRole('button', { name: '結論の案を頼む' })).toBeNull();
+  });
+
   it('「メモとして残す」にすると、頼まずに memo で残す', async () => {
     const user = userEvent.setup();
     const { server } = live();
