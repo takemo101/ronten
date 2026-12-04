@@ -2,7 +2,7 @@
 // 点数：問いと論点の文の、文字の 2-gram の重なり ＋ タグの一致 ＋ 段階（確定を上に）。置き換えられた論点は下げ、
 // 関連の 1 歩先も候補に足す（点数は元の半分）。
 
-import { answersOf, itemsOf } from '../answers';
+import { answersOf, issueAnswers, itemsOf } from '../answers';
 import { byId, type IssueId } from '../ids';
 import { clip, issueLabel, LINK_LABELS, PHASE_LABELS, VIA_LABELS } from '../labels';
 import { linkIndex } from '../links';
@@ -58,8 +58,7 @@ function coverage(query: ReadonlySet<string>, doc: ReadonlySet<string>): number 
 function issueTexts(state: State, issue: Issue): { head: string; all: string; tags: Set<string> } {
   const head = [issue.title, issue.gist, issue.conclusion?.text ?? ''].join('\n');
   const items = itemsOf(state, issue.id);
-  const itemIds = new Set(items.map((i) => i.id));
-  const answers = Object.values(state.answers).filter((a) => itemIds.has(a.item));
+  const answers = issueAnswers(state, issue.id);
   const all = [
     head,
     issue.conclusion?.why ?? '',

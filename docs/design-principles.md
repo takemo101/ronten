@@ -102,7 +102,7 @@
 
 | 値 | 包む | 理由・形 |
 |---|---|---|
-| `IssueId`・`ItemId`・`AnswerId`・`RuleId` | **する**（branded type） | どれも `string`。回答の ID が加わると、`K-` と `A-` と `I-` の取り違えが静かに壊れる（派生元・前提・根拠が別の種類を指す）。ID の形・採番と branded の型（`IssueId`・`ItemId`・`AnswerId`・`IntakeId`・`MemoId`・`RuleId`・`LetterId`）は `shared/ids.ts`。branded にするのは採番（`issueId(n)` など）と、境界の zod の parse（`model/vocab.ts` の `.brand()`）だけ。画面の選ぶ欄の値（文字）は、view の中から同じ ID を引いて使う。テストの作り物の ID は `test/support/ids.ts`（parse を通す） |
+| `IssueId`・`ItemId`・`AnswerId`・`RuleId` | **する**（branded type） | どれも `string`。回答の ID が加わると、`K-` と `A-` と `I-` の取り違えが静かに壊れる（派生元・前提・根拠が別の種類を指す）。ID の形・採番と branded の型（`IssueId`・`ItemId`・`AnswerId`・`IntakeId`・`MemoId`・`RuleId`・`LetterId`・`RequestId`）は `shared/ids.ts`。branded にするのは採番（`issueId(n)` など）と、境界の zod の parse（`model/vocab.ts` の `.brand()`）だけ。画面の選ぶ欄の値（文字）は、view の中から同じ ID を引いて使う。テストの作り物の ID は `test/support/ids.ts`（parse を通す） |
 | タグ | しない。比べる鍵を作る関数（`tagKey`）を 1 つ | 不変条件は「そろえ方」だけ |
 | 引用・題・本文 | しない | 不変条件もドメインの操作も無い |
 | ISO の時刻 | しない | parse で足りる。時刻は `ctx.now` から受ける |
@@ -124,7 +124,7 @@
 
   op を足して適用を忘れると、型エラーになる。「変更の文」（`describeHumanOp`）も同じ表にする。
 - **規則は 1 か所**：段階（判断 6）・機械の札・未決の判定は `progress.ts`、送る状態（未送・返事待ち・社外か・確認先ごとに送るもの）は `sending.ts` の、それぞれ 1 つの関数。画面・`digest`・`recall`・書き出し・op が同じ関数を呼ぶ。
-- 画面のストアは、素の setter ではなく意図を表す操作（`run(op)`・`runAll`・`offerUndo`・`openIssue` など）を公開する。コンポーネントは `view.issues[i].items[j]…` をたどって判断しない（判断は `web/derive.ts` の純粋な関数に置く）。
+- 画面のストアは、素の setter ではなく意図を表す操作（`run(op)`・`runAll`・`offerUndo`・`openIssue` など）を公開する。コンポーネントは `view.issues[i].items[j]…` をたどって判断しない（判断は `web/` の純粋なモジュールの関数に置く。置き場は 8 の表）。
 
 **当てはめない所**：表示のための値の読み出し（view・zod の parse 結果）。getter を増やして命じるふりをしない。
 
@@ -189,8 +189,8 @@
 
 **やること**
 
-- 形にバージョンを持たせる（今は `version: 3`）。変えるときは版を上げ、**移行（`upgradeState(raw)`）を `store/repository.ts` の 1 か所に置く**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 → 3 は移行する。
-- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json`）。
+- 形にバージョンを持たせる（今は `version: 4`）。変えるときは版を上げ、**移行（`upgradeState(raw)`）を `store/repository.ts` の 1 か所に置く**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 → 3・3 → 4 は移行する。
+- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json`・`state-v3.json`）。
 - CLI の出力はキーの追加を許し、削除と意味の変更は SKILL.md と同じ変更でだけ行う。
 - AI が書く op は未信頼の入力（1 と同じ）。
 
@@ -205,13 +205,19 @@
 | 変更理由 | 置き場 |
 |---|---|
 | 形（zod のスキーマ） | `shared/model/`（`vocab`：語彙と ID の zod・`config`・`state`・`ops`・`view`。`model/index.ts` から出す） |
-| ID の形・採番・番号の順 | `shared/ids.ts`（7 種類の表） |
+| ID の形・採番・番号の順 | `shared/ids.ts`（8 種類の表） |
 | 根拠の照合 | `shared/evidence.ts`（`matchEvidence`）・`shared/virtual.ts`（ronten の中の文のパスと全文の引用） |
-| op の適用 | `shared/ops/`（領域ごとのファイル。3 の表）。参照の引き方は `ops/refs.ts`、変更の文の部品は `ops/changes.ts`、適用が受けるもの（`ctx`）は `ops/context.ts` |
+| op の適用 | `shared/apply.ts`（op の種類 → 適用の表・列と受信箱を回す）・`shared/ops/`（領域ごとのファイル。3 の表）。参照の引き方は `ops/refs.ts`、変更の文の部品は `ops/changes.ts`、適用が受けるもの（`ctx`）は `ops/context.ts` |
 | 段階・だれの番・機械の札・見直し・ナレッジに入る段階 | `shared/progress.ts` |
-| 確認事項を送る状態（未決・返事待ち・未送・社外か・確認先ごとに送るもの） | `shared/sending.ts` |
-| 回答の列・論点の確認事項・深掘りしていない回答 | `shared/answers.ts` |
-| メモの問い | `shared/memos.ts` |
+| 確認事項を送る状態（未決・送った・答えが来た・未送・社外か・確認先ごとに送るもの） | `shared/sending.ts` |
+| 回答の列・論点の確認事項とその回答・深掘りしていない回答・確認事項と回答の記録 | `shared/answers.ts` |
+| 人から AI への依頼（まだ答えていない依頼） | `shared/requests.ts` |
+| 確認先の名前のそろえ方（別名・社内） | `shared/party.ts` |
+| 既存の確認一覧（表）の取り込み | `shared/tables.ts` |
+| タグのそろえ方・件数 | `shared/tags.ts` |
+| 論点の関連の近所（保存した関連と、導く派生・前提） | `shared/links.ts` |
+| 語彙の表示名と短い引用 | `shared/labels.ts` |
+| Markdown（AI が書く文）のトークンと平文（画面での描き方は `web/features/RichText.tsx`） | `shared/markdown.ts` |
 | 資料の件数 | `shared/sources.ts` |
 | AI に渡す文の先頭の注意（`DATA_NOTICE`） | `shared/notice.ts` |
 | ナレッジ（`recall`・関連・書き出し） | `shared/knowledge/` |
@@ -219,7 +225,25 @@
 | 論点のやり取り（チャットのルーム） | `shared/timeline.ts` |
 | ファイル・資料の描画・排他・状態の版の移行（`upgradeState`） | `store/` |
 
-- 外からは `shared/index.ts` を通して使う。
+- `store`・`server`・`cli` は、`shared/index.ts` を通して使う。
+- 例外：`web` は `shared` の各ファイルを直接 import する（`shared/model/`・`labels.ts`・`sending.ts` など）。`index.ts` を通すと、`apply`・`evidence`・`tables`・`knowledge` などの上の階層で呼ぶ処理（zod のスキーマ・marked の生成）まで画面の HTML に入りうるため。画面が使うのは、見せるのに要る純粋な部品だけにする。
+
+`web/` も同じく変更理由で分ける。部品（React）は `web/features/`、画面の判断と言い方は、次の純粋なモジュールに置く：
+
+| 変更理由 | 置き場 |
+|---|---|
+| 日時の書き方 | `web/when.ts` |
+| 文の中の論点・質問の ID（分ける・開く先・題への読み替え） | `web/idText.ts` |
+| だれの番・AI のすることの言い方（AI が作業中か） | `web/aiTurn.ts` |
+| 論点を文字で探す・タグで絞る | `web/search.ts` |
+| 論点の一覧（段階のまとめ・絞り込み・並び・最後のやり取り・結論までの進み具合） | `web/rooms.ts` |
+| ルームのやり取り（質問の案のまとまり・残りの案・送る文・送る前の AI の注意） | `web/timeline.ts` |
+| 質問のスレッド（状態と札・絞り込み・並び・主ボタンを置く 1 つ・文のカードの位置） | `web/threads.ts` |
+| いま（いまのカード・ほかのやること・返事待ち・遅れている返事・件数・相手に送るもの） | `web/home.ts` |
+| タグの一覧と足し方 | `web/tags.ts` |
+| ナレッジ（絞り込み・決まったことの図） | `web/knowledge.ts` |
+| 聞く相手の候補 | `web/parties.ts` |
+| 画面の状態と意図を表す操作 | `web/store.ts` |
 
 ## 9. ドメインモデル中心の開発手順 ＋ インメモリ実装
 

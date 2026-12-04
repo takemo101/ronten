@@ -5,9 +5,8 @@
 // static は見るだけ、ポーリングで入力を壊さない。
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { View, ViewMessage } from '../../src/shared/model';
-import { knowledgeMap } from '../../src/web/derive';
 import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
 import { browserThemeMemory } from '../../src/web/theme';
 import { answerIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
@@ -752,6 +751,24 @@ describe('論点のルーム', () => {
     expect(letter).toHaveTextContent('別案を頼んでいます（AI の番：別案を書く');
   });
 
+  it('案のまとまりで頼んだ別案（item なし）も、AI がまだ答えていなければ、頼んだ案のカードに「別案を頼んでいます」', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('static');
+    renderApp({
+      view: {
+        ...view,
+        requests: view.requests.map((r) =>
+          r.id === 'Q-0003'
+            ? { ...r, issue: issueIdOf('I-005'), item: null, answer: null, text: 'K-0008・K-0009 の別案を：もっと短く' }
+            : r,
+        ),
+      },
+    });
+    await openRoom(user, /経費の科目の対応表/);
+    for (const item of ['K-0008', 'K-0009']) expect(tcard(item)).toHaveTextContent('別案を頼んでいます');
+    expect(tcard('K-0007')).not.toHaveTextContent('別案を頼んでいます');
+  });
+
   it('送った文：「この文への返事を貼る」で reply_letter。文への返事には、解決した点（✓）とまだの点（○）', async () => {
     const user = userEvent.setup();
     const { server } = live();
@@ -1178,6 +1195,54 @@ describe('ベル・ダイアログ', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('新しいもの（開いたときの未読）は上に全文を開き、これまでのものは論点の題と頭 1 行で畳む（どちらも新しい順）', async () => {
+    const user = userEvent.setup();
+    live();
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
+    const dialog = screen.getByRole('dialog', { name: 'AI のメッセージ' });
+    const fresh = within(within(dialog).getByRole('region', { name: /^新しいメッセージ/ })).getAllByRole('listitem');
+    expect(fresh.map((li) => li.getAttribute('aria-label')?.replace(/（.*/, ''))).toEqual([
+      '申請の承認経路',
+      '案件の全体',
+    ]);
+    expect(fresh[0]?.querySelector('details')).toHaveAttribute('open');
+    expect(within(dialog).getByText('開いたので既読にしました')).toBeInTheDocument();
+    const past = within(within(dialog).getByRole('region', { name: /^これまでのメッセージ/ })).getAllByRole('listitem');
+    expect(past.map((li) => li.getAttribute('aria-label')?.replace(/（.*/, ''))).toEqual([
+      '経費の科目の対応表',
+      '案件の全体',
+    ]);
+    expect(past[0]?.querySelector('details')).not.toHaveAttribute('open');
+    expect(past[0]).toHaveTextContent('K-0008 は、発注元では答えられないかもしれません。');
+  });
+
+  it('同じ往復・同じ時刻に書いた 2 つのメッセージも、両方「新しい」に出す（既読にした view が返ってきても）', async () => {
+    const user = userEvent.setup();
+    const errors = vi.spyOn(console, 'error');
+    const sample = sampleView('live');
+    const read = sample.messages.map((m) => ({ ...m, read: true }));
+    const twin = { at: '2026-12-01T01:00:00.000Z', round: 8, read: false, issue: null, item: null };
+    const view = {
+      ...sample,
+      messages: [...read, { ...twin, text: '1 つ目の知らせ。' }, { ...twin, text: '2 つ目の知らせ。' }],
+    };
+    const server = fakeServer(view);
+    renderApp({ view, server });
+    server.view = { ...view, messages: view.messages.map((m) => ({ ...m, read: true })) };
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
+    expect(server.ops).toEqual([{ op: 'read_messages' }]);
+    const fresh = within(screen.getByRole('region', { name: /^新しいメッセージ/ })).getAllByRole('listitem');
+    expect(fresh.map((li) => li.textContent)).toEqual([
+      expect.stringContaining('2 つ目の知らせ。'),
+      expect.stringContaining('1 つ目の知らせ。'),
+    ]);
+    expect(within(screen.getByRole('region', { name: /^これまでのメッセージ/ })).getAllByRole('listitem')).toHaveLength(
+      read.length,
+    );
+    expect(errors.mock.calls.flat().join('\n')).not.toMatch(/same key/);
+    errors.mockRestore();
+  });
+
   it('対象の論点があれば「ルームで見る」でそのルームへ。開くとダイアログを閉じ、未読を既読にする', async () => {
     const user = userEvent.setup();
     const { server } = live();
@@ -1190,11 +1255,54 @@ describe('ベル・ダイアログ', () => {
     expect(within(room()).getByRole('heading', { level: 2, name: '申請の承認経路' })).toBeInTheDocument();
   });
 
+  it('畳んだメッセージは頭を押すと全文。対象の質問があれば、その論点のその質問のカードを開いて出す', async () => {
+    const user = userEvent.setup();
+    live();
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
+    const past = within(screen.getByRole('region', { name: /^これまでのメッセージ/ })).getAllByRole('listitem')[0];
+    if (!past) throw new Error('これまでのメッセージが無い');
+    await user.click(within(past).getByText('経費の科目の対応表'));
+    expect(past.querySelector('details')).toHaveAttribute('open');
+    await user.click(within(past).getByRole('button', { name: 'ルームで見る' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(room()).getByRole('heading', { level: 2, name: '経費の科目の対応表' })).toBeInTheDocument();
+    expect(within(tcard('K-0008')).getByRole('button', { expanded: true })).toBeInTheDocument();
+  });
+
+  it('未読が無ければ数を出さず「新しいメッセージはありません」。メッセージが無ければ、まだ無いことと届き方を書く', async () => {
+    const user = userEvent.setup();
+    const sample = sampleView('live');
+    const read = { ...sample, messages: sample.messages.map((m) => ({ ...m, read: true })) };
+    const { unmount } = renderApp({ view: read, server: fakeServer(read) });
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ' }));
+    expect(within(screen.getByRole('dialog')).getByText('新しいメッセージはありません。')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /^新しいメッセージ/ })).toBeNull();
+    unmount();
+
+    renderApp({ view: { ...sampleView('static'), messages: [] } });
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/AI からのメッセージは、まだありません/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('region', { name: /メッセージ/ })).toBeNull();
+  });
+
+  it('外側（背面）を押すと閉じる。中を押しても閉じない', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('heading', { level: 2 }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // 背面を押すと、dialog 自身に、その枠の外の位置で届く（jsdom の枠は 0×0）
+    fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('本文の質問の ID（K-…）は、題に読み替えて、その質問のある論点を、その質問のカードを開いて出す', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
-    const link = within(screen.getByRole('dialog')).getByRole('button', { name: 'K-0006 を開く' });
+    const link = within(screen.getByRole('dialog')).getByRole('link', { name: 'K-0006 を開く' });
     expect(link).toHaveTextContent('「');
     await user.click(link);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -1202,13 +1310,15 @@ describe('ベル・ダイアログ', () => {
     expect(within(tcard('K-0006')).getByRole('button', { expanded: true })).toBeInTheDocument();
   });
 
-  it('最近の変化は、いまではなくベルの中に（新しいものに印）', async () => {
+  it('最近の変化は、いまではなくベルの中に畳んで（頭に新しい往復の数、新しいものに印）', async () => {
     const user = userEvent.setup();
     const view = sampleView('live');
     renderApp({ view, seen: memorySeen(view.project, 5), server: fakeServer(view) });
     expect(screen.queryByRole('region', { name: '最近の変化' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
     const recent = within(screen.getByRole('dialog')).getByRole('region', { name: '最近の変化' });
+    expect(within(recent).getByText('新しい 2')).toBeInTheDocument();
+    await user.click(within(recent).getByText('最近の変化'));
     expect(within(within(recent).getByRole('listitem', { name: '往復 7' })).getByText('新しい')).toBeInTheDocument();
   });
 });
@@ -1422,20 +1532,6 @@ describe('決まったこと', () => {
     await user.click(within(map).getByRole('button', { name: 'タグ 交通費 の論点を見る（2）' }));
     expect(rowIds()).toEqual(['I-002', 'I-008']);
     expect(within(list()).getByRole('button', { name: '条件「交通費」を外す' })).toBeInTheDocument();
-  });
-
-  it('knowledgeMap：view の関連（派生も）を向きつきの線に、タグを論点への線にする。同じ線は 1 本', () => {
-    const { nodes, edges } = knowledgeMap(sampleView('static'), false);
-    const all = edges.map((e) => `${nodes[e.from]?.id}>${nodes[e.to]?.id}:${e.type}`);
-    expect(all.filter((e) => !e.startsWith('tag:'))).toEqual([
-      'I-001>I-006:relates',
-      'I-001>I-004:premise',
-      'I-002>I-008:derived',
-      'I-006>I-002:conflicts',
-      'I-004>I-007:supersedes',
-    ]);
-    expect(all).toEqual(expect.arrayContaining(['tag:交通費>I-002:tag', 'tag:交通費>I-008:tag']));
-    expect(new Set(all).size).toBe(all.length);
   });
 });
 

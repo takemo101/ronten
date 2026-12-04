@@ -1,7 +1,7 @@
 // ストアを React に渡す（テストは、組み立てたストアを渡す）。
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStore } from 'zustand';
-import { aiWorkingOn } from './derive';
+import { aiWorkingOn } from './aiTurn';
 import type { RontenState, RontenStore } from './store';
 
 const StoreContext = createContext<RontenStore | null>(null);

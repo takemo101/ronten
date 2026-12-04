@@ -1,4 +1,4 @@
-// 確認事項を相手に送る状態の規則：未決・返事待ち・承認済みでまだ送っていない・社外か、と、確認先ごとに今送るもの。
+// 確認事項を相手に送る状態の規則：未決・送った・答えが来た・承認済みでまだ送っていない・社外か、と、確認先ごとに今送るもの。
 // op（mark_sent ほか）・段階（progress）・書き出し（export）・画面の形（view）・やり取り（timeline）が、ここを通す。
 import { byId } from './ids';
 import type { Item, ItemStatus, Letter, State } from './model';
@@ -8,9 +8,15 @@ type SendState = Pick<Item, 'status' | 'askedAt' | 'letter' | 'draft'>;
 /** 未決の状態 */
 export const isPending = (s: ItemStatus): boolean => s === 'open' || s === 'asking';
 
-/** 相手に送って、返事を待っている（送った時刻がある・質問中） */
-export const isAwaiting = (item: Pick<Item, 'status' | 'askedAt'>): boolean =>
+/** 相手に送った（送った時刻がある・返事待ち）。答えが来たあとも真のまま（未決かどうかは見ない） */
+export const wasSent = (item: Pick<Item, 'status' | 'askedAt'>): boolean =>
   item.askedAt !== null || item.status === 'asking';
+
+/** 返事待ち：相手に送って、まだ未決 */
+export const isAwaiting = (item: Pick<Item, 'status' | 'askedAt'>): boolean => isPending(item.status) && wasSent(item);
+
+/** 答えが来た（答えあり・決着）。答えになっていない回答だけなら、未決のまま */
+export const isAnswered = (s: ItemStatus): boolean => s === 'answered' || s === 'resolved';
 
 /** 未決で、まだ相手に送っていない */
 export const isNotSent = (item: Pick<Item, 'status' | 'askedAt'>): boolean =>

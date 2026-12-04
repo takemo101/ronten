@@ -17,14 +17,13 @@ import {
 } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { addTags, formatAt, partyChoices, roomProgress } from '../derive';
-import { ConclusionForm } from './Decide';
+import { roomProgress } from '../rooms';
+import { addTags } from '../tags';
+import { formatAt } from '../when';
+import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
 import { Dialog, EvidenceFold, IssueJump, PlainText, TagEditor, TagList, TurnMark, useField, useRun } from './parts';
 import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
-
-/** 画面の言葉の状態（質問）。質問の札と同じ語（shared の STATUS_LABELS：案・返事待ち・答えあり・決着・やめた） */
-const ITEM_STATUS_TEXT = STATUS_LABELS;
 
 /** 右のシート：詳しく（概要・経緯・根拠・関係をまとめて 1 つ）か、直す */
 export type SheetTab = 'about' | 'edit';
@@ -203,7 +202,7 @@ function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View 
                   <summary aria-label={`${item.id} を直す`}>
                     <span className="edit-q-title">{clip(item.text, 28)}</span>
                     <span className="edit-q-meta">
-                      {ITEM_STATUS_TEXT[item.status]}・{item.party ?? '聞く相手は未定'}
+                      {STATUS_LABELS[item.status]}・{item.party ?? '聞く相手は未定'}
                     </span>
                   </summary>
                   <QuestionEdit item={item} view={view} />
@@ -346,9 +345,7 @@ function TagField({
 
 /** 結論を書いて（直して）確定する・確定した結論を取り消す（理由） */
 function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
-  const { busy, run } = useRun();
   const [mode, setMode] = useState<'menu' | 'write' | 'revoke'>('menu');
-  const [reason, setReason] = useState('');
   const c = issue.conclusion;
   if (mode === 'write') {
     return (
@@ -361,30 +358,12 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
   }
   if (mode === 'revoke') {
     return (
-      <form
-        className="sub-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const why = reason.trim();
-          if (await run({ op: 'reject_conclusion', issue: issue.id, ...(why ? { reason: why } : {}) })) {
-            setReason('');
-            setMode('menu');
-          }
-        }}
-      >
-        <label className="field">
-          <span>取り消す理由（任意。AI が読みます）</span>
-          <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
-        </label>
-        <div className="actions">
-          <button type="submit" className="btn primary" disabled={busy} aria-busy={busy}>
-            確定を取り消す
-          </button>
-          <button type="button" className="btn quiet" onClick={() => setMode('menu')}>
-            閉じる
-          </button>
-        </div>
-      </form>
+      <RejectConclusionForm
+        issue={issue}
+        label="取り消す理由（任意。AI が読みます）"
+        submit="確定を取り消す"
+        onDone={() => setMode('menu')}
+      />
     );
   }
   return (
@@ -400,8 +379,6 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
     </div>
   );
 }
-
-const NO_PARTY = '';
 
 /** 質問の状態・聞く相手・タグ・別の論点へ移す */
 function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: View }) {
@@ -424,7 +401,7 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
         >
           {ITEM_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {ITEM_STATUS_TEXT[s]}
+              {STATUS_LABELS[s]}
             </option>
           ))}
         </select>
@@ -433,17 +410,12 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
         <span>聞く相手</span>
         <select
           aria-label={`${item.id} の聞く相手`}
-          value={item.party ?? NO_PARTY}
+          value={item.party ?? ''}
           onChange={(e) =>
             void store.getState().run({ op: 'set_item_party', item: item.id, party: e.target.value || null })
           }
         >
-          <option value={NO_PARTY}>未定</option>
-          {partyChoices(view).map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
+          <PartyOptions view={view} none="未定" />
         </select>
       </label>
       <TagEditor
@@ -500,43 +472,17 @@ export function Unassigned({ view }: { readonly view: View }) {
             <p className="pre">{item.draft?.text ?? item.text}</p>
             <p className="small muted">
               <span>{item.party ? `${item.party}へ` : '聞く相手は未定'}</span>
-              <span>・{ITEM_STATUS_TEXT[item.status]}</span>
+              <span>・{STATUS_LABELS[item.status]}</span>
               <span className="id"> {item.id}</span>
             </p>
             <TagList tags={item.tags} />
             {live && isPending(item.status) && item.party === view.internalParty ? (
-              <InternalAnswer item={item} />
+              <ReplyForm item={item.id} party={item.party} internal />
             ) : null}
             {live ? <QuestionEdit item={item} view={view} /> : null}
           </li>
         ))}
       </ul>
     </article>
-  );
-}
-
-/** 社内で決めた答えを書く（`write_reply`）。論点に入っていない社内の質問のため */
-function InternalAnswer({ item }: { readonly item: ViewItem }) {
-  const { busy, run } = useRun();
-  const [text, setText] = useState('');
-  return (
-    <form
-      className="sub-form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
-        if (body && (await run({ op: 'write_reply', item: item.id, text: body }))) setText('');
-      }}
-    >
-      <label className="field">
-        <span>社内で決めた答え</span>
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
-          答えを残す
-        </button>
-      </div>
-    </form>
   );
 }

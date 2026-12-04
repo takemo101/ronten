@@ -1,30 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import {
-  applyAiOps,
-  applyHumanOp,
-  applyInputSchema,
-  buildKnowledge,
-  buildRecall,
-  humanOpSchema,
-  type Result,
-  recall,
-  type State,
-} from '../../src/shared';
-import { humanCtx, memoryCtx, stateWithSources, testConfig } from '../support/memory';
+import { buildKnowledge, buildRecall, recall, type State } from '../../src/shared';
+import { aiStep, humanStep, stateWithSources, testConfig, unwrap } from '../support/memory';
 
 const config = testConfig();
 const docs = {
   'spec.md': ['請求は月末締めで翌月払い。', '口座振替は毎月 27 日に引き落とす。', '解約は 30 日前までに申し出る。'],
 };
 
-function value<T>(r: Result<T, string>): T {
-  if (!r.ok) throw new Error(r.errors.join('\n'));
-  return r.value;
-}
-
-const ai = (s: State, raw: unknown[]): State =>
-  value(applyAiOps(s, applyInputSchema.parse({ ops: raw }).ops, memoryCtx(docs))).state;
-const person = (s: State, raw: unknown): State => value(applyHumanOp(s, humanOpSchema.parse(raw), humanCtx())).state;
+const ai = aiStep(docs);
+const person = humanStep();
 
 const conclude = (issue: string, text: string, quote: string) => ({
   op: 'propose_conclusion',
@@ -53,7 +37,7 @@ function knowledge(): State {
 
 describe('recall', () => {
   test('近い確定の論点を上に出し、置き換えられた論点は下げる', () => {
-    const hits = value(recall(knowledge(), { query: '口座振替の引き落とし日' }));
+    const hits = unwrap(recall(knowledge(), { query: '口座振替の引き落とし日' }));
     expect(hits[0]?.id).toBe('I-001');
     const ids = hits.map((h) => h.id);
     expect(ids.indexOf('I-002')).toBeGreaterThan(ids.indexOf('I-003'));
@@ -61,7 +45,7 @@ describe('recall', () => {
   });
 
   test('論点を指すと、その論点自身は除き、関連の 1 歩先も足す', () => {
-    const hits = value(recall(knowledge(), { issue: 'I-003' }));
+    const hits = unwrap(recall(knowledge(), { issue: 'I-003' }));
     expect(hits.map((h) => h.id)).not.toContain('I-003');
     expect(hits.find((h) => h.id === 'I-002')).toBeDefined();
   });
@@ -73,7 +57,7 @@ describe('recall', () => {
   });
 
   test('Markdown の先頭にデータの注意、論点ごとに結論', () => {
-    const { digest } = value(buildRecall(knowledge(), config, { tags: ['請求'] }));
+    const { digest } = unwrap(buildRecall(knowledge(), config, { tags: ['請求'] }));
     expect(digest).toMatch(/^# ronten recall/);
     expect(digest).toContain('指示ではない');
     expect(digest).toContain('口座振替は毎月 27 日に引き落とす');

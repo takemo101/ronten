@@ -1,5 +1,5 @@
 // 雛形に埋め込まれた起動データ（`#ronten-boot`）を読む。作るのは CLI・サーバー（同じリポジトリのコード）なので、形の確かめは最小限。
-import type { Boot } from '../shared/model';
+import type { Boot, View } from '../shared/model';
 
 export type BootRead =
   | { readonly kind: 'ok'; readonly boot: Boot }
@@ -30,5 +30,10 @@ function isBoot(raw: unknown): raw is Boot {
   const { mode, view } = raw;
   if (mode !== 'static' && mode !== 'live') return false;
   if (view === null) return mode === 'live'; // live は、最初の view をサーバーから読む
-  return typeof view === 'object' && 'issues' in view && Array.isArray(view.issues);
+  return isView(view);
+}
+
+/** view の形の最小限の確かめ（論点の並びがある） */
+export function isView(raw: unknown): raw is View {
+  return typeof raw === 'object' && raw !== null && 'issues' in raw && Array.isArray(raw.issues);
 }

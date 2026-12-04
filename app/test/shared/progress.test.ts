@@ -1,27 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import {
-  applyAiOps,
-  applyHumanOp,
-  applyInputSchema,
-  humanOpSchema,
-  type Issue,
-  type Progress,
-  progressOf,
-  type Result,
-  type State,
-} from '../../src/shared';
-import { answered, humanCtx, memoryCtx, stateWithSources } from '../support/memory';
+import { applyAiOps, applyInputSchema, type Issue, type Progress, progressOf, type State } from '../../src/shared';
+import { aiStep, answered, humanStep, memoryCtx, stateWithSources } from '../support/memory';
 
 const docs = { 'spec.md': ['請求は月末締めで翌月払い。', '解約は 30 日前までに申し出る。'] };
 
-function value<T>(r: Result<T, string>): T {
-  if (!r.ok) throw new Error(r.errors.join('\n'));
-  return r.value;
-}
-
-const ai = (s: State, raw: unknown[]): State =>
-  value(applyAiOps(s, applyInputSchema.parse({ ops: raw }).ops, memoryCtx(docs))).state;
-const person = (s: State, raw: unknown): State => value(applyHumanOp(s, humanOpSchema.parse(raw), humanCtx())).state;
+const ai = aiStep(docs);
+const person = humanStep();
 
 function progress(s: State, id = 'I-001'): Pick<Progress, 'phase' | 'turn' | 'next'> {
   const issue = s.issues[id] as Issue | undefined;

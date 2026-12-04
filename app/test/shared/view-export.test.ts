@@ -1,32 +1,22 @@
 import { describe, expect, test } from 'vitest';
 import {
-  applyAiOps,
   applyHumanOp,
-  applyInputSchema,
   buildDigest,
   buildExport,
   buildView,
   humanOpSchema,
-  type Result,
   type RoundRecord,
   type State,
   unexploredAnswers,
 } from '../../src/shared';
-import { answered, humanCtx, memoryCtx, NOW, stateWithSources, testConfig } from '../support/memory';
+import { aiStep, answered, humanCtx, humanStep, memoryCtx, NOW, stateWithSources, testConfig } from '../support/memory';
 
 const config = testConfig({ parties: ['発注元'], notes: '社内メモ：値引きの余地あり', staleDays: 7 });
 const docs = { 'spec.md': ['請求は月末締め。', '社内の事情：担当が足りない。'] };
 const LATER = '2026-04-05T09:00:00.000Z';
 
-function value<T>(r: Result<T, string>): T {
-  if (!r.ok) throw new Error(r.errors.join('\n'));
-  return r.value;
-}
-
-const ai = (s: State, raw: unknown[]): State =>
-  value(applyAiOps(s, applyInputSchema.parse({ ops: raw }).ops, memoryCtx(docs, { config }))).state;
-const person = (s: State, raw: unknown, now = NOW): State =>
-  value(applyHumanOp(s, humanOpSchema.parse(raw), humanCtx({ config, now }))).state;
+const ai = aiStep(docs, { config });
+const person = humanStep({ config });
 
 /** 論点 2 つ：I-001 は確定、I-002 は I-001 の回答から派生し、I-001 を前提に結論の案 */
 function project(): State {
@@ -212,13 +202,11 @@ describe('view', () => {
     });
     expect(room?.timeline[4]).toMatchObject({ state: 'approved', by: 'human', from: 'A-0002' });
     // AI が質問に向けて書いた注意も、その論点のやり取りに時間順で入る
-    const warned = value(
-      applyAiOps(
-        s,
-        applyInputSchema.parse({ ops: [{ op: 'message', item: 'K-0003', text: '送る前に確かめて' }] }).ops,
-        memoryCtx(docs, { config, now: '2026-04-08T09:00:00.000Z' }),
-      ),
-    ).state;
+    const warned = ai(
+      s,
+      [{ op: 'message', item: 'K-0003', text: '送る前に確かめて' }],
+      memoryCtx(docs, { config, now: '2026-04-08T09:00:00.000Z' }),
+    );
     const last = buildView(warned, config, { mode: 'static', now: LATER })
       .issues.find((i) => i.id === 'I-002')
       ?.timeline.at(-1);

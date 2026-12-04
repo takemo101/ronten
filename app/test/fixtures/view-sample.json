@@ -8,14 +8,6 @@
     "ベンダ"
   ],
   "internalParty": "社内",
-  "flagLabels": {
-    "duplicate": "重複",
-    "conflict": "食い違い",
-    "no_owner": "だれ待ち不明",
-    "stale": "放置",
-    "outdated": "前提が古い",
-    "review": "見直し"
-  },
   "story": {
     "text": "経費精算の刷新で、承認・交通費・保存・科目の 4 つを詰めている。\n領収書の電子保存は確定した。承認経路は結論の案が出ていて、あなたの確認待ち。\n上限額は、確定のあとに発注元から違う回答が来たので見直す。",
     "at": "2026-11-30T01:00:00.000Z",
@@ -285,8 +277,6 @@
         }
       ],
       "counts": {
-        "open": 0,
-        "total": 2,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -653,8 +643,6 @@
         }
       ],
       "counts": {
-        "open": 4,
-        "total": 5,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -842,8 +830,6 @@
       "next": "回答を深掘りする（1 件）",
       "links": [],
       "counts": {
-        "open": 0,
-        "total": 1,
         "unexplored": 1
       },
       "wantConclusion": null,
@@ -1028,8 +1014,6 @@
         }
       ],
       "counts": {
-        "open": 0,
-        "total": 1,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -1247,8 +1231,6 @@
       "next": "サービサー・発注元の回答を待つ（2 件）",
       "links": [],
       "counts": {
-        "open": 3,
-        "total": 3,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -1440,8 +1422,6 @@
         }
       ],
       "counts": {
-        "open": 0,
-        "total": 1,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -1581,8 +1561,6 @@
         }
       ],
       "counts": {
-        "open": 0,
-        "total": 1,
         "unexplored": 0
       },
       "wantConclusion": null,
@@ -1813,8 +1791,6 @@
         }
       ],
       "counts": {
-        "open": 1,
-        "total": 3,
         "unexplored": 0
       },
       "wantConclusion": "2026-11-30T05:00:00.000Z",
@@ -1903,7 +1879,7 @@
           "explored": true
         },
         {
-          "kind": "request",
+          "kind": "want_conclusion",
           "at": "2026-11-30T05:00:00.000Z",
           "side": "me"
         }

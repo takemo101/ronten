@@ -46,8 +46,6 @@ describe('view-sample.json', () => {
       for (const f of issue.autoFlags) expect(AUTO_FLAGS).toContain(f.type);
       for (const m of issue.memos) expect(memoSchema.parse(m)).toEqual(m);
       expect(issue.counts).toEqual({
-        open: issue.items.filter((i) => i.status === 'open' || i.status === 'asking').length,
-        total: issue.items.length,
         unexplored: issue.items.flatMap((i) => i.answers).filter((a) => !a.explored).length,
       });
     }

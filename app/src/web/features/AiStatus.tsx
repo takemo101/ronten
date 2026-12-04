@@ -2,11 +2,11 @@
 //   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「伝えること n」）／
 //   画面のサーバーにつながらない：「画面のサーバー停止」（エージェントに『論点ボードを開いて』）。
 // 押すと、ページを押し下げない重ね表示に、伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { View } from '../../shared/model';
+import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
-import { SAY_CONTINUE, SAY_OPEN } from '../derive';
-import { CopyButton, PlainText } from './parts';
+import { CopyButton, PlainText, useDismiss } from './parts';
 
 type AiKind = 'busy' | 'waiting' | 'off' | 'down';
 
@@ -37,21 +37,7 @@ export function AiStatus({ view }: { readonly view: View }) {
   const name = `${text}${count > 0 && kind === 'off' ? `（AI に伝えること ${count} 件）` : ''}`;
 
   // 外を押す・Esc で閉じる
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useDismiss(wrap, open, setOpen);
 
   return (
     <div ref={wrap} className="ai-wrap">

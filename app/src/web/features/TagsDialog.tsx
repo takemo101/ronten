@@ -1,7 +1,7 @@
 // タグの一覧：分類ごとの件数と、名前を変える（`rename_tag`。行き先の名前が既にあれば、まとめる）。
 import { useState } from 'react';
 import type { View } from '../../shared/model';
-import { tagGroups } from '../derive';
+import { tagGroups } from '../tags';
 import { Dialog, useRun } from './parts';
 
 export function TagsDialog({ view, onClose }: { readonly view: View; readonly onClose: () => void }) {

@@ -9,7 +9,22 @@
 import { Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { Token, Tokens } from 'marked';
 import type { ReactNode } from 'react';
-import { ALERTS, type Alert, alertOf, decode, isType, lexMarkdown, safeHref } from '../../shared/markdown';
+import { type Alert, alertOf, decode, isType, lexMarkdown } from '../../shared/markdown';
+
+/** 開いてよいリンク（http・https だけ）。ほかは null（文字で出す） */
+function safeHref(href: string): string | null {
+  if (!/^https?:\/\//iu.test(href)) return null;
+  return URL.canParse(href) ? new URL(href).href : null;
+}
+
+/** 注意書きの題 */
+const ALERT_TITLES: Readonly<Record<Alert, string>> = {
+  note: 'メモ',
+  tip: 'ヒント',
+  important: '重要',
+  warning: '警告',
+  caution: '注意',
+};
 
 /** 注意書きの印（題の前に置く。色は種類の色） */
 const ALERT_ICONS: Readonly<Record<Alert, LucideIcon>> = {
@@ -156,7 +171,7 @@ function renderer(leaf: Leaf) {
             <blockquote key={key} className="md-alert" data-alert={alert.type}>
               <p className="md-alert-title">
                 <Icon size={16} aria-hidden="true" />
-                {ALERTS[alert.type]}
+                {ALERT_TITLES[alert.type]}
               </p>
               {blocks(alert.tokens)}
             </blockquote>
