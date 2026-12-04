@@ -17,11 +17,22 @@ import {
 } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { roomProgress } from '../rooms';
+import { itemFlags, roomProgress } from '../rooms';
 import { addTags } from '../tags';
 import { formatAt } from '../when';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
-import { Dialog, EvidenceFold, IssueJump, PlainText, TagEditor, TagList, TurnMark, useField, useRun } from './parts';
+import {
+  Dialog,
+  EvidenceFold,
+  Flags,
+  IssueJump,
+  PlainText,
+  TagEditor,
+  TagList,
+  TurnMark,
+  useField,
+  useRun,
+} from './parts';
 import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
 
@@ -474,6 +485,7 @@ export function Unassigned({ view }: { readonly view: View }) {
               <span>{item.party ? `${item.party}へ` : '聞く相手は未定'}</span>
               <span>・{STATUS_LABELS[item.status]}</span>
               <span className="id"> {item.id}</span>
+              <Flags types={itemFlags(item, true)} />
             </p>
             <TagList tags={item.tags} />
             {live && isPending(item.status) && item.party === view.internalParty ? (

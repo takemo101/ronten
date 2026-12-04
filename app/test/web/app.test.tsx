@@ -6,7 +6,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { View, ViewMessage } from '../../src/shared/model';
+import type { View, ViewFlag, ViewMessage } from '../../src/shared/model';
 import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
 import { browserThemeMemory } from '../../src/web/theme';
 import { answerIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
@@ -157,6 +157,41 @@ function noTurn(): View {
     view.issues.filter((i) => i.turn === 'you').map((i) => i.id),
   );
 }
+
+/** 札（items は質問の ID） */
+const flag = (type: ViewFlag['type'], note: string, items: readonly string[] = []): ViewFlag => ({
+  type,
+  note,
+  items: items.map(itemIdOf),
+});
+
+/** 見本の view の、ある論点の札（AI の札・機械の札）と、その質問の機械の札を書き換える */
+function withFlags(
+  view: View,
+  issueId: string,
+  set: {
+    readonly flags?: readonly ViewFlag[];
+    readonly autoFlags?: readonly ViewFlag[];
+    readonly items?: Readonly<Record<string, readonly ViewFlag[]>>;
+  },
+): View {
+  return {
+    ...view,
+    issues: view.issues.map((i) =>
+      i.id === issueId
+        ? {
+            ...i,
+            flags: set.flags ?? i.flags,
+            autoFlags: set.autoFlags ?? i.autoFlags,
+            items: i.items.map((it) => ({ ...it, autoFlags: set.items?.[it.id] ?? it.autoFlags })),
+          }
+        : i,
+    ),
+  };
+}
+
+/** ある所の札（小さな札）の名前 */
+const flagNames = (scope: HTMLElement) => [...scope.querySelectorAll('.flag')].map((f) => f.textContent);
 
 /** 画面の主ボタン（ヘッダ・重ね表示を除く、開いている画面の中） */
 const primaries = (scope: HTMLElement) => [...scope.querySelectorAll('.btn.primary')];
@@ -419,6 +454,20 @@ describe('論点の一覧', () => {
     await user.click(open);
     expect(list().closest('.split')).not.toHaveAttribute('data-side');
     expect(localStorage.getItem('ronten:side-hidden')).toBe('0');
+  });
+
+  it('札のある論点は、行に札の名前（人が決める札から 2 つまで＋「ほか n」）。札が無い論点には出さない', async () => {
+    const user = userEvent.setup();
+    const view = withFlags(sampleView('static'), 'I-003', {
+      flags: [flag('duplicate', 'I-002 と同じことを聞いている'), flag('conflict', '資料どうしで締め日が違う')],
+    });
+    renderApp({ view });
+    await user.click(within(nav()).getByRole('button', { name: '論点' }));
+    const row = (name: RegExp) => within(list()).getByRole('button', { name });
+    expect(flagNames(row(/交通費の自動計算/))).toEqual(['食い違い', 'だれ待ち不明']);
+    expect(flagNames(row(/立替金の振込日/))).toEqual(['食い違い', '重複']);
+    expect(within(row(/立替金の振込日/)).getByText('ほか 1')).toHaveAttribute('title', '放置');
+    expect(flagNames(row(/申請の承認経路/))).toEqual([]);
   });
 });
 
@@ -1046,6 +1095,62 @@ describe('論点のルーム', () => {
       { op: 'park', issue: 'I-002', parked: true },
     ]);
   });
+
+  it('札はルームの頭（結論の上）に札ごとに 1 行：名前・何をすればよいか・説明。関係する質問を押すとそのカードへ', async () => {
+    const user = userEvent.setup();
+    live();
+    await openRoom(user, /交通費の自動計算/);
+    const flags = within(room()).getByRole('region', { name: '手当てが要ること' });
+    expect(flags.compareDocumentPosition(threads()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // だれ待ち不明は質問のカードが出す（ここでは 2 回出さない）
+    const row = within(flags).getByRole('listitem');
+    expect(row).toHaveAttribute('aria-label', '札 食い違い');
+    expect(row).toHaveTextContent('どちらを採るか決める');
+    expect(row).toHaveTextContent('打合せのメモと要件定義書で、算出の方法が食い違う');
+    await user.click(within(row).getByRole('button', { name: /交通費の金額/ }));
+    expect(within(tcard('K-0004')).getByRole('button', { expanded: true })).toBeInTheDocument();
+  });
+
+  it('質問のカードの札（題の下）：聞く相手を選ぶ欄が無いときだけ「だれ待ち不明」、前提が古いはいつでも。どれもルームで 1 回だけ', async () => {
+    const user = userEvent.setup();
+    const base = withParty('K-0003', null);
+    live(
+      withFlags(base, 'I-002', {
+        items: {
+          'K-0003': [flag('no_owner', '確認先が決まっていません', ['K-0003'])],
+          'K-0016': [flag('outdated', '根拠の引用が資料の今の版にありません', ['K-0016'])],
+        },
+      }),
+    );
+    await openRoom(user, /交通費の自動計算/);
+    // 案：聞く相手を選ぶ欄があるので札は無し。AI が書いている質問は欄が無いので札
+    expect(within(tcard('K-0003')).getByRole('combobox', { name: 'K-0003 の聞く相手' })).toBeInTheDocument();
+    expect(flagNames(tcard('K-0003'))).toEqual([]);
+    expect(flagNames(tcard('K-0005'))).toEqual(['だれ待ち不明']);
+    expect(flagNames(tcard('K-0016'))).toEqual(['前提が古い']);
+    expect(within(room()).getAllByText('だれ待ち不明')).toHaveLength(1);
+  });
+
+  it('見直しの論点の「前提が古い」は見直しの理由に入るので、見直しの 1 行にまとめる（ID は押せる）。札が無ければ何も出さない', async () => {
+    const user = userEvent.setup();
+    const view = withFlags(sampleView('live'), 'I-001', {
+      autoFlags: [
+        flag('outdated', '根拠の引用が資料の今の版にありません', ['K-0001']),
+        flag('review', '根拠の引用が資料の今の版にない（K-0001）'),
+      ],
+      items: { 'K-0001': [flag('outdated', '根拠の引用が資料の今の版にありません', ['K-0001'])] },
+    });
+    live(view);
+    await user.click(within(nav()).getByRole('button', { name: '論点' }));
+    expect(flagNames(within(list()).getByRole('button', { name: /申請の承認経路/ }))).toEqual(['見直し']);
+    await user.click(within(list()).getByRole('button', { name: /申請の承認経路/ }));
+    const row = within(within(room()).getByRole('region', { name: '手当てが要ること' })).getByRole('listitem');
+    expect(row).toHaveAttribute('aria-label', '札 見直し');
+    expect(within(row).getByRole('link', { name: 'K-0001 を開く' })).toBeInTheDocument();
+    expect(flagNames(tcard('K-0001'))).toEqual(['前提が古い']);
+    await user.click(within(list()).getByRole('button', { name: /領収書の電子保存/ }));
+    expect(within(room()).queryByRole('region', { name: '手当てが要ること' })).toBeNull();
+  });
 });
 
 describe('AI に頼む', () => {
@@ -1178,6 +1283,27 @@ describe('未分類の質問', () => {
     await user.type(within(item).getByRole('textbox', { name: '社内で決めた答え' }), '要らない。PC だけ。');
     await user.click(within(item).getByRole('button', { name: '答えを残す' }));
     expect(server.ops).toEqual([{ op: 'write_reply', item: 'K-0015', text: '要らない。PC だけ。' }]);
+  });
+
+  it('未分類の質問の札は前提が古いだけ（聞く相手は未定と出しているので、だれ待ち不明は出さない）', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('static');
+    renderApp({
+      view: {
+        ...view,
+        unassigned: view.unassigned.map((i) =>
+          i.id === 'K-0015'
+            ? { ...i, autoFlags: [flag('outdated', '根拠の引用が資料の今の版にありません', ['K-0015'])] }
+            : i,
+        ),
+      },
+    });
+    await user.click(within(nav()).getByRole('button', { name: '論点' }));
+    await user.click(within(list()).getByRole('button', { name: /まだ論点に入っていない質問/ }));
+    const item = (id: string) => within(room()).getByRole('listitem', { name: `質問 ${id}` });
+    expect(item('K-0014')).toHaveTextContent('聞く相手は未定');
+    expect(flagNames(item('K-0014'))).toEqual([]);
+    expect(flagNames(item('K-0015'))).toEqual(['前提が古い']);
   });
 });
 

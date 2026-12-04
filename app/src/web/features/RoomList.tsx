@@ -1,4 +1,5 @@
-// 論点の一覧（チャットの一覧のように。1 論点 2 行）：1 行目に題と日付、2 行目にだれの番の印と最後のやり取りの短い文。
+// 論点の一覧（チャットの一覧のように。1 論点 2 行）：1 行目に題と日付、2 行目にだれの番の印・札（手当てが要ること。2 つ＋「ほか n」）・
+// 最後のやり取りの短い文。
 // ひとことはルームの上で見る。並びは「あなたの番」→ 最近動いた順。まだ論点に入っていない質問があれば先頭に。
 // 上に：文字で探す・だれの番の切り替え（件数つき。常に出す）・「絞り込み」（段階・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
 // 条件は覚えない（開き直したら全部）。ルームを開いて一覧に戻っても残す（store）。
@@ -14,6 +15,7 @@ import {
   type RoomFilter,
   roomFilterCount,
   roomOrder,
+  rowFlags,
   STAGE_LABELS,
   STAGES,
   turnCounts,
@@ -21,7 +23,7 @@ import {
 import type { RontenStore } from '../store';
 import { sameTag } from '../tags';
 import { formatDay } from '../when';
-import { type Condition, Conditions, CopyButton, TurnMark } from './parts';
+import { type Condition, Conditions, CopyButton, Flags, TurnMark } from './parts';
 import { TagsDialog } from './TagsDialog';
 
 /** だれの番の切り替え：印と同じ語（一覧の欄は狭いので短い形。読み上げは長い形） */
@@ -134,6 +136,7 @@ export function RoomList({ view }: { readonly view: View }) {
                 <span className="row-next">
                   <TurnMark turn={issue.turn} issue={issue.id} />
                   {issue.status === 'parked' ? <span>保留</span> : null}
+                  <Flags types={rowFlags(issue)} max={2} />
                   {last ? <span className="row-last">{last}</span> : null}
                 </span>
               </button>

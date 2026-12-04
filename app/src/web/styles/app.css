@@ -173,6 +173,10 @@
   .turn-mark[data-turn="you"] { color: var(--accent-ink); }
   .turn-mark[data-turn="you"]::before { background: currentColor; }
   .turn-mark[data-turn="none"]::before { border-style: dotted; }
+  /* 札（手当てが要ること）：注意の色の小さな札。一覧の行・質問のカード・未分類の質問で同じ形 */
+  .flags { display: inline-flex; flex: none; align-items: center; gap: var(--s-1); white-space: nowrap; }
+  .flag { padding: 0 6px; border-radius: 4px; font-size: var(--fs-cap); font-weight: 600; line-height: 1.8; color: var(--warn); background: var(--warn-soft); }
+  .flag-more { font-size: var(--fs-cap); color: var(--warn); }
   .tag-list { display: flex; flex-wrap: wrap; gap: var(--s-1); }
   .tag { display: inline-flex; align-items: center; gap: 2px; padding: 0 var(--s-2); border-radius: var(--r-s); font-size: var(--fs-note); line-height: 1.8; color: var(--ink-2); background: var(--sunken); white-space: nowrap; }
   .tag-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-2); }
@@ -331,6 +335,7 @@
   .reading-head { display: grid; gap: var(--s-2); }
   .reading-title { font-size: var(--fs-lead); line-height: 1.5; overflow-wrap: anywhere; }
   .unassigned > li { padding: var(--s-4) var(--s-5); border-radius: var(--r-m); background: var(--sunken); }
+  .unassigned .flags { margin-left: var(--s-2); }
   .edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-2); }
   .move-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .waiting { color: var(--ink-2); font-weight: 600; }
@@ -361,6 +366,16 @@
   .ccard > * { max-width: 100%; }
   .ccard .actions { margin-top: var(--s-1); }
   .decided-list { margin: 0; padding-left: 1.2em; list-style: disc; font-size: var(--fs-note); line-height: 1.7; }
+  /* ルームの頭の札：淡い朱の地と左の線（AI の注意と同じ）。札ごとに 1 行（印・名前・案内）、下に説明と関係する質問 */
+  .room-flags { padding: var(--s-2) var(--s-4); border-left: 3px solid var(--warn); border-radius: var(--r-s); background: var(--warn-soft); }
+  .flag-list { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  .flag-row { display: grid; gap: 2px; min-width: 0; padding-left: calc(16px + var(--s-2)); }
+  .flag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); margin-left: calc(-16px - var(--s-2)); font-size: var(--fs-note); line-height: 1.6; }
+  .flag-head .ic-s { color: var(--warn); }
+  .flag-name { font-weight: 600; color: var(--warn); }
+  .flag-hint { color: var(--ink-2); }
+  .flag-note { font-size: var(--fs-note); line-height: 1.6; }
+  .flag-items { display: flex; flex-wrap: wrap; gap: var(--s-1); padding-top: 2px; }
   /* 聞くこと：絞り込みの札と、質問 1 つ＝スレッド 1 つのカード */
   .threads { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
   .threads-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
