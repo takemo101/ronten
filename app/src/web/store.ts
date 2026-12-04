@@ -52,7 +52,7 @@ export interface RontenState {
   readonly thread: string | null;
   /** 色のモード（ライト・ダーク・システム） */
   readonly theme: Theme;
-  /** 論点の画面の一覧の幅（px。null は既定）と、畳んだか（広い画面だけ） */
+  /** 論点の画面の一覧の幅（px。null は既定）と、畳んだか（広い画面だけ）・AI に頼む欄の幅 */
   readonly side: SideLayout;
   /** 前に開いたときの最後の往復の番号（これより新しい変化に印）。覚えていなければ null（印を出さない） */
   readonly since: number | null;
@@ -101,6 +101,8 @@ export interface RontenState {
   setTheme(theme: Theme): void;
   /** 一覧の幅を変える（null で既定に戻す）。覚える */
   setSideWidth(width: number | null): void;
+  /** ルームの右の AI に頼む欄の幅を変える（null で既定に戻す）。覚える */
+  setAiWidth(width: number | null): void;
   /** 一覧を畳む・出す。覚える */
   toggleSide(): void;
   setKnowledge(patch: Partial<KnowledgeFilter>): void;
@@ -250,7 +252,7 @@ export function createRontenStore(options: {
       cameFrom: null,
       thread: null,
       theme: themeMemory?.recall() ?? 'system',
-      side: layoutMemory?.recall() ?? { width: null, hidden: false },
+      side: layoutMemory?.recall() ?? { width: null, hidden: false, ai: null },
       since: since ?? null,
       intro: firstVisit ? firstVisit.isFirst() : false,
       thinking: null,
@@ -350,6 +352,11 @@ export function createRontenStore(options: {
       },
       setSideWidth: (width) => {
         const side = { ...get().side, width };
+        layoutMemory?.remember(side);
+        set({ side });
+      },
+      setAiWidth: (ai) => {
+        const side = { ...get().side, ai };
         layoutMemory?.remember(side);
         set({ side });
       },

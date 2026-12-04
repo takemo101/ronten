@@ -4,17 +4,20 @@
 // 答え待ちは「AI の番」（AI が動いているときだけ「AI が作業中」）。入力は 1 本（Enter は改行、Cmd/Ctrl+Enter で送る）。
 // 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」。
 import { Bot, User, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
 import { aiDoing } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { idTitle, issueOfId } from '../idText';
+import { AI_DEFAULT, AI_MIN, aiMax, clampAi } from '../layout';
 import { formatDay } from '../when';
 import { AiText, useRun } from './parts';
 import { RichText } from './RichText';
 
 /** 定型の頼み（押すと入力に入る） */
 const PRESETS = ['この論点の質問を考えて', '資料から確認事項を足して'] as const;
+/** 幅のつまみの ← → の 1 回 */
+const STEP = 16;
 
 type Entry =
   | { readonly kind: 'request'; readonly at: string; readonly r: View['requests'][number] }
@@ -33,6 +36,10 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
   const [memo, setMemo] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  const saved = useRonten((s) => s.side.ai);
+  // ドラッグ中の幅（離したときに覚える）
+  const [dragging, setDragging] = useState<number | null>(null);
+  const set = dragging ?? saved;
 
   // 対象（論点・全体）が変わったら、その書きかけに替える
   // biome-ignore lint/correctness/useExhaustiveDependencies: 鍵が変わったときだけ読み直す
@@ -97,7 +104,9 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
       aria-label="AI に頼む"
       data-open={ai.open ? '' : undefined}
       data-docked={issue ? '' : undefined}
+      style={issue && set !== null ? ({ '--ai-w': `${set}px` } as CSSProperties) : undefined}
     >
+      {issue ? <AiHandle width={set ?? AI_DEFAULT} onDrag={setDragging} /> : null}
       <div className="ai-top">
         <div className="ai-head">
           <h3 className="ai-title">
@@ -269,5 +278,76 @@ function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
     >
       結論の案を頼む
     </button>
+  );
+}
+
+/** ルームの右に常設のときの、左の縁の幅のつまみ（左へ引くと広がる。狭い幅のシートでは CSS で隠す） */
+function AiHandle({ width, onDrag }: { readonly width: number; readonly onDrag: (width: number | null) => void }) {
+  const store = useRontenStore();
+  const ref = useRef<HTMLDivElement>(null);
+  // ドラッグを始めたときの指の位置と幅
+  const start = useRef<{ readonly x: number; readonly width: number } | null>(null);
+  // ルームの幅（測れなければ画面の幅）。変わったら最大を測り直す
+  const room = () => ref.current?.parentElement?.parentElement?.clientWidth || window.innerWidth;
+  const [max, setMax] = useState(() => aiMax(window.innerWidth));
+  useEffect(() => {
+    const el = ref.current?.parentElement?.parentElement;
+    setMax(aiMax(el?.clientWidth || window.innerWidth));
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setMax(aiMax(el.clientWidth || window.innerWidth)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const commit = (next: number | null) => store.getState().setAiWidth(next === null ? null : clampAi(next, room()));
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: 動かせるつまみ（フォーカスと値を持つ区切り）。hr はフォーカスを受けない
+    <div
+      ref={ref}
+      role="separator"
+      className="side-handle ai-handle"
+      tabIndex={0}
+      aria-label="AI に頼む欄の幅"
+      aria-orientation="vertical"
+      aria-valuenow={Math.min(width, max)}
+      aria-valuemin={AI_MIN}
+      aria-valuemax={max}
+      title="ドラッグで幅を変える（ダブルクリックで元の幅）"
+      onKeyDown={(e) => {
+        const next =
+          e.key === 'ArrowLeft'
+            ? width + STEP
+            : e.key === 'ArrowRight'
+              ? width - STEP
+              : e.key === 'Home'
+                ? AI_MIN
+                : e.key === 'End'
+                  ? max
+                  : null;
+        if (next === null) return;
+        e.preventDefault();
+        commit(next);
+      }}
+      onDoubleClick={() => commit(null)}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, width };
+      }}
+      onPointerMove={(e) => {
+        if (start.current) onDrag(clampAi(start.current.width - (e.clientX - start.current.x), room()));
+      }}
+      onPointerUp={(e) => {
+        if (!start.current) return;
+        const moved = e.clientX - start.current.x;
+        const from = start.current.width;
+        start.current = null;
+        onDrag(null);
+        // 押しただけ（動かしていない）なら覚えない
+        if (moved !== 0) commit(from - moved);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        onDrag(null);
+      }}
+    />
   );
 }

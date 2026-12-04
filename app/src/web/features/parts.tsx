@@ -437,7 +437,15 @@ export function AiText({
 }
 
 /** 文の中の ID を、題に読み替えて押せるリンクに（外側の要素は作らない） */
-function IdLinks({ view, text, onOpen }: { readonly view: View; readonly text: string; readonly onOpen?: () => void }) {
+export function IdLinks({
+  view,
+  text,
+  onOpen,
+}: {
+  readonly view: View;
+  readonly text: string;
+  readonly onOpen?: () => void;
+}) {
   const store = useRontenStore();
   const parts = idParts(view, text);
   return (
