@@ -1,0 +1,518 @@
+// 画面のあちこちで使う小さな部品（だれの番の印・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
+// 入力中の文字を守る欄・op を送るボタンの処理中）。
+import { Check, Copy, X } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { clip } from '../../shared/labels';
+import type { Evidence, HumanOp, Turn, View } from '../../shared/model';
+import { useAiActive, useLive, useRonten, useRontenStore } from '../context';
+import { addTags, idTitle, issueOfId, linesLabel, splitIds, turnText } from '../derive';
+
+/** だれの番の印。「あなた」だけアクセントの色（色だけでなく文字で示す）。AI の番は、AI が動いているときだけ「AI が作業中」 */
+export function TurnMark({ turn }: { readonly turn: Turn }) {
+  const active = useAiActive();
+  return (
+    <span className="turn-mark" data-turn={turn}>
+      {turnText(turn, active)}
+    </span>
+  );
+}
+
+/** タグの並び（見るだけ） */
+export function TagList({ tags }: { readonly tags: readonly string[] }) {
+  if (tags.length === 0) return null;
+  return (
+    <span className="tag-list">
+      {tags.map((t) => (
+        <span key={t} className="tag">
+          {t}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * タグを外す・足す（直すときだけ出す）。送るのは置き換えたあとの全部（`set_issue_tags`・`set_item_tags`）。
+ * `label` は読み上げの名前（「I-001 のタグ」など）。
+ */
+export function TagEditor({
+  tags,
+  label,
+  toOp,
+}: {
+  readonly tags: readonly string[];
+  readonly label: string;
+  readonly toOp: (tags: string[]) => HumanOp;
+}) {
+  const store = useRontenStore();
+  const known = useRonten((s) => s.view?.tags);
+  const [text, setText] = useState('');
+  const listId = useId();
+  const save = async (next: string[]) => store.getState().run(toOp(next));
+  return (
+    <fieldset className="tag-editor">
+      <legend className="sr-only">{label}</legend>
+      {tags.map((t) => (
+        <span key={t} className="tag removable">
+          {t}
+          <button
+            type="button"
+            className="tag-x"
+            aria-label={`タグ「${t}」を外す`}
+            onClick={() => void save(tags.filter((x) => x !== t))}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </span>
+      ))}
+      <form
+        className="tag-add"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const next = addTags(tags, text);
+          if (next.length === tags.length) return;
+          if (await save(next)) setText('');
+        }}
+      >
+        <label>
+          <span className="sr-only">{label}に足す</span>
+          <input
+            type="text"
+            list={listId}
+            placeholder="＋タグ"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        <datalist id={listId}>
+          {(known ?? []).map((t) => (
+            <option key={t.name} value={t.name} />
+          ))}
+        </datalist>
+      </form>
+    </fieldset>
+  );
+}
+
+/** 根拠を畳んで出す（照合していない・古い引用があれば、閉じたままでも分かるように）。`open` は開いた形で出す */
+export function EvidenceFold({
+  evidence,
+  open = false,
+}: {
+  readonly evidence: readonly Evidence[];
+  readonly open?: boolean;
+}) {
+  if (evidence.length === 0) return null;
+  return (
+    <details className="fold" open={open || undefined}>
+      <summary>
+        根拠（{evidence.length}）
+        {evidence.some((e) => !e.verified) ? <span className="warn-text">・未照合あり</span> : null}
+        {evidence.some((e) => e.outdated) ? <span className="warn-text">・古い引用あり</span> : null}
+      </summary>
+      <ul className="evidence">
+        {evidence.map((e, i) => (
+          // 同じ資料・行の根拠が並ぶことがある：並びの位置で区別する
+          // biome-ignore lint/suspicious/noArrayIndexKey: 根拠の並びに ID は無い
+          <li key={i}>
+            <p className="ev-src">
+              <code>
+                {e.path}
+                {e.lines ? ` ${linesLabel(e.lines)}` : ''}
+              </code>
+              {!e.verified ? <span className="warn-text">未照合</span> : null}
+              {e.outdated ? <span className="warn-text">古い（今の版に無い）</span> : null}
+            </p>
+            <blockquote className="pre">{e.quote}</blockquote>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/**
+ * 入力欄の値。直していない間はサーバーの値に従い、直し始めたら、ポーリングで描き直しても、打った文字を保つ。
+ * 保存できたら `reset()` で、またサーバーの値に従う。
+ */
+export function useField(server: string) {
+  const [local, setLocal] = useState<string | null>(null);
+  const value = local ?? server;
+  return { value, dirty: local !== null && local !== server, set: setLocal, reset: () => setLocal(null) };
+}
+
+type CopyState = 'idle' | 'done' | 'manual';
+
+/**
+ * 文をクリップボードへ写す。写せないブラウザ（http の制限・権限）では、文を選べる形で出す。
+ * 成功は、ボタンの文字が「コピーしました」に変わるだけ（静かな成功）。
+ */
+export function CopyButton({
+  text,
+  label,
+  name,
+  className = 'btn second',
+  onCopied,
+}: {
+  readonly text: string;
+  readonly label: string;
+  /** 読み上げの名前（省くと label） */
+  readonly name?: string;
+  readonly className?: string;
+  /** 写せたとき（写せずに文を選ぶ形を出したときも、写す操作をしたので呼ぶ） */
+  readonly onCopied?: () => void;
+}) {
+  const [state, setState] = useState<CopyState>('idle');
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === 'manual') area.current?.select();
+    if (state !== 'done') return;
+    const timer = setTimeout(() => setState('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = async () => {
+    if (!navigator.clipboard?.writeText) {
+      setState('manual');
+      onCopied?.();
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('done');
+    } catch {
+      // 権限が無い・フォーカスが外れた：文を選べる形で出す
+      setState('manual');
+    }
+    onCopied?.();
+  };
+  return (
+    <>
+      <button type="button" className={className} aria-label={name} onClick={() => void copy()}>
+        {state === 'done' ? (
+          <Check className="ic-s" aria-hidden="true" />
+        ) : (
+          <Copy className="ic-s" aria-hidden="true" />
+        )}
+        {state === 'done' ? 'コピーしました' : label}
+      </button>
+      {state === 'manual' ? (
+        <label className="copy-manual">
+          <span className="small muted">コピーできませんでした。下の文を選んでコピーしてください。</span>
+          <textarea ref={area} readOnly rows={Math.min(8, text.split('\n').length + 1)} value={text} />
+        </label>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * ブラウザ標準の `<dialog>`（Esc・フォーカスの閉じ込め・背面の無効化は、標準に任せる）。ヘッダなどの中で開いても、
+ * そこの CSS に当たらないよう body の直下に描く。閉じるのは右上の ×（幅に関係なく 40×40）。
+ * `variant="sheet"` は右から出るシート（狭い幅では全画面）
+ */
+export function Dialog({
+  title,
+  onClose,
+  children,
+  variant = 'center',
+}: {
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+  readonly variant?: 'center' | 'sheet';
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return createPortal(
+    <dialog ref={ref} className="dlg" data-variant={variant} aria-label={title} onClose={onClose}>
+      <div className="dlg-head">
+        <h2>{title}</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="閉じる"
+          title="閉じる"
+          onClick={() => ref.current?.close()}
+        >
+          <X className="ic" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="dlg-body">{children}</div>
+    </dialog>,
+    document.body,
+  );
+}
+
+export interface MenuChoice {
+  readonly key: string;
+  readonly label: string;
+  /** 選んでいるもの（✓ を付ける） */
+  readonly checked: boolean;
+  readonly onSelect: () => void;
+}
+
+/**
+ * 押すと小さな選択肢を重ねて出すボタン（ページを押し下げない）。外を押す・Esc・選ぶと閉じる。
+ * `up` は上に開く（画面の下にあるボタン）
+ */
+export function Menu({
+  label,
+  button,
+  className,
+  choices,
+  up = false,
+}: {
+  /** 読み上げの名前（ボタンとメニュー） */
+  readonly label: string;
+  readonly button: ReactNode;
+  readonly className: string;
+  readonly choices: readonly MenuChoice[];
+  readonly up?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div ref={wrap} className="menu-wrap">
+      <button
+        type="button"
+        className={className}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {button}
+      </button>
+      {open ? (
+        <div className="menu" role="menu" aria-label={label} data-up={up ? '' : undefined}>
+          {choices.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="menu-item"
+              role="menuitemradio"
+              aria-checked={c.checked}
+              onClick={() => {
+                setOpen(false);
+                c.onSelect();
+              }}
+            >
+              <span className="menu-check" aria-hidden="true">
+                {c.checked ? <Check className="ic-s" /> : null}
+              </span>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * AI の文。中の論点・質問の ID（`I-001`・`K-0001`）は、題に読み替えて、押すとその論点を開くリンクにする
+ * （ID は小さく後ろに。データの文字は文字のまま）
+ */
+export function LinkedText({
+  view,
+  text,
+  onOpen,
+  className = 'pre',
+}: {
+  readonly view: View;
+  readonly text: string;
+  readonly onOpen?: () => void;
+  readonly className?: string;
+}) {
+  const store = useRontenStore();
+  const parts = splitIds(text);
+  return (
+    <p className={className}>
+      {parts.map((part, i) => {
+        const target = part.kind === 'id' ? issueOfId(view, part.id) : null;
+        if (part.kind === 'text' || !target) {
+          // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
+          return <span key={i}>{part.kind === 'text' ? part.text : part.id}</span>;
+        }
+        const after = parts[i + 1];
+        const title = after?.kind === 'text' && after.text.startsWith('「') ? null : idTitle(view, part.id);
+        return (
+          <button
+            // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
+            key={i}
+            type="button"
+            className="jump jump-inline"
+            aria-label={`${part.id} を開く`}
+            onClick={() => {
+              store.getState().openIssue(target.issue, target.item);
+              onOpen?.();
+            }}
+          >
+            {title ? `「${title}」` : null}
+            <span className="id">{part.id}</span>
+          </button>
+        );
+      })}
+    </p>
+  );
+}
+
+/**
+ * 記録の文（経緯・最近の変化・AI の注意）：ID を題に読み替えて見せる（押せない。データは変えない）。
+ * ID のすぐ後に「題」が書いてあれば、読み替えずに ID を小さく出すだけ（同じ題が 2 度並ばないように）
+ */
+export function PlainText({ view, text }: { readonly view: View; readonly text: string }) {
+  const parts = splitIds(text);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (part.kind === 'text') {
+          // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
+          return <span key={i}>{part.text}</span>;
+        }
+        const next = parts[i + 1];
+        const titled = next?.kind === 'text' && next.text.startsWith('「');
+        const title = titled ? null : idTitle(view, part.id);
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
+          <span key={i} title={part.id}>
+            {title ? `「${title}」` : <span className="id">{part.id}</span>}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** AI の注意（送る前に など）：朱の左の線と淡い地。本文は 2 行で切って「続き」。ID は題に読み替える */
+export function AiNote({ title, text, view }: { readonly title: string; readonly text: string; readonly view: View }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
+  }, [open]);
+  return (
+    <aside className="ai-note" aria-label={title}>
+      <p ref={ref} className="pre ai-note-text" data-clamp={open ? undefined : 2}>
+        <b>{title}：</b>
+        <PlainText view={view} text={text} />
+      </p>
+      {over || open ? (
+        <button type="button" className="btn quiet clamp-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '閉じる' : '続き'}
+        </button>
+      ) : null}
+    </aside>
+  );
+}
+
+/** 長い文を lines 行で切り、あふれたときだけ「続き」で全文を出す（文は DOM に全部ある。切るのは見た目だけ） */
+export function Clamp({
+  text,
+  className,
+  lines = 2,
+}: {
+  readonly text: string;
+  readonly className: string;
+  readonly lines?: 1 | 2;
+}) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  // 描くたびに測る（隠れていた欄が出たときも、あふれを見直す。同じ値なら描き直さない）
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
+  });
+  return (
+    <div className="clamp">
+      <p ref={ref} className={`pre ${className}`} data-clamp={open ? undefined : lines}>
+        {text}
+      </p>
+      {over || open ? (
+        <button type="button" className="btn quiet clamp-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '閉じる' : '続き'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 質問の札（題だけ。ID は title）：押すと、その質問のやり取りだけに絞る（もう一度押すと戻す）。
+ * `mark` は前に添える印（文の点の ✓ 解決・○ まだ）
+ */
+export function ThreadTag({
+  item,
+  about,
+  mark,
+}: {
+  readonly item: string;
+  readonly about: string;
+  readonly mark?: string;
+}) {
+  const store = useRontenStore();
+  const on = useRonten((s) => s.thread === item);
+  return (
+    <button
+      type="button"
+      className="thread-tag"
+      aria-pressed={on}
+      data-done={mark === '✓' ? '' : undefined}
+      title={`${item}：${on ? '全部のやり取りに戻す' : 'この質問のやり取りだけを見る'}`}
+      onClick={() => store.getState().showThread(on ? null : item)}
+    >
+      {mark ? <span aria-hidden="true">{mark} </span> : null}
+      {clip(about, 24)}
+    </button>
+  );
+}
+
+/** 論点への移動（題。ID は小さく） */
+export function IssueJump({ id, title }: { readonly id: string; readonly title?: string }) {
+  const store = useRontenStore();
+  return (
+    <button type="button" className="jump" onClick={() => store.getState().openIssue(id)}>
+      {title ? <span>{title}</span> : null}
+      <span className="id">{id}</span>
+    </button>
+  );
+}
+
+/** op を送るボタンの処理中：送っている間は押せない（2 度押しで 2 回送らない） */
+export function useRun() {
+  const store = useRontenStore();
+  const live = useLive();
+  const [busy, setBusy] = useState(false);
+  const run = async (op: HumanOp): Promise<boolean> => {
+    setBusy(true);
+    try {
+      return await store.getState().run(op);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { live, busy, run };
+}

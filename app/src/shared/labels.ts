@@ -1,0 +1,56 @@
+// 人と AI が読む文に使う、語彙の表示名と短い引用。ID の形は ids.ts。
+import type { AnswerVia, Issue, ItemKind, ItemStatus, Phase, Turn, ViewLinkType } from './model';
+
+export const STATUS_LABELS: Readonly<Record<ItemStatus, string>> = {
+  open: '未確認',
+  asking: '質問中',
+  answered: '回答あり',
+  resolved: '決着',
+  dropped: '取り下げ',
+};
+
+export const KIND_LABELS: Readonly<Record<ItemKind, string>> = {
+  question: '質問',
+  conflict: '食い違い',
+  premise: '前提',
+  gap: '抜け',
+};
+
+export const PHASE_LABELS: Readonly<Record<Phase, string>> = {
+  fresh: '未着手',
+  digging: '深掘り中',
+  ready: '結論待ち',
+  proposed: '結論の案',
+  settled: '確定',
+  review: '見直し',
+};
+
+export const TURN_LABELS: Readonly<Record<Turn, string>> = {
+  you: 'あなた',
+  ai: 'AI',
+  them: '相手',
+  none: 'なし',
+};
+
+export const LINK_LABELS: Readonly<Record<ViewLinkType, string>> = {
+  relates: '関連',
+  conflicts: '食い違い',
+  supersedes: '置き換え',
+  derived: '派生',
+  premise: '前提',
+};
+
+export const VIA_LABELS: Readonly<Record<AnswerVia, string>> = {
+  table: '確認一覧の表',
+  extract: '取り込み・資料から',
+  reply: '画面で書いた返事',
+};
+
+/** 文に引くときの短い引用 */
+export const clip = (s: string, max = 40): string => {
+  const one = s.replace(/\s+/gu, ' ').trim();
+  return one.length > max ? `${one.slice(0, max)}…` : one;
+};
+
+/** 変更の文に引く論点（`I-003「口座振替の停止」`） */
+export const issueLabel = (issue: Pick<Issue, 'id' | 'title'>): string => `${issue.id}「${clip(issue.title, 30)}」`;

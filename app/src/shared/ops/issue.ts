@@ -1,0 +1,230 @@
+// 論点の op：足す・直す・まとめる・札・決まっていること・経緯・期限・保留。
+import { issueId } from '../ids';
+import { clip, issueLabel } from '../labels';
+import type { Issue, Link } from '../model';
+import { fail, ok } from '../result';
+import { knownTags, mergeTags } from '../tags';
+import { issueText, quoted } from './changes';
+import { defineRef, findAnswer, findIssue } from './refs';
+import { type AiSteps, type HumanSteps, moveItem, replaceTags, resolveAll, touch } from './run';
+
+export const issueAiSteps: Pick<
+  AiSteps,
+  'add_issue' | 'update_issue' | 'merge_issues' | 'flag' | 'unflag' | 'decide' | 'log'
+> = {
+  add_issue: (run, op) => {
+    const { s, ctx } = run;
+    const from = op.from === undefined ? ok(null) : findAnswer(s, op.from, run.refs);
+    if (!from.ok) return from;
+    const id = issueId(s.seq.issue + 1);
+    const ref = defineRef(run.refs, op.ref, id);
+    if (!ref.ok) return ref;
+    s.seq.issue += 1;
+    const issue: Issue = {
+      id,
+      title: op.title,
+      gist: op.gist?.trim() ?? '',
+      tags: replaceTags(s, op.tags ?? []),
+      status: 'open',
+      mergedInto: null,
+      due: op.due ?? null,
+      from: from.value ? from.value.id : null,
+      decided: [],
+      conclusion: null,
+      wantConclusion: null,
+      links: [],
+      flags: [],
+      memos: [],
+      log: [],
+      created: ctx.now,
+      updated: ctx.now,
+    };
+    s.issues[id] = issue;
+    // 派生を出した回答は、深掘り済み
+    if (from.value) from.value.explored = true;
+    const change = `${issueLabel(issue)}を足した${from.value ? `（${from.value.id} から）` : ''}`;
+    touch(run, issue, change);
+    return ok([change]);
+  },
+
+  update_issue: (run, op) => {
+    const found = findIssue(run.s, op.id, true, run.refs);
+    if (!found.ok) return found;
+    const issue = found.value;
+    const what: string[] = [];
+    if (op.title !== undefined) {
+      issue.title = op.title;
+      what.push('題');
+    }
+    if (op.gist !== undefined) {
+      issue.gist = op.gist.trim();
+      what.push('ひとこと');
+    }
+    if (op.tags !== undefined) {
+      issue.tags = replaceTags(run.s, op.tags);
+      what.push('タグ');
+    }
+    if (op.due !== undefined) {
+      issue.due = op.due;
+      what.push('期限');
+    }
+    if (what.length === 0) return fail('直す欄がありません');
+    const change = `${issueLabel(issue)}の${what.join('・')}を直した`;
+    touch(run, issue, change);
+    return ok([change]);
+  },
+
+  merge_issues: (run, op) => {
+    const { s } = run;
+    const now = run.ctx.now;
+    const into = findIssue(s, op.into, true, run.refs);
+    if (!into.ok) return into;
+    const froms: Issue[] = [];
+    for (const id of op.from) {
+      const f = findIssue(s, id, true, run.refs);
+      if (!f.ok) return f;
+      if (f.value.id === into.value.id) return fail(`${id} を自分自身にはまとめられません`);
+      if (froms.includes(f.value)) return fail(`from に ${id} が 2 度あります`);
+      froms.push(f.value);
+    }
+    const target = into.value;
+    const changes: string[] = [];
+    for (const from of froms) {
+      for (const item of Object.values(s.items)) if (item.issue === from.id) moveItem(s, item, target, now);
+      target.decided.push(...from.decided);
+      for (const flag of from.flags) {
+        const same = target.flags.find((f) => f.type === flag.type);
+        if (same) {
+          same.items = [...new Set([...same.items, ...flag.items])];
+          if (flag.note && !same.note.includes(flag.note))
+            same.note = same.note ? `${same.note} / ${flag.note}` : flag.note;
+        } else target.flags.push(flag);
+      }
+      target.memos = [...target.memos, ...from.memos].sort(
+        (a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id),
+      );
+      target.tags = mergeTags(target.tags, from.tags, knownTags(s));
+      // 関連：from から出るもの・from へ入るものを、まとめた先へ付け替える（自分自身へのものと重なりは捨てる）
+      const addLink = (owner: Issue, link: Link): void => {
+        if (link.to === owner.id) return;
+        if (owner.links.some((l) => l.to === link.to && l.type === link.type)) return;
+        owner.links.push(link);
+      };
+      for (const link of from.links) addLink(target, link);
+      for (const other of Object.values(s.issues)) {
+        if (other === from || !other.links.some((l) => l.to === from.id)) continue;
+        const moved = other.links.filter((l) => l.to === from.id).map((l) => ({ ...l, to: target.id }));
+        other.links = other.links.filter((l) => l.to !== from.id);
+        for (const link of moved) addLink(other, link);
+      }
+      // 結論：まとめた先に無ければ移す。あれば、まとめた先の結論を残す
+      if (target.conclusion === null && from.conclusion !== null) {
+        target.conclusion = from.conclusion;
+        from.conclusion = null;
+      }
+      // 「結論を出して」の頼みは、まとめた先が引き継ぐ（先に頼まれていれば、その時刻を残す）
+      if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
+      from.wantConclusion = null;
+      // 相手に出す文と、論点が対象のメッセージも、まとめた先へ（閉じた論点に残すと、送れず見えない）
+      for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
+      for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
+      from.decided = [];
+      from.flags = [];
+      from.memos = [];
+      from.links = [];
+      from.status = 'closed';
+      from.mergedInto = target.id;
+      const change = `${issueLabel(from)}を${issueLabel(target)}にまとめた`;
+      touch(run, from, change);
+      touch(run, target, change);
+      changes.push(change);
+    }
+    return ok(changes);
+  },
+
+  flag: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    for (const id of op.items) if (!run.s.items[id]) return fail(`確認事項 ${id} がありません`);
+    const issue = found.value;
+    const same = issue.flags.find((f) => f.type === op.type);
+    if (same) {
+      same.note = op.note;
+      same.items = [...op.items];
+    } else issue.flags.push({ type: op.type, note: op.note, items: [...op.items] });
+    const change = `${issueLabel(issue)}に札「${op.type}」を付けた${op.note ? `：${clip(op.note)}` : ''}`;
+    touch(run, issue, change);
+    return ok([change]);
+  },
+
+  unflag: (run, op) => {
+    const found = findIssue(run.s, op.issue, false, run.refs);
+    if (!found.ok) return found;
+    const issue = found.value;
+    if (!issue.flags.some((f) => f.type === op.type)) return fail(`${issue.id} に札「${op.type}」はありません`);
+    issue.flags = issue.flags.filter((f) => f.type !== op.type);
+    const change = `${issueLabel(issue)}の札「${op.type}」を外した`;
+    touch(run, issue, change);
+    return ok([change]);
+  },
+
+  decide: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    const evidence = resolveAll(run, op.evidence);
+    if (!evidence.ok) return evidence;
+    found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
+    const change = `${issueLabel(found.value)}の決まっていることに足した：${quoted(op.text, 40)}`;
+    touch(run, found.value, change);
+    return ok([change]);
+  },
+
+  log: (run, op) => {
+    const found = findIssue(run.s, op.issue, false, run.refs);
+    if (!found.ok) return found;
+    touch(run, found.value, op.text);
+    return ok([`${issueLabel(found.value)}の経緯：${quoted(op.text, 40)}`]);
+  },
+};
+
+export const issueHumanSteps: Pick<HumanSteps, 'rename_issue' | 'set_due' | 'park'> = {
+  rename_issue: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      found.value.title = op.title;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (_s, op) => `${op.issue} の題を${quoted(op.title)}にした`,
+    issue: (_s, op) => op.issue,
+  },
+  set_due: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      found.value.due = op.due;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) =>
+      op.due === null
+        ? `${issueText(s, op.issue)}の期限を外した`
+        : `${issueText(s, op.issue)}の期限を ${op.due} にした`,
+    issue: (_s, op) => op.issue,
+  },
+  park: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const issue = found.value;
+      if ((issue.status === 'parked') === op.parked)
+        return fail(`${issue.id} は${op.parked ? 'もう保留です' : '保留ではありません'}`);
+      issue.status = op.parked ? 'parked' : 'open';
+      issue.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}を${op.parked ? '保留にした' : '保留から戻した'}`,
+    issue: (_s, op) => op.issue,
+  },
+};

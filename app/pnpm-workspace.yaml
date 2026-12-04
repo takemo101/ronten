@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+# lockfile に既にある版だけを、公開からの日数の制限（minimumReleaseAge）から外す（oshiete と同じやり方）
+minimumReleaseAgeExclude:
+  - '@babel/code-frame@7.29.17'
+  - '@babel/helper-validator-identifier@7.29.17'
+  - '@babel/runtime@7.29.17'
+  - lucide-react@1.87.0

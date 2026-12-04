@@ -1,0 +1,226 @@
+// 操作（op）の形：AI の op・人の op・apply の標準入力。
+import { z } from 'zod';
+import { refPattern } from '../ids';
+import {
+  AI_FLAGS,
+  ITEM_KINDS,
+  ITEM_STATUSES,
+  issueIdSchema,
+  itemIdSchema,
+  LINK_TYPES,
+  letterIdSchema,
+  linesSchema,
+  memoIdSchema,
+  ruleIdSchema,
+} from './vocab';
+
+// ---------- 操作（op） ----------
+
+/** AI が書く根拠。lines は省ける（引用から探す） */
+export const evidenceInputSchema = z.object({
+  path: z.string().min(1),
+  lines: z.union([linesSchema, z.number().int().min(1), z.string()]).optional(),
+  quote: z.string().min(1),
+});
+export type EvidenceInput = z.infer<typeof evidenceInputSchema>;
+
+/** 論点・確認事項・回答の参照：既存の ID か、同じ op の列の `@ref` */
+const issueRef = z.string().regex(refPattern('issue'));
+const itemRef = z.string().regex(refPattern('item'));
+const answerRef = z.string().regex(refPattern('answer'));
+const text = z.string().trim().min(1);
+const ref = z.string().regex(/^[\w-]+$/);
+const tagList = z.array(text);
+
+export const aiOpSchema = z.discriminatedUnion('op', [
+  z.object({
+    op: z.literal('add_issue'),
+    ref: ref.optional(),
+    title: text,
+    gist: z.string().optional(),
+    tags: tagList.optional(),
+    due: z.string().nullable().optional(),
+    /** 派生元の回答 */
+    from: answerRef.optional(),
+  }),
+  z.object({
+    op: z.literal('update_issue'),
+    id: issueRef,
+    title: text.optional(),
+    gist: z.string().optional(),
+    /** 置き換える */
+    tags: tagList.optional(),
+    due: z.string().nullable().optional(),
+  }),
+  z.object({ op: z.literal('merge_issues'), from: z.array(issueIdSchema).min(1), into: issueRef }),
+  z.object({
+    op: z.literal('add_item'),
+    ref: ref.optional(),
+    issue: issueRef.nullable().optional(),
+    text,
+    background: z.string().optional(),
+    party: z.string().nullable().optional(),
+    kind: z.enum(ITEM_KINDS).optional(),
+    tags: tagList.optional(),
+    /** 派生元の回答 */
+    from: answerRef.optional(),
+    evidence: z.array(evidenceInputSchema).min(1),
+  }),
+  z.object({
+    op: z.literal('update_item'),
+    id: itemRef,
+    text: text.optional(),
+    background: z.string().optional(),
+    party: z.string().nullable().optional(),
+    kind: z.enum(ITEM_KINDS).optional(),
+    tags: tagList.optional(),
+    evidence: z.array(evidenceInputSchema).min(1).optional(),
+  }),
+  z.object({ op: z.literal('move_item'), id: itemRef, issue: issueRef.nullable() }),
+  z.object({
+    op: z.literal('flag'),
+    issue: issueRef,
+    type: z.enum(AI_FLAGS),
+    note: z.string().default(''),
+    items: z.array(itemIdSchema).default([]),
+  }),
+  z.object({ op: z.literal('unflag'), issue: issueIdSchema, type: z.enum(AI_FLAGS) }),
+  z.object({ op: z.literal('decide'), issue: issueRef, text, evidence: z.array(evidenceInputSchema).min(1) }),
+  z.object({ op: z.literal('draft'), item: itemRef, text }),
+  /** 利用者が会話に貼った、相手の道具の文（Backlog・メールなど）を原文のまま残す。`intake:@ref` で同じ列から引用できる */
+  z.object({ op: z.literal('add_intake'), ref: ref.optional(), label: z.string().default(''), text }),
+  /** 取り込み・資料から、確認事項への回答を抜き出す。quote が回答の原文になる（照合する） */
+  z.object({
+    op: z.literal('record_answer'),
+    ref: ref.optional(),
+    item: itemRef,
+    path: z.string().min(1),
+    lines: z.union([linesSchema, z.number().int().min(1), z.string()]).optional(),
+    quote: text,
+    from: z.string().nullable().optional(),
+    at: z.string().nullable().optional(),
+    ext: z.string().nullable().optional(),
+    /** false：答えになっていない（検討中・ずれている）。回答は残すが、確認事項は未決のまま */
+    settles: z.boolean().default(true),
+  }),
+  /** 回答から足すことが無い：深掘り済みにする */
+  z.object({ op: z.literal('explore'), answer: answerRef, note: text }),
+  z.object({
+    op: z.literal('propose_conclusion'),
+    issue: issueRef,
+    text,
+    why: text,
+    evidence: z.array(evidenceInputSchema).min(1),
+    premises: z.array(issueIdSchema).default([]),
+    risks: z.array(text).default([]),
+  }),
+  z.object({ op: z.literal('link'), issue: issueRef, to: issueRef, type: z.enum(LINK_TYPES), note: text }),
+  z.object({ op: z.literal('reply_memo'), memo: memoIdSchema, text }),
+  z.object({ op: z.literal('write_story'), text }),
+  z.object({ op: z.literal('propose_rule'), text, why: z.string().default('') }),
+  z.object({ op: z.literal('mark_read'), path: z.string().min(1), hash: z.string().min(1) }),
+  z.object({ op: z.literal('log'), issue: issueRef, text }),
+  /**
+   * 画面のベルに出すメッセージ。issue は対象の論点（ベルから飛べ、その論点のやり取りにも出る）。
+   * item は対象の質問（送る前の注意など。その質問の吹き出しの所に出す。issue を省くと質問の論点）
+   */
+  z.object({ op: z.literal('message'), text, issue: issueRef.optional(), item: itemRef.optional() }),
+  /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
+  z.object({ op: z.literal('write_letter'), letter: letterIdSchema, text }),
+]);
+export type AiOp = z.infer<typeof aiOpSchema>;
+
+export const humanOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('rename_issue'), issue: issueIdSchema, title: text }),
+  z.object({ op: z.literal('set_issue_tags'), issue: issueIdSchema, tags: tagList }),
+  z.object({ op: z.literal('set_due'), issue: issueIdSchema, due: z.string().trim().min(1).nullable() }),
+  z.object({ op: z.literal('park'), issue: issueIdSchema, parked: z.boolean() }),
+  z.object({ op: z.literal('set_item_party'), item: itemIdSchema, party: z.string().nullable() }),
+  z.object({ op: z.literal('set_item_status'), item: itemIdSchema, status: z.enum(ITEM_STATUSES) }),
+  z.object({ op: z.literal('set_item_tags'), item: itemIdSchema, tags: tagList }),
+  z.object({ op: z.literal('move_item'), id: itemIdSchema, issue: issueIdSchema.nullable() }),
+  /** 相手に出す質問を、相手の道具へ送った（その確認先の、承認済みでまだ送っていない質問すべて） */
+  z.object({ op: z.literal('mark_sent'), party: text }),
+  /** この質問 1 つを、相手の道具へ送った（論点のルームで、その質問だけを送るとき） */
+  z.object({ op: z.literal('mark_sent_item'), item: itemIdSchema }),
+  /** 送り済みを戻す（押し間違い）。まだ返事が無い質問だけ */
+  z.object({ op: z.literal('unmark_sent_item'), item: itemIdSchema }),
+  /**
+   * 返事を書く：相手から来た返事（社内で決めた答え）を、その確認事項の場所で書く。
+   * 原文のまま取り込み（`T-…`）に残し、その確認事項の回答（`via: 'reply'`）にする。AI が深掘りする
+   */
+  z.object({ op: z.literal('write_reply'), item: itemIdSchema, text }),
+  z.object({ op: z.literal('approve_draft'), item: itemIdSchema }),
+  /**
+   * 質問の案から選ぶ：同じ論点・同じ確認先の質問の案（AI が一度に出した何点か）のうち、相手に聞くものを選ぶ。
+   * 選んだ点は「相手に出す文」（L-…。requested）にまとまり、AI が自然な 1 通の文を書く。
+   * 選ばなかった点は、案のまま残る（あとで選ぶか、1 点ずつ「聞かない」で取り下げる）
+   */
+  z.object({
+    op: z.literal('choose_drafts'),
+    issue: issueIdSchema,
+    party: z.string().nullable(),
+    chosen: z.array(itemIdSchema).min(1),
+  }),
+  z.object({ op: z.literal('reject_draft'), item: itemIdSchema, reason: z.string().optional() }),
+  /**
+   * 別案を頼む：まだ送っていない質問の案（1 点でも 1 通の何点かでも）について、「こうしてほしい」を添えて AI に書き直しを頼む。
+   * 案は rejected（理由に note）になり、AI が digest の「書き直しを頼まれた質問の案」を見て書き直す
+   */
+  z.object({ op: z.literal('ask_redraft'), issue: issueIdSchema, items: z.array(itemIdSchema).min(1), note: text }),
+  z.object({ op: z.literal('edit_draft'), item: itemIdSchema, text }),
+  /** 相手に出す文を OK する */
+  z.object({ op: z.literal('approve_letter'), letter: letterIdSchema }),
+  /** 相手に出す文を直して OK する */
+  z.object({ op: z.literal('edit_letter'), letter: letterIdSchema, text }),
+  /** 相手に出す文の別案を頼む（「こうしてほしい」を添えて） */
+  z.object({ op: z.literal('redraft_letter'), letter: letterIdSchema, note: text }),
+  /** 相手に出す文を送った（入っている質問すべてが返事待ちになる） */
+  z.object({ op: z.literal('mark_letter_sent'), letter: letterIdSchema }),
+  /** 相手に出す文の送り済みを戻す（返事がまだのときだけ） */
+  z.object({ op: z.literal('unmark_letter_sent'), letter: letterIdSchema }),
+  /** 相手に出した文への返事を書く。どの質問が解決したかは、AI が返事を読んで振り分ける */
+  z.object({ op: z.literal('reply_letter'), letter: letterIdSchema, text }),
+  z.object({ op: z.literal('approve_conclusion'), issue: issueIdSchema }),
+  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す。却下・取り消しとは違い、理由は要らない */
+  z.object({ op: z.literal('undo_conclusion'), issue: issueIdSchema }),
+  z.object({ op: z.literal('reject_conclusion'), issue: issueIdSchema, reason: z.string().optional() }),
+  /** 直して確定する */
+  z.object({
+    op: z.literal('edit_conclusion'),
+    issue: issueIdSchema,
+    text,
+    why: z.string().optional(),
+    risks: z.array(text).optional(),
+  }),
+  /** ask: true は AI への問い（AI が reply_memo で答える） */
+  z.object({ op: z.literal('memo'), issue: issueIdSchema, text, ask: z.boolean().default(false) }),
+  /**
+   * 追加で聞く：論点のやり取りから、こちらの問いを足す。item は返す先の確認事項（その確認先と派生元の回答を引き継ぐ）。
+   * 人が書いた問いは、承認済みの質問になり「相手に出す質問」にたまる
+   */
+  z.object({
+    op: z.literal('ask_followup'),
+    issue: issueIdSchema,
+    text,
+    item: itemIdSchema.optional(),
+    party: z.string().nullable().optional(),
+  }),
+  /** 結論を出して：AI に、今ある情報で結論の案を出すよう頼む */
+  z.object({ op: z.literal('request_conclusion'), issue: issueIdSchema }),
+  z.object({ op: z.literal('unlink'), issue: issueIdSchema, to: issueIdSchema, type: z.enum(LINK_TYPES) }),
+  /** 同じ名前のタグがあれば、まとめる */
+  z.object({ op: z.literal('rename_tag'), from: text, to: text }),
+  z.object({ op: z.literal('approve_rule'), rule: ruleIdSchema }),
+  z.object({ op: z.literal('reject_rule'), rule: ruleIdSchema }),
+  z.object({ op: z.literal('retire_rule'), rule: ruleIdSchema }),
+  z.object({ op: z.literal('read_messages') }),
+]);
+export type HumanOp = z.infer<typeof humanOpSchema>;
+
+/** `apply` の標準入力 */
+export const applyInputSchema = z.object({
+  ops: z.array(aiOpSchema).min(1),
+  message: z.string().optional(),
+});
+export type ApplyInput = z.infer<typeof applyInputSchema>;
