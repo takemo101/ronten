@@ -540,7 +540,7 @@ describe('論点のルーム', () => {
       .getAllByRole('listitem')
       .map((li) => li.getAttribute('aria-label'));
     expect(inside).toEqual(['質問 K-0008', '質問 K-0009']);
-    // 操作の行は、最後の案のカードのあと（下端に貼り付く行）
+    // 操作の行は、最後の案のカードのあと
     const bar = group.lastElementChild;
     if (!(bar instanceof HTMLElement)) throw new Error('案のまとまりに操作の行がありません');
     expect(within(bar).getByRole('button', { name: '選んだ 2 点で文を作ってもらう' })).toBeInTheDocument();

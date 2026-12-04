@@ -376,7 +376,7 @@
      操作の行は、まとまりが画面からはみ出す間は一覧の下端に貼り付く（まとまりを抜けたら外れる） */
   .tgroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-2) 0 0 var(--s-3); border-left: 3px solid var(--accent); }
   .tgroup-head { font-size: var(--fs-note); }
-  .tgroup-bar { position: sticky; bottom: 0; z-index: 2; padding: var(--s-2) 0; border-top: 1px solid var(--line); background: var(--paper); }
+  .tgroup-bar { padding: var(--s-2) 0; border-top: 1px solid var(--line); }
   .tgroup-bar .actions { margin: 0; }
   .done summary { cursor: pointer; }
   .done > .tcards { margin-top: var(--s-2); }
