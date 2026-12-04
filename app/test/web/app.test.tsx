@@ -501,16 +501,16 @@ describe('論点のルーム', () => {
     expect(server.ops).toEqual([{ op: 'set_item_party', item: 'K-0008', party: 'ベンダ' }]);
   });
 
-  it('同じ確認先の案が 2 点以上なら、案のカードの左にチェック（既定は全部）と、一覧の頭に細い帯 1 つ。外した点を除いて choose_drafts。全部外すと押せない', async () => {
+  it('同じ確認先の案が 2 点以上なら、案のカードの左にチェック（既定は全部）と、選ぶ操作 1 つ。外した点を除いて choose_drafts。全部外すと押せない', async () => {
     const user = userEvent.setup();
     const { server } = live(
       editQuestions('I-005', (m) => (m.item === 'K-0009' || m.item === 'K-0008' ? { ...m, state: 'proposed' } : m)),
     );
     await openRoom(user, /経費の科目の対応表/);
-    const band = () => within(threads()).getByRole('region', { name: '質問の案 発注元 2 点' });
+    const band = () => within(threads()).getByRole('listitem', { name: '質問の案 発注元 2 点' });
     expect(band()).toHaveTextContent('発注元への質問の案（2 点）');
-    // 案の文は帯に重ねて出さない（カードに 1 回だけ）
-    expect(band()).not.toHaveTextContent('科目を増やす予定');
+    // 案の文はカードに 1 回だけ（見出しに重ねて出さない）
+    expect(within(band()).getAllByText(/科目を増やす予定/)).toHaveLength(1);
     expect(within(band()).getByRole('button', { name: '選んだ 2 点で文を作ってもらう' })).toHaveClass('primary');
     expect(primaries(room())).toHaveLength(1);
     for (const item of ['K-0008', 'K-0009']) {
@@ -527,6 +527,52 @@ describe('論点のルーム', () => {
     await user.click(within(tcard('K-0008')).getByRole('checkbox', { name: 'K-0008 を入れる' }));
     expect(within(band()).getByRole('button', { name: '選んだ 0 点で文を作ってもらう' })).toBeDisabled();
     expect(band()).toHaveTextContent('1 つ以上選んでください');
+  });
+
+  it('案のまとまりは一覧の先頭に、見出し → その案のカード → 選ぶ操作の順で隣り合わせ（操作はまとまりの末尾）', async () => {
+    const user = userEvent.setup();
+    live(editQuestions('I-005', (m) => (m.item === 'K-0009' || m.item === 'K-0008' ? { ...m, state: 'proposed' } : m)));
+    await openRoom(user, /経費の科目の対応表/);
+    const top = within(threads()).getAllByRole('listitem')[0];
+    const group = within(threads()).getByRole('listitem', { name: '質問の案 発注元 2 点' });
+    expect(top).toBe(group);
+    const inside = within(group)
+      .getAllByRole('listitem')
+      .map((li) => li.getAttribute('aria-label'));
+    expect(inside).toEqual(['質問 K-0008', '質問 K-0009']);
+    // 操作の行は、最後の案のカードのあと（下端に貼り付く行）
+    const bar = group.lastElementChild;
+    if (!(bar instanceof HTMLElement)) throw new Error('案のまとまりに操作の行がありません');
+    expect(within(bar).getByRole('button', { name: '選んだ 2 点で文を作ってもらう' })).toBeInTheDocument();
+    expect(tcard('K-0009').compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('並びはいまやること順（案 → 確かめる文 → … → AI が書いている）。済んだ質問は最後に畳み、「答えあり」で絞ると開いて出す', async () => {
+    const user = userEvent.setup();
+    live();
+    await openRoom(user, /交通費の自動計算/);
+    const ids = () =>
+      within(threads())
+        .getAllByRole('listitem')
+        .flatMap((li) => (li.getAttribute('aria-label')?.startsWith('質問 ') ? [li.getAttribute('aria-label')] : []));
+    expect(ids()).toEqual(['質問 K-0003', '質問 K-0016', '質問 K-0017', '質問 K-0005', '質問 K-0004']);
+    const done = () => within(threads()).getByText('済んだ質問（1）').closest('details');
+    expect(done()).not.toHaveAttribute('open');
+    expect(done()).toContainElement(tcard('K-0004'));
+    // 「すべて」の件数は、畳んだものも数える
+    expect(within(threads()).getByRole('button', { name: /^すべて/ })).toHaveTextContent('すべて5');
+    await user.click(within(threads()).getByRole('button', { name: /^答えあり/ }));
+    expect(done()).toHaveAttribute('open');
+    expect(ids()).toEqual(['質問 K-0004']);
+    // 開いたカードは畳まない
+    await user.click(within(threads()).getByRole('button', { name: /^すべて/ }));
+    expect(done()).not.toHaveAttribute('open');
+    await user.click(within(tcard('K-0004')).getByRole('button', { name: /（答えあり）$/ }));
+    expect(within(threads()).queryByText(/^済んだ質問/)).toBeNull();
+    expect(within(tcard('K-0004')).getByRole('button', { name: /（答えあり）$/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('カードはボタン以外の所を押しても開閉する（チェック・コピー・「…」は開閉しない）', async () => {
@@ -565,7 +611,7 @@ describe('論点のルーム', () => {
       editQuestions('I-005', (m) => (m.item === 'K-0009' || m.item === 'K-0008' ? { ...m, state: 'proposed' } : m)),
     );
     await openRoom(user, /経費の科目の対応表/);
-    const band = within(threads()).getByRole('region', { name: '質問の案 発注元 2 点' });
+    const band = within(threads()).getByRole('listitem', { name: '質問の案 発注元 2 点' });
     await user.click(within(tcard('K-0009')).getByRole('checkbox', { name: 'K-0009 を入れる' }));
     await user.click(within(band).getByRole('button', { name: '別案を頼む' }));
     const form = within(band).getByRole('form', { name: '別案を頼む' });
@@ -814,9 +860,8 @@ describe('論点のルーム', () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await openRoom(user, /申請の承認経路/);
-    const title = within(tcard('K-0001')).getByRole('button', { expanded: false });
-    await user.click(title);
-    expect(title).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(tcard('K-0001')).getByRole('button', { expanded: false }));
+    expect(within(tcard('K-0001')).getByRole('button', { expanded: true })).toBeInTheDocument();
     const q = tcard('K-0001');
     expect(q).toHaveTextContent('✓ 送った');
     const reply = within(q).getByRole('listitem', { name: '返事 A-0001' });
@@ -1528,7 +1573,7 @@ describe('決める操作を戻せる', () => {
       },
     });
     await openRoom(user, /経費の科目の対応表/);
-    expect(within(threads()).getByRole('region', { name: '質問の案 発注元 2 点' })).toHaveTextContent(
+    expect(within(threads()).getByRole('listitem', { name: '質問の案 発注元 2 点' })).toHaveTextContent(
       '残りの案（2 点）',
     );
   });

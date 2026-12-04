@@ -358,12 +358,12 @@
   .ccard .actions { margin-top: var(--s-1); }
   .decided-list { margin: 0; padding-left: 1.2em; list-style: disc; font-size: var(--fs-note); line-height: 1.7; }
   /* 聞くこと：絞り込みの札と、質問 1 つ＝スレッド 1 つのカード */
-  .threads { display: grid; gap: var(--s-3); }
+  .threads { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
   .threads-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
   .threads-head .part-h { margin: 0; }
   .thread-filter { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; border: 0; min-width: 0; }
-  .tcards { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
-  .tcard { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); cursor: pointer; }
+  .tcards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  .tcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); cursor: pointer; }
   .tcard .tbody, .tcard form { cursor: auto; }
   .tcard[data-open] { border-color: var(--line-strong); box-shadow: var(--shadow-float); }
   .tcard[data-status="dropped"] { background: none; }
@@ -372,11 +372,14 @@
   .tcard-head { display: flex; align-items: flex-start; gap: var(--s-2); min-width: 0; }
   .tcard-check { display: flex; flex: none; align-items: center; height: calc(var(--fs-body) * 1.65 + 4px); cursor: pointer; }
   .tcard-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-  /* 同じ確認先の案（2 点以上）：一覧の頭の細い帯。選ぶのはカードの左のチェック */
-  .drafts-band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border-left: 3px solid var(--accent); border-radius: var(--r-s); background: var(--sunken); }
-  .drafts-band-text { flex: 1 1 240px; min-width: 0; font-size: var(--fs-note); }
-  .drafts-band .actions { margin: 0; }
-  .drafts-band .sub-form { flex: 1 1 100%; }
+  /* 同じ確認先の案（2 点以上）のまとまり：見出し → 案のカード（左にチェック）→ 選ぶ操作。
+     操作の行は、まとまりが画面からはみ出す間は一覧の下端に貼り付く（まとまりを抜けたら外れる） */
+  .tgroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-2) 0 0 var(--s-3); border-left: 3px solid var(--accent); }
+  .tgroup-head { font-size: var(--fs-note); }
+  .tgroup-bar { position: sticky; bottom: 0; z-index: 2; padding: var(--s-2) 0; border-top: 1px solid var(--line); background: var(--paper); }
+  .tgroup-bar .actions { margin: 0; }
+  .done summary { cursor: pointer; }
+  .done > .tcards { margin-top: var(--s-2); }
   .tcard-title { flex: 1 1 auto; min-width: 0; padding: 2px 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); line-height: 1.65; text-align: left; }
   .tcard-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .tcard[data-open] .tcard-text { display: block; }
@@ -391,11 +394,11 @@
   .tstate[data-status="draft"] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 600; }
   .tstate[data-status="answered"] { color: var(--ink); }
   .tstate[data-status="dropped"] { color: var(--ink-3); background: none; }
-  .tbody { display: grid; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-  .tlog { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  .tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+  .tlog { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
   .tlog-sent { color: var(--ink-2); }
-  .tlog-reply { display: grid; gap: 2px; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line-strong); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--sunken); }
-  .tlog-ask { display: grid; gap: 2px; padding: var(--s-2) var(--s-3); border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
+  .tlog-reply { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line-strong); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--sunken); }
+  .tlog-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--s-2) var(--s-3); border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
   .add-question { justify-self: start; text-decoration: none; }
   .deleted summary, .history summary { cursor: pointer; }
   .deleted-list { display: grid; gap: var(--s-1); margin: var(--s-2) 0 0; padding: 0; list-style: none; }
