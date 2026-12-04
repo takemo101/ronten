@@ -8,14 +8,14 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 | 文書 | 役割 |
 |---|---|
 | [SPEC.md](SPEC.md) | **製品要件の入口**：位置づけ・用語・機能要件（F-ID と状態）・非機能要件・対象外・未決事項・利用者の判断。技術の詳細は持たない |
-| [docs/design.md](docs/design.md) | **契約の正本**（構成・置き場・op・view・CLI・HTTP）。形の定義は `app/src/shared/model/`（`config`・`state`・`ops`・`view`・`vocab`） |
+| [docs/design.md](docs/design.md) | **契約の正本**（構成・置き場・段階と次の一手・op・view・digest・書き出し・画面の構成・HTTP・CLI）。形の定義は `app/src/shared/model/`（`config`・`state`・`ops`・`view`・`vocab`） |
 | [docs/design-principles.md](docs/design-principles.md) | **設計原則**（製品の土台と、okite-ai から選んだもの）と用語（ユビキタス言語） |
-| [docs/decisions.md](docs/decisions.md) | 判断の記録（なぜそうしたか・採らなかった案・未実装の機能の形の案・進める順番） |
+| [docs/decisions.md](docs/decisions.md) | 判断の記録（なぜそうしたか・採らなかった案・その後の変更・まだ採っていないもの） |
 | [skills/ronten/SKILL.md](skills/ronten/SKILL.md) と `references/` | エージェントが `/ronten` で読む手順。**コードの一部**（下の「進め方」） |
 | [README.md](README.md) | 利用者向けの説明。本書は作業規約であり、製品仕様の複製ではない |
 
 - 作業の前に、要件は SPEC.md、契約は依頼に関わる `docs/design.md` の節、そして `docs/design-principles.md` の該当の節を読む。
-- **要件は SPEC.md に置く。** 振る舞いを変えたら、SPEC.md の該当の行（と状態）と `docs/design.md` を同じ変更で直す。**F-ID は再利用しない**。仕様に関わる利用者の判断は、SPEC.md §8 と `docs/decisions.md` に残す。未実装の案（decisions.md の「形」）を、今ある仕様として扱わない。
+- **要件は SPEC.md に置く。** 振る舞いを変えたら、SPEC.md の該当の行（と状態）と `docs/design.md` を同じ変更で直す。**F-ID は再利用しない**。仕様に関わる利用者の判断は、SPEC.md §8 と `docs/decisions.md` に残す。古い判断は消さず、その節に「その後」を書き足す。decisions.md の「まだ採っていないもの」を、今ある仕様として扱わない。
 - 文書を足す・動かす・消すときは、`docs/README.md` の索引と参照元のリンクを直す。存在しない文書へ案内しない。
 
 ## 書く場所は 1 か所
@@ -25,11 +25,12 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 | 書くもの | 書く場所 |
 |---|---|
 | 要件（何ができるか）・未決事項・利用者の判断 | `SPEC.md` |
-| 形・op・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 3`）を上げ、移行を `app/src/store/repository.ts` の `upgradeState` の 1 か所に置き、`app/test/fixtures/` に前の版の実物（`state-v2.json` など）を足す**（設計原則 7） |
+| 形・op・画面の構成・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 3`）を上げ、移行を `app/src/store/repository.ts` の `upgradeState` の 1 か所に置き、`app/test/fixtures/` に前の版の実物（`state-v2.json` など）を足す**（設計原則 7） |
 | 設計の理由・採らなかった案 | `docs/decisions.md`（原則と違う判断をしたときも、ここに理由） |
 | 設計原則・用語 | `docs/design-principles.md` |
 | AI への手順・CLI の使い方 | `skills/ronten/SKILL.md`・`references/` |
 | 利用者向けの説明 | `README.md` |
+| 配布（各エージェントのプラグイン） | `plugin.json`（omp・grok・agy）・`.claude-plugin/`（Claude Code。版を書かない）・`.agents/plugins/`（codex）・`package.json` の `pi`。版は `package.json` と `plugin.json` で同じ。中身は `skills/ronten/` 1 つ（`app/test/plugin.test.ts`） |
 
 ## 作業開始と実施権限
 
@@ -41,11 +42,11 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 
 ## 進め方
 
-- 作業の単位を、利用者に見える成果と確かめ方で決める。文書の量・部品の数を完成の基準にしない。`docs/decisions.md` の「進める順番」に沿う。
+- 作業の単位を、利用者に見える成果と確かめ方で決める。文書の量・部品の数を完成の基準にしない。未決は SPEC.md §7、まだ採っていないものは `docs/decisions.md` の判断 16 の末尾を見る。
 - 依頼の範囲の、最小で安全な端から端までの道を早く確かめる。実際のブラウザ・エージェントでしか確かめられないことは、一時のプロジェクトと作り物の資料で小さく試す。
 - 調べて分かることは自分で確かめる。決めることが要るなら選ぶ形で聞き、選んだことを聞き直さない。
 - **YAGNI**。頼まれていない機能・抽象化・互換の道・将来への備えを足さない。
-- **SKILL.md はコードの一部**。CLI の入出力・op・待ち方を変えたら、同じ変更で SKILL.md と `references/` を直し、そこに書いた入力が実際に通るかを流して確かめる。
+- **SKILL.md はコードの一部**。CLI の入出力・op・待ち方・画面のボタンの言葉を変えたら、同じ変更で SKILL.md と `references/` を直し、そこに書いた入力が実際に通るかを流して確かめる。`references/` のファイルを足す・消すときは、SKILL.md の「補助ファイル」の表も直す（`app/test/plugin.test.ts` が確かめる）。
 
 ## mikan flow
 
@@ -57,7 +58,7 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 
 ## Git
 
-- **commit・push・PR は、利用者の依頼があるときだけ**。運用は oshiete と同じにする（書き込みは GitButler の `but`、変更ごとの branch、`main` へ直接 commit しない）。まだ GitButler の設定・最初のコミット・リモートは無い。作るのは利用者の依頼があるときだけ。
+- **commit・push・PR は、利用者の依頼があるときだけ**。運用は oshiete と同じにする（書き込みは GitButler の `but`、変更ごとの branch、`main` へ直接 commit しない）。リモートは GitHub の `takemo101/ronten`（`main` へは PR で入れる）。このリポジトリの GitButler の設定はまだ無い。作るのは利用者の依頼があるときだけ。
 - コミットは、利用者に見える 1 つの変更。メッセージの 1 行目に何を・なぜ（`feat:`・`fix:`・`docs:`・`chore:`）。関係の無い変更を混ぜない。
 - 秘密・個人の情報・実際の案件の内容をコミットしない（コミットの前に確かめる）。
 
@@ -89,7 +90,8 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 - 変える前に、期待する結果と確かめる対象を決める。変えたあとは、実際に使われる道を動かして観測する。コードを読んだだけで、動いたと言わない。
 - ソースでの確認・コマンドでの確認・ブラウザでの確認・人の確認を区別する。確かめていないことを、推測で合格にしない。**実際のエージェントで `/ronten` を通すこと、実際の顧客の表・Backlog の書き出しでの取り込みは、人の確認が要る**。
 - 検証は一時のプロジェクト（`--root /tmp/…`）で行い、終わったらサーバーを止めて消す。
-- 変えたあとは `pnpm test`・`pnpm typecheck`・`pnpm lint`。**画面を変えたら、`pnpm build` のあとに `pnpm test:e2e`**。
+- 変えたあとは `pnpm test`・`pnpm typecheck`・`pnpm lint`。**画面を変えたら、`pnpm build` のあとに `pnpm test:e2e`**。1 つのテストだけ流すときは `cd app && node_modules/.bin/vitest run test/<ファイル>`（例：配布のマニフェスト・SKILL.md の補助ファイルの案内は `test/plugin.test.ts`）。
+- 流した日と結果（vitest のファイル数・件数、e2e を流したか）は SPEC.md §6 に残す。
 - 足すテストは、状態の遷移・境界・失敗・安全（合言葉・失敗したら何も書かない）・後方互換（前の版の状態を読める）など、利用者に見える不具合を捕まえるものにする。配線・文言の写しだけを固定するテストは置かない。
 
 ## コマンド（リポジトリのルートで）

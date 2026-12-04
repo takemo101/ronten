@@ -2,7 +2,7 @@
   "name": "ronten",
   "version": "0.1.0",
   "private": true,
-  "description": "プロジェクトの資料から論点と確認事項を洗い出し、人と AI の往復で育てる課題管理スキル",
+  "description": "資料と相手との質疑から論点と確認事項を根拠つきで洗い出し、返事を取り込んで深掘りし、結論の案を人が確定してナレッジに育てるスキル",
   "keywords": ["pi-package"],
   "pi": {
     "skills": ["./skills"]
