@@ -2,12 +2,12 @@
 // 領域ごとの適用は、op の種類 → 適用の表（AiSteps・HumanSteps）にし、型で網羅させる。
 // 参照の引き方は refs.ts、変更の文の部品は changes.ts。
 import { ANSWER_ID, INTAKE_ID } from '../ids';
-import type { AiOp, Evidence, EvidenceInput, HumanOp, Issue, Item, State } from '../model';
+import type { AiOp, Evidence, EvidenceInput, HumanOp, Issue, Item, Letter, State } from '../model';
 import { fail, ok, type Result } from '../result';
 import { knownTags, mergeTags } from '../tags';
 import { answerPath, intakePath, parseVirtualPath, resolveVirtual } from '../virtual';
 import type { AiApplyContext, HumanApplyContext } from './context';
-import { issueOfItem, mustIssue, realId } from './refs';
+import { issueOfItem, mustIssue, mustItem, realId } from './refs';
 
 /** 1 つの op の結果：変更の文 */
 export type Step = Result<string[], string>;
@@ -103,6 +103,31 @@ export function touchItem(run: AiRun, item: Item, text: string): void {
 export function touchByHuman(run: HumanRun, issue: string | null, ...touched: readonly { updated: string }[]): void {
   for (const t of touched) t.updated = run.ctx.now;
   if (issue !== null) mustIssue(run.s, issue).updated = run.ctx.now;
+}
+
+/** 人が質問を相手に送った：送った時刻を付けて「返事待ち」にする */
+export function markAsked(run: HumanRun, item: Item): void {
+  item.askedAt = run.ctx.now;
+  item.status = 'asking';
+  touchByHuman(run, item.issue, item);
+}
+
+/** 送り済みを戻した：まだ送っていない案に戻す */
+export function unmarkAsked(run: HumanRun, item: Item): void {
+  item.askedAt = null;
+  item.status = 'open';
+  touchByHuman(run, item.issue, item);
+}
+
+/** 人が相手に出す文を送った：入れた質問のうち、未決の案だけを返事待ちにする */
+export function sendLetter(run: HumanRun, letter: Letter): void {
+  letter.state = 'sent';
+  letter.askedAt = run.ctx.now;
+  touchByHuman(run, letter.issue, letter);
+  for (const id of letter.items) {
+    const item = mustItem(run.s, id);
+    if (item.status === 'open') markAsked(run, item);
+  }
 }
 
 export function moveItem(s: State, item: Item, to: Issue | null, now: string): void {

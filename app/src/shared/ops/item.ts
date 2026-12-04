@@ -1,6 +1,6 @@
 // 確認事項の op：足す・直す・移す・質問の案・確認先・状態。
 
-import { answersOf, latestAnswer } from '../answers';
+import { addItem, answersOf, latestAnswer } from '../answers';
 import { byId, itemId } from '../ids';
 import { STATUS_LABELS } from '../labels';
 import { fail, ok } from '../result';
@@ -11,13 +11,16 @@ import { defineRef, findAnswer, findIssue, findItem, issueOfItem, itemIssueId, m
 import {
   type AiSteps,
   type HumanSteps,
+  markAsked,
   moveItem,
   partyOf,
   replaceTags,
   resolveAll,
+  sendLetter,
   touch,
   touchByHuman,
   touchItem,
+  unmarkAsked,
 } from './run';
 
 export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item' | 'draft'> = {
@@ -31,31 +34,25 @@ export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item'
     if (!from.ok) return from;
     const evidence = resolveAll(run, op.evidence);
     if (!evidence.ok) return evidence;
-    const id = itemId(s.seq.item + 1);
-    const ref = defineRef(run.refs, op.ref, id);
+    const ref = defineRef(run.refs, op.ref, itemId(s.seq.item + 1));
     if (!ref.ok) return ref;
-    s.seq.item += 1;
-    s.items[id] = {
-      id,
-      issue: issue.value ? issue.value.id : null,
-      text: op.text,
-      background: op.background ?? '',
-      party: party.value ?? null,
-      kind: op.kind ?? 'question',
-      status: 'open',
-      tags: replaceTags(s, op.tags ?? []),
-      evidence: evidence.value,
-      origin: { type: 'extracted', ref: null },
-      // 派生した確認事項は、元の回答の相手の道具の参照を引き継ぐ（相手の同じスレッドへ返せる）
-      ext: from.value ? from.value.ext : null,
-      from: from.value ? from.value.id : null,
-      draft: null,
-      askedAt: null,
-      letter: null,
-      hidden: false,
-      created: ctx.now,
-      updated: ctx.now,
-    };
+    const { id } = addItem(
+      s,
+      {
+        issue: issue.value ? issue.value.id : null,
+        text: op.text,
+        background: op.background ?? '',
+        party: party.value ?? null,
+        kind: op.kind ?? 'question',
+        tags: replaceTags(s, op.tags ?? []),
+        evidence: evidence.value,
+        origin: { type: 'extracted', ref: null },
+        // 派生した確認事項は、元の回答の相手の道具の参照を引き継ぐ（相手の同じスレッドへ返せる）
+        ext: from.value ? from.value.ext : null,
+        from: from.value ? from.value.id : null,
+      },
+      ctx.now,
+    );
     // 派生を出した回答は、深掘り済み
     if (from.value) from.value.explored = true;
     const change = `${id}${quoted(op.text, 40)}を${placeLabel(issue.value)}に足した${from.value ? `（${from.value.id} から）` : ''}`;
@@ -152,28 +149,23 @@ export const itemHumanSteps: Pick<
       if (!party.ok) return party;
       // 返す先の質問の、いちばん新しい返事から生まれた問いにする（根拠はその返事の全文）
       const from = parent.value ? latestAnswer(answersOf(s, parent.value.id)) : undefined;
-      s.seq.item += 1;
-      const id = itemId(s.seq.item);
-      s.items[id] = {
-        id,
-        issue: issue.value.id,
-        text: op.text,
-        background: '',
-        party: party.value ?? null,
-        kind: 'question',
-        status: 'open',
-        tags: [...(parent.value?.tags ?? [])],
-        evidence: from ? [wholeTextEvidence(answerPath(from.id), from.text)] : [],
-        origin: { type: 'written', ref: null },
-        ext: parent.value?.ext ?? null,
-        from: from?.id ?? null,
-        draft: { text: op.text, state: 'approved', by: 'human' },
-        askedAt: null,
-        letter: null,
-        hidden: false,
-        created: ctx.now,
-        updated: ctx.now,
-      };
+      addItem(
+        s,
+        {
+          issue: issue.value.id,
+          text: op.text,
+          background: '',
+          party: party.value ?? null,
+          kind: 'question',
+          tags: [...(parent.value?.tags ?? [])],
+          evidence: from ? [wholeTextEvidence(answerPath(from.id), from.text)] : [],
+          origin: { type: 'written', ref: null },
+          ext: parent.value?.ext ?? null,
+          from: from?.id ?? null,
+          draft: { text: op.text, state: 'approved', by: 'human' },
+        },
+        ctx.now,
+      );
       if (from) from.explored = true;
       issue.value.updated = ctx.now;
       return ok(null);
@@ -189,29 +181,17 @@ export const itemHumanSteps: Pick<
   },
   mark_sent: {
     // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「返事待ち」にする
-    apply: ({ s, ctx }, op) => {
+    apply: (run, op) => {
+      const { s, ctx } = run;
       const party = ctx.normalizeParty(op.party);
       if (!party.ok) return party;
       if (!isOutside(party.value, ctx.internalParty))
         return fail(`${party.value}の質問は相手に送りません（社内で決める）`);
       // 確認先の OK 済みの「相手に出す文」も、まとめて送ったことにする（入っている質問も返事待ちに）
       const { items, letters } = unsentFor(s, party.value, ctx.internalParty);
-      const unsent = [...items];
-      if (unsent.length === 0 && letters.length === 0) return fail(`${party.value}に送る、承認済みの質問がありません`);
-      for (const l of letters) {
-        l.state = 'sent';
-        l.askedAt = ctx.now;
-        l.updated = ctx.now;
-        for (const id of l.items) {
-          const item = mustItem(s, id);
-          if (item.status === 'open') unsent.push(item);
-        }
-      }
-      for (const item of unsent) {
-        item.askedAt = ctx.now;
-        item.status = 'asking';
-        touchByHuman({ s, ctx }, item.issue, item);
-      }
+      if (items.length === 0 && letters.length === 0) return fail(`${party.value}に送る、承認済みの質問がありません`);
+      for (const l of letters) sendLetter(run, l);
+      for (const item of items) markAsked(run, item);
       return ok(null);
     },
     // 適用した時刻（at）に送ったものを引く（確認先の別名で押しても、送った質問を取り違えない）
@@ -225,18 +205,16 @@ export const itemHumanSteps: Pick<
   },
   mark_sent_item: {
     // 論点のルームで、その質問 1 つだけを送った
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
+    apply: (run, op) => {
+      const found = findItem(run.s, op.item);
       if (!found.ok) return found;
       const item = found.value;
       if (item.draft?.state !== 'approved' || !isNotSent(item))
         return fail(`${op.item} は、承認済みでまだ送っていない質問ではありません`);
       if (item.letter !== null) return fail(`${op.item} は相手に出す文 ${item.letter} で送ります`);
-      if (!isOutside(item.party, ctx.internalParty))
+      if (!isOutside(item.party, run.ctx.internalParty))
         return fail(`${op.item} は相手に送る質問ではありません（確認先が${item.party ?? '空'}）`);
-      item.askedAt = ctx.now;
-      item.status = 'asking';
-      touchByHuman({ s, ctx }, item.issue, item);
+      markAsked(run, item);
       return ok(null);
     },
     describe: (s, op) => {
@@ -247,15 +225,13 @@ export const itemHumanSteps: Pick<
   },
   unmark_sent_item: {
     // 送り済みを戻す（押し間違い）。返事が来たあとは戻さない（返事の記録と食い違うため）
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
+    apply: (run, op) => {
+      const found = findItem(run.s, op.item);
       if (!found.ok) return found;
       const item = found.value;
       if (item.askedAt === null || item.status !== 'asking')
         return fail(`${op.item} は、返事待ちの送り済みの質問ではありません`);
-      item.askedAt = null;
-      item.status = 'open';
-      touchByHuman({ s, ctx }, item.issue, item);
+      unmarkAsked(run, item);
       return ok(null);
     },
     describe: (_s, op) => `${op.item} の送り済みを戻した（まだ送っていない）`,

@@ -1,5 +1,6 @@
 // live の画面とサーバーの通信（`/api/state`・`/api/op`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
 import type { HumanOp, View } from '../shared/model';
+import { isView } from './boot';
 
 /** どの呼び出しも、成功すれば新しい view を返す。`offline` はサーバーにつながらない（画面のサーバーが止まっている） */
 export type Reply =
@@ -49,10 +50,6 @@ async function call(url: string, payload: unknown, pick: (body: unknown) => unkn
   const view = pick(body);
   if (!isView(view)) return { ok: false, error: 'サーバーの応答の形が違います' };
   return { ok: true, view };
-}
-
-function isView(raw: unknown): raw is View {
-  return typeof raw === 'object' && raw !== null && 'issues' in raw && Array.isArray(raw.issues);
 }
 
 /** `{ok: false, errors: [...]}` の errors を 1 行に（文字列か、message を持つもの） */

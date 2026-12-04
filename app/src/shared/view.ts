@@ -8,20 +8,9 @@ import { byId } from './ids';
 import { clip } from './labels';
 import { linkIndex } from './links';
 import { plainOf } from './markdown';
-import {
-  type Answer,
-  type Config,
-  FLAG_LABELS,
-  type Item,
-  type RoundRecord,
-  type State,
-  type View,
-  type ViewIssue,
-  type ViewItem,
-  type ViewTodo,
-} from './model';
+import type { Answer, Config, Item, RoundRecord, State, View, ViewIssue, ViewItem, ViewTodo } from './model';
 import { partyNames } from './party';
-import { autoFlagsOf, DAY_MS, itemAutoFlags, progressOf } from './progress';
+import { DAY_MS, issueFlags, itemAutoFlags, progressOf } from './progress';
 import { isNotSent, isPending, unsentFor } from './sending';
 import { countSources } from './sources';
 import { countTags } from './tags';
@@ -37,21 +26,23 @@ export interface ViewOptions {
   readonly aiLive?: boolean;
 }
 
-const RECENT_ROUNDS = 30;
+/** 画面の「最近の変化」に出す往復の数 */
+export const RECENT_ROUNDS = 30;
 
-function toViewItem(item: Item, answers: readonly Answer[]): ViewItem {
+function toViewItem(item: Item, answers: readonly Answer[], autoFlags: ViewItem['autoFlags']): ViewItem {
   const { created: _created, ...rest } = item;
-  return { ...rest, autoFlags: itemAutoFlags(item, answers), answers };
+  return { ...rest, autoFlags, answers };
 }
 
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
   const now = Date.parse(opts.now);
   const answersByItem = answerIndex(state);
-  const itemsByIssue = new Map<string | null, ViewItem[]>();
+  // 論点 → 確認事項とその回答（ID の順。null は未分類）
+  const partsByIssue = new Map<string | null, { item: Item; answers: Answer[] }[]>();
   for (const item of Object.values(state.items).sort(byId)) {
-    const list = itemsByIssue.get(item.issue) ?? [];
-    list.push(toViewItem(item, answersByItem.get(item.id) ?? []));
-    itemsByIssue.set(item.issue, list);
+    const list = partsByIssue.get(item.issue) ?? [];
+    list.push({ item, answers: answersByItem.get(item.id) ?? [] });
+    partsByIssue.set(item.issue, list);
   }
   const links = linkIndex(state);
   const issues: ViewIssue[] = Object.values(state.issues)
@@ -59,26 +50,26 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .sort(byId)
     .map((issue) => {
       const { created: _created, flags, links: _links, ...rest } = issue;
-      const items = itemsByIssue.get(issue.id) ?? [];
+      const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
+      const autoFlags = issueFlags(issue, parts, progress, config.staleDays, now);
+      const items = parts.map(({ item, answers }) => toViewItem(item, answers, autoFlags.items.get(item.id) ?? []));
       return {
         ...rest,
         flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
-        autoFlags: autoFlagsOf(issue, { items, progress, staleDays: config.staleDays, now }),
+        autoFlags: autoFlags.issue,
         items,
         phase: progress.phase,
         turn: progress.turn,
         next: progress.next,
         links: links.get(issue.id) ?? [],
-        counts: {
-          open: items.filter((i) => isPending(i.status)).length,
-          total: items.length,
-          unexplored: items.reduce((n, i) => n + unexplored(i.answers).length, 0),
-        },
+        counts: { unexplored: items.reduce((n, i) => n + unexplored(i.answers).length, 0) },
         timeline: buildTimeline(state, issue),
       };
     });
-  const unassigned = itemsByIssue.get(null) ?? [];
+  const unassigned = (partsByIssue.get(null) ?? []).map(({ item, answers }) =>
+    toViewItem(item, answers, itemAutoFlags(item, answers)),
+  );
   const rules = Object.values(state.rules).sort(byId);
   // 相手に出す質問：承認済みで、まだ送っていない質問か、OK 済みの「相手に出す文」がある確認先ごと（中身は export と同じ関数）
   const outboxParties = new Set([
@@ -105,7 +96,6 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     generatedAt: opts.now,
     parties: partyNames(config),
     internalParty: config.internalParty,
-    flagLabels: FLAG_LABELS,
     story: state.story,
     storyBehind: state.story === null ? 0 : Math.max(0, state.seq.round - state.story.round),
     sources: countSources(state),

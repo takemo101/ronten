@@ -138,7 +138,7 @@
   .jump { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-1) var(--s-2); padding: 0; border: 0; background: none; color: var(--ink); font-size: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
   .jump:hover { text-decoration-color: currentColor; }
   /* 文の中の ID のリンク：文と同じ行に流す（題のあとに ID を小さく） */
-  .jump-inline { display: inline; line-height: inherit; }
+  .jump-inline { display: inline; line-height: inherit; cursor: pointer; }
   .jump-inline .id { margin-left: 2px; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
 
@@ -647,7 +647,26 @@
   .word-list > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--s-3); }
   .word-list dt { font-weight: 600; }
   .word-list dd { margin: 0; color: var(--ink-2); font-size: var(--fs-note); }
-  .message-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+  /* ベルのメッセージ：新しいものは左に藍の線。頭（どの論点の話か・日時）を押すと開閉、閉じている間は本文の頭 1 行 */
+  .msg-group { display: grid; gap: var(--s-2); }
+  .msg-group-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); }
+  .msg-group .part-h { margin: 0; }
+  .message-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+  .msg { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+  .msg[data-new] { border-left: 3px solid var(--accent); }
+  .msg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-2); min-height: 44px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); border-radius: var(--r-m); list-style: none; }
+  .msg-head::-webkit-details-marker { display: none; }
+  .msg-head:hover { background: var(--hover); }
+  .msg-chev { align-self: center; color: var(--ink-3); transition: transform var(--t) var(--ease); }
+  details[open] > .msg-head .msg-chev { transform: rotate(90deg); }
+  .msg-about { font-weight: 600; overflow-wrap: anywhere; }
+  .msg-at { font-size: var(--fs-note); color: var(--ink-2); white-space: nowrap; }
+  .msg-preview { grid-column: 2 / -1; overflow: hidden; font-size: var(--fs-note); color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+  .msg-body { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-1) var(--s-4) var(--s-4); }
+  .msg-body > .md { justify-self: stretch; }
+  /* ID（K-0021）は途中で折らない */
+  .msg-body .id { white-space: nowrap; }
+  .recent-new { margin: 0 0 0 var(--s-2); }
   .tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 
   /* 下に重ねて出すもの：エラー・「元に戻す」 */

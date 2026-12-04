@@ -1,8 +1,7 @@
 // 既存の確認一覧（表）の取り込み：`origin.ref` が同じ確認事項は文と状態を直し、無ければ未分類で足す。
 // 回答の列は回答（`via: 'table'`）にする。表から来た最新の回答と文が違えば（無ければ）、上書きせずに足す。
 
-import { addAnswer, answersOf, latestAnswer } from './answers';
-import { itemId } from './ids';
+import { addAnswer, addItem, answersOf, latestAnswer } from './answers';
 import { clip } from './labels';
 import type { Evidence, Item, ItemStatus, State } from './model';
 import type { Applied } from './ops/context';
@@ -42,8 +41,6 @@ function addTableAnswer(s: State, item: Item, row: ImportedRow, now: string): st
     via: 'table',
     evidence: row.evidence,
     ext: row.ext,
-    explored: false,
-    exploredNote: '',
     recorded: now,
   });
   if (row.status !== undefined) item.status = status;
@@ -67,32 +64,29 @@ export function applyImportedRows(state: State, rows: readonly ImportedRow[], no
     const sameId = row.ronten ? s.items[row.ronten] : undefined;
     const found = byRef.get(row.ref) ?? sameId;
     if (!found) {
-      s.seq.item += 1;
-      const id = itemId(s.seq.item);
-      const item: Item = {
-        id,
-        issue: null,
-        text: row.text,
-        background: row.background ?? '',
-        party: row.party ?? null,
-        kind: 'question',
-        status: row.status ?? 'open',
-        tags: [],
-        evidence: [row.evidence],
-        origin: { type: 'imported', ref: row.ref },
-        ext: row.ext,
-        from: null,
-        draft: null,
-        // 相手の台帳にある質問は、もう相手に届いている
-        askedAt: now,
-        letter: null,
-        hidden: false,
-        created: now,
-        updated: now,
-      };
-      s.items[id] = item;
+      const item = addItem(
+        s,
+        {
+          issue: null,
+          text: row.text,
+          background: row.background ?? '',
+          party: row.party ?? null,
+          kind: 'question',
+          status: row.status,
+          tags: [],
+          evidence: [row.evidence],
+          origin: { type: 'imported', ref: row.ref },
+          ext: row.ext,
+          from: null,
+          // 相手の台帳にある質問は、もう相手に届いている
+          askedAt: now,
+        },
+        now,
+      );
       const answer = addTableAnswer(s, item, row, now);
-      changes.push(`${id}「${clip(row.text)}」を表から取り込んだ（${row.ref}${answer ? `・回答 ${answer}` : ''}）`);
+      changes.push(
+        `${item.id}「${clip(row.text)}」を表から取り込んだ（${row.ref}${answer ? `・回答 ${answer}` : ''}）`,
+      );
       continue;
     }
     const item = found;

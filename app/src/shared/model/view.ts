@@ -37,9 +37,6 @@ export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links'> {
   readonly next: string;
   readonly links: readonly ViewLink[];
   readonly counts: {
-    /** 未決（open・asking）の確認事項 */
-    readonly open: number;
-    readonly total: number;
     /** 深掘りしていない回答 */
     readonly unexplored: number;
   };
@@ -107,7 +104,7 @@ export type ViewMessage =
       readonly decidedAt: string | null;
     }
   /** 人が「結論を出して」と頼んだ（まだ案が出ていない） */
-  | { readonly kind: 'request'; readonly at: string; readonly side: 'me' }
+  | { readonly kind: 'want_conclusion'; readonly at: string; readonly side: 'me' }
   /** AI のメッセージ（この論点が対象のもの）。item があれば、その質問への注意（送る前に など） */
   | {
       readonly kind: 'message';
@@ -187,7 +184,6 @@ export interface View {
   readonly generatedAt: string;
   readonly parties: readonly string[];
   readonly internalParty: string;
-  readonly flagLabels: Readonly<Record<FlagType, string>>;
   readonly story: Story | null;
   /** あらすじを書いたあとの往復の数（0 なら最新。多いほど、あらすじが古い） */
   readonly storyBehind: number;

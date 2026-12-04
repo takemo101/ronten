@@ -3,10 +3,12 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { HumanOp, View } from '../shared/model';
 import type { Reply, RontenApi } from './api';
-import { type KnowledgeFilter, NO_KNOWLEDGE_FILTER, NO_ROOM_FILTER, type RoomFilter, sameTag } from './derive';
+import { type KnowledgeFilter, NO_KNOWLEDGE_FILTER } from './knowledge';
 import type { KnowledgeView, KnowledgeViewMemory, LayoutMemory, SideLayout } from './layout';
 import type { ResumeMemory } from './resume';
+import { NO_ROOM_FILTER, type RoomFilter } from './rooms';
 import type { FirstVisit, SeenRounds } from './seen';
+import { sameTag } from './tags';
 import type { Theme, ThemeMemory } from './theme';
 
 export type Page = 'home' | 'issues' | 'knowledge' | 'rules';

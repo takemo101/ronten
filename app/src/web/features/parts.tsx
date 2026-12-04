@@ -1,12 +1,24 @@
 // 画面のあちこちで使う小さな部品（だれの番の印・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
 // 入力中の文字を守る欄・op を送るボタンの処理中）。
 import { Check, Copy, X } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { clip } from '../../shared/labels';
 import type { Evidence, HumanOp, Turn, View } from '../../shared/model';
+import { turnText } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
-import { addTags, idTitle, issueOfId, linesLabel, splitIds, turnText } from '../derive';
+import { idParts, issueOfId } from '../idText';
+import { addTags } from '../tags';
 import { RichText } from './RichText';
 
 /**
@@ -98,6 +110,10 @@ export function TagEditor({
     </fieldset>
   );
 }
+
+/** 根拠の行の目安（`L12`・`L12–14`） */
+const linesLabel = (lines: readonly [number, number]): string =>
+  lines[0] === lines[1] ? `L${lines[0]}` : `L${lines[0]}–${lines[1]}`;
 
 /** 根拠を畳んで出す（照合していない・古い引用があれば、閉じたままでも分かるように）。`open` は開いた形で出す */
 export function EvidenceFold({
@@ -222,18 +238,20 @@ export function CopyButton({
 /**
  * ブラウザ標準の `<dialog>`（Esc・フォーカスの閉じ込め・背面の無効化は、標準に任せる）。ヘッダなどの中で開いても、
  * そこの CSS に当たらないよう body の直下に描く。閉じるのは右上の ×（幅に関係なく 40×40）。
- * `variant="sheet"` は右から出るシート（狭い幅では全画面）
+ * `variant="sheet"` は右から出るシート（狭い幅では全画面）。`dismissOutside` は外側（背面）を押しても閉じる（書く欄の無い、見るだけのもの）
  */
 export function Dialog({
   title,
   onClose,
   children,
   variant = 'center',
+  dismissOutside = false,
 }: {
   readonly title: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly variant?: 'center' | 'sheet';
+  readonly dismissOutside?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -241,7 +259,25 @@ export function Dialog({
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   return createPortal(
-    <dialog ref={ref} className="dlg" data-variant={variant} aria-label={title} onClose={onClose}>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: キーボードでは Esc（dialog の標準）と × で閉じる。ここは背面を押したときだけ
+    <dialog
+      ref={ref}
+      className="dlg"
+      data-variant={variant}
+      aria-label={title}
+      onClose={onClose}
+      onClick={
+        dismissOutside
+          ? (e) => {
+              // 背面を押すと、dialog 自身に、その枠の外の位置で届く（中の余白は枠の内なので閉じない）
+              const box = e.currentTarget.getBoundingClientRect();
+              const outside =
+                e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+              if (e.target === e.currentTarget && outside) e.currentTarget.close();
+            }
+          : undefined
+      }
+    >
       <div className="dlg-head">
         <h2>{title}</h2>
         <button
@@ -288,21 +324,7 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useDismiss(wrap, open, setOpen);
   return (
     <div ref={wrap} className="menu-wrap">
       <button
@@ -350,6 +372,25 @@ export function Menu({
   );
 }
 
+/** 開いている間、外（`ref` の外）を押す・Esc で閉じる（`setOpen(false)`）。小さなメニュー・重ね表示 */
+export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, setOpen: (open: boolean) => void): void {
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [ref, open, setOpen]);
+}
+
 /**
  * AI が書いた Markdown（結論・わかっていること・答え・メッセージ）：Markdown として描き、
  * 文字の中の論点・質問の ID（`I-001`・`K-0001`）は、題に読み替えて、押すとその論点を開くリンクにする（ID は小さく後ろに）
@@ -377,7 +418,7 @@ export function AiText({
 /** 文の中の ID を、題に読み替えて押せるリンクに（外側の要素は作らない） */
 function IdLinks({ view, text, onOpen }: { readonly view: View; readonly text: string; readonly onOpen?: () => void }) {
   const store = useRontenStore();
-  const parts = splitIds(text);
+  const parts = idParts(view, text);
   return (
     <>
       {parts.map((part, i) => {
@@ -386,23 +427,23 @@ function IdLinks({ view, text, onOpen }: { readonly view: View; readonly text: s
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
           return <span key={i}>{part.kind === 'text' ? part.text : part.id}</span>;
         }
-        const after = parts[i + 1];
-        const title = after?.kind === 'text' && after.text.startsWith('「') ? null : idTitle(view, part.id);
+        // ボタンは inline にならない（inline-block になり、長い題で行が崩れる）ので、文の中では a で流す
         return (
-          <button
+          <a
             // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
             key={i}
-            type="button"
+            href={`#${part.id}`}
             className="jump jump-inline"
             aria-label={`${part.id} を開く`}
-            onClick={() => {
+            onClick={(e) => {
+              e.preventDefault();
               store.getState().openIssue(target.issue, target.item);
               onOpen?.();
             }}
           >
-            {title ? `「${title}」` : null}
+            {part.title ? `「${part.title}」` : null}
             <span className="id">{part.id}</span>
-          </button>
+          </a>
         );
       })}
     </>
@@ -414,21 +455,17 @@ function IdLinks({ view, text, onOpen }: { readonly view: View; readonly text: s
  * ID のすぐ後に「題」が書いてあれば、読み替えずに ID を小さく出すだけ（同じ題が 2 度並ばないように）
  */
 export function PlainText({ view, text }: { readonly view: View; readonly text: string }) {
-  const parts = splitIds(text);
   return (
     <>
-      {parts.map((part, i) => {
+      {idParts(view, text).map((part, i) => {
         if (part.kind === 'text') {
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
           return <span key={i}>{part.text}</span>;
         }
-        const next = parts[i + 1];
-        const titled = next?.kind === 'text' && next.text.startsWith('「');
-        const title = titled ? null : idTitle(view, part.id);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
           <span key={i} title={part.id}>
-            {title ? `「${title}」` : <span className="id">{part.id}</span>}
+            {part.title ? `「${part.title}」` : <span className="id">{part.id}</span>}
           </span>
         );
       })}
@@ -438,26 +475,37 @@ export function PlainText({ view, text }: { readonly view: View; readonly text: 
 
 /** AI の注意（送る前に など）：朱の左の線と淡い地。本文は 2 行で切って「続き」。ID は題に読み替える */
 export function AiNote({ title, text, view }: { readonly title: string; readonly text: string; readonly view: View }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
-  }, [open]);
+  const { ref, open, toggle } = useClamp();
   return (
     <aside className="ai-note" aria-label={title}>
       <p ref={ref} className="pre ai-note-text" data-clamp={open ? undefined : 2}>
         <b>{title}：</b>
         <PlainText view={view} text={text} />
       </p>
-      {over || open ? (
-        <button type="button" className="btn quiet clamp-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? '閉じる' : '続き'}
-        </button>
-      ) : null}
+      {toggle}
     </aside>
   );
+}
+
+/**
+ * 切った文（`ref`）があふれたときだけ「続き」で全文を出す（文は DOM に全部ある。切るのは見た目だけ）。
+ * 描くたびに測る（隠れていた欄が出たときも、あふれを見直す。同じ値なら描き直さない）
+ */
+function useClamp() {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
+  });
+  const toggle =
+    over || open ? (
+      <button type="button" className="btn quiet clamp-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? '閉じる' : '続き'}
+      </button>
+    ) : null;
+  return { ref, open, toggle };
 }
 
 /** 長い文を lines 行で切り、あふれたときだけ「続き」で全文を出す（文は DOM に全部ある。切るのは見た目だけ） */
@@ -470,24 +518,13 @@ export function Clamp({
   readonly className: string;
   readonly lines?: 1 | 2;
 }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [open, setOpen] = useState(false);
-  const [over, setOver] = useState(false);
-  // 描くたびに測る（隠れていた欄が出たときも、あふれを見直す。同じ値なら描き直さない）
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
-  });
+  const { ref, open, toggle } = useClamp();
   return (
     <div className="clamp">
       <p ref={ref} className={`pre ${className}`} data-clamp={open ? undefined : lines}>
         {text}
       </p>
-      {over || open ? (
-        <button type="button" className="btn quiet clamp-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? '閉じる' : '続き'}
-        </button>
-      ) : null}
+      {toggle}
     </div>
   );
 }

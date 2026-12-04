@@ -1,11 +1,11 @@
 // 段階・だれの番・次の一手・機械の札（状態から導く。保存しない）。条件と順は docs/design.md「段階・だれの番・次の一手」。
 // view・digest・recall・書き出しは、すべてここを通す。
 
-import { itemsOf } from './answers';
-import { byId, type ItemId } from './ids';
+import { issueAnswers, itemsOf } from './answers';
+import type { ItemId } from './ids';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
 import { openRequests } from './requests';
-import { isAwaiting, isOutside, isPending, isUnsent } from './sending';
+import { isOutside, isPending, isUnsent, wasSent } from './sending';
 
 export interface Progress {
   readonly phase: Phase;
@@ -23,14 +23,7 @@ interface Parts {
 }
 
 function partsOf(state: State, issue: Issue): Parts {
-  const items = itemsOf(state, issue.id);
-  const ids = new Set(items.map((i) => i.id));
-  return {
-    items,
-    answers: Object.values(state.answers)
-      .filter((a) => ids.has(a.item))
-      .sort(byId),
-  };
+  return { items: itemsOf(state, issue.id), answers: issueAnswers(state, issue.id) };
 }
 
 const isAfter = (a: string, b: string): boolean => Date.parse(a) > Date.parse(b);
@@ -126,7 +119,7 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   if (unsentLetters) return at('you', `相手に文を送る（${unsentLetters} 通）`);
   const unsent = pending.filter((i) => isUnsent(i) && isOutside(i.party, internalParty));
   if (unsent.length) return at('you', `相手に質問を送る（${unsent.length} 件）`);
-  const asked = pending.filter(isAwaiting);
+  const asked = pending.filter(wasSent);
   // 文に入れた質問は、文の段階で数える（下の「案を書く」に入れない）
   const notAsked = pending.filter((i) => !asked.includes(i) && i.letter === null);
   // 社内で決めることは、相手に聞かない。答えるのは利用者（会話でエージェントに伝える）
@@ -165,21 +158,27 @@ export function itemAutoFlags(item: Item, answers: readonly Answer[]): ViewFlag[
   return flags;
 }
 
-export interface AutoFlagInput {
-  /** 論点の確認事項と、その札（itemAutoFlags） */
-  readonly items: readonly { readonly id: ItemId; readonly autoFlags: readonly ViewFlag[] }[];
-  readonly progress: Progress;
-  readonly staleDays: number;
-  /** ミリ秒 */
-  readonly now: number;
+/** 論点の札と、その確認事項ごとの札 */
+export interface IssueFlags {
+  readonly issue: ViewFlag[];
+  readonly items: ReadonlyMap<ItemId, ViewFlag[]>;
 }
 
-/** 論点の札：確認先が空の未決・放置・前提が古い・見直し */
-export function autoFlagsOf(issue: Issue, input: AutoFlagInput): ViewFlag[] {
-  const { items, progress, staleDays, now } = input;
+/**
+ * 論点の札（確認先が空の未決・放置・前提が古い・見直し）と、確認事項の札を一度に作る。
+ * `items` は論点の確認事項とその回答（ID の順）、`now` はミリ秒
+ */
+export function issueFlags(
+  issue: Issue,
+  items: readonly { readonly item: Item; readonly answers: readonly Answer[] }[],
+  progress: Progress,
+  staleDays: number,
+  now: number,
+): IssueFlags {
+  const byItem = new Map(items.map(({ item, answers }) => [item.id, itemAutoFlags(item, answers)]));
   const flags: ViewFlag[] = [];
   const flagged = (type: ViewFlag['type']): ItemId[] =>
-    items.filter((i) => i.autoFlags.some((f) => f.type === type)).map((i) => i.id);
+    [...byItem].filter(([, f]) => f.some((x) => x.type === type)).map(([id]) => id);
   const noOwner = flagged('no_owner');
   if (noOwner.length) flags.push({ type: 'no_owner', note: `確認先が空の未決 ${noOwner.length} 件`, items: noOwner });
   const days = Math.floor((now - Date.parse(issue.updated)) / DAY_MS);
@@ -193,5 +192,5 @@ export function autoFlagsOf(issue: Issue, input: AutoFlagInput): ViewFlag[] {
   )
     flags.push({ type: 'outdated', note: OUTDATED_NOTE, items: outdated });
   if (progress.phase === 'review') flags.push({ type: 'review', note: progress.reviewReasons.join('・'), items: [] });
-  return flags;
+  return { issue: flags, items: byItem };
 }

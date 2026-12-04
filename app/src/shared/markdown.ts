@@ -1,4 +1,5 @@
-// Markdown（AI が書く文）をトークンにする所と、記号を外した平文（1 行の要約・変更の文）。描くのは web/features/RichText.tsx。
+// Markdown（AI が書く文）をトークンにする所と、記号を外した平文（1 行の要約・変更の文）。
+// 画面での描き方（開いてよいリンク・注意書きの題）は web/features/RichText.tsx。
 // marked の lexer だけを使う（HTML の文字列は作らない）。1 つの改行も改行にする（breaks）。
 import { Marked, type MarkedToken, type Token, type Tokens } from 'marked';
 
@@ -16,17 +17,11 @@ const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>',
 export const decode = (s: string): string =>
   s.replace(/&(amp|lt|gt|quot|#39|apos);/gu, (whole, e: string) => ENTITIES[e] ?? whole);
 
-/** 開いてよいリンク（http・https だけ）。ほかは null（文字で出す） */
-export function safeHref(href: string): string | null {
-  if (!/^https?:\/\//iu.test(href)) return null;
-  return URL.canParse(href) ? new URL(href).href : null;
-}
-
-/** GitHub の注意書き（引用の最初の行がマーカーだけ） */
-export const ALERTS = { note: 'メモ', tip: 'ヒント', important: '重要', warning: '警告', caution: '注意' } as const;
-export type Alert = keyof typeof ALERTS;
+/** GitHub の注意書きの種類（引用の最初の行がマーカーだけ） */
+const ALERTS = ['note', 'tip', 'important', 'warning', 'caution'] as const;
+export type Alert = (typeof ALERTS)[number];
 const ALERT_MARK = /^\[!(note|tip|important|warning|caution)\]\s*$/iu;
-const isAlert = (s: string): s is Alert => s in ALERTS;
+const isAlert = (s: string): s is Alert => (ALERTS as readonly string[]).includes(s);
 
 /** 引用が注意書きなら、その種類と、マーカーを外した中身 */
 export function alertOf(t: Tokens.Blockquote): { readonly type: Alert; readonly tokens: Token[] } | null {

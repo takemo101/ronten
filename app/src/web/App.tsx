@@ -5,8 +5,8 @@
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
+import { SAY_OPEN } from './aiTurn';
 import { useRonten, useRontenStore } from './context';
-import { SAY_OPEN } from './derive';
 import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';

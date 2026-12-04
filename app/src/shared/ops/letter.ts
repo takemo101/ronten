@@ -1,11 +1,12 @@
 // 相手に出す文（L-…）の op：人が質問の案から選ぶ → AI が相手に自然に聞く 1 通の文を書く → 人が確かめて送る。
 // 返事は文に対して来る（人が書くと取り込みになり、AI がどの質問の答えかを引用で振り分ける）。
-import { intakeId, letterId } from '../ids';
+import { letterId } from '../ids';
 import type { Letter, State } from '../model';
 import { fail, invariant, ok, type Result } from '../result';
+import { addIntake } from './answer';
 import { issueText, quoted } from './changes';
 import { findIssue, mustIssue, mustItem, mustLetter } from './refs';
-import { type AiSteps, type HumanSteps, touch, touchByHuman } from './run';
+import { type AiSteps, type HumanSteps, sendLetter, touch, touchByHuman, unmarkAsked } from './run';
 
 function findLetter(s: State, id: string): Result<Letter, string> {
   const letter = s.letters[id];
@@ -126,22 +127,11 @@ export const letterHumanSteps: Pick<
     issue: (s, op) => mustLetter(s, op.letter).issue,
   },
   mark_letter_sent: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
+    apply: (run, op) => {
+      const found = findLetter(run.s, op.letter);
       if (!found.ok) return found;
-      const l = found.value;
-      if (l.state !== 'approved') return fail(`${op.letter} は OK 済みでまだ送っていない文ではありません`);
-      l.state = 'sent';
-      l.askedAt = ctx.now;
-      l.updated = ctx.now;
-      for (const id of l.items) {
-        const item = mustItem(s, id);
-        if (item.status !== 'open') continue;
-        item.askedAt = ctx.now;
-        item.status = 'asking';
-        item.updated = ctx.now;
-      }
-      mustIssue(s, l.issue).updated = ctx.now;
+      if (found.value.state !== 'approved') return fail(`${op.letter} は OK 済みでまだ送っていない文ではありません`);
+      sendLetter(run, found.value);
       return ok(null);
     },
     describe: (s, op) => {
@@ -152,7 +142,8 @@ export const letterHumanSteps: Pick<
   },
   unmark_letter_sent: {
     // 押し間違いを戻す。返事（文への返事・質問への回答）が来たあとは戻さない
-    apply: ({ s, ctx }, op) => {
+    apply: (run, op) => {
+      const { s } = run;
       const found = findLetter(s, op.letter);
       if (!found.ok) return found;
       const l = found.value;
@@ -163,13 +154,10 @@ export const letterHumanSteps: Pick<
       if (replied) return fail(`${op.letter} にはもう返事が来ています（戻せません）`);
       l.state = 'approved';
       l.askedAt = null;
-      touchByHuman({ s, ctx }, l.issue, l);
+      touchByHuman(run, l.issue, l);
       for (const id of l.items) {
         const item = mustItem(s, id);
-        if (item.status !== 'asking') continue;
-        item.askedAt = null;
-        item.status = 'open';
-        item.updated = ctx.now;
+        if (item.status === 'asking') unmarkAsked(run, item);
       }
       return ok(null);
     },
@@ -183,16 +171,13 @@ export const letterHumanSteps: Pick<
       if (!found.ok) return found;
       const l = found.value;
       if (l.state !== 'sent') return fail(`${op.letter} はまだ送っていない文です（送り済みにしてから返事を書く）`);
-      s.seq.intake += 1;
-      const id = intakeId(s.seq.intake);
-      s.intakes[id] = {
-        id,
+      addIntake(s, {
         label: `${l.id} への返事（${l.party}・画面で書いた）`,
         text: op.text,
         at: ctx.now,
         read: false,
         letter: l.id,
-      };
+      });
       mustIssue(s, l.issue).updated = ctx.now;
       return ok(null);
     },

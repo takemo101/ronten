@@ -1,6 +1,6 @@
 // ルール：AI が守る決まり。提案中（効かせる／却下）・効いているもの（やめる）・過去のもの（畳む）。AI は提案だけ、効かせるのは人。
 import type { Rule, View } from '../../shared/model';
-import { formatAt } from '../derive';
+import { formatAt } from '../when';
 import { useRun } from './parts';
 
 export function RulesPage({ view }: { readonly view: View }) {

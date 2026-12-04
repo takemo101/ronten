@@ -1,5 +1,5 @@
 // 人と AI が読む文に使う、語彙の表示名と短い引用。ID の形は ids.ts。
-import type { AnswerVia, Issue, ItemKind, ItemStatus, Phase, Turn, ViewLinkType } from './model';
+import type { AnswerVia, Issue, ItemStatus, Phase, Turn, ViewLinkType } from './model';
 
 export const STATUS_LABELS: Readonly<Record<ItemStatus, string>> = {
   open: '案',
@@ -7,13 +7,6 @@ export const STATUS_LABELS: Readonly<Record<ItemStatus, string>> = {
   answered: '答えあり',
   resolved: '決着',
   dropped: 'やめた',
-};
-
-export const KIND_LABELS: Readonly<Record<ItemKind, string>> = {
-  question: '質問',
-  conflict: '食い違い',
-  premise: '前提',
-  gap: '抜け',
 };
 
 export const PHASE_LABELS: Readonly<Record<Phase, string>> = {

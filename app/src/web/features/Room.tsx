@@ -8,14 +8,15 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import type { View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { formatAt, formatDay, roomProgress } from '../derive';
+import { roomProgress } from '../rooms';
+import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
-import { LetterPoints, LetterText } from './Letter';
+import { LetterPoints, LetterReplyNote, LetterText } from './Letter';
 import { AiText, ThreadTag, TurnMark } from './parts';
 import { RichText } from './RichText';
 import { RoomSheet, type SheetTab } from './RoomEdit';
-import { LetterReplyNote, ThreadList } from './Thread';
+import { ThreadList } from './Thread';
 
 export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const store = useRontenStore();
@@ -311,7 +312,7 @@ function Bubble({
           {m.state === 'rejected' && m.reason ? <p className="small muted pre">却下の理由：{m.reason}</p> : null}
         </Frame>
       );
-    case 'request':
+    case 'want_conclusion':
       return (
         <Frame m={m} cont={cont} label="結論の依頼" who={<Who icon="me" text="あなた" />}>
           <p className="bubble-text">結論の案を頼みました。</p>

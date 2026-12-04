@@ -10,46 +10,46 @@
 // 削除は一覧から隠す（5 秒「元に戻す」。一覧の最後の「削除した質問」から戻せる）。最後に「＋ 質問を足す」。
 // 主ボタンは 1 画面に 1 つ：先にすること（選ぶまとまり → 文 → 開いたカード → 先頭のカード）だけ塗り、ほかは枠。
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { questionLine } from '../../shared/export';
+import { Fragment, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { IssueId, ItemId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
 import type { HumanOp, View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { intakePath } from '../../shared/virtual';
+import { aiDoing } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
+import { outsideParties } from '../parties';
 import {
-  aiDoing,
   derivedFrom,
-  formatDay,
-  groupTimeline,
-  leftoverDrafts,
-  outsideParties,
-  partyChoices,
-  sendNote,
+  inFilter,
+  layoutThreads,
+  questionCopyText,
+  redrafting,
   THREAD_LABELS,
   type Thread,
-  threadsOf,
-} from '../derive';
-import { DraftEdit, RedraftForm, SendFlow } from './Decide';
-import { LetterActions, type LetterMessage, LetterPoints, LetterText } from './Letter';
-import { AiNote, CopyButton, Menu, ThreadTag, useRun, useWriting, WritingProvider } from './parts';
+  type ThreadFilter,
+} from '../threads';
+import { leftoverDrafts, sendNote } from '../timeline';
+import { formatDay } from '../when';
+import {
+  ChooseDraftsBar,
+  DraftEdit,
+  PartyOptions,
+  RedraftForm,
+  ReplyForm,
+  redraftAsked,
+  redraftOf,
+  SendFlow,
+} from './Decide';
+import { LetterCard } from './Letter';
+import { AiNote, CopyButton, Menu, useRun, useWriting, WritingProvider } from './parts';
 
-type Filter = 'all' | 'draft' | 'waiting' | 'answered';
-
-const FILTERS: readonly { readonly value: Filter; readonly label: string }[] = [
+const FILTERS: readonly { readonly value: ThreadFilter; readonly label: string }[] = [
   { value: 'all', label: 'すべて' },
   { value: 'draft', label: '案' },
   { value: 'waiting', label: '返事待ち' },
   { value: 'answered', label: '答えあり' },
 ];
-
-const inFilter = (t: Thread, filter: Filter): boolean =>
-  filter === 'all' ||
-  (filter === 'draft' &&
-    (t.status === 'draft' || t.status === 'writing' || t.status === 'letterWriting' || t.status === 'letterCheck')) ||
-  (filter === 'waiting' && t.status === 'waiting') ||
-  (filter === 'answered' && t.status === 'answered');
 
 /** 文に入れた質問のカードの添え書き（文の状態に従う） */
 const LETTER_NOTE: Partial<Record<Thread['status'], string>> = {
@@ -59,44 +59,6 @@ const LETTER_NOTE: Partial<Record<Thread['status'], string>> = {
   waiting: 'で送った',
   answered: 'で送った',
 };
-
-/** カードに主ボタンがあるか（ある状態のうち、先頭のものだけを塗る） */
-const hasAction = (t: Thread): boolean =>
-  t.status === 'draft' ||
-  (t.status === 'unsent' && t.item.party !== null) ||
-  t.status === 'waiting' ||
-  t.status === 'internal';
-
-/** 主ボタンを先に置く状態（あなたがすぐできること → 相手の返事しだいのこと） */
-const LEAD_ORDER: readonly Thread['status'][] = ['draft', 'unsent', 'internal', 'waiting'];
-
-/**
- * 一覧の並び（いまやること順）：案 → 確かめる文 → 送る（未送）→ 社内で決める（あなたがすぐ書ける）→ 返事待ち → AI が書いている → 済んだもの。
- * 同じ順位のあいだは確認事項の順
- */
-const RANK: Readonly<Record<Thread['status'], number>> = {
-  draft: 0,
-  letterCheck: 1,
-  unsent: 2,
-  letterUnsent: 2,
-  internal: 3,
-  waiting: 4,
-  writing: 5,
-  letterWriting: 5,
-  answered: 6,
-  dropped: 7,
-};
-
-/** 済んだ質問（一覧の最後に畳む） */
-const isDone = (t: Thread): boolean => t.status === 'answered' || t.status === 'dropped';
-
-/** 別案を頼んだ案（AI が書き直すのを待つ。AI が書いているものと同じ順に置き、主ボタンにしない） */
-const redrafting = (t: Thread): boolean => t.status === 'draft' && t.item.draft?.state === 'rejected';
-const rank = (t: Thread): number => (redrafting(t) ? RANK.writing : RANK[t.status]);
-
-/** 質問をコピーする文（相手に出す形。ID と、相手の道具の参照を添える） */
-const copyTextOf = (t: Thread): string =>
-  t.q ? questionLine(t.q.text, t.item.id, t.q.ext) : questionLine(t.item.text, t.item.id, t.item.ext);
 
 export function ThreadList({
   issue,
@@ -111,11 +73,7 @@ export function ThreadList({
   const live = useLive();
   const opened = useRonten((s) => s.thread);
   const aiItem = useRonten((s) => s.ai.item);
-  const threads = threadsOf(issue, view.internalParty);
-  const shown = threads.filter((t) => !t.item.hidden);
-  const hidden = threads.filter((t) => t.item.hidden);
-  const count = (f: Filter) => shown.filter((t) => inFilter(t, f)).length;
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<ThreadFilter>('all');
   // 同じ確認先の案（2 点以上）のうち、文に入れない点（既定は全部入れる）
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   // 書く欄を開いている部品（開いている間は、カードの主ボタンを枠にする：塗りはその欄の送るボタン 1 つ）
@@ -131,61 +89,21 @@ export function ThreadList({
       }),
     [],
   );
-  // 開いているカード（ほかの画面から開いた質問）は、絞り込みに関わらず出す
-  const list = shown.filter((t) => inFilter(t, filter) || t.item.id === opened);
-  const groups = groupTimeline(issue.timeline).flatMap((e) =>
-    e.kind === 'drafts' ? [{ party: e.party, items: e.qs.map((q) => q.item), qs: e.qs }] : [],
-  );
-  const grouped = new Set(groups.flatMap((g) => g.items));
+  const layout = layoutThreads(issue, view.internalParty, { filter, opened, aiItem });
+  const { shown, hidden, list, bands, grouped, doing, done, letterBefore } = layout;
+  const count = (f: ThreadFilter) => shown.filter((t) => inFilter(t, f)).length;
+  const lead = !leadFree || !live || writing.size > 0 ? null : layout.lead;
   const toggle = (item: string) => {
     const next = new Set(off);
     if (next.has(item)) next.delete(item);
     else next.add(item);
     setOff(next);
   };
-  // 案のまとまり（見出し・その案のカード・選ぶ操作）は一覧の先頭に、カードと隣り合わせで置く
-  const bands = (filter === 'all' || filter === 'draft' ? groups : []).map((g) => ({
-    ...g,
-    cards: g.items.flatMap((id) => list.filter((t) => t.item.id === id)),
-  }));
-  const inBands = new Set(bands.flatMap((g) => g.cards.map((t) => t.item.id)));
-  // 開いているカード・AI に頼む対象のカードは、済んでいても畳まない
-  const keep = (t: Thread) => t.item.id === opened || t.item.id === aiItem;
-  const rest = list.filter((t) => !inBands.has(t.item.id));
-  const doing = rest.filter((t) => !isDone(t) || keep(t)).sort((a, b) => rank(a) - rank(b));
-  const done = rest.filter((t) => isDone(t) && !keep(t));
-  const letters = issue.timeline.filter((m): m is LetterMessage => m.kind === 'letter');
-
-  // 主ボタンを置く 1 つ：選ぶまとまり → 確かめる・送る文 → 開いたカード → 先にすること（案 → 未送 → 社内 → 返事待ち）の先頭
-  const actionable = letters.find(
-    (l) =>
-      (l.state === 'proposed' || l.state === 'approved') &&
-      l.points.some((p) => list.some((t) => t.item.id === p.item)),
-  );
-  const canLead = (t: Thread) => hasAction(t) && !grouped.has(t.item.id) && !redrafting(t);
-  const openThread = list.find((t) => t.item.id === opened && canLead(t));
-  const first = LEAD_ORDER.flatMap((s) => doing.filter((t) => t.status === s && canLead(t)))[0];
-  const lead =
-    !leadFree || !live || writing.size > 0
-      ? null
-      : bands[0]
-        ? 'group'
-        : actionable
-          ? `letter:${actionable.letter}`
-          : `item:${(openThread ?? first)?.item.id ?? ''}`;
-
-  // 文は、その文に入れた点のうち、一覧で最初に出るカードの上に置く（済んだ質問の中でも）
-  const letterBefore = new Map<string, LetterMessage>();
-  const order = [...bands.flatMap((g) => g.cards), ...doing, ...done];
-  for (const l of letters) {
-    const at = order.find((t) => l.points.some((p) => p.item === t.item.id));
-    if (at && !letterBefore.has(at.item.id)) letterBefore.set(at.item.id, l);
-  }
 
   const row = (t: Thread) => {
     const letter = letterBefore.get(t.item.id);
     return (
-      <ThreadRow key={t.item.id}>
+      <Fragment key={t.item.id}>
         {letter ? <LetterCard m={letter} issue={issue} view={view} lead={lead === `letter:${letter.letter}`} /> : null}
         <ThreadCard
           t={t}
@@ -195,7 +113,7 @@ export function ThreadList({
           lead={lead === `item:${t.item.id}`}
           choose={live && grouped.has(t.item.id) ? { on: !off.has(t.item.id), toggle: () => toggle(t.item.id) } : null}
         />
-      </ThreadRow>
+      </Fragment>
     );
   };
 
@@ -276,9 +194,7 @@ function DraftsGroup({
   readonly lead: boolean;
   readonly children: ReactNode;
 }) {
-  const { live, busy, run } = useRun();
-  const [redraft, setRedraft] = useState(false);
-  useWriting(`group:${items.join(',')}`, redraft);
+  const live = useLive();
   const chosen = items.filter((i) => !off.has(i));
   const who = party ?? '聞く相手は未定';
   return (
@@ -292,47 +208,11 @@ function DraftsGroup({
       <ol className="tcards">{children}</ol>
       {live ? (
         <div className="tgroup-bar">
-          {redraft ? (
-            <RedraftForm
-              toOp={(note) => ({
-                op: 'ask_ai',
-                issue,
-                item: null,
-                text: `${(chosen.length > 0 ? chosen : items).join('・')} の別案を：${note}`,
-              })}
-              count={chosen.length > 0 ? chosen.length : items.length}
-              onDone={() => setRedraft(false)}
-            />
-          ) : (
-            <div className="actions">
-              <button
-                type="button"
-                className={lead ? 'btn primary compact' : 'btn second compact'}
-                disabled={busy || chosen.length === 0}
-                aria-busy={busy}
-                onClick={() => void run({ op: 'choose_drafts', issue, party, chosen })}
-              >
-                選んだ {chosen.length} 件で文を作ってもらう
-              </button>
-              <button type="button" className="btn second compact" disabled={busy} onClick={() => setRedraft(true)}>
-                別案を頼む
-              </button>
-              {chosen.length === 0 ? (
-                <span className="small warn-text">1 つ以上選んでください</span>
-              ) : chosen.length < items.length ? (
-                <span className="small muted">選ばなかった {items.length - chosen.length} 件は、案のまま残ります</span>
-              ) : null}
-            </div>
-          )}
+          <ChooseDraftsBar issue={issue} party={party} items={items} chosen={chosen} lead={lead} compact />
         </div>
       ) : null}
     </li>
   );
-}
-
-/** 文のカードと質問のカードを、一覧の 1 行のまとまりにする（並びの key のため） */
-function ThreadRow({ children }: { readonly children: ReactNode }) {
-  return <>{children}</>;
 }
 
 /** カードを押して開閉しない所（ボタン・入力・開いた中身。文を選んでいるときも） */
@@ -364,8 +244,8 @@ function ThreadCard({
   const active = useAiWorking(issue.id);
   // 送る前の AI の注意（送る前のものだけ。ボタンの上に出す）
   const preNote = t.status === 'unsent' && t.q ? sendNote(issue, [id], t.q.at) : null;
-  // 別案を AI に頼んで、まだ答えが無い（AI に頼む欄の依頼）
-  const redraftAsked = view.requests.some((r) => r.item === id && r.answer === null && r.text.startsWith('別案を'));
+  // 別案を AI に頼んで、まだ答えが無い（AI に頼む欄の依頼。まとまりで頼んだ別案も）
+  const asked = redraftAsked(view, id);
   const rejected = redrafting(t);
   // 文で送った質問への返事は、文のカードの「この文への返事を貼る」に（質問だけに貼るのは「…」から）
   const inLetter = t.item.letter !== null;
@@ -380,7 +260,7 @@ function ThreadCard({
     setMode('reply');
   };
   const remove = async () => {
-    // 「元に戻す」は削除を外すだけ（取り下げた質問は、shared が送ったかどうかで返事待ち・未決に戻す）
+    // 「元に戻す」は削除を外すだけ（削除で「やめた」にした質問は、shared が送ったかどうかで返事待ち・未決に戻す）
     if (await run({ op: 'hide_item', item: id, hidden: true })) {
       store.getState().offerUndo('質問を削除しました', [{ op: 'hide_item', item: id, hidden: false }]);
     }
@@ -400,7 +280,7 @@ function ThreadCard({
       )
     ) : t.status === 'unsent' && t.item.party !== null ? (
       <SendFlow
-        text={copyTextOf(t)}
+        text={questionCopyText(t)}
         name={id}
         mark={[{ op: 'mark_sent_item', item: id }]}
         unmark={[{ op: 'unmark_sent_item', item: id }]}
@@ -488,7 +368,12 @@ function ThreadCard({
           <span className="tstate" data-status={t.status}>
             {THREAD_LABELS[t.status]}
           </span>
-          <CopyButton text={copyTextOf(t)} label={`${id} の質問をコピー`} className="icon-btn tcard-copy" iconOnly />
+          <CopyButton
+            text={questionCopyText(t)}
+            label={`${id} の質問をコピー`}
+            className="icon-btn tcard-copy"
+            iconOnly
+          />
           {live ? (
             <Menu
               label={`${id} の操作`}
@@ -511,7 +396,7 @@ function ThreadCard({
       {rejected ? (
         <p className="small muted tcard-note">別案を頼みました：{t.item.draft?.reason ?? '（理由なし）'}</p>
       ) : null}
-      {redraftAsked ? (
+      {asked ? (
         <p className="small muted tcard-note">別案を頼んでいます（{aiDoing(active, 'AI が作業中', '別案を書く')}）</p>
       ) : null}
       {t.status === 'writing' ? (
@@ -529,16 +414,15 @@ function ThreadCard({
         />
       ) : null}
       {mode === 'redraft' ? (
-        <RedraftForm
-          toOp={(note) => ({ op: 'ask_ai', issue: null, item: id, text: `別案を：${note}` })}
-          onDone={() => setMode('none')}
-        />
+        <RedraftForm toOp={(note) => redraftOf.item(id, note)} onDone={() => setMode('none')} />
       ) : null}
       {mode === 'followup' ? (
         <FollowupForm issue={issue} view={view} about={id} onDone={() => setMode('none')} />
       ) : null}
       {open ? <ThreadBody t={t} issue={issue} view={view} /> : null}
-      {mode === 'reply' ? <ReplyForm t={t} onDone={() => setMode('none')} /> : null}
+      {mode === 'reply' ? (
+        <ReplyForm item={id} party={t.item.party} internal={t.status === 'internal'} onDone={() => setMode('none')} />
+      ) : null}
     </li>
   );
 }
@@ -623,41 +507,6 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
   );
 }
 
-/** 返事を貼る（返事先はこの質問に決まっている）。社内の質問は「答えを書く → 答えを残す」 */
-function ReplyForm({ t, onDone }: { readonly t: Thread; readonly onDone: () => void }) {
-  const { busy, run } = useRun();
-  const [text, setText] = useState('');
-  const internal = t.status === 'internal';
-  return (
-    <form
-      className="sub-form"
-      aria-label={internal ? `${t.item.id} の答えを書く` : `${t.item.id} の返事を貼る`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
-        if (body && (await run({ op: 'write_reply', item: t.item.id, text: body }))) {
-          setText('');
-          onDone();
-        }
-      }}
-    >
-      <label className="field">
-        <span>{internal ? '社内で決めた答え' : `${t.item.party ?? '相手'}からの返事（貼る・書く）`}</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 「返事を貼る」「答えを書く」を押して開いた欄なので、そのまま書ける */}
-        <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
-          {internal ? '答えを残す' : '返事を残す'}
-        </button>
-        <button type="button" className="btn quiet" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
-  );
-}
-
 /** 追加で聞く（`ask_followup`）。`about` を渡すとその質問への追加、無ければこの論点への新しい質問（確認先を選ぶ） */
 function FollowupForm({
   issue,
@@ -700,12 +549,7 @@ function FollowupForm({
         <label className="pick">
           <span className="pick-label">聞く相手</span>
           <select aria-label="聞く相手" value={party} onChange={(e) => setParty(e.target.value)}>
-            <option value="">あとで決める</option>
-            {partyChoices(view).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
+            <PartyOptions view={view} none="あとで決める" />
           </select>
         </label>
       )}
@@ -734,7 +578,7 @@ function AddQuestion({ issue, view }: { readonly issue: ViewIssue; readonly view
   );
 }
 
-/** 削除した質問（畳んで出す。「元に戻す」は削除を外す：取り下げた質問は、shared が返事待ち・未決に戻す） */
+/** 削除した質問（畳んで出す。「元に戻す」は削除を外す：削除で「やめた」にした質問は、shared が返事待ち・未決に戻す） */
 function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
   const { live, busy, run } = useRun();
   return (
@@ -762,88 +606,6 @@ function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
   );
 }
 
-/** 相手に出す文のカード：本文・コピー・OK／直す／別案・送り済みにする・この文への返事を貼る、と文への返事（解決・まだ） */
-function LetterCard({
-  m,
-  issue,
-  view,
-  lead,
-}: {
-  readonly m: LetterMessage;
-  readonly issue: ViewIssue;
-  readonly view: View;
-  readonly lead: boolean;
-}) {
-  const replies = issue.timeline.filter(
-    (x): x is Extract<ViewMessage, { kind: 'letter_reply' }> => x.kind === 'letter_reply' && x.letter === m.letter,
-  );
-  return (
-    <li className="tcard tcard-letter" aria-label={`相手に出す文 ${m.letter}`}>
-      <div className="tcard-head">
-        <p className="tcard-over">
-          {m.party}への文（{m.points.length} 点）
-        </p>
-        <div className="tcard-side">
-          {m.state === 'requested' ? null : (
-            <CopyButton text={m.text} label={`${m.letter} の文をコピー`} className="icon-btn tcard-copy" iconOnly />
-          )}
-        </div>
-      </div>
-      <LetterText m={m} />
-      <LetterPoints m={m} />
-      <LetterActions m={m} issue={issue} view={view} lead={lead} />
-      {replies.map((r) => (
-        <LetterReplyNote key={r.intake} r={r} m={m} issue={issue.id} />
-      ))}
-    </li>
-  );
-}
-
-/** 文への返事：原文と、AI が振り分けた「解決」と「まだ」の点 */
-export function LetterReplyNote({
-  r,
-  m,
-  issue,
-}: {
-  readonly r: Extract<ViewMessage, { kind: 'letter_reply' }>;
-  readonly m: LetterMessage;
-  readonly issue: string;
-}) {
-  const active = useAiWorking(issue);
-  const solved = new Set(r.resolved.map((x) => x.item));
-  const rest = m.points.filter((p) => !p.answered && !solved.has(p.item));
-  return (
-    <section className="tlog-reply" aria-label={`文への返事 ${r.intake}`}>
-      <p className="small muted">
-        {r.from}・<span className="num">{formatDay(r.at)}</span>
-      </p>
-      <p className="pre">{r.text}</p>
-      {!r.read ? (
-        <p className="small muted">{aiDoing(active, 'AI が振り分け中', 'どの点の答えかを振り分ける')}</p>
-      ) : (
-        <>
-          {r.resolved.length > 0 ? (
-            <p className="point-line">
-              <span className="small muted">解決：</span>
-              {r.resolved.map((x) => (
-                <ThreadTag key={x.item} item={x.item} about={x.about} mark="✓" />
-              ))}
-            </p>
-          ) : null}
-          {rest.length > 0 ? (
-            <p className="point-line">
-              <span className="small muted">まだ：</span>
-              {rest.map((p) => (
-                <ThreadTag key={p.item} item={p.item} about={p.about} mark="○" />
-              ))}
-            </p>
-          ) : null}
-        </>
-      )}
-    </section>
-  );
-}
-
 /** だれに聞くか（`set_item_party`。設定の確認先と社内） */
 function PartyPick({ item, view }: { readonly item: ViewIssue['items'][number]['id']; readonly view: View }) {
   const { busy, run } = useRun();
@@ -859,12 +621,7 @@ function PartyPick({ item, view }: { readonly item: ViewIssue['items'][number]['
       <label className="pick">
         <span className="pick-label">聞く相手</span>
         <select aria-label={`${item} の聞く相手`} value={party} onChange={(e) => setParty(e.target.value)}>
-          <option value="">あとで決める</option>
-          {partyChoices(view).map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
+          <PartyOptions view={view} none="あとで決める" />
         </select>
       </label>
       <button type="submit" className="btn second compact" disabled={busy || !party} aria-busy={busy}>

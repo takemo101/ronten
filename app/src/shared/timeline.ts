@@ -4,7 +4,7 @@
 import { answerIndex, itemsOf } from './answers';
 import { byId } from './ids';
 import type { Answer, Issue, State, ViewMessage } from './model';
-import { isAwaiting } from './sending';
+import { isAnswered, wasSent } from './sending';
 import { intakePath, parseVirtualPath } from './virtual';
 
 /** 返事がどこから来たか（取り込みの名前・表のパス） */
@@ -16,14 +16,9 @@ function sourceOf(state: State, answer: Answer): string | null {
   return path.split('#')[0] ?? path;
 }
 
-/** 質問が答えられたか（答えになっていない回答だけなら、返事待ち・未決のまま） */
-const answeredItem = (state: State, id: string): boolean =>
-  state.items[id]?.status === 'answered' || state.items[id]?.status === 'resolved';
-
 export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
   const out: ViewMessage[] = [];
   const items = itemsOf(state, issue.id);
-  const answers = Object.values(state.answers).sort(byId);
   const answersByItem = answerIndex(state);
   // 相手に出した文への返事（取り込み）から振り分けた回答は、その返事の下に出す（単独の返事にしない）
   const letterReplyPath = new Set(
@@ -41,7 +36,7 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
         about: item.text,
         text: item.draft?.text ?? item.text,
         party: item.party,
-        state: isAwaiting(item) ? 'sent' : (item.draft?.state ?? 'todo'),
+        state: wasSent(item) ? 'sent' : (item.draft?.state ?? 'todo'),
         by: item.draft?.by ?? 'ai',
         sentAt: item.askedAt,
         ext: item.ext,
@@ -81,7 +76,7 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
       reason: c.reason,
       decidedAt: c.decidedAt,
     });
-  if (issue.wantConclusion !== null) out.push({ kind: 'request', at: issue.wantConclusion, side: 'me' });
+  if (issue.wantConclusion !== null) out.push({ kind: 'want_conclusion', at: issue.wantConclusion, side: 'me' });
   // AI のメッセージのうち、この論点が対象のもの（送る前の注意などを、判断する場所に出す）
   for (const m of state.messages)
     if (m.issue === issue.id) out.push({ kind: 'message', at: m.at, side: 'ai', text: m.text, item: m.item });
@@ -99,12 +94,15 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
       by: l.by,
       reason: l.reason,
       sentAt: l.askedAt,
-      points: l.items.map((id) => ({
-        item: id,
-        about: state.items[id]?.text ?? id,
-        itemStatus: state.items[id]?.status ?? 'open',
-        answered: answeredItem(state, id),
-      })),
+      points: l.items.map((id) => {
+        const item = state.items[id];
+        return {
+          item: id,
+          about: item?.text ?? id,
+          itemStatus: item?.status ?? 'open',
+          answered: item !== undefined && isAnswered(item.status),
+        };
+      }),
     });
     for (const t of Object.values(state.intakes).sort(byId)) {
       if (t.letter !== l.id) continue;
@@ -118,8 +116,12 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
         text: t.text,
         read: t.read,
         // 答えになっていない回答（settles: false）は、質問が返事待ちのままなので「解決」に入れない
-        resolved: answers
-          .filter((a) => a.evidence?.path === intakePath(t.id) && answeredItem(state, a.item))
+        resolved: Object.values(state.answers)
+          .filter((a) => {
+            const item = state.items[a.item];
+            return a.evidence?.path === intakePath(t.id) && item !== undefined && isAnswered(item.status);
+          })
+          .sort(byId)
           .map((a) => ({ item: a.item, about: state.items[a.item]?.text ?? a.item, answer: a.id })),
       });
     }

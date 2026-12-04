@@ -6,8 +6,8 @@ import { ArrowLeft, ListFilter, PanelLeftClose, PanelLeftOpen } from 'lucide-rea
 import { type CSSProperties, useRef, useState } from 'react';
 import type { View } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
-import { roomFilterCount } from '../derive';
 import { clampSide, SIDE_MIN, sideDefault, sideMax } from '../layout';
+import { roomFilterCount } from '../rooms';
 import { Room } from './Room';
 import { Unassigned } from './RoomEdit';
 import { RoomList } from './RoomList';

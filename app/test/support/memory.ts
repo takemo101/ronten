@@ -3,15 +3,18 @@
 import {
   type AiApplyContext,
   applyAiOps,
+  applyHumanOp,
   applyInputSchema,
   type Config,
   configSchema,
   emptyState,
   fail,
   type HumanApplyContext,
+  humanOpSchema,
   indexLines,
   matchEvidence,
   partyNormalizer,
+  type Result,
   type State,
 } from '../../src/shared';
 
@@ -60,21 +63,31 @@ export function stateWithSources(paths: readonly string[]): State {
   return s;
 }
 
+/** 結果の値（失敗ならテストを落とす） */
+export function unwrap<T>(r: Result<T, string>): T {
+  if (!r.ok) throw new Error(r.errors.join('\n'));
+  return r.value;
+}
+
+/** AI の op の列（生の値）を当てて、次の状態を返す関数。ctx を渡せば、その ctx で当てる */
+export const aiStep =
+  (docs: Record<string, readonly string[]>, opts: MemoryOptions = {}) =>
+  (s: State, raw: unknown[], ctx: AiApplyContext = memoryCtx(docs, opts)): State =>
+    unwrap(applyAiOps(s, applyInputSchema.parse({ ops: raw }).ops, ctx)).state;
+
+/** 人の op 1 つ（生の値）を当てて、次の状態を返す関数。now を渡せば、その時刻で当てる */
+export const humanStep =
+  (opts: MemoryOptions = {}) =>
+  (s: State, raw: unknown, now: string = opts.now ?? NOW): State =>
+    unwrap(applyHumanOp(s, humanOpSchema.parse(raw), humanCtx({ ...opts, now }))).state;
+
 /**
  * 相手の返事を受けた状態：AI が会話で受けた文（1 行）を取り込みに残し（add_intake）、そのまま回答に記録する（record_answer）。
  * 回答は `answer:A-…` として引用できる
  */
 export function answered(state: State, item: string, text: string, now = NOW): State {
-  const r = applyAiOps(
-    state,
-    applyInputSchema.parse({
-      ops: [
-        { op: 'add_intake', ref: 'reply', label: '相手の返事', text },
-        { op: 'record_answer', item, path: 'intake:@reply', quote: text },
-      ],
-    }).ops,
-    memoryCtx({}, { now }),
-  );
-  if (!r.ok) throw new Error(r.errors.join('\n'));
-  return r.value.state;
+  return aiStep({}, { now })(state, [
+    { op: 'add_intake', ref: 'reply', label: '相手の返事', text },
+    { op: 'record_answer', item, path: 'intake:@reply', quote: text },
+  ]);
 }

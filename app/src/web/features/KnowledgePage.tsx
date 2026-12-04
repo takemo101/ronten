@@ -4,8 +4,10 @@
 import { Search } from 'lucide-react';
 import type { View, ViewIssue } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
-import { formatAt, knowledgeIssues, NO_KNOWLEDGE_FILTER, sameTag, tagGroups } from '../derive';
+import { knowledgeIssues, NO_KNOWLEDGE_FILTER } from '../knowledge';
 import type { KnowledgeView } from '../layout';
+import { sameTag, tagGroups } from '../tags';
+import { formatAt } from '../when';
 import { KnowledgeMap } from './KnowledgeMap';
 import { AiText, Conditions } from './parts';
 

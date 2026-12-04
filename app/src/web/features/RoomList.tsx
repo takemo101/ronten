@@ -6,9 +6,9 @@
 import { ListFilter, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { Turn, View } from '../../shared/model';
+import { turnText } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
 import {
-  formatDay,
   lastActivity,
   lastLine,
   type RoomFilter,
@@ -16,11 +16,11 @@ import {
   roomOrder,
   STAGE_LABELS,
   STAGES,
-  sameTag,
   turnCounts,
-  turnText,
-} from '../derive';
+} from '../rooms';
 import type { RontenStore } from '../store';
+import { sameTag } from '../tags';
+import { formatDay } from '../when';
 import { type Condition, Conditions, CopyButton, TurnMark } from './parts';
 import { TagsDialog } from './TagsDialog';
 

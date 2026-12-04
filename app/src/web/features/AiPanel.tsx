@@ -6,8 +6,10 @@
 import { Bot, User, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
+import { aiDoing } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
-import { aiDoing, formatDay, idTitle, issueOfId } from '../derive';
+import { idTitle, issueOfId } from '../idText';
+import { formatDay } from '../when';
 import { AiText, useRun } from './parts';
 import { RichText } from './RichText';
 

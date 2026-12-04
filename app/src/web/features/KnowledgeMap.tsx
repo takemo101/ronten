@@ -5,8 +5,9 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, use
 import { LINK_LABELS } from '../../shared/labels';
 import type { View, ViewIssue } from '../../shared/model';
 import { useRontenStore } from '../context';
-import { knowledgeMap, type MapEdge, type MapNode, STAGE_LABELS, STAGES, stageOf } from '../derive';
 import { layoutGraph, type Point } from '../graphLayout';
+import { knowledgeMap, type MapEdge, type MapNode } from '../knowledge';
+import { STAGE_LABELS, STAGES, stageOf } from '../rooms';
 import type { MapTarget } from '../store';
 import { Dialog } from './parts';
 import { RichText } from './RichText';

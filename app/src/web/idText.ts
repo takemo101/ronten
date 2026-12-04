@@ -1,0 +1,62 @@
+// 文の中の論点・質問の ID（`I-001`・`K-0001`）：見つけて分ける・開く先・題への読み替え。
+
+import { ISSUE_ID, ITEM_ID } from '../shared/ids';
+import { clip } from '../shared/labels';
+import type { View } from '../shared/model';
+
+/** 文の中の論点・質問の ID（`I-001`・`K-0001`）を見つけて、文と ID に分ける */
+export type TextPart = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'id'; readonly id: string };
+
+/** 文の中の論点・質問の ID（shared の ID の形から、行頭・行末の印を外して作る） */
+const unanchored = (pattern: RegExp): string => pattern.source.replace(/^\^|\$$/gu, '');
+const ID_IN_TEXT = new RegExp(`\\b(${unanchored(ISSUE_ID)}|${unanchored(ITEM_ID)})\\b`, 'gu');
+
+export function splitIds(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(ID_IN_TEXT)) {
+    const at = m.index ?? 0;
+    if (at > last) parts.push({ kind: 'text', text: text.slice(last, at) });
+    parts.push({ kind: 'id', id: m[0] });
+    last = at + m[0].length;
+  }
+  if (last < text.length) parts.push({ kind: 'text', text: text.slice(last) });
+  return parts;
+}
+
+/** ID から開く先：論点の ID はその論点、質問の ID はその質問のある論点（未分類なら null） */
+export function issueOfId(view: View, id: string): { readonly issue: string; readonly item: string | null } | null {
+  if (ISSUE_ID.test(id)) return view.issues.some((i) => i.id === id) ? { issue: id, item: null } : null;
+  const issue = view.issues.find((i) => i.items.some((it) => it.id === id));
+  return issue ? { issue: issue.id, item: id } : null;
+}
+
+/** ID の読み替え：論点は題、質問は文の頭（画面の文では ID の代わりに出す。見つからなければ null） */
+export function idTitle(view: View, id: string): string | null {
+  if (ISSUE_ID.test(id)) return view.issues.find((i) => i.id === id)?.title ?? null;
+  for (const issue of view.issues) {
+    const item = issue.items.find((it) => it.id === id);
+    if (item) return clip(item.text, 20);
+  }
+  const loose = view.unassigned.find((it) => it.id === id);
+  return loose ? clip(loose.text, 20) : null;
+}
+
+/** 文の切れ端：文か、読み替える題を添えた ID（題が無ければ null） */
+export type TitledPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'id'; readonly id: string; readonly title: string | null };
+
+/**
+ * 文を、文と ID に分けて、ID には読み替える題を添える。
+ * ID のすぐ後に「題」が書いてあれば、題は添えない（同じ題が 2 度並ばないように）
+ */
+export function idParts(view: View, text: string): TitledPart[] {
+  const parts = splitIds(text);
+  return parts.map((part, i) => {
+    if (part.kind === 'text') return part;
+    const next = parts[i + 1];
+    const titled = next?.kind === 'text' && next.text.startsWith('「');
+    return { kind: 'id', id: part.id, title: titled ? null : idTitle(view, part.id) };
+  });
+}

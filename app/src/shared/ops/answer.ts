@@ -3,11 +3,27 @@
 
 import { addAnswer, answersOf, latestAnswer } from '../answers';
 import { answerId, intakeId } from '../ids';
+import type { Intake, State } from '../model';
 import { fail, ok } from '../result';
 import { intakePath, textLines, wholeTextEvidence } from '../virtual';
 import { quoted } from './changes';
 import { defineRef, findAnswer, findItem, itemIssueId, mustItem } from './refs';
 import { type AiSteps, type HumanSteps, resolveEvidence, touchByHuman, touchItem } from './run';
+
+/** 取り込みを残す（採番する） */
+export function addIntake(s: State, fields: Omit<Intake, 'id'>): Intake {
+  s.seq.intake += 1;
+  const intake: Intake = {
+    id: intakeId(s.seq.intake),
+    label: fields.label,
+    text: fields.text,
+    at: fields.at,
+    read: fields.read,
+    letter: fields.letter,
+  };
+  s.intakes[intake.id] = intake;
+  return intake;
+}
 
 export const answerHumanSteps: Pick<HumanSteps, 'write_reply'> = {
   write_reply: {
@@ -15,31 +31,25 @@ export const answerHumanSteps: Pick<HumanSteps, 'write_reply'> = {
       const found = findItem(s, op.item);
       if (!found.ok) return found;
       const item = found.value;
-      // 返事は何度でも足せる（回答ありの質問への追加の返事も）。決着した・やめた質問には書かない
+      // 返事は何度でも足せる（答えありの質問への追加の返事も）。決着した・やめた質問には書かない
       if (item.status === 'resolved' || item.status === 'dropped')
         return fail(`${op.item} は決着した・やめた質問です（返事は、まだ閉じていない質問に書く）`);
       // 原文は取り込みに残し、回答はその全文を引く（AI の抜き出しと同じ形で、answer:・intake: として引用できる）
-      s.seq.intake += 1;
-      const intake = intakeId(s.seq.intake);
-      const who = item.party ?? '相手';
-      s.intakes[intake] = {
-        id: intake,
-        label: `${op.item} への返事（${who}・画面で書いた）`,
+      const intake = addIntake(s, {
+        label: `${op.item} への返事（${item.party ?? '相手'}・画面で書いた）`,
         text: op.text,
         at: ctx.now,
         read: true,
         letter: null,
-      };
+      });
       addAnswer(s, {
         item: item.id,
         text: op.text,
         from: item.party,
         at: ctx.now.slice(0, 10),
         via: 'reply',
-        evidence: wholeTextEvidence(intakePath(intake), op.text),
+        evidence: wholeTextEvidence(intakePath(intake.id), op.text),
         ext: item.ext,
-        explored: false,
-        exploredNote: '',
         recorded: ctx.now,
       });
       touchByHuman({ s, ctx }, item.issue);
@@ -56,12 +66,10 @@ export const answerHumanSteps: Pick<HumanSteps, 'write_reply'> = {
 export const answerAiSteps: Pick<AiSteps, 'add_intake' | 'record_answer' | 'explore'> = {
   add_intake: (run, op) => {
     const { s, ctx } = run;
-    const id = intakeId(s.seq.intake + 1);
-    const ref = defineRef(run.refs, op.ref, id);
+    const ref = defineRef(run.refs, op.ref, intakeId(s.seq.intake + 1));
     if (!ref.ok) return ref;
-    s.seq.intake += 1;
     // AI が中身を持っているので、最初から読み終えたものとして入れる
-    s.intakes[id] = { id, label: op.label.trim(), text: op.text, at: ctx.now, read: true, letter: null };
+    const { id } = addIntake(s, { label: op.label.trim(), text: op.text, at: ctx.now, read: true, letter: null });
     const lines = textLines(op.text).length;
     return ok([`取り込み ${id}${op.label.trim() ? `「${op.label.trim()}」` : ''}を残した（${lines} 行）`]);
   },
@@ -91,8 +99,6 @@ export const answerAiSteps: Pick<AiSteps, 'add_intake' | 'record_answer' | 'expl
         via: 'extract',
         evidence: evidence.value,
         ext: ext ?? item.ext,
-        explored: false,
-        exploredNote: '',
         recorded: ctx.now,
       },
       op.settles,

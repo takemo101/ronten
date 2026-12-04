@@ -11,21 +11,25 @@ import {
   type Issue,
   inboxChanges,
   phaseOf,
-  type Result,
   type State,
   sendInbox,
 } from '../../src/shared';
-import { answered, humanCtx, memoryCtx, NOW, stateWithSources, testConfig } from '../support/memory';
+import {
+  aiStep,
+  answered,
+  humanCtx,
+  humanStep,
+  memoryCtx,
+  NOW,
+  stateWithSources,
+  testConfig,
+  unwrap,
+} from '../support/memory';
 
 const docs = { 'spec.md': ['# 見本', '請求は月末締めで翌月払い。', '解約は 30 日前までに申し出る。'] };
 const ctx = memoryCtx(docs);
 const human = humanCtx();
 const LATER = '2026-04-05T09:00:00.000Z';
-
-function value<T>(r: Result<T, string>): T {
-  if (!r.ok) throw new Error(r.errors.join('\n'));
-  return r.value;
-}
 
 function issueIn(s: State, id: string): Issue {
   const issue = s.issues[id];
@@ -35,8 +39,8 @@ function issueIn(s: State, id: string): Issue {
 
 const ops = (raw: unknown[]): AiOp[] => applyInputSchema.parse({ ops: raw }).ops;
 const hop = (raw: unknown): HumanOp => humanOpSchema.parse(raw);
-const ai = (s: State, raw: unknown[], c = memoryCtx(docs)): State => value(applyAiOps(s, ops(raw), c)).state;
-const person = (s: State, raw: unknown, now = NOW): State => value(applyHumanOp(s, hop(raw), humanCtx({ now }))).state;
+const ai = aiStep(docs);
+const person = humanStep();
 
 function seeded(): State {
   return ai(stateWithSources(['spec.md']), [
@@ -158,7 +162,7 @@ describe('AI の op', () => {
         ops([{ op: 'add_item', text: 't を確かめる', party, evidence: [{ path: 'spec.md', quote: '月末締め' }] }]),
         c,
       );
-    expect(value(add('お客さま')).state.items['K-0001']?.party).toBe('発注元');
+    expect(unwrap(add('お客さま')).state.items['K-0001']?.party).toBe('発注元');
     expect(add('別の会社').ok).toBe(false);
   });
 
@@ -259,7 +263,7 @@ describe('深掘り', () => {
 
   test('同じ op の列で記録した回答を answer:@ref で引用して派生できる（ctx の状態が古くても）', () => {
     const before = withIntake();
-    const s = value(
+    const s = unwrap(
       applyAiOps(
         before,
         ops([
@@ -340,14 +344,14 @@ describe('結論', () => {
 
     const late = answered(settled, 'K-0001', 'やはり 20 日締めで', LATER);
     expect(phaseOf(late, issueIn(late, 'I-001'))).toBe('review');
-    const replaced = value(replace(late)).state;
+    const replaced = unwrap(replace(late)).state;
     expect(issueIn(replaced, 'I-001').conclusion).toMatchObject({ state: 'proposed', text: '請求は 20 日締めにする' });
   });
 
   test('Markdown の結論は、そのまま残し、変更の文では記号を外して引く', () => {
     const s = answered(seeded(), 'K-0001', '月末で確定です');
     const text = '**請求は月末締めにする。**\n\n- **締め日**：月末\n- **例外**：なし';
-    const r = value(
+    const r = unwrap(
       applyAiOps(
         s,
         ops([
@@ -416,7 +420,7 @@ describe('結論', () => {
         ctx,
       ).ok,
     ).toBe(false);
-    s = value(premised(s)).state;
+    s = unwrap(premised(s)).state;
     s = person(s, { op: 'approve_conclusion', issue: 'I-002' });
     expect(phaseOf(s, issueIn(s, 'I-002'))).toBe('settled');
     s = person(s, { op: 'edit_conclusion', issue: 'I-001', text: '請求は 20 日締めにする' }, LATER);
@@ -443,7 +447,7 @@ describe('タグ', () => {
 });
 
 describe('人の op', () => {
-  test('質問を削除すると隠して取り下げ（記録は残る）、戻せる。質問への依頼はその論点の依頼になり、違う論点はエラー', () => {
+  test('質問を削除すると隠して「やめた」にし（記録は残る）、戻せる。質問への依頼はその論点の依頼になり、違う論点はエラー', () => {
     let s = person(seeded(), { op: 'hide_item', item: 'K-0001', hidden: true });
     expect(s.items['K-0001']).toMatchObject({ hidden: true, status: 'dropped' });
     expect(inboxChanges(s).at(-1)).toBe('K-0001 を削除した（一覧から隠した）');
@@ -470,7 +474,7 @@ describe('人の op', () => {
     let s = person(seeded(), { op: 'memo', issue: 'I-001', text: '同じ覚え書き' });
     s = person(s, { op: 'memo', issue: 'I-001', text: '同じ覚え書き' }, LATER);
     expect(inboxChanges(s).map((c) => c.match(/M-\d{4}/u)?.[0])).toEqual(['M-0001', 'M-0002']);
-    const sent = value(sendInbox(s, undefined, LATER));
+    const sent = unwrap(sendInbox(s, undefined, LATER));
     expect(sent.round.changes).toEqual(inboxChanges(s));
   });
 
@@ -478,7 +482,7 @@ describe('人の op', () => {
   const idsIn = (changes: readonly string[]): string[] => changes.join('\n').match(/[A-Z]-\d{3,}/gu) ?? [];
 
   test('すぐ状態に反映し、受信箱に積み、変更の文を返す', () => {
-    const r = value(applyHumanOp(seeded(), hop({ op: 'approve_draft', item: 'K-0001' }), human));
+    const r = unwrap(applyHumanOp(seeded(), hop({ op: 'approve_draft', item: 'K-0001' }), human));
     expect(r.state.items['K-0001']?.draft?.state).toBe('approved');
     expect(r.state.inbox).toHaveLength(1);
     expect(idsIn(r.changes)).toEqual(['K-0001']);
@@ -497,7 +501,7 @@ describe('人の op', () => {
     ]);
     s = person(s, { op: 'approve_draft', item: 'K-0001' });
     expect(s.items['K-0001']).toMatchObject({ status: 'open', askedAt: null });
-    const r = value(applyHumanOp(s, hop({ op: 'mark_sent', party: '発注元' }), humanCtx({ now: LATER })));
+    const r = unwrap(applyHumanOp(s, hop({ op: 'mark_sent', party: '発注元' }), humanCtx({ now: LATER })));
     expect(r.state.items['K-0001']).toMatchObject({ status: 'asking', askedAt: LATER });
     expect(r.state.items['K-0002']).toMatchObject({ status: 'open', askedAt: null });
     expect(idsIn(r.changes)).toEqual(['K-0001']);
@@ -526,7 +530,7 @@ describe('人の op', () => {
       },
       { op: 'draft', item: '@c', text: '解約の期限をご教示ください' },
     ]);
-    const r = value(
+    const r = unwrap(
       applyHumanOp(
         s,
         hop({ op: 'choose_drafts', issue: 'I-001', party: '発注元', chosen: ['K-0001', 'K-0003'] }),
@@ -592,7 +596,7 @@ describe('人の op', () => {
     ]);
     s = person(s, { op: 'approve_draft', item: 'K-0001' });
     s = person(s, { op: 'approve_draft', item: 'K-0002' });
-    const r = value(applyHumanOp(s, hop({ op: 'mark_sent_item', item: 'K-0002' }), humanCtx({ now: LATER })));
+    const r = unwrap(applyHumanOp(s, hop({ op: 'mark_sent_item', item: 'K-0002' }), humanCtx({ now: LATER })));
     expect(r.state.items['K-0002']).toMatchObject({ status: 'asking', askedAt: LATER });
     expect(r.state.items['K-0001']).toMatchObject({ status: 'open', askedAt: null });
     expect(idsIn(r.changes)).toEqual(['K-0002']);
@@ -608,7 +612,7 @@ describe('人の op', () => {
   });
 
   test('返事を書く：原文のまま取り込みに残して回答にし、AI が answer: で引用できる。未決でなければエラー', () => {
-    const r = value(
+    const r = unwrap(
       applyHumanOp(
         seeded(),
         hop({ op: 'write_reply', item: 'K-0001', text: '月末で確定です。\n祝日は前営業日です。' }),
@@ -640,7 +644,7 @@ describe('人の op', () => {
 
   test('追加で聞く：返す先の質問の確認先と最新の返事を引き継ぎ、承認済みの質問として「相手に出す」にたまる', () => {
     const s = person(seeded(), { op: 'write_reply', item: 'K-0001', text: '月末です。ただし例外があります。' });
-    const r = value(
+    const r = unwrap(
       applyHumanOp(s, hop({ op: 'ask_followup', issue: 'I-001', item: 'K-0001', text: '例外とは何ですか' }), human),
     );
     expect(r.state.items['K-0002']).toMatchObject({
@@ -707,7 +711,7 @@ describe('人の op', () => {
 
   test('「AI に送る」で受信箱が 1 つの往復になり、論点の経緯に書き、空になる。空で一言も無ければエラー', () => {
     let s = person(seeded(), { op: 'ask_ai', issue: 'I-001', text: '先方は月末で合意済み？' });
-    const sent = value(sendInbox(s, '確認お願いします', NOW));
+    const sent = unwrap(sendInbox(s, '確認お願いします', NOW));
     expect(sent.round).toMatchObject({ n: 2, by: 'human', message: '確認お願いします' });
     expect(sent.round.changes[0]).toContain('先方は月末で合意済み？');
     s = sent.state;
@@ -735,17 +739,17 @@ describe('表の取り込み', () => {
   });
 
   test('回答は上書きせずに積む：表の最新の回答と違うときだけ足す', () => {
-    let s = value(applyImportedRows(seeded(), [row('月末です')], NOW)).state;
+    let s = unwrap(applyImportedRows(seeded(), [row('月末です')], NOW)).state;
     expect(s.items['K-0002']).toMatchObject({ ext: 'Q-7', status: 'answered', origin: { type: 'imported' } });
     expect(s.answers['A-0001']).toMatchObject({ via: 'table', text: '月末です', ext: 'Q-7' });
-    const same = value(applyImportedRows(s, [row('月末です')], NOW));
+    const same = unwrap(applyImportedRows(s, [row('月末です')], NOW));
     expect(same.changes).toEqual([]);
-    s = value(applyImportedRows(s, [row('20 日に変わりました')], NOW)).state;
+    s = unwrap(applyImportedRows(s, [row('20 日に変わりました')], NOW)).state;
     expect(Object.values(s.answers).map((a) => a.text)).toEqual(['月末です', '20 日に変わりました']);
   });
 
   test('相手の台帳に貼ったこちらの質問は、ronten の ID の列で同じ確認事項に戻る（重複を作らない・届いた扱い）', () => {
-    const s = value(applyImportedRows(seeded(), [{ ...row(null), ronten: 'K-0001' }], LATER)).state;
+    const s = unwrap(applyImportedRows(seeded(), [{ ...row(null), ronten: 'K-0001' }], LATER)).state;
     expect(Object.keys(s.items)).toEqual(['K-0001']);
     expect(s.items['K-0001']).toMatchObject({
       text: '締め日は月末で確定か',

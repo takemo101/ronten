@@ -11,7 +11,8 @@ import { type AiSteps, type HumanSteps, touch, touchByHuman } from './run';
 const exists = (s: State, id: string): boolean =>
   s.issues[id] !== undefined || s.items[id] !== undefined || s.letters[id] !== undefined || s.answers[id] !== undefined;
 
-const KIND_OF_CHANGED = [ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID];
+/** 変えたものの ID（論点・確認事項・回答・文） */
+const CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID].map((p) => p.source).join('|'));
 
 export const requestAiSteps: Pick<AiSteps, 'answer_request'> = {
   answer_request: (run, op) => {
@@ -21,7 +22,7 @@ export const requestAiSteps: Pick<AiSteps, 'answer_request'> = {
     const changed: string[] = [];
     for (const id of op.changed) {
       // 同じ列で足したもの（@ref）も書ける
-      const real = realId(id, run.refs, new RegExp(KIND_OF_CHANGED.map((p) => p.source).join('|')), '変えたもの');
+      const real = realId(id, run.refs, CHANGED_ID, '変えたもの');
       if (!real.ok) return real;
       if (!exists(run.s, real.value)) return fail(`変えたもの ${real.value} がありません`);
       if (!changed.includes(real.value)) changed.push(real.value);
