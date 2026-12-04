@@ -1,4 +1,4 @@
-// 画面のあちこちで使う小さな部品（だれの番の印・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
+// 画面のあちこちで使う小さな部品（だれの番の印・札・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
 // 入力中の文字を守る欄・op を送るボタンの処理中）。
 import { Check, Copy, X } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { clip } from '../../shared/labels';
-import type { Evidence, HumanOp, Turn, View } from '../../shared/model';
+import { type Evidence, FLAG_LABELS, type FlagType, type HumanOp, type Turn, type View } from '../../shared/model';
 import { turnText } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { idParts, issueOfId } from '../idText';
@@ -30,6 +30,27 @@ export function TurnMark({ turn, issue }: { readonly turn: Turn; readonly issue:
   return (
     <span className="turn-mark" data-turn={turn}>
       {turnText(turn, working)}
+    </span>
+  );
+}
+
+/** 札（手当てが要ること）：注意の色の小さな札。`max` を超えた分は「ほか n」（どの札かは title に） */
+export function Flags({ types, max }: { readonly types: readonly FlagType[]; readonly max?: number }) {
+  if (types.length === 0) return null;
+  const shown = max === undefined ? types : types.slice(0, max);
+  const rest = types.slice(shown.length);
+  return (
+    <span className="flags">
+      {shown.map((t) => (
+        <span key={t} className="flag">
+          {FLAG_LABELS[t]}
+        </span>
+      ))}
+      {rest.length > 0 ? (
+        <span className="flag-more" title={rest.map((t) => FLAG_LABELS[t]).join('・')}>
+          ほか {rest.length}
+        </span>
+      ) : null}
     </span>
   );
 }

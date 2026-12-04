@@ -1,5 +1,5 @@
 // 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込みの札（すべて・案・返事待ち・答えあり）。
-// カードの頭：質問の文（2 行）・状態の札・コピー（いつでも）・主ボタン 1 つ（案：この質問で OK／未送：コピー → 送り済みにする／
+// カードの頭：質問の文（2 行。下にその質問の札）・状態の札・コピー（いつでも）・主ボタン 1 つ（案：この質問で OK／未送：コピー → 送り済みにする／
 // 返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・聞かない／やっぱり聞く・削除）。
 // カードを押す（ボタン以外）と開閉し、開くとスレッド：送った日 → 相手の返事（原文）→ AI の注意 → AI への依頼と答え
 // → 返事から生まれた追加の質問。返事を貼る欄もここ。
@@ -19,6 +19,7 @@ import { intakePath } from '../../shared/virtual';
 import { aiDoing } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { outsideParties } from '../parties';
+import { itemFlags } from '../rooms';
 import {
   derivedFrom,
   inFilter,
@@ -42,7 +43,7 @@ import {
   SendFlow,
 } from './Decide';
 import { LetterCard } from './Letter';
-import { AiNote, CopyButton, Menu, useRun, useWriting, WritingProvider } from './parts';
+import { AiNote, CopyButton, Flags, Menu, useRun, useWriting, WritingProvider } from './parts';
 
 const FILTERS: readonly { readonly value: ThreadFilter; readonly label: string }[] = [
   { value: 'all', label: 'すべて' },
@@ -249,6 +250,10 @@ function ThreadCard({
   const rejected = redrafting(t);
   // 文で送った質問への返事は、文のカードの「この文への返事を貼る」に（質問だけに貼るのは「…」から）
   const inLetter = t.item.letter !== null;
+  // 聞く相手を選ぶ欄（出すなら「だれ待ち不明」の札は出さない）
+  const pickParty = live && t.item.party === null && pending && t.status !== 'writing';
+  // この質問の札（題の下に。狭い幅でも題を縮めない）
+  const flags = itemFlags(t.item, pickParty);
   // ほかの所（いまのカード・札・追加の質問）から開いたら、見える所まで動かす
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -384,6 +389,11 @@ function ThreadCard({
           ) : null}
         </div>
       </div>
+      {flags.length > 0 ? (
+        <p className="tcard-note">
+          <Flags types={flags} />
+        </p>
+      ) : null}
       {t.item.letter ? (
         <p className="small muted tcard-note">
           文 <span className="num">{t.item.letter}</span> {LETTER_NOTE[t.status] ?? 'に入れた'}
@@ -402,7 +412,7 @@ function ThreadCard({
       {t.status === 'writing' ? (
         <p className="small muted tcard-note">{aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}</p>
       ) : null}
-      {live && t.item.party === null && pending && t.status !== 'writing' ? <PartyPick item={id} view={view} /> : null}
+      {pickParty ? <PartyPick item={id} view={view} /> : null}
       {preNote && mode === 'none' ? <AiNote title="送る前に（AI）" text={preNote} view={view} /> : null}
       {live && primary && mode === 'none' ? <div className="tcard-actions">{primary}</div> : null}
       {mode === 'edit' ? (

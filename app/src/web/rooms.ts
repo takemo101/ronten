@@ -1,8 +1,8 @@
-// 論点の一覧（ルームの一覧）：段階のまとめ・絞り込み・並び・最後のやり取りの短い文・結論までの進み具合。
+// 論点の一覧（ルームの一覧）：段階のまとめ・絞り込み・並び・最後のやり取りの短い文・結論までの進み具合・札（手当てが要ること）。
 
 import { clip } from '../shared/labels';
 import { plainOf } from '../shared/markdown';
-import type { Turn, View, ViewIssue, ViewMessage } from '../shared/model';
+import type { FlagType, Turn, View, ViewFlag, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
 import { isAwaiting, isPending } from '../shared/sending';
 import { hasAllTags, matchesQuery } from './search';
 
@@ -139,3 +139,39 @@ export function roomProgress(issue: ViewIssue): string {
   if (issue.wantConclusion) return 'AI に結論の案を頼みました';
   return '結論を出せます';
 }
+
+// ---------- 札（手当てが要ること） ----------
+
+/** 札の並び：人が決めること（食い違い・重複）→ 見直し → 前提が古い → 放置 → だれ待ち不明 */
+const FLAG_ORDER: readonly FlagType[] = ['conflict', 'duplicate', 'review', 'outdated', 'stale', 'no_owner'];
+
+/**
+ * 論点の札（AI の札と機械の札）を並べる。見直しのときの「前提が古い」は、見直しの理由に入っているので出さない
+ */
+export function issueFlagList(issue: ViewIssue): ViewFlag[] {
+  const all = [...issue.flags, ...issue.autoFlags];
+  const review = all.some((f) => f.type === 'review');
+  return all
+    .filter((f) => !(review && f.type === 'outdated'))
+    .sort((a, b) => FLAG_ORDER.indexOf(a.type) - FLAG_ORDER.indexOf(b.type));
+}
+
+/** 一覧の行の札（同じ種類は 1 つ） */
+export const rowFlags = (issue: ViewIssue): FlagType[] => [...new Set(issueFlagList(issue).map((f) => f.type))];
+
+/** ルームの頭の札：だれ待ち不明は出さない（その質問のカードが「聞く相手」を出す） */
+export const roomFlags = (issue: ViewIssue): ViewFlag[] => issueFlagList(issue).filter((f) => f.type !== 'no_owner');
+
+/** 札ごとの、何をすればよいかの短い案内（見直しは、AI の番の「次」が言うので無し） */
+export const FLAG_HINTS: Readonly<Partial<Record<FlagType, string>>> = {
+  conflict: 'どちらを採るか決める',
+  duplicate: 'まとめるか AI に頼む',
+  stale: '進めるか、保留にする',
+  outdated: '根拠を確かめる',
+};
+
+/**
+ * 質問の札（カード・未分類の行）。だれ待ち不明は、聞く相手を選ぶ欄か「聞く相手は未定」を出している所（`ownerShown`）では出さない
+ */
+export const itemFlags = (item: ViewItem, ownerShown: boolean): FlagType[] =>
+  item.autoFlags.flatMap((f) => (f.type === 'no_owner' && ownerShown ? [] : [f.type]));

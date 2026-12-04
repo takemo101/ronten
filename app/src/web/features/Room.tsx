@@ -1,14 +1,14 @@
 // 論点のルーム：上に固定の 1 行（題・だれの番・次の一手・「詳しく」「直す」）。下は左右に 2 つ：
-//   左（主）：結論のカード（案なら 確定・直して確定・却下、確定なら 確定を取り消す）とわかっていること → 聞くこと（質問のスレッド）
+//   左（主）：手当てが要ること（札。札ごとに 1 行）→ 結論のカード（案なら 確定・直して確定・却下、確定なら 確定を取り消す）とわかっていること
 //            → 畳んだ「やり取りの履歴」（時間順。見るだけ。決める操作はカードとスレッドに）
 //   右（常設）：AI に頼む（狭い幅では下から開くシート）
 // 左の欄は論点ごとに読んでいた位置を覚え、開き直したらそこへ戻す（初めては上から）。
-import { ArrowLeft, ArrowUpRight, Bot, MessageSquare, Pencil, User } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Bot, MessageSquare, Pencil, TriangleAlert, User } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { View, ViewIssue, ViewMessage } from '../../shared/model';
+import { FLAG_LABELS, type View, type ViewIssue, type ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { roomProgress } from '../rooms';
+import { FLAG_HINTS, roomFlags, roomProgress } from '../rooms';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
@@ -53,6 +53,7 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
       <RoomHead issue={issue} onSheet={setSheet} />
       <div className="room-body">
         <div ref={main} className="room-main" onScroll={onScroll}>
+          <RoomFlags issue={issue} view={view} />
           <ConclusionCard issue={issue} view={view} />
           <ThreadList issue={issue} view={view} leadFree={issue.conclusion?.state !== 'proposed'} />
           <History issue={issue} view={view} />
@@ -121,6 +122,44 @@ function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSh
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * 手当てが要ること（札）：札ごとに 1 行（印・札の名前・何をすればよいか）と、その説明（ID は題のリンク）・関係する質問（押すとそのカードへ）。
+ * だれ待ち不明は出さない（質問のカードが「聞く相手」を出す）。AI の札は人が外さない（AI が unflag する）ので、ボタンは置かない
+ */
+function RoomFlags({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
+  const flags = roomFlags(issue);
+  if (flags.length === 0) return null;
+  const items = new Map(issue.items.flatMap((i) => (i.hidden ? [] : [[i.id, i] as const])));
+  return (
+    <section className="room-flags" aria-label="手当てが要ること">
+      <ul className="flag-list">
+        {flags.map((f, n) => {
+          const hint = FLAG_HINTS[f.type];
+          const related = f.items.flatMap((id) => items.get(id) ?? []);
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 同じ種類の札が並ぶことがある（AI の札）。並びは view のまま
+            <li key={`${f.type}:${n}`} className="flag-row" aria-label={`札 ${FLAG_LABELS[f.type]}`}>
+              <p className="flag-head">
+                <TriangleAlert className="ic-s" aria-hidden="true" />
+                <strong className="flag-name">{FLAG_LABELS[f.type]}</strong>
+                {hint ? <span className="flag-hint">{hint}</span> : null}
+              </p>
+              {f.note ? <AiText view={view} text={f.note} className="flag-note" /> : null}
+              {related.length > 0 ? (
+                <p className="flag-items">
+                  {related.map((i) => (
+                    <ThreadTag key={i.id} item={i.id} about={i.text} />
+                  ))}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
