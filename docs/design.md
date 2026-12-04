@@ -306,6 +306,7 @@ CSV を相手の台帳（Excel など）に貼って使うときは、「確認�
 | 吹き出し | ボタン | op |
 |---|---|---|
 | 質問の案（1 点） | 「この質問で OK」／「直す」（「直して OK」）／「別案を頼む」（どうしてほしいか）／「聞かない」 | `approve_draft`／`edit_draft`／`ask_redraft`／`set_item_status`（`dropped`） |
+| 「聞かない」にした質問 | 「聞かないことにしました」と出し、案のボタンは出さない／「やっぱり聞く」 | `set_item_status`（`open`） |
 | 質問の案（n 点：同じ論点・同じ確認先に何点か） | 点を選んで「選んだ n 点で文を作ってもらう」（選ばなかった点は案のまま残る）／「別案を頼む」（選んでいる点だけ） | `choose_drafts`／`ask_redraft` |
 | 相手に出す文（案） | 「この文で OK」／「直す」（「直して OK」）／「別案を頼む」 | `approve_letter`／`edit_letter`／`redraft_letter` |
 | OK 済みの質問・文 | 「コピー」→「送り済みにする」（5 秒「元に戻す」） | `mark_sent_item`・`mark_letter_sent`（戻す：`unmark_sent_item`・`unmark_letter_sent`） |

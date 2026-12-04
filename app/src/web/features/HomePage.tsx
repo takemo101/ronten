@@ -5,6 +5,7 @@ import { ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import type { HumanOp, View, ViewIssue, ViewMessage, ViewTodo } from '../../shared/model';
+import { isPending } from '../../shared/sending';
 import { useAiActive, useRonten, useRontenStore } from '../context';
 import {
   awaitingByParty,
@@ -55,10 +56,12 @@ type Card =
   /** エージェントに言う（say があればコピー）・待つ */
   | { readonly kind: 'say'; readonly text: string; readonly say: string | null };
 
-/** 論点の中に、あなたが確かめる案（質問の案・結論の案）があるか */
+/** 論点の中に、あなたが確かめる案（未決の質問の案・結論の案）があるか */
 const hasDraft = (issue: ViewIssue): boolean =>
   issue.timeline.some(
-    (m) => (m.kind === 'question' && m.state === 'proposed') || (m.kind === 'conclusion' && m.state === 'proposed'),
+    (m) =>
+      (m.kind === 'question' && m.state === 'proposed' && isPending(m.itemStatus)) ||
+      (m.kind === 'conclusion' && m.state === 'proposed'),
   );
 
 function pickCard(view: View, thinking: boolean): Card {
