@@ -40,7 +40,7 @@ export const unexploredAnswers = (state: State): Answer[] =>
     return issue === null || state.issues[issue]?.status !== 'closed';
   });
 
-/** 回答を記録した：答えになっていれば（settles）、未決の確認事項は「回答あり」になる */
+/** 回答を記録した：答えになっていれば（settles）、未決の確認事項は「答えあり」になる */
 export function addAnswer(s: State, answer: Omit<Answer, 'id'>, settles = true): Answer {
   s.seq.answer += 1;
   const stored: Answer = { id: answerId(s.seq.answer), ...answer };

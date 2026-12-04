@@ -32,7 +32,7 @@ function addTableAnswer(s: State, item: Item, row: ImportedRow, now: string): st
   if (!answer?.text.trim()) return null;
   const latest = latestAnswer(answersOf(s, item.id), 'table');
   if (latest && latest.text.trim() === answer.text.trim()) return null;
-  // 表に状態の列があれば、その状態を保つ（回答の記録で「回答あり」に変えない）
+  // 表に状態の列があれば、その状態を保つ（回答の記録で「答えあり」に変えない）
   const status = item.status;
   const added = addAnswer(s, {
     item: item.id,

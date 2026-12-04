@@ -63,7 +63,7 @@ function upgradeFrom2(s: JsonObject): JsonObject {
   for (const intake of objectsIn(s.intakes)) fill(intake, { letter: null });
   for (const issue of objectsIn(s.issues)) {
     fill(issue, { wantConclusion: null });
-    // 時刻を持たない決まったことは、論点を作ったときに置く（やり取りの時間順）
+    // 時刻を持たないわかっていることは、論点を作ったときに置く（やり取りの時間順）
     for (const d of objectsIn(issue.decided)) {
       if (d.at === undefined || d.at === '') d.at = issue.created;
       evidenceIn(d.evidence);

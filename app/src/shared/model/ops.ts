@@ -139,8 +139,15 @@ export const aiOpSchema = z.discriminatedUnion('op', [
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
 
-/** 前の版にあり、もう使わない op。往復の記録（rounds/）を読むためだけに残す（設計原則 7） */
-export const retiredOpSchema = z.object({ op: z.literal('reply_memo'), memo: z.string(), text: z.string() });
+/**
+ * 前の版にあり、もう使わない op。往復の記録（rounds/）を読むためだけに残す（設計原則 7）。
+ * reply_memo は依頼（answer_request）に、ask_redraft・redraft_letter（別案を頼む）は ask_ai に置き換えた
+ */
+export const retiredOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('reply_memo'), memo: z.string(), text: z.string() }),
+  z.object({ op: z.literal('ask_redraft'), issue: z.string(), items: z.array(z.string()), note: z.string() }),
+  z.object({ op: z.literal('redraft_letter'), letter: z.string(), note: z.string() }),
+]);
 export type RetiredOp = z.infer<typeof retiredOpSchema>;
 
 export const humanOpSchema = z.discriminatedUnion('op', [
@@ -175,18 +182,11 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     party: z.string().nullable(),
     chosen: z.array(itemIdSchema).min(1),
   }),
-  /**
-   * 別案を頼む：まだ送っていない質問の案（1 点でも 1 通の何点かでも）について、「こうしてほしい」を添えて AI に書き直しを頼む。
-   * 案は rejected（理由に note）になり、AI が digest の「書き直しを頼まれた質問の案」を見て書き直す
-   */
-  z.object({ op: z.literal('ask_redraft'), issue: issueIdSchema, items: z.array(itemIdSchema).min(1), note: text }),
   z.object({ op: z.literal('edit_draft'), item: itemIdSchema, text }),
   /** 相手に出す文を OK する */
   z.object({ op: z.literal('approve_letter'), letter: letterIdSchema }),
   /** 相手に出す文を直して OK する */
   z.object({ op: z.literal('edit_letter'), letter: letterIdSchema, text }),
-  /** 相手に出す文の別案を頼む（「こうしてほしい」を添えて） */
-  z.object({ op: z.literal('redraft_letter'), letter: letterIdSchema, note: text }),
   /** 相手に出す文を送った（入っている質問すべてが返事待ちになる） */
   z.object({ op: z.literal('mark_letter_sent'), letter: letterIdSchema }),
   /** 相手に出す文の送り済みを戻す（返事がまだのときだけ） */

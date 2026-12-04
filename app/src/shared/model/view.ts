@@ -223,7 +223,8 @@ export interface View {
   readonly messages: readonly Message[];
   /** 人から AI への依頼（全件。古い順）。答えていないものは AI の番 */
   readonly requests: readonly ViewRequest[];
-  readonly inbox: { readonly count: number; readonly changes: readonly string[] };
+  /** 受信箱：まだ AI に渡していない人の操作の数・変更の文・触った論点（ID の順。未分類の質問だけなら空） */
+  readonly inbox: { readonly count: number; readonly changes: readonly string[]; readonly issues: readonly IssueId[] };
 }
 
 /** 画面の雛形に埋め込む起動データ */

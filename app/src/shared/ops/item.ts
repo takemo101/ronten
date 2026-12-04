@@ -3,7 +3,6 @@
 import { answersOf, latestAnswer } from '../answers';
 import { byId, itemId } from '../ids';
 import { STATUS_LABELS } from '../labels';
-import type { Item } from '../model';
 import { fail, ok } from '../result';
 import { isNotSent, isOutside, isPending, unsentFor } from '../sending';
 import { answerPath, wholeTextEvidence } from '../virtual';
@@ -137,37 +136,9 @@ export const itemHumanSteps: Pick<
   | 'mark_sent_item'
   | 'unmark_sent_item'
   | 'approve_draft'
-  | 'ask_redraft'
   | 'edit_draft'
   | 'hide_item'
 > = {
-  ask_redraft: {
-    apply: ({ s, ctx }, op) => {
-      const issue = findIssue(s, op.issue, true);
-      if (!issue.ok) return issue;
-      const targets: Item[] = [];
-      for (const id of op.items) {
-        const found = findItem(s, id);
-        if (!found.ok) return found;
-        const item = found.value;
-        if (item.issue !== issue.value.id) return fail(`${id} は ${issue.value.id} の確認事項ではありません`);
-        if (!isNotSent(item) || !item.draft || item.draft.state === 'rejected')
-          return fail(`${id} は、まだ送っていない質問の案ではありません`);
-        targets.push(item);
-      }
-      for (const item of targets) {
-        const draft = item.draft;
-        if (!draft) continue;
-        item.draft = { text: draft.text, state: 'rejected', by: draft.by, reason: op.note };
-        item.updated = ctx.now;
-      }
-      issue.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) =>
-      `${issueText(s, op.issue)}で、質問の案（${op.items.join('・')}）の別案を頼んだ：${quoted(op.note, 80)}`,
-    issue: (_s, op) => op.issue,
-  },
   ask_followup: {
     // 論点のやり取りから、こちらの問いを足す。人が書いた問いは、そのまま相手に出す質問（承認済み）
     apply: ({ s, ctx }, op) => {
@@ -217,7 +188,7 @@ export const itemHumanSteps: Pick<
     issue: (_s, op) => op.issue,
   },
   mark_sent: {
-    // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「質問中」にする
+    // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「返事待ち」にする
     apply: ({ s, ctx }, op) => {
       const party = ctx.normalizeParty(op.party);
       if (!party.ok) return party;
@@ -355,7 +326,7 @@ export const itemHumanSteps: Pick<
     issue: (s, op) => itemIssueId(s, op.item),
   },
   hide_item: {
-    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は取り下げにする（戻すときの状態は画面が set_item_status で送る）
+    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は「やめた」にし、戻すと未決に戻す
     apply: ({ s, ctx }, op) => {
       const found = findItem(s, op.item);
       if (!found.ok) return found;
@@ -364,6 +335,8 @@ export const itemHumanSteps: Pick<
         return fail(`${op.item} は${op.hidden ? 'もう削除しています' : '削除していません'}`);
       item.hidden = op.hidden;
       if (op.hidden && isPending(item.status)) item.status = 'dropped';
+      // 戻すときは、削除する前の未決の状態へ（送った質問は返事待ち、まだなら案）
+      else if (!op.hidden && item.status === 'dropped') item.status = item.askedAt !== null ? 'asking' : 'open';
       touchByHuman({ s, ctx }, item.issue, item);
       return ok(null);
     },

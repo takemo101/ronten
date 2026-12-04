@@ -1,6 +1,8 @@
 // op の適用（純粋）：状態の写しを直して返す。資料の照合・確認先・今のハッシュ・時刻は ctx から受ける。
 // 1 つでも失敗したら、状態は返さない（呼び出し元は何も書かない）。
 // 領域ごとの適用は ops/*.ts。ここは op の種類 → 適用の表を組み、列と受信箱を回す。
+
+import { byId, type IssueId } from './ids';
 import type { AiOp, ApplyInput, HumanOp, RoundRecord, State } from './model';
 import { answerAiSteps, answerHumanSteps } from './ops/answer';
 import { conclusionAiSteps, conclusionHumanSteps } from './ops/conclusion';
@@ -95,6 +97,15 @@ export function applyHumanOp(state: State, op: HumanOp, ctx: HumanApplyContext):
 
 /** 受信箱の変更の文 */
 export const inboxChanges = (state: State): string[] => state.inbox.map((e) => e.change);
+
+/** 受信箱の op が触った論点（ID の順・重ねない）。未分類の質問だけの op は入らない */
+export function inboxIssues(state: State): IssueId[] {
+  const ids = new Set(state.inbox.map((e) => humanStepOf(e.op).issue(state, e.op)));
+  return Object.values(state.issues)
+    .filter((issue) => ids.has(issue.id))
+    .sort(byId)
+    .map((issue) => issue.id);
+}
 
 /** 受信箱を 1 つの往復にして空にする（エージェントの `pull` が呼ぶ）。関わる論点の経緯にも書く */
 export function sendInbox(

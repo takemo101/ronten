@@ -17,6 +17,22 @@ export interface KnowledgeFile {
 
 const wiki = (id: string): string => `[[${id}]]`;
 
+/**
+ * Markdown の見出し（`# …`）を、置く節（深さ depth）より深くする（コードの囲みの中は触らない）。
+ * 結論の文の中の見出しが、ファイルの `#` の題や `## 結論` とぶつからないように
+ */
+function nestHeadings(markdown: string, depth: number): string {
+  let fenced = false;
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
+      const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
+      return m?.[1] ? `${'#'.repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
+    })
+    .join('\n');
+}
+
 /** 根拠の 1 行：資料のパスと行・引用 */
 function evidenceLine(e: Evidence): string {
   const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ''}` : e.path;
@@ -46,8 +62,9 @@ function issueFile(
   if (issue.gist) out.push(`> ${issue.gist}`, '');
   if (phase === 'review') out.push(`**${PHASE_LABELS.review}**：${reasons.join('・')}`, '');
   if (c) {
-    out.push('## 結論', '', c.text, '');
-    if (c.why) out.push('### 理由', '', c.why, '');
+    // 結論・理由は Markdown（要点・箇条書き・表）。中の見出しは、置く節より深くする
+    out.push('## 結論', '', nestHeadings(c.text, 2), '');
+    if (c.why) out.push('### 理由', '', nestHeadings(c.why, 3), '');
     if (c.premises.length) {
       out.push('### 前提', '');
       for (const id of c.premises) {
@@ -58,7 +75,7 @@ function issueFile(
     }
     if (c.risks.length) out.push('### 残るリスク', '', ...c.risks.map((r) => `- ${r}`), '');
   }
-  if (issue.decided.length) out.push('## 決まっていること', '', ...issue.decided.map((d) => `- ${d.text}`), '');
+  if (issue.decided.length) out.push('## わかっていること', '', ...issue.decided.map((d) => `- ${d.text}`), '');
 
   const items = itemsOf(state, issue.id);
   const evidence = [...(c?.evidence ?? []), ...issue.decided.flatMap((d) => d.evidence)];

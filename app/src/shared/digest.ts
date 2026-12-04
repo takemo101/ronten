@@ -123,7 +123,7 @@ export function buildDigest(state: State, config: Config, opts: DigestOptions): 
   out.push(
     '## AI の番',
     '',
-    '### 人からの依頼（最優先。頼まれたことを論点に対して行い、answer_request で何を変えたかを返す。決める操作（確定・取り下げ・保留・ルールの承認）は人だけ）',
+    '### 人からの依頼（最優先。頼まれたことを論点に対して行い、answer_request で何を変えたかを返す。決める操作（確定・聞かない・保留・ルールの承認）は人だけ）',
     '',
   );
   out.push(
