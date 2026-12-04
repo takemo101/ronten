@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ronten",
-  "version": "0.2.0",
+  "version": "0.1.1",
   "description": "資料と相手との質疑から論点と確認事項を根拠つきで洗い出し、返事を取り込んで深掘りし、結論の案を人が確定してナレッジに育てるスキル",
   "author": { "name": "takemo101" },
   "license": "MIT",

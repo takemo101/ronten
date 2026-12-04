@@ -31,7 +31,7 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 | AI への手順・CLI の使い方 | `skills/ronten/SKILL.md`・`references/` |
 | 利用者向けの説明 | `README.md` |
 | 配布（各エージェントのプラグイン） | `plugin.json`（omp・grok・agy）・`.claude-plugin/`（Claude Code。版を書かない）・`.agents/plugins/`（codex）・`package.json` の `pi`。版は `package.json` と `plugin.json` で同じ。中身は `skills/ronten/` 1 つ（`app/test/plugin.test.ts`） |
-| 版（`package.json`・`plugin.json` の `version`） | 利用者に届く変更（機能・不具合の修正・画面・SKILL）を main に入れる PR ごとに上げる。**基本はマイナー**（`0.2.0` → `0.3.0`）。版を上げたら `pnpm build`（CLI に版が入る）。文書だけの変更では上げない |
+| 版（`package.json`・`plugin.json` の `version`） | 利用者に届く変更（機能・不具合の修正・画面・SKILL）を main に入れる PR ごとに上げる。**小さく上げる**（`0.1.1` → `0.1.2`。最後の桁を 1 つ）。上の桁は利用者が決めたときだけ。版を上げたら `pnpm build`（CLI に版が入る）。文書だけの変更では上げない |
 
 ## 作業開始と実施権限
 
