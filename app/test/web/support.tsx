@@ -71,9 +71,15 @@ export function fakeServer(initial: View): FakeServer {
           return { ok: false, error };
         }
         server.ops.push(op);
+        const { inbox } = server.view;
+        const issue = 'issue' in op && typeof op.issue === 'string' ? op.issue : null;
         server.view = {
           ...server.view,
-          inbox: { count: server.view.inbox.count + 1, changes: [...server.view.inbox.changes, `${op.op} を受けた`] },
+          inbox: {
+            count: inbox.count + 1,
+            changes: [...inbox.changes, `${op.op} を受けた`],
+            issues: issue === null || inbox.issues.includes(issue) ? inbox.issues : [...inbox.issues, issue],
+          },
         };
         return { ok: true, view: server.view };
       }),

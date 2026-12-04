@@ -2,11 +2,11 @@
 import type { AnswerVia, Issue, ItemKind, ItemStatus, Phase, Turn, ViewLinkType } from './model';
 
 export const STATUS_LABELS: Readonly<Record<ItemStatus, string>> = {
-  open: '未確認',
-  asking: '質問中',
-  answered: '回答あり',
+  open: '案',
+  asking: '返事待ち',
+  answered: '答えあり',
   resolved: '決着',
-  dropped: '取り下げ',
+  dropped: 'やめた',
 };
 
 export const KIND_LABELS: Readonly<Record<ItemKind, string>> = {
@@ -26,10 +26,10 @@ export const PHASE_LABELS: Readonly<Record<Phase, string>> = {
 };
 
 export const TURN_LABELS: Readonly<Record<Turn, string>> = {
-  you: 'あなた',
-  ai: 'AI',
-  them: '相手',
-  none: 'なし',
+  you: 'あなたの番',
+  ai: 'AI の番',
+  them: '返事待ち',
+  none: 'やることなし',
 };
 
 export const LINK_LABELS: Readonly<Record<ViewLinkType, string>> = {

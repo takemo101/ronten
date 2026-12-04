@@ -91,4 +91,23 @@ describe('knowledge', () => {
     expect(files[2]?.text).toContain('[[I-002]]');
     expect(files.at(-1)?.text).toMatch(/## 請求\n\n- \[\[I-001\]\]/);
   });
+
+  test('Markdown の結論はそのまま入れ、中の見出しは「## 結論」より深くする（コードの囲みの中は触らない）', () => {
+    let s = ai(stateWithSources(['spec.md']), [
+      { op: 'add_issue', title: '振替日' },
+      {
+        op: 'propose_conclusion',
+        issue: 'I-001',
+        text: '**毎月 27 日に引き落とす**\n\n# 例外\n\n- 休日は翌営業日\n\n```\n# そのまま\n```',
+        why: '- 資料のとおり\n## 補足',
+        evidence: [{ path: 'spec.md', quote: '毎月 27 日' }],
+      },
+    ]);
+    s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
+    const text = buildKnowledge(s, config)[0]?.text ?? '';
+    expect(text).toContain(
+      '## 結論\n\n**毎月 27 日に引き落とす**\n\n### 例外\n\n- 休日は翌営業日\n\n```\n# そのまま\n```',
+    );
+    expect(text).toContain('### 理由\n\n- 資料のとおり\n##### 補足');
+  });
 });

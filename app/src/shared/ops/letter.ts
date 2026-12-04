@@ -39,13 +39,7 @@ const editable = (l: Letter): boolean => l.state !== 'sent';
 
 export const letterHumanSteps: Pick<
   HumanSteps,
-  | 'choose_drafts'
-  | 'approve_letter'
-  | 'edit_letter'
-  | 'redraft_letter'
-  | 'mark_letter_sent'
-  | 'unmark_letter_sent'
-  | 'reply_letter'
+  'choose_drafts' | 'approve_letter' | 'edit_letter' | 'mark_letter_sent' | 'unmark_letter_sent' | 'reply_letter'
 > = {
   choose_drafts: {
     apply: ({ s, ctx }, op) => {
@@ -107,8 +101,12 @@ export const letterHumanSteps: Pick<
     apply: ({ s, ctx }, op) => {
       const found = findLetter(s, op.letter);
       if (!found.ok) return found;
-      if (found.value.state !== 'proposed') return fail(`${op.letter} に確かめる文の案がありません`);
-      found.value.state = 'approved';
+      // 前の版で別案を頼んだ（rejected）文も、人がこの文のまま OK できる
+      const l = found.value;
+      if ((l.state !== 'proposed' && l.state !== 'rejected') || !l.text)
+        return fail(`${op.letter} に確かめる文の案がありません`);
+      l.state = 'approved';
+      l.reason = null;
       touchByHuman({ s, ctx }, found.value.issue, found.value);
       return ok(null);
     },
@@ -125,19 +123,6 @@ export const letterHumanSteps: Pick<
       return ok(null);
     },
     describe: (_s, op) => `${op.letter} の文を直して OK した：${quoted(op.text)}`,
-    issue: (s, op) => mustLetter(s, op.letter).issue,
-  },
-  redraft_letter: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      const l = found.value;
-      if (l.state !== 'proposed' && l.state !== 'approved') return fail(`${op.letter} は別案を頼める文ではありません`);
-      Object.assign(l, { state: 'rejected', reason: op.note });
-      touchByHuman({ s, ctx }, l.issue, l);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.letter} の文の別案を頼んだ：${quoted(op.note, 80)}`,
     issue: (s, op) => mustLetter(s, op.letter).issue,
   },
   mark_letter_sent: {

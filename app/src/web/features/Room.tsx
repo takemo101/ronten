@@ -7,12 +7,13 @@ import { ArrowLeft, ArrowUpRight, Bot, MessageSquare, Pencil, User } from 'lucid
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
-import { useLive, useRontenStore } from '../context';
+import { useLive, useRonten, useRontenStore } from '../context';
 import { formatAt, formatDay, roomProgress } from '../derive';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
 import { LetterPoints, LetterText } from './Letter';
-import { LinkedText, ThreadTag, TurnMark } from './parts';
+import { AiText, ThreadTag, TurnMark } from './parts';
+import { RichText } from './RichText';
 import { RoomSheet, type SheetTab } from './RoomEdit';
 import { LetterReplyNote, ThreadList } from './Thread';
 
@@ -51,7 +52,7 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
       <RoomHead issue={issue} onSheet={setSheet} />
       <div className="room-body">
         <div ref={main} className="room-main" onScroll={onScroll}>
-          <ConclusionCard issue={issue} />
+          <ConclusionCard issue={issue} view={view} />
           <ThreadList issue={issue} view={view} leadFree={issue.conclusion?.state !== 'proposed'} />
           <History issue={issue} view={view} />
         </div>
@@ -78,14 +79,16 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
 function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSheet: (tab: SheetTab) => void }) {
   const store = useRontenStore();
   const live = useLive();
+  const cameFrom = useRonten((s) => s.cameFrom);
+  const backTo = cameFrom === 'home' ? 'いまへ' : cameFrom === 'knowledge' ? '決まったことへ' : '一覧へ';
   return (
     <header className="room-head">
       <div className="room-line">
         <button
           type="button"
           className="icon-btn room-back"
-          aria-label="一覧へ"
-          title="一覧へ"
+          aria-label={backTo}
+          title={backTo}
           onClick={() => store.getState().back()}
         >
           <ArrowLeft className="ic" aria-hidden="true" />
@@ -93,7 +96,7 @@ function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSh
         <h2 id="room-title" className="room-title">
           {issue.title}
         </h2>
-        <TurnMark turn={issue.turn} />
+        <TurnMark turn={issue.turn} issue={issue.id} />
         <p className="room-next" title={roomProgress(issue)}>
           次：{issue.next}
         </p>
@@ -102,9 +105,16 @@ function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSh
             詳しく
           </button>
           {live ? (
-            <button type="button" className="btn quiet compact room-edit-btn" onClick={() => onSheet('edit')}>
+            // 狭い幅では印だけ（隠さない：保留・聞く相手・題などへの入口はここだけ）
+            <button
+              type="button"
+              className="btn quiet compact room-edit-btn"
+              aria-label="直す"
+              title="直す"
+              onClick={() => onSheet('edit')}
+            >
               <Pencil className="ic-s" aria-hidden="true" />
-              直す
+              <span className="room-edit-label">直す</span>
             </button>
           ) : null}
         </div>
@@ -114,7 +124,7 @@ function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSh
 }
 
 /** 結論のカード（案なら 確定する・直して確定・却下、確定なら いつでも 確定を取り消す）と、わかっていること */
-function ConclusionCard({ issue }: { readonly issue: ViewIssue }) {
+function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const c = issue.conclusion;
   const shown = c && c.state !== 'rejected' ? c : null;
   if (!shown && issue.decided.length === 0) return null;
@@ -123,13 +133,18 @@ function ConclusionCard({ issue }: { readonly issue: ViewIssue }) {
       {shown ? (
         <div className="ccard" data-state={shown.state}>
           <p className="tcard-over">{shown.state === 'approved' ? '結論（確定）' : '結論の案（AI）'}</p>
-          <p className="conclusion-text pre">{shown.text}</p>
-          {shown.why ? <p className="small pre">理由：{shown.why}</p> : null}
+          <AiText view={view} text={shown.text} className="conclusion-text" />
+          {shown.why ? (
+            <div className="small conclusion-why">
+              <p className="muted">理由</p>
+              <AiText view={view} text={shown.why} />
+            </div>
+          ) : null}
           {shown.risks.length > 0 ? (
             <ul className="risk-list small">
               {shown.risks.map((r) => (
-                <li key={r} className="pre">
-                  {r}
+                <li key={r}>
+                  <AiText view={view} text={r} />
                 </li>
               ))}
             </ul>
@@ -142,8 +157,8 @@ function ConclusionCard({ issue }: { readonly issue: ViewIssue }) {
           <h3 className="part-h">わかっていること</h3>
           <ul className="decided-list">
             {issue.decided.map((d) => (
-              <li key={`${d.at}:${d.text}`} className="pre">
-                {d.text}
+              <li key={`${d.at}:${d.text}`}>
+                <AiText view={view} text={d.text} />
               </li>
             ))}
           </ul>
@@ -260,13 +275,13 @@ function Bubble({
     case 'memo':
       return (
         <Frame m={m} cont={cont} label={`メモ ${m.memo}`} who={<Who icon="me" text="あなた・メモ" />}>
-          <p className="bubble-text pre">{m.text}</p>
+          <RichText text={m.text} className="bubble-text" />
         </Frame>
       );
     case 'decided':
       return (
-        <Frame m={m} cont={cont} label="わかったこと" who={<Who icon="ai" text="AI・わかったこと" />}>
-          <p className="bubble-text pre">{m.text}</p>
+        <Frame m={m} cont={cont} label="わかっていること" who={<Who icon="ai" text="AI・わかっていること" />}>
+          <AiText view={view} text={m.text} className="bubble-text" />
         </Frame>
       );
     case 'conclusion':
@@ -283,8 +298,8 @@ function Bubble({
             )
           }
         >
-          <p className="bubble-text conclusion-text pre">{m.text}</p>
-          {m.why ? <p className="small pre">理由：{m.why}</p> : null}
+          <AiText view={view} text={m.text} className="bubble-text conclusion-text" />
+          {m.why ? <AiText view={view} text={`理由：${m.why}`} className="small" /> : null}
           {m.state === 'rejected' && m.reason ? <p className="small muted pre">却下の理由：{m.reason}</p> : null}
         </Frame>
       );
@@ -297,7 +312,7 @@ function Bubble({
     case 'message':
       return (
         <Frame m={m} cont={cont} label="AI のメッセージ" who={<Who icon="ai" text="AI" />}>
-          <LinkedText view={view} text={m.text} className="bubble-text pre" />
+          <AiText view={view} text={m.text} className="bubble-text" />
         </Frame>
       );
     case 'letter':
@@ -323,7 +338,7 @@ function Bubble({
           label={`文への返事 ${m.intake}`}
           who={<Who icon="them" text={`${m.from}・文への返事`} />}
         >
-          {letter ? <LetterReplyNote r={m} m={letter} /> : <p className="bubble-text pre">{m.text}</p>}
+          {letter ? <LetterReplyNote r={m} m={letter} issue={issue.id} /> : <p className="bubble-text pre">{m.text}</p>}
         </Frame>
       );
     }

@@ -2,7 +2,7 @@
 // 段階・だれの番・次の一手・機械の札は progress.ts、送る状態は sending.ts の規則を当てる。関連・あなたの番・タグの件数もここで集める。
 
 import { answerIndex, unexplored } from './answers';
-import { inboxChanges } from './apply';
+import { inboxChanges, inboxIssues } from './apply';
 import { buildExport } from './export';
 import { byId } from './ids';
 import { clip } from './labels';
@@ -130,7 +130,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     rules,
     messages: state.messages,
     requests: Object.values(state.requests).sort(byId),
-    inbox: { count: state.inbox.length, changes: inboxChanges(state) },
+    inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
   };
 }
 
@@ -247,7 +247,7 @@ function buildTodo(input: TodoInput): ViewTodo[] {
                 issue: item.issue,
                 item: item.id,
                 party: null,
-                text: `だれに聞くか決める：「${clip(item.text, 60)}」`,
+                text: `聞く相手を決める：「${clip(item.text, 60)}」`,
               },
             ]
           : [],

@@ -6,9 +6,10 @@
 import { Bot, User, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
-import { useAiActive, useLive, useRonten, useRontenStore } from '../context';
+import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { aiDoing, formatDay, idTitle, issueOfId } from '../derive';
-import { LinkedText, useRun } from './parts';
+import { AiText, useRun } from './parts';
+import { RichText } from './RichText';
 
 /** 定型の頼み（押すと入力に入る） */
 const PRESETS = ['この論点の質問を考えて', '資料から確認事項を足して'] as const;
@@ -20,7 +21,7 @@ type Entry =
 export function AiPanel({ view, issue }: { readonly view: View; readonly issue: ViewIssue | null }) {
   const store = useRontenStore();
   const live = useLive();
-  const active = useAiActive();
+  const active = useAiWorking(issue?.id ?? null);
   const ai = useRonten((s) => s.ai);
   const { busy, run } = useRun();
   const all = issue === null || ai.all;
@@ -157,7 +158,7 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
                 <User className="ic-s" aria-hidden="true" />
                 メモ・<span className="num">{formatDay(e.at)}</span>
               </p>
-              <p className="pre">{e.text}</p>
+              <RichText text={e.text} />
             </li>
           ) : (
             <li key={e.r.id} className="ai-pair" aria-label={`頼み ${e.r.id}`}>
@@ -175,7 +176,7 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
                     <Bot className="ic-s" aria-hidden="true" />
                     AI・<span className="num">{formatDay(e.r.answer.at)}</span>
                   </p>
-                  <LinkedText view={view} text={e.r.answer.text} />
+                  <AiText view={view} text={e.r.answer.text} />
                   {e.r.answer.changed.length > 0 ? (
                     <p className="ai-changed">
                       <span className="small muted">変えたもの：</span>
@@ -208,7 +209,7 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
             <textarea
               ref={area}
               rows={3}
-              placeholder={asMemo ? 'メモを書く（頼みごとにはしない）' : '頼むことを書く（⌘Enter で送る）'}
+              placeholder={asMemo ? 'メモを書く（頼みごとにはしない）' : `頼むことを書く${sendKeyHint()}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
@@ -226,14 +227,16 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
             </button>
           </div>
           {all || !issue ? null : (
-            <div className="ai-presets">
-              {PRESETS.map((p) => (
-                <button key={p} type="button" className="chip" onClick={() => setText(p)}>
-                  {p}
-                </button>
-              ))}
+            <>
+              <div className="ai-presets">
+                {PRESETS.map((p) => (
+                  <button key={p} type="button" className="chip" onClick={() => setText(p)}>
+                    {p}
+                  </button>
+                ))}
+              </div>
               <ConclusionAsk issue={issue} />
-            </div>
+            </>
           )}
         </form>
       ) : null}
@@ -241,7 +244,13 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
   );
 }
 
-/** 定型の頼み「結論の案を頼む」（`request_conclusion`。案が出ている・確定・頼んだあとは出さない） */
+/** 送るキーの案内（Mac は ⌘Enter・ほかは Ctrl+Enter。キーボードの無い指の画面では出さない） */
+function sendKeyHint(): string {
+  if (window.matchMedia('(pointer: coarse)').matches) return '';
+  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '（⌘Enter で送る）' : '（Ctrl+Enter で送る）';
+}
+
+/** 定型の頼み「結論の案を頼む」（`request_conclusion`。案が出ている・確定・頼んだあとは出さない）。押すとすぐ頼むので、入力に入るだけの定型の頼みとは別の形のボタン */
 function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
   const { busy, run } = useRun();
   const c = issue.conclusion;
@@ -251,7 +260,7 @@ function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
   return (
     <button
       type="button"
-      className="chip"
+      className="btn second compact"
       disabled={busy}
       aria-busy={busy}
       onClick={() => void run({ op: 'request_conclusion', issue: issue.id })}

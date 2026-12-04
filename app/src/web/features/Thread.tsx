@@ -3,21 +3,21 @@
 // 返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・聞かない／やっぱり聞く・削除）。
 // カードを押す（ボタン以外）と開閉し、開くとスレッド：送った日 → 相手の返事（原文）→ AI の注意 → AI への依頼と答え
 // → 返事から生まれた追加の質問。返事を貼る欄もここ。
-// 並びは、いまやること順：同じ確認先の案（2 点以上）のまとまり（見出し → 左にチェックのある案のカード → 選ぶ操作）
-// → 確かめる文 → 送る（未送）→ 返事待ち → 社内で決める → AI が書いている。済んだもの（答えあり・やめた）は
+// 並びは、いまやること順：同じ確認先の案（2 件以上）のまとまり（見出し → 左にチェックのある案のカード → 選ぶ操作）
+// → 確かめる文 → 送る（未送）→ 社内で決める → 返事待ち → AI が書いている。済んだもの（答えあり・やめた）は
 // 最後の「済んだ質問（n）」に畳む（「答えあり」で絞ると開く。開いているカード・AI に頼む対象は畳まない）。
-// 相手に出す文は、その点のカードの上に文のカード。
+// 相手に出す文は、その文に入れた質問のカードの上に文のカード。
 // 削除は一覧から隠す（5 秒「元に戻す」。一覧の最後の「削除した質問」から戻せる）。最後に「＋ 質問を足す」。
 // 主ボタンは 1 画面に 1 つ：先にすること（選ぶまとまり → 文 → 開いたカード → 先頭のカード）だけ塗り、ほかは枠。
 import { MoreHorizontal, Plus } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { questionLine } from '../../shared/export';
 import type { IssueId, ItemId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
 import type { HumanOp, View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { intakePath } from '../../shared/virtual';
-import { useAiActive, useLive, useRonten, useRontenStore } from '../context';
+import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import {
   aiDoing,
   derivedFrom,
@@ -33,7 +33,7 @@ import {
 } from '../derive';
 import { DraftEdit, RedraftForm, SendFlow } from './Decide';
 import { LetterActions, type LetterMessage, LetterPoints, LetterText } from './Letter';
-import { AiNote, CopyButton, Menu, ThreadTag, useRun } from './parts';
+import { AiNote, CopyButton, Menu, ThreadTag, useRun, useWriting, WritingProvider } from './parts';
 
 type Filter = 'all' | 'draft' | 'waiting' | 'answered';
 
@@ -54,7 +54,7 @@ const inFilter = (t: Thread, filter: Filter): boolean =>
 /** 文に入れた質問のカードの添え書き（文の状態に従う） */
 const LETTER_NOTE: Partial<Record<Thread['status'], string>> = {
   letterWriting: 'に入れた（AI が文を書く）',
-  letterCheck: 'に入れた（上の文のカードで確かめる）',
+  letterCheck: 'に入れた：文を確かめる（上の文のカード）',
   letterUnsent: 'で送る',
   waiting: 'で送った',
   answered: 'で送った',
@@ -71,7 +71,7 @@ const hasAction = (t: Thread): boolean =>
 const LEAD_ORDER: readonly Thread['status'][] = ['draft', 'unsent', 'internal', 'waiting'];
 
 /**
- * 一覧の並び（いまやること順）：案 → 確かめる文 → 送る（未送）→ 返事待ち → 社内で決める → AI が書いている → 済んだもの。
+ * 一覧の並び（いまやること順）：案 → 確かめる文 → 送る（未送）→ 社内で決める（あなたがすぐ書ける）→ 返事待ち → AI が書いている → 済んだもの。
  * 同じ順位のあいだは確認事項の順
  */
 const RANK: Readonly<Record<Thread['status'], number>> = {
@@ -79,8 +79,8 @@ const RANK: Readonly<Record<Thread['status'], number>> = {
   letterCheck: 1,
   unsent: 2,
   letterUnsent: 2,
-  waiting: 3,
-  internal: 4,
+  internal: 3,
+  waiting: 4,
   writing: 5,
   letterWriting: 5,
   answered: 6,
@@ -89,6 +89,10 @@ const RANK: Readonly<Record<Thread['status'], number>> = {
 
 /** 済んだ質問（一覧の最後に畳む） */
 const isDone = (t: Thread): boolean => t.status === 'answered' || t.status === 'dropped';
+
+/** 別案を頼んだ案（AI が書き直すのを待つ。AI が書いているものと同じ順に置き、主ボタンにしない） */
+const redrafting = (t: Thread): boolean => t.status === 'draft' && t.item.draft?.state === 'rejected';
+const rank = (t: Thread): number => (redrafting(t) ? RANK.writing : RANK[t.status]);
 
 /** 質問をコピーする文（相手に出す形。ID と、相手の道具の参照を添える） */
 const copyTextOf = (t: Thread): string =>
@@ -114,6 +118,19 @@ export function ThreadList({
   const [filter, setFilter] = useState<Filter>('all');
   // 同じ確認先の案（2 点以上）のうち、文に入れない点（既定は全部入れる）
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  // 書く欄を開いている部品（開いている間は、カードの主ボタンを枠にする：塗りはその欄の送るボタン 1 つ）
+  const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
+  const markWriting = useCallback(
+    (key: string, on: boolean) =>
+      setWriting((prev) => {
+        if (prev.has(key) === on) return prev;
+        const next = new Set(prev);
+        if (on) next.add(key);
+        else next.delete(key);
+        return next;
+      }),
+    [],
+  );
   // 開いているカード（ほかの画面から開いた質問）は、絞り込みに関わらず出す
   const list = shown.filter((t) => inFilter(t, filter) || t.item.id === opened);
   const groups = groupTimeline(issue.timeline).flatMap((e) =>
@@ -135,7 +152,7 @@ export function ThreadList({
   // 開いているカード・AI に頼む対象のカードは、済んでいても畳まない
   const keep = (t: Thread) => t.item.id === opened || t.item.id === aiItem;
   const rest = list.filter((t) => !inBands.has(t.item.id));
-  const doing = rest.filter((t) => !isDone(t) || keep(t)).sort((a, b) => RANK[a.status] - RANK[b.status]);
+  const doing = rest.filter((t) => !isDone(t) || keep(t)).sort((a, b) => rank(a) - rank(b));
   const done = rest.filter((t) => isDone(t) && !keep(t));
   const letters = issue.timeline.filter((m): m is LetterMessage => m.kind === 'letter');
 
@@ -145,11 +162,11 @@ export function ThreadList({
       (l.state === 'proposed' || l.state === 'approved') &&
       l.points.some((p) => list.some((t) => t.item.id === p.item)),
   );
-  const canLead = (t: Thread) => hasAction(t) && !grouped.has(t.item.id);
+  const canLead = (t: Thread) => hasAction(t) && !grouped.has(t.item.id) && !redrafting(t);
   const openThread = list.find((t) => t.item.id === opened && canLead(t));
   const first = LEAD_ORDER.flatMap((s) => doing.filter((t) => t.status === s && canLead(t)))[0];
   const lead =
-    !leadFree || !live
+    !leadFree || !live || writing.size > 0
       ? null
       : bands[0]
         ? 'group'
@@ -183,54 +200,56 @@ export function ThreadList({
   };
 
   return (
-    <section className="threads" aria-labelledby="threads-h">
-      <div className="threads-head">
-        <h3 id="threads-h" className="part-h">
-          聞くこと（{shown.length}）
-        </h3>
-        <fieldset className="thread-filter">
-          <legend className="sr-only">絞り込み</legend>
-          {FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              className="chip"
-              aria-pressed={filter === f.value}
-              onClick={() => setFilter(f.value)}
+    <WritingProvider value={markWriting}>
+      <section className="threads" aria-labelledby="threads-h">
+        <div className="threads-head">
+          <h3 id="threads-h" className="part-h">
+            聞くこと（{shown.length}）
+          </h3>
+          <fieldset className="thread-filter">
+            <legend className="sr-only">絞り込み</legend>
+            {FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                className="chip"
+                aria-pressed={filter === f.value}
+                onClick={() => setFilter(f.value)}
+              >
+                {f.label}
+                <span className="num chip-count">{count(f.value)}</span>
+              </button>
+            ))}
+          </fieldset>
+        </div>
+        <ol className="tcards">
+          {bands.map((g, i) => (
+            <DraftsGroup
+              key={g.items.join(',')}
+              issue={issue.id}
+              party={g.party}
+              items={g.items}
+              leftover={leftoverDrafts(issue, g.party, g.qs)}
+              off={off}
+              lead={lead === 'group' && i === 0}
             >
-              {f.label}
-              <span className="num chip-count">{count(f.value)}</span>
-            </button>
+              {g.cards.map(row)}
+            </DraftsGroup>
           ))}
-        </fieldset>
-      </div>
-      <ol className="tcards">
-        {bands.map((g, i) => (
-          <DraftsGroup
-            key={g.items.join(',')}
-            issue={issue.id}
-            party={g.party}
-            items={g.items}
-            leftover={leftoverDrafts(issue, g.party, g.qs)}
-            off={off}
-            lead={lead === 'group' && i === 0}
-          >
-            {g.cards.map(row)}
-          </DraftsGroup>
-        ))}
-        {doing.map(row)}
-      </ol>
-      {list.length === 0 ? <p className="muted small">この絞り込みに合う質問はありません。</p> : null}
-      {done.length > 0 ? (
-        // 札「答えあり」で絞ったときは開いて出す（絞り込みを替えたら、既定の開閉に戻す）
-        <details key={filter} className="fold done" open={filter === 'answered'}>
-          <summary>済んだ質問（{done.length}）</summary>
-          <ol className="tcards">{done.map(row)}</ol>
-        </details>
-      ) : null}
-      {live ? <AddQuestion issue={issue} view={view} /> : null}
-      {hidden.length > 0 ? <Deleted threads={hidden} /> : null}
-    </section>
+          {doing.map(row)}
+        </ol>
+        {list.length === 0 ? <p className="muted small">この絞り込みに合う質問はありません。</p> : null}
+        {done.length > 0 ? (
+          // 札「答えあり」で絞ったときは開いて出す（絞り込みを替えたら、既定の開閉に戻す）
+          <details key={filter} className="fold done" open={filter === 'answered'}>
+            <summary>済んだ質問（{done.length}）</summary>
+            <ol className="tcards">{done.map(row)}</ol>
+          </details>
+        ) : null}
+        {live ? <AddQuestion issue={issue} view={view} /> : null}
+        {hidden.length > 0 ? <Deleted threads={hidden} /> : null}
+      </section>
+    </WritingProvider>
   );
 }
 
@@ -259,13 +278,14 @@ function DraftsGroup({
 }) {
   const { live, busy, run } = useRun();
   const [redraft, setRedraft] = useState(false);
+  useWriting(`group:${items.join(',')}`, redraft);
   const chosen = items.filter((i) => !off.has(i));
   const who = party ?? '聞く相手は未定';
   return (
-    <li className="tgroup" aria-label={`質問の案 ${who} ${items.length} 点`}>
+    <li className="tgroup" aria-label={`質問の案 ${who} ${items.length} 件`}>
       <p className="tgroup-head">
         <strong>
-          {who}への{leftover ? '残りの案' : '質問の案'}（{items.length} 点）
+          {who}への{leftover ? '残りの案' : '質問の案'}（{items.length} 件）
         </strong>
         <span className="muted">：チェックした案で、相手に出す文を作ってもらう</span>
       </p>
@@ -274,7 +294,12 @@ function DraftsGroup({
         <div className="tgroup-bar">
           {redraft ? (
             <RedraftForm
-              toOp={(note) => ({ op: 'ask_redraft', issue, items: chosen.length > 0 ? chosen : [...items], note })}
+              toOp={(note) => ({
+                op: 'ask_ai',
+                issue,
+                item: null,
+                text: `${(chosen.length > 0 ? chosen : items).join('・')} の別案を：${note}`,
+              })}
               count={chosen.length > 0 ? chosen.length : items.length}
               onDone={() => setRedraft(false)}
             />
@@ -287,7 +312,7 @@ function DraftsGroup({
                 aria-busy={busy}
                 onClick={() => void run({ op: 'choose_drafts', issue, party, chosen })}
               >
-                選んだ {chosen.length} 点で文を作ってもらう
+                選んだ {chosen.length} 件で文を作ってもらう
               </button>
               <button type="button" className="btn second compact" disabled={busy} onClick={() => setRedraft(true)}>
                 別案を頼む
@@ -295,7 +320,7 @@ function DraftsGroup({
               {chosen.length === 0 ? (
                 <span className="small warn-text">1 つ以上選んでください</span>
               ) : chosen.length < items.length ? (
-                <span className="small muted">選ばなかった {items.length - chosen.length} 点は、案のまま残ります</span>
+                <span className="small muted">選ばなかった {items.length - chosen.length} 件は、案のまま残ります</span>
               ) : null}
             </div>
           )}
@@ -332,12 +357,18 @@ function ThreadCard({
   const store = useRontenStore();
   const { live, busy, run } = useRun();
   const [mode, setMode] = useState<'none' | 'edit' | 'redraft' | 'followup' | 'reply'>('none');
+  useWriting(`card:${t.item.id}`, mode !== 'none');
   const ref = useRef<HTMLLIElement>(null);
   const id = t.item.id;
   const pending = isPending(t.item.status);
-  const active = useAiActive();
+  const active = useAiWorking(issue.id);
   // 送る前の AI の注意（送る前のものだけ。ボタンの上に出す）
   const preNote = t.status === 'unsent' && t.q ? sendNote(issue, [id], t.q.at) : null;
+  // 別案を AI に頼んで、まだ答えが無い（AI に頼む欄の依頼）
+  const redraftAsked = view.requests.some((r) => r.item === id && r.answer === null && r.text.startsWith('別案を'));
+  const rejected = redrafting(t);
+  // 文で送った質問への返事は、文のカードの「この文への返事を貼る」に（質問だけに貼るのは「…」から）
+  const inLetter = t.item.letter !== null;
   // ほかの所（いまのカード・札・追加の質問）から開いたら、見える所まで動かす
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -349,12 +380,9 @@ function ThreadCard({
     setMode('reply');
   };
   const remove = async () => {
-    const before = t.item.status;
+    // 「元に戻す」は削除を外すだけ（取り下げた質問は、shared が送ったかどうかで返事待ち・未決に戻す）
     if (await run({ op: 'hide_item', item: id, hidden: true })) {
-      // 未決なら、削除と同時に取り下げられる：戻すときは前の状態にも戻す
-      const back: HumanOp[] = [{ op: 'hide_item', item: id, hidden: false }];
-      if (isPending(before)) back.push({ op: 'set_item_status', item: id, status: before });
-      store.getState().offerUndo('質問を削除しました', back);
+      store.getState().offerUndo('質問を削除しました', [{ op: 'hide_item', item: id, hidden: false }]);
     }
   };
 
@@ -367,7 +395,7 @@ function ThreadCard({
           disabled={busy}
           onClick={() => void run({ op: 'approve_draft', item: id })}
         >
-          この質問で OK
+          {rejected ? 'この案のまま OK' : 'この質問で OK'}
         </button>
       )
     ) : t.status === 'unsent' && t.item.party !== null ? (
@@ -379,19 +407,32 @@ function ThreadCard({
         tone={lead ? 'primary' : 'second'}
         compact
       />
-    ) : t.status === 'waiting' || t.status === 'internal' ? (
+    ) : t.status === 'internal' ? (
+      <button type="button" className={tone} aria-label={`${id} の答えを書く`} onClick={reply}>
+        答えを書く
+      </button>
+    ) : t.status === 'waiting' && !inLetter ? (
       <button type="button" className={tone} aria-label={`${id} の返事を貼る`} onClick={reply}>
-        {t.status === 'internal' ? '答えを書く' : '返事を貼る'}
+        返事を貼る
       </button>
     ) : null;
 
+  const editable = t.status === 'draft' || t.status === 'unsent';
+  // 自分で直す・別案・AI に直してもらう｜追加で聞く｜聞かない・削除 の順。送ったあとは「AI に頼む（この質問）」
   const choices = [
-    ...(t.status === 'draft' || t.status === 'unsent'
-      ? [{ key: 'edit', label: '直す', onSelect: () => setMode('edit') }]
+    ...(editable
+      ? [
+          { key: 'edit', label: '直す', onSelect: () => setMode('edit') },
+          { key: 'redraft', label: '別案を頼む', onSelect: () => setMode('redraft') },
+        ]
       : []),
-    { key: 'ai', label: 'AI に直してもらう', onSelect: () => store.getState().openAi({ all: false, item: id }) },
-    ...(t.status === 'draft' || t.status === 'unsent'
-      ? [{ key: 'redraft', label: '別案を頼む', onSelect: () => setMode('redraft') }]
+    {
+      key: 'ai',
+      label: editable ? 'AI に直してもらう' : 'AI に頼む（この質問）',
+      onSelect: () => store.getState().openAi({ all: false, item: id }),
+    },
+    ...(t.status === 'waiting' && inLetter
+      ? [{ key: 'reply', label: 'この質問だけに返事を貼る', onSelect: reply }]
       : []),
     { key: 'followup', label: '追加で聞く', onSelect: () => setMode('followup') },
     pending
@@ -467,12 +508,14 @@ function ThreadCard({
         <p className="small waiting tcard-note">返事が遅れています（もう一度送るなら、コピー）</p>
       ) : null}
       {t.status === 'dropped' ? <p className="small muted tcard-note">聞かないことにしました</p> : null}
+      {rejected ? (
+        <p className="small muted tcard-note">別案を頼みました：{t.item.draft?.reason ?? '（理由なし）'}</p>
+      ) : null}
+      {redraftAsked ? (
+        <p className="small muted tcard-note">別案を頼んでいます（{aiDoing(active, 'AI が作業中', '別案を書く')}）</p>
+      ) : null}
       {t.status === 'writing' ? (
-        <p className="small muted tcard-note">
-          {t.item.draft?.state === 'rejected'
-            ? `別案を頼みました：${t.item.draft.reason ?? '（理由なし）'}。${aiDoing(active, 'AI が書き直し中です', '書き直す')}`
-            : aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}
-        </p>
+        <p className="small muted tcard-note">{aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}</p>
       ) : null}
       {live && t.item.party === null && pending && t.status !== 'writing' ? <PartyPick item={id} view={view} /> : null}
       {preNote && mode === 'none' ? <AiNote title="送る前に（AI）" text={preNote} view={view} /> : null}
@@ -487,7 +530,7 @@ function ThreadCard({
       ) : null}
       {mode === 'redraft' ? (
         <RedraftForm
-          toOp={(note) => ({ op: 'ask_redraft', issue: issue.id, items: [id], note })}
+          toOp={(note) => ({ op: 'ask_ai', issue: null, item: id, text: `別案を：${note}` })}
           onDone={() => setMode('none')}
         />
       ) : null}
@@ -507,7 +550,7 @@ function ThreadCard({
  */
 function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: ViewIssue; readonly view: View }) {
   const store = useRontenStore();
-  const active = useAiActive();
+  const active = useAiWorking(issue.id);
   const id = t.item.id;
   const replyOf = new Map(
     issue.timeline.flatMap((m) => (m.kind === 'reply' && m.item === id ? [[m.answer, m] as const] : [])),
@@ -580,7 +623,7 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
   );
 }
 
-/** 返事を貼る（返事先はこの質問に決まっている。社内の質問は「社内で決めた答え」） */
+/** 返事を貼る（返事先はこの質問に決まっている）。社内の質問は「答えを書く → 答えを残す」 */
 function ReplyForm({ t, onDone }: { readonly t: Thread; readonly onDone: () => void }) {
   const { busy, run } = useRun();
   const [text, setText] = useState('');
@@ -588,7 +631,7 @@ function ReplyForm({ t, onDone }: { readonly t: Thread; readonly onDone: () => v
   return (
     <form
       className="sub-form"
-      aria-label={`${t.item.id} の返事を貼る`}
+      aria-label={internal ? `${t.item.id} の答えを書く` : `${t.item.id} の返事を貼る`}
       onSubmit={async (e) => {
         e.preventDefault();
         const body = text.trim();
@@ -600,15 +643,15 @@ function ReplyForm({ t, onDone }: { readonly t: Thread; readonly onDone: () => v
     >
       <label className="field">
         <span>{internal ? '社内で決めた答え' : `${t.item.party ?? '相手'}からの返事（貼る・書く）`}</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 「返事を貼る」を押して開いた欄なので、そのまま書ける */}
+        {/* biome-ignore lint/a11y/noAutofocus: 「返事を貼る」「答えを書く」を押して開いた欄なので、そのまま書ける */}
         <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       <div className="actions">
         <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
-          返事を残す
+          {internal ? '答えを残す' : '返事を残す'}
         </button>
         <button type="button" className="btn quiet" onClick={onDone}>
-          戻る
+          閉じる
         </button>
       </div>
     </form>
@@ -655,8 +698,8 @@ function FollowupForm({
       </label>
       {about ? null : (
         <label className="pick">
-          <span className="pick-label">確認先</span>
-          <select aria-label="確認先" value={party} onChange={(e) => setParty(e.target.value)}>
+          <span className="pick-label">聞く相手</span>
+          <select aria-label="聞く相手" value={party} onChange={(e) => setParty(e.target.value)}>
             <option value="">あとで決める</option>
             {partyChoices(view).map((p) => (
               <option key={p} value={p}>
@@ -668,10 +711,10 @@ function FollowupForm({
       )}
       <div className="actions">
         <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
-          質問をためる
+          {about ? '追加で聞く' : '質問を足す'}
         </button>
         <button type="button" className="btn quiet" onClick={onDone}>
-          戻る
+          閉じる
         </button>
       </div>
     </form>
@@ -681,6 +724,7 @@ function FollowupForm({
 /** 一覧の最後の「＋ 質問を足す」 */
 function AddQuestion({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const [open, setOpen] = useState(false);
+  useWriting('add-question', open);
   if (open) return <FollowupForm issue={issue} view={view} about={null} onDone={() => setOpen(false)} />;
   return (
     <button type="button" className="btn quiet add-question" onClick={() => setOpen(true)}>
@@ -690,7 +734,7 @@ function AddQuestion({ issue, view }: { readonly issue: ViewIssue; readonly view
   );
 }
 
-/** 削除した質問（畳んで出す。開くと「戻す」） */
+/** 削除した質問（畳んで出す。「元に戻す」は削除を外す：取り下げた質問は、shared が返事待ち・未決に戻す） */
 function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
   const { live, busy, run } = useRun();
   return (
@@ -704,11 +748,11 @@ function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
               <button
                 type="button"
                 className="btn quiet compact"
-                aria-label={`${t.item.id} を戻す`}
+                aria-label={`${t.item.id} を元に戻す`}
                 disabled={busy}
                 onClick={() => void run({ op: 'hide_item', item: t.item.id, hidden: false })}
               >
-                戻す
+                元に戻す
               </button>
             ) : null}
           </li>
@@ -749,7 +793,7 @@ function LetterCard({
       <LetterPoints m={m} />
       <LetterActions m={m} issue={issue} view={view} lead={lead} />
       {replies.map((r) => (
-        <LetterReplyNote key={r.intake} r={r} m={m} />
+        <LetterReplyNote key={r.intake} r={r} m={m} issue={issue.id} />
       ))}
     </li>
   );
@@ -759,11 +803,13 @@ function LetterCard({
 export function LetterReplyNote({
   r,
   m,
+  issue,
 }: {
   readonly r: Extract<ViewMessage, { kind: 'letter_reply' }>;
   readonly m: LetterMessage;
+  readonly issue: string;
 }) {
-  const active = useAiActive();
+  const active = useAiWorking(issue);
   const solved = new Set(r.resolved.map((x) => x.item));
   const rest = m.points.filter((p) => !p.answered && !solved.has(p.item));
   return (
@@ -811,9 +857,9 @@ function PartyPick({ item, view }: { readonly item: ViewIssue['items'][number]['
       }}
     >
       <label className="pick">
-        <span className="pick-label">だれに聞く</span>
-        <select aria-label={`${item} をだれに聞くか`} value={party} onChange={(e) => setParty(e.target.value)}>
-          <option value="">選ぶ…</option>
+        <span className="pick-label">聞く相手</span>
+        <select aria-label={`${item} の聞く相手`} value={party} onChange={(e) => setParty(e.target.value)}>
+          <option value="">あとで決める</option>
           {partyChoices(view).map((p) => (
             <option key={p} value={p}>
               {p}

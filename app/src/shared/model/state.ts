@@ -200,7 +200,7 @@ export const issueSchema = z.object({
   due: z.string().nullable(),
   /** 派生元の回答（深掘りで生まれた論点） */
   from: answerIdSchema.nullable(),
-  /** at：決まったことを足した時刻（論点のやり取りに時間順で出す） */
+  /** at：わかっていることを足した時刻（論点のやり取りに時間順で出す） */
   decided: z.array(z.object({ text: z.string().min(1), evidence: z.array(evidenceSchema), at: z.string() })),
   conclusion: conclusionSchema.nullable(),
   /** 人が「結論を出して」と頼んだ時刻。AI が結論の案を出すと消える */

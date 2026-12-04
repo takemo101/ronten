@@ -1,5 +1,5 @@
 // 依頼の op：人が AI に頼む（ask_ai）と、AI が何をしたかを返す（answer_request）。
-// 依頼に応えて論点を操作するのは、同じ列のほかの op。決める操作（確定・取り下げ・保留・ルールの承認）は人の op にしか無い。
+// 依頼に応えて論点を操作するのは、同じ列のほかの op。決める操作（確定・聞かない・保留・ルールの承認）は人の op にしか無い。
 import { ANSWER_ID, ISSUE_ID, ITEM_ID, LETTER_ID, requestId } from '../ids';
 import type { State } from '../model';
 import { fail, invariant, ok } from '../result';

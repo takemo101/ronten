@@ -54,7 +54,7 @@ function coverage(query: ReadonlySet<string>, doc: ReadonlySet<string>): number 
   return hit / query.size;
 }
 
-/** 論点の文（題・ひとこと・結論・理由・決まっていること・確認事項・回答） */
+/** 論点の文（題・ひとこと・結論・理由・わかっていること・確認事項・回答） */
 function issueTexts(state: State, issue: Issue): { head: string; all: string; tags: Set<string> } {
   const head = [issue.title, issue.gist, issue.conclusion?.text ?? ''].join('\n');
   const items = itemsOf(state, issue.id);
@@ -170,7 +170,7 @@ export function buildRecall(
       if (c.premises.length) out.push(`  - 前提：${c.premises.join('・')}`);
       for (const r of c.risks) out.push(`  - 残るリスク：${r}`);
     }
-    for (const d of issue.decided) out.push(`- 決まっていること：${d.text}`);
+    for (const d of issue.decided) out.push(`- わかっていること：${d.text}`);
     for (const item of itemsOf(state, issue.id))
       for (const a of answersOf(state, item.id))
         out.push(

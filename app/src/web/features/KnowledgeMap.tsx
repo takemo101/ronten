@@ -9,6 +9,7 @@ import { knowledgeMap, type MapEdge, type MapNode, STAGE_LABELS, STAGES, stageOf
 import { layoutGraph, type Point } from '../graphLayout';
 import type { MapTarget } from '../store';
 import { Dialog } from './parts';
+import { RichText } from './RichText';
 
 /** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、文字を画面の px で描く） */
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;
@@ -409,12 +410,12 @@ function MapDetail({
           {STAGE_LABELS[stage]}
           {issue.status === 'parked' ? '・保留' : ''}
         </p>
-        {issue.gist ? <p className="small muted pre">{issue.gist}</p> : null}
+        {issue.gist ? <RichText text={issue.gist} className="small muted" /> : null}
         {c && c.state !== 'rejected' ? (
-          <p className="map-detail-conclusion pre">
-            <span className="small muted">{c.state === 'approved' ? '結論' : '結論の案'}</span>
-            {c.text}
-          </p>
+          <div className="map-detail-conclusion">
+            <p className="small muted">{c.state === 'approved' ? '結論' : '結論の案'}</p>
+            <RichText text={c.text} />
+          </div>
         ) : null}
         {issue.tags.length > 0 ? (
           <p className="group-tags">
@@ -427,7 +428,7 @@ function MapDetail({
         ) : null}
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => onOpen(issue.id)}>
-            ルームを開く
+            ルームで見る
           </button>
         </div>
       </div>

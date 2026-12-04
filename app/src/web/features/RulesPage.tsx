@@ -53,7 +53,7 @@ function RuleList({ rules, empty }: { readonly rules: readonly Rule[]; readonly 
         <li key={r.id} className="rule" data-status={r.status}>
           <p className="small muted">
             <span>{STATUS_TEXT[r.status]}</span>
-            <span className="num">・{formatAt(r.decidedAt ?? r.created)}</span>
+            <span className="num">・{formatAt(r.decidedAt ?? r.created)}・</span>
             <span className="id">{r.id}</span>
           </p>
           <p className="pre">{r.text}</p>

@@ -1,19 +1,23 @@
 // 画面のあちこちで使う小さな部品（だれの番の印・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
 // 入力中の文字を守る欄・op を送るボタンの処理中）。
 import { Check, Copy, X } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clip } from '../../shared/labels';
 import type { Evidence, HumanOp, Turn, View } from '../../shared/model';
-import { useAiActive, useLive, useRonten, useRontenStore } from '../context';
+import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { addTags, idTitle, issueOfId, linesLabel, splitIds, turnText } from '../derive';
+import { RichText } from './RichText';
 
-/** だれの番の印。「あなた」だけアクセントの色（色だけでなく文字で示す）。AI の番は、AI が動いているときだけ「AI が作業中」 */
-export function TurnMark({ turn }: { readonly turn: Turn }) {
-  const active = useAiActive();
+/**
+ * だれの番の印。「あなた」だけアクセントの色（色だけでなく文字で示す）。
+ * AI の番は、AI がその論点を実際に作業しているときだけ「AI が作業中」（画面を待っているだけなら「AI の番」）
+ */
+export function TurnMark({ turn, issue }: { readonly turn: Turn; readonly issue: string }) {
+  const working = useAiWorking(issue);
   return (
     <span className="turn-mark" data-turn={turn}>
-      {turnText(turn, active)}
+      {turnText(turn, working)}
     </span>
   );
 }
@@ -347,24 +351,35 @@ export function Menu({
 }
 
 /**
- * AI の文。中の論点・質問の ID（`I-001`・`K-0001`）は、題に読み替えて、押すとその論点を開くリンクにする
- * （ID は小さく後ろに。データの文字は文字のまま）
+ * AI が書いた Markdown（結論・わかっていること・答え・メッセージ）：Markdown として描き、
+ * 文字の中の論点・質問の ID（`I-001`・`K-0001`）は、題に読み替えて、押すとその論点を開くリンクにする（ID は小さく後ろに）
  */
-export function LinkedText({
+export function AiText({
   view,
   text,
   onOpen,
-  className = 'pre',
+  className,
 }: {
   readonly view: View;
   readonly text: string;
   readonly onOpen?: () => void;
   readonly className?: string;
 }) {
+  return (
+    <RichText
+      text={text}
+      className={className}
+      leaf={(s, key) => <IdLinks key={key} view={view} text={s} onOpen={onOpen} />}
+    />
+  );
+}
+
+/** 文の中の ID を、題に読み替えて押せるリンクに（外側の要素は作らない） */
+function IdLinks({ view, text, onOpen }: { readonly view: View; readonly text: string; readonly onOpen?: () => void }) {
   const store = useRontenStore();
   const parts = splitIds(text);
   return (
-    <p className={className}>
+    <>
       {parts.map((part, i) => {
         const target = part.kind === 'id' ? issueOfId(view, part.id) : null;
         if (part.kind === 'text' || !target) {
@@ -390,7 +405,7 @@ export function LinkedText({
           </button>
         );
       })}
-    </p>
+    </>
   );
 }
 
@@ -516,10 +531,14 @@ export function IssueJump({ id, title }: { readonly id: string; readonly title?:
   );
 }
 
-/** op を送るボタンの処理中：送っている間は押せない（2 度押しで 2 回送らない） */
+/**
+ * op を送る部品の共通：live か・送っている間か（その間はボタンを押せない）・送る。
+ * 画面のサーバーにつながらない間も `busy`（決めるボタンを押せない。押しても同じ失敗が出るだけなので）
+ */
 export function useRun() {
   const store = useRontenStore();
   const live = useLive();
+  const offline = useRonten((s) => s.offline);
   const [busy, setBusy] = useState(false);
   const run = async (op: HumanOp): Promise<boolean> => {
     setBusy(true);
@@ -529,5 +548,44 @@ export function useRun() {
       setBusy(false);
     }
   };
-  return { live, busy, run };
+  return { live, busy: busy || offline, run };
+}
+
+/** 付いている絞り込みの条件 1 つ（× で外す） */
+export interface Condition {
+  readonly key: string;
+  readonly label: string;
+  readonly off: () => void;
+}
+
+/** 付いている条件：「条件：あなたの番 × 予約 ×」。× で 1 つ外し、「条件を外す」で全部（論点の一覧・決まったこと） */
+export function Conditions({ conds, onClear }: { readonly conds: readonly Condition[]; readonly onClear: () => void }) {
+  if (conds.length === 0) return null;
+  return (
+    <p className="conditions">
+      <span className="small muted">条件：</span>
+      {conds.map((c) => (
+        <button key={c.key} type="button" className="cond" aria-label={`条件「${c.label}」を外す`} onClick={c.off}>
+          {c.label}
+          <X className="ic-s" aria-hidden="true" />
+        </button>
+      ))}
+      <button type="button" className="btn quiet compact" onClick={onClear}>
+        条件を外す
+      </button>
+    </p>
+  );
+}
+
+/** 書く欄が開いているかを、まとまり（聞くことの一覧）に知らせる（書いている間は、ほかの主ボタンを枠にする） */
+const WritingContext = createContext<(key: string, on: boolean) => void>(() => undefined);
+export const WritingProvider = WritingContext.Provider;
+
+/** この部品の書く欄が開いているか（`key` はまとまりの中で 1 つ）を知らせる。まとまりの外（いま）では何もしない */
+export function useWriting(key: string, on: boolean): void {
+  const mark = useContext(WritingContext);
+  useEffect(() => {
+    mark(key, on);
+    return () => mark(key, false);
+  }, [mark, key, on]);
 }

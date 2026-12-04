@@ -163,6 +163,16 @@ describe('view', () => {
     expect(stale(person(s, { op: 'set_item_party', item: 'K-0002', party: null }, later))).toBe(false);
   });
 
+  test('受信箱は、触った論点の ID を出す（ID の順・重ねない。未分類の質問だけの op は入らない）', () => {
+    let s = person(project(), { op: 'approve_draft', item: 'K-0002' });
+    s = person(s, { op: 'memo', issue: 'I-001', text: '覚え書き' });
+    s = person(s, { op: 'memo', issue: 'I-002', text: 'もう 1 つ' });
+    s = person(s, { op: 'ask_ai', issue: null, text: '全体を見直して' });
+    expect(buildView(s, config, { mode: 'static', now: NOW }).inbox).toMatchObject({
+      issues: ['I-001', 'I-002'],
+    });
+  });
+
   test('最近の変化は新しい順に 30 まで', () => {
     const rounds: RoundRecord[] = Array.from({ length: 35 }, (_, i) => ({
       n: i + 1,
@@ -320,8 +330,10 @@ describe('digest', () => {
     expect(buildDigest(s, config, { now: NOW })).toContain('- 深掘りしていない回答：1');
   });
 
-  test('別案を頼まれた質問の案は、前の案と「こうしてほしい」を AI の番に出す', () => {
-    const s = person(project(), { op: 'ask_redraft', issue: 'I-002', items: ['K-0002'], note: '選択肢をつけて' });
+  test('前の版で別案を頼まれた（rejected）質問の案は、前の案と「こうしてほしい」を AI の番に出す', () => {
+    const s = project();
+    const item = s.items['K-0002'];
+    if (item?.draft) item.draft = { ...item.draft, state: 'rejected', reason: '選択肢をつけて' };
     expect(buildDigest(s, config, { now: NOW })).toContain(
       '- K-0002（I-002「祝日の扱い」・発注元）：前の案「祝日が月末のときの締め日を教えてください」（こうしてほしい：選択肢をつけて）',
     );

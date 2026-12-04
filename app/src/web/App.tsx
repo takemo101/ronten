@@ -6,11 +6,13 @@ import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
 import { useRonten, useRontenStore } from './context';
+import { SAY_OPEN } from './derive';
 import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
 import { KnowledgePage } from './features/KnowledgePage';
+import { CopyButton } from './features/parts';
 import { RulesPage } from './features/RulesPage';
 import type { Page } from './store';
 import { applyTheme } from './theme';
@@ -50,7 +52,7 @@ export function App() {
   const Current = PAGES[page];
   const inRoom = page === 'issues' && opened?.kind === 'issue' && view.issues.some((i) => i.id === opened.id);
   return (
-    <div className="shell" data-page={page} data-pane={pane}>
+    <div className="shell" data-page={page} data-pane={pane} data-room={inRoom ? '' : undefined}>
       <Header view={view} />
       <div className="body">
         {/* 論点の画面は、一覧と詳細を自分で並べる（それぞれがスクロールする） */}
@@ -88,13 +90,16 @@ function UndoBar() {
   );
 }
 
+/** 失敗の 1 行。サーバーにつながらないときは、戻し方（エージェントに『論点ボードを開いて』）とそのコピー */
 function ErrorBar() {
   const store = useRontenStore();
   const error = useRonten((s) => s.error);
+  const offline = useRonten((s) => s.offline);
   if (!error) return null;
   return (
     <div className="toast errbar" role="alert">
       <span className="pre">{error.text}</span>
+      {offline ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} className="btn second compact" /> : null}
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().clearError()}>
         <X className="ic-s" aria-hidden="true" />
       </button>

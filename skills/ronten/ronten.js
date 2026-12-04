@@ -21402,7 +21402,11 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text })
 ]);
-var retiredOpSchema = external_exports.object({ op: external_exports.literal("reply_memo"), memo: external_exports.string(), text: external_exports.string() });
+var retiredOpSchema = external_exports.discriminatedUnion("op", [
+  external_exports.object({ op: external_exports.literal("reply_memo"), memo: external_exports.string(), text: external_exports.string() }),
+  external_exports.object({ op: external_exports.literal("ask_redraft"), issue: external_exports.string(), items: external_exports.array(external_exports.string()), note: external_exports.string() }),
+  external_exports.object({ op: external_exports.literal("redraft_letter"), letter: external_exports.string(), note: external_exports.string() })
+]);
 var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("rename_issue"), issue: issueIdSchema, title: text }),
   external_exports.object({ op: external_exports.literal("set_issue_tags"), issue: issueIdSchema, tags: tagList }),
@@ -21435,18 +21439,11 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
     party: external_exports.string().nullable(),
     chosen: external_exports.array(itemIdSchema).min(1)
   }),
-  /**
-   * 別案を頼む：まだ送っていない質問の案（1 点でも 1 通の何点かでも）について、「こうしてほしい」を添えて AI に書き直しを頼む。
-   * 案は rejected（理由に note）になり、AI が digest の「書き直しを頼まれた質問の案」を見て書き直す
-   */
-  external_exports.object({ op: external_exports.literal("ask_redraft"), issue: issueIdSchema, items: external_exports.array(itemIdSchema).min(1), note: text }),
   external_exports.object({ op: external_exports.literal("edit_draft"), item: itemIdSchema, text }),
   /** 相手に出す文を OK する */
   external_exports.object({ op: external_exports.literal("approve_letter"), letter: letterIdSchema }),
   /** 相手に出す文を直して OK する */
   external_exports.object({ op: external_exports.literal("edit_letter"), letter: letterIdSchema, text }),
-  /** 相手に出す文の別案を頼む（「こうしてほしい」を添えて） */
-  external_exports.object({ op: external_exports.literal("redraft_letter"), letter: letterIdSchema, note: text }),
   /** 相手に出す文を送った（入っている質問すべてが返事待ちになる） */
   external_exports.object({ op: external_exports.literal("mark_letter_sent"), letter: letterIdSchema }),
   /** 相手に出す文の送り済みを戻す（返事がまだのときだけ） */
@@ -21646,7 +21643,7 @@ var issueSchema = external_exports.object({
   due: external_exports.string().nullable(),
   /** 派生元の回答（深掘りで生まれた論点） */
   from: answerIdSchema.nullable(),
-  /** at：決まったことを足した時刻（論点のやり取りに時間順で出す） */
+  /** at：わかっていることを足した時刻（論点のやり取りに時間順で出す） */
   decided: external_exports.array(external_exports.object({ text: external_exports.string().min(1), evidence: external_exports.array(evidenceSchema), at: external_exports.string() })),
   conclusion: conclusionSchema.nullable(),
   /** 人が「結論を出して」と頼んだ時刻。AI が結論の案を出すと消える */
@@ -21766,11 +21763,11 @@ function resolveVirtual(state, input2) {
 
 // src/shared/labels.ts
 var STATUS_LABELS = {
-  open: "\u672A\u78BA\u8A8D",
-  asking: "\u8CEA\u554F\u4E2D",
-  answered: "\u56DE\u7B54\u3042\u308A",
+  open: "\u6848",
+  asking: "\u8FD4\u4E8B\u5F85\u3061",
+  answered: "\u7B54\u3048\u3042\u308A",
   resolved: "\u6C7A\u7740",
-  dropped: "\u53D6\u308A\u4E0B\u3052"
+  dropped: "\u3084\u3081\u305F"
 };
 var PHASE_LABELS = {
   fresh: "\u672A\u7740\u624B",
@@ -21954,7 +21951,7 @@ var answerHumanSteps = {
       if (!found.ok) return found;
       const item = found.value;
       if (item.status === "resolved" || item.status === "dropped")
-        return fail(`${op.item} \u306F\u6C7A\u7740\u30FB\u53D6\u308A\u4E0B\u3052\u6E08\u307F\u3067\u3059\uFF08\u8FD4\u4E8B\u306F\u3001\u307E\u3060\u9589\u3058\u3066\u3044\u306A\u3044\u8CEA\u554F\u306B\u66F8\u304F\uFF09`);
+        return fail(`${op.item} \u306F\u6C7A\u7740\u3057\u305F\u30FB\u3084\u3081\u305F\u8CEA\u554F\u3067\u3059\uFF08\u8FD4\u4E8B\u306F\u3001\u307E\u3060\u9589\u3058\u3066\u3044\u306A\u3044\u8CEA\u554F\u306B\u66F8\u304F\uFF09`);
       s.seq.intake += 1;
       const intake = intakeId(s.seq.intake);
       const who = item.party ?? "\u76F8\u624B";
@@ -22078,7 +22075,7 @@ function reviewReasonsOf(state, issue2, parts) {
   const reasons = [];
   const outdated = [
     ...outdatedIn(c.evidence) ? ["\u7D50\u8AD6"] : [],
-    ...issue2.decided.some((d) => outdatedIn(d.evidence)) ? ["\u6C7A\u307E\u3063\u3066\u3044\u308B\u3053\u3068"] : [],
+    ...issue2.decided.some((d) => outdatedIn(d.evidence)) ? ["\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068"] : [],
     ...parts.items.filter((i2) => outdatedIn(i2.evidence)).map((i2) => i2.id),
     ...parts.answers.filter((a) => a.evidence?.outdated).map((a) => a.id)
   ];
@@ -22138,7 +22135,7 @@ function progressOf(state, issue2, internalParty) {
   const internal = internalParty === void 0 ? 0 : notAsked.filter((i2) => i2.party === internalParty).length;
   if (internal) return at("you", `\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF08${internal} \u4EF6\uFF09`);
   const unowned = notAsked.filter((i2) => i2.party === null).length;
-  if (unowned) return at("you", `\u3060\u308C\u306B\u805E\u304F\u304B\u6C7A\u3081\u308B\uFF08${unowned} \u4EF6\uFF09`);
+  if (unowned) return at("you", `\u805E\u304F\u76F8\u624B\u3092\u6C7A\u3081\u308B\uFF08${unowned} \u4EF6\uFF09`);
   const toWrite = letters.filter((l) => l.state === "requested" || l.state === "rejected").length;
   if (toWrite) return at("ai", `\u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u66F8\u304F\uFF08${toWrite} \u901A\uFF09`);
   const redo = notAsked.filter((i2) => i2.draft?.state === "rejected").length;
@@ -22147,7 +22144,7 @@ function progressOf(state, issue2, internalParty) {
   if (toDraft) return at("ai", `\u8CEA\u554F\u306E\u6848\u3092\u66F8\u304F\uFF08${toDraft} \u4EF6\uFF09`);
   if (asked.length) {
     const parties = [...new Set(asked.flatMap((i2) => i2.party ? [i2.party] : []))];
-    return at("them", `${parties.length ? parties.join("\u30FB") : "\u76F8\u624B"}\u306E\u56DE\u7B54\u3092\u5F85\u3064\uFF08${asked.length} \u4EF6\uFF09`);
+    return at("them", `${parties.length ? parties.join("\u30FB") : "\u76F8\u624B"}\u306E\u8FD4\u4E8B\u3092\u5F85\u3064\uFF08${asked.length} \u4EF6\uFF09`);
   }
   if (phase === "ready") return at("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059");
   if (phase === "settled") return at("none", "\u78BA\u5B9A");
@@ -22453,7 +22450,7 @@ var issueAiSteps = {
     const evidence = resolveAll(run, op.evidence);
     if (!evidence.ok) return evidence;
     found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
-    const change = `${issueLabel(found.value)}\u306E\u6C7A\u307E\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u8DB3\u3057\u305F\uFF1A${quoted(op.text, 40)}`;
+    const change = `${issueLabel(found.value)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u8DB3\u3057\u305F\uFF1A${quoted(op.text, 40)}`;
     touch(run, found.value, change);
     return ok([change]);
   },
@@ -22606,32 +22603,6 @@ var itemAiSteps = {
   }
 };
 var itemHumanSteps = {
-  ask_redraft: {
-    apply: ({ s, ctx }, op) => {
-      const issue2 = findIssue(s, op.issue, true);
-      if (!issue2.ok) return issue2;
-      const targets = [];
-      for (const id of op.items) {
-        const found = findItem(s, id);
-        if (!found.ok) return found;
-        const item = found.value;
-        if (item.issue !== issue2.value.id) return fail(`${id} \u306F ${issue2.value.id} \u306E\u78BA\u8A8D\u4E8B\u9805\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-        if (!isNotSent(item) || !item.draft || item.draft.state === "rejected")
-          return fail(`${id} \u306F\u3001\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u8CEA\u554F\u306E\u6848\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-        targets.push(item);
-      }
-      for (const item of targets) {
-        const draft = item.draft;
-        if (!draft) continue;
-        item.draft = { text: draft.text, state: "rejected", by: draft.by, reason: op.note };
-        item.updated = ctx.now;
-      }
-      issue2.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u3067\u3001\u8CEA\u554F\u306E\u6848\uFF08${op.items.join("\u30FB")}\uFF09\u306E\u5225\u6848\u3092\u983C\u3093\u3060\uFF1A${quoted(op.note, 80)}`,
-    issue: (_s, op) => op.issue
-  },
   ask_followup: {
     // 論点のやり取りから、こちらの問いを足す。人が書いた問いは、そのまま相手に出す質問（承認済み）
     apply: ({ s, ctx }, op) => {
@@ -22677,7 +22648,7 @@ var itemHumanSteps = {
     issue: (_s, op) => op.issue
   },
   mark_sent: {
-    // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「質問中」にする
+    // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「返事待ち」にする
     apply: ({ s, ctx }, op) => {
       const party = ctx.normalizeParty(op.party);
       if (!party.ok) return party;
@@ -22814,7 +22785,7 @@ var itemHumanSteps = {
     issue: (s, op) => itemIssueId(s, op.item)
   },
   hide_item: {
-    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は取り下げにする（戻すときの状態は画面が set_item_status で送る）
+    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は「やめた」にし、戻すと未決に戻す
     apply: ({ s, ctx }, op) => {
       const found = findItem(s, op.item);
       if (!found.ok) return found;
@@ -22823,6 +22794,7 @@ var itemHumanSteps = {
         return fail(`${op.item} \u306F${op.hidden ? "\u3082\u3046\u524A\u9664\u3057\u3066\u3044\u307E\u3059" : "\u524A\u9664\u3057\u3066\u3044\u307E\u305B\u3093"}`);
       item.hidden = op.hidden;
       if (op.hidden && isPending(item.status)) item.status = "dropped";
+      else if (!op.hidden && item.status === "dropped") item.status = item.askedAt !== null ? "asking" : "open";
       touchByHuman({ s, ctx }, item.issue, item);
       return ok(null);
     },
@@ -22909,8 +22881,11 @@ var letterHumanSteps = {
     apply: ({ s, ctx }, op) => {
       const found = findLetter(s, op.letter);
       if (!found.ok) return found;
-      if (found.value.state !== "proposed") return fail(`${op.letter} \u306B\u78BA\u304B\u3081\u308B\u6587\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.state = "approved";
+      const l = found.value;
+      if (l.state !== "proposed" && l.state !== "rejected" || !l.text)
+        return fail(`${op.letter} \u306B\u78BA\u304B\u3081\u308B\u6587\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
+      l.state = "approved";
+      l.reason = null;
       touchByHuman({ s, ctx }, found.value.issue, found.value);
       return ok(null);
     },
@@ -22927,19 +22902,6 @@ var letterHumanSteps = {
       return ok(null);
     },
     describe: (_s, op) => `${op.letter} \u306E\u6587\u3092\u76F4\u3057\u3066 OK \u3057\u305F\uFF1A${quoted(op.text)}`,
-    issue: (s, op) => mustLetter(s, op.letter).issue
-  },
-  redraft_letter: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      const l = found.value;
-      if (l.state !== "proposed" && l.state !== "approved") return fail(`${op.letter} \u306F\u5225\u6848\u3092\u983C\u3081\u308B\u6587\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      Object.assign(l, { state: "rejected", reason: op.note });
-      touchByHuman({ s, ctx }, l.issue, l);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.letter} \u306E\u6587\u306E\u5225\u6848\u3092\u983C\u3093\u3060\uFF1A${quoted(op.note, 80)}`,
     issue: (s, op) => mustLetter(s, op.letter).issue
   },
   mark_letter_sent: {
@@ -23320,6 +23282,10 @@ function applyHumanOp(state, op, ctx) {
   return ok({ state: s, changes: [change] });
 }
 var inboxChanges = (state) => state.inbox.map((e) => e.change);
+function inboxIssues(state) {
+  const ids = new Set(state.inbox.map((e) => humanStepOf(e.op).issue(state, e.op)));
+  return Object.values(state.issues).filter((issue2) => ids.has(issue2.id)).sort(byId).map((issue2) => issue2.id);
+}
 function sendInbox(state, message, now) {
   const text2 = message?.trim() ?? "";
   if (state.inbox.length === 0 && !text2) return fail("\u9001\u308B\u5909\u66F4\u3082\u4E00\u8A00\u3082\u3042\u308A\u307E\u305B\u3093");
@@ -23419,7 +23385,7 @@ function buildDigest(state, config2, opts) {
   out.push(
     "## AI \u306E\u756A",
     "",
-    "### \u4EBA\u304B\u3089\u306E\u4F9D\u983C\uFF08\u6700\u512A\u5148\u3002\u983C\u307E\u308C\u305F\u3053\u3068\u3092\u8AD6\u70B9\u306B\u5BFE\u3057\u3066\u884C\u3044\u3001answer_request \u3067\u4F55\u3092\u5909\u3048\u305F\u304B\u3092\u8FD4\u3059\u3002\u6C7A\u3081\u308B\u64CD\u4F5C\uFF08\u78BA\u5B9A\u30FB\u53D6\u308A\u4E0B\u3052\u30FB\u4FDD\u7559\u30FB\u30EB\u30FC\u30EB\u306E\u627F\u8A8D\uFF09\u306F\u4EBA\u3060\u3051\uFF09",
+    "### \u4EBA\u304B\u3089\u306E\u4F9D\u983C\uFF08\u6700\u512A\u5148\u3002\u983C\u307E\u308C\u305F\u3053\u3068\u3092\u8AD6\u70B9\u306B\u5BFE\u3057\u3066\u884C\u3044\u3001answer_request \u3067\u4F55\u3092\u5909\u3048\u305F\u304B\u3092\u8FD4\u3059\u3002\u6C7A\u3081\u308B\u64CD\u4F5C\uFF08\u78BA\u5B9A\u30FB\u805E\u304B\u306A\u3044\u30FB\u4FDD\u7559\u30FB\u30EB\u30FC\u30EB\u306E\u627F\u8A8D\uFF09\u306F\u4EBA\u3060\u3051\uFF09",
     ""
   );
   out.push(
@@ -23605,6 +23571,14 @@ function linkIndex(state) {
 
 // src/shared/knowledge/book.ts
 var wiki = (id) => `[[${id}]]`;
+function nestHeadings(markdown, depth) {
+  let fenced = false;
+  return markdown.split("\n").map((line) => {
+    if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
+    const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
+    return m?.[1] ? `${"#".repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
+  }).join("\n");
+}
 function evidenceLine(e) {
   const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : e.path;
   return `- \`${where}\`\uFF1A\u300C${clip(e.quote, 200)}\u300D${e.verified ? "" : "\uFF08\u7167\u5408\u3057\u3066\u3044\u306A\u3044\uFF09"}${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
@@ -23626,8 +23600,8 @@ function issueFile(state, issue2, phase, reasons, links) {
   if (issue2.gist) out.push(`> ${issue2.gist}`, "");
   if (phase === "review") out.push(`**${PHASE_LABELS.review}**\uFF1A${reasons.join("\u30FB")}`, "");
   if (c) {
-    out.push("## \u7D50\u8AD6", "", c.text, "");
-    if (c.why) out.push("### \u7406\u7531", "", c.why, "");
+    out.push("## \u7D50\u8AD6", "", nestHeadings(c.text, 2), "");
+    if (c.why) out.push("### \u7406\u7531", "", nestHeadings(c.why, 3), "");
     if (c.premises.length) {
       out.push("### \u524D\u63D0", "");
       for (const id of c.premises) {
@@ -23638,7 +23612,7 @@ function issueFile(state, issue2, phase, reasons, links) {
     }
     if (c.risks.length) out.push("### \u6B8B\u308B\u30EA\u30B9\u30AF", "", ...c.risks.map((r) => `- ${r}`), "");
   }
-  if (issue2.decided.length) out.push("## \u6C7A\u307E\u3063\u3066\u3044\u308B\u3053\u3068", "", ...issue2.decided.map((d) => `- ${d.text}`), "");
+  if (issue2.decided.length) out.push("## \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", "", ...issue2.decided.map((d) => `- ${d.text}`), "");
   const items = itemsOf(state, issue2.id);
   const evidence = [...c?.evidence ?? [], ...issue2.decided.flatMap((d) => d.evidence)];
   if (evidence.length) out.push("## \u6839\u62E0", "", ...evidence.map(evidenceLine), "");
@@ -23817,7 +23791,7 @@ function buildRecall(state, config2, opts) {
       if (c.premises.length) out.push(`  - \u524D\u63D0\uFF1A${c.premises.join("\u30FB")}`);
       for (const r of c.risks) out.push(`  - \u6B8B\u308B\u30EA\u30B9\u30AF\uFF1A${r}`);
     }
-    for (const d of issue2.decided) out.push(`- \u6C7A\u307E\u3063\u3066\u3044\u308B\u3053\u3068\uFF1A${d.text}`);
+    for (const d of issue2.decided) out.push(`- \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\uFF1A${d.text}`);
     for (const item of itemsOf(state, issue2.id))
       for (const a of answersOf(state, item.id))
         out.push(
@@ -24156,7 +24130,7 @@ function buildView(state, config2, opts) {
     rules,
     messages: state.messages,
     requests: Object.values(state.requests).sort(byId),
-    inbox: { count: state.inbox.length, changes: inboxChanges(state) }
+    inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) }
   };
 }
 function dueKey(issue2) {
@@ -24246,7 +24220,7 @@ function buildTodo(input2) {
             issue: item.issue,
             item: item.id,
             party: null,
-            text: `\u3060\u308C\u306B\u805E\u304F\u304B\u6C7A\u3081\u308B\uFF1A\u300C${clip(item.text, 60)}\u300D`
+            text: `\u805E\u304F\u76F8\u624B\u3092\u6C7A\u3081\u308B\uFF1A\u300C${clip(item.text, 60)}\u300D`
           }
         ] : []
       )
@@ -28497,7 +28471,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.4" : "0.0.0-dev";
+var VERSION = true ? "0.1.5" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

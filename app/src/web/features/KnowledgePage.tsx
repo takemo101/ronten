@@ -1,11 +1,13 @@
 // 決まったこと（ナレッジ）：確定・見直しの結論を、結論の文が主役の一覧で（文字・タグで探す）。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。
+// 付いているタグの条件は、論点の一覧と同じ「条件：… ×」「条件を外す」で外す。結論は Markdown で描く。
 import { Search } from 'lucide-react';
 import type { View, ViewIssue } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
-import { formatAt, knowledgeIssues, sameTag, tagGroups } from '../derive';
+import { formatAt, knowledgeIssues, NO_KNOWLEDGE_FILTER, sameTag, tagGroups } from '../derive';
 import type { KnowledgeView } from '../layout';
 import { KnowledgeMap } from './KnowledgeMap';
+import { AiText, Conditions } from './parts';
 
 const VIEWS: readonly { readonly value: KnowledgeView; readonly label: string }[] = [
   { value: 'list', label: '一覧' },
@@ -89,11 +91,30 @@ export function KnowledgePage({ view }: { readonly view: View }) {
               </fieldset>
             ) : null}
           </search>
+          <Conditions
+            conds={filter.tags.map((t) => ({
+              key: `tag:${t}`,
+              label: t,
+              off: () => store.getState().toggleKnowledgeTag(t),
+            }))}
+            onClear={() => setKnowledge({ tags: [] })}
+          />
 
-          {shown.length === 0 ? <p className="muted">合う結論がありません。</p> : null}
+          {shown.length === 0 ? (
+            knowledgeIssues(view, NO_KNOWLEDGE_FILTER).length === 0 ? (
+              <p className="muted">まだ決まったことはありません。ルームで結論を確定すると、ここに出ます。</p>
+            ) : (
+              <div className="empty-line">
+                <p className="muted">合う結論がありません。</p>
+                <button type="button" className="btn quiet compact" onClick={() => setKnowledge(NO_KNOWLEDGE_FILTER)}>
+                  条件を外す
+                </button>
+              </div>
+            )
+          ) : null}
           <ul className="settled-list" aria-label="決まったことの一覧">
             {shown.map((issue) => (
-              <SettledEntry key={issue.id} issue={issue} />
+              <SettledEntry key={issue.id} issue={issue} view={view} />
             ))}
           </ul>
         </>
@@ -102,7 +123,7 @@ export function KnowledgePage({ view }: { readonly view: View }) {
   );
 }
 
-function SettledEntry({ issue }: { readonly issue: ViewIssue }) {
+function SettledEntry({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const store = useRontenStore();
   const c = issue.conclusion;
   const review = issue.autoFlags.find((f) => f.type === 'review');
@@ -112,8 +133,8 @@ function SettledEntry({ issue }: { readonly issue: ViewIssue }) {
         <span>{issue.title}</span>
         <span className="id">{issue.id}</span>
       </button>
-      {c ? <p className="settled-text pre">{c.text}</p> : null}
-      {c?.why ? <p className="small muted pre">理由：{c.why}</p> : null}
+      {c ? <AiText view={view} text={c.text} className="settled-text" /> : null}
+      {c?.why ? <AiText view={view} text={`理由：${c.why}`} className="small muted" /> : null}
       {issue.phase === 'review' && review ? <p className="small warn-text pre">見直し：{review.note}</p> : null}
       {c?.decidedAt ? <p className="small muted num">{formatAt(c.decidedAt)} に確定</p> : null}
     </li>

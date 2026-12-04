@@ -1,4 +1,4 @@
-// 論点の op：足す・直す・まとめる・札・決まっていること・経緯・期限・保留。
+// 論点の op：足す・直す・まとめる・札・わかっていること・経緯・期限・保留。
 import { issueId } from '../ids';
 import { clip, issueLabel } from '../labels';
 import type { Issue, Link } from '../model';
@@ -175,7 +175,7 @@ export const issueAiSteps: Pick<
     const evidence = resolveAll(run, op.evidence);
     if (!evidence.ok) return evidence;
     found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
-    const change = `${issueLabel(found.value)}の決まっていることに足した：${quoted(op.text, 40)}`;
+    const change = `${issueLabel(found.value)}のわかっていることに足した：${quoted(op.text, 40)}`;
     touch(run, found.value, change);
     return ok([change]);
   },

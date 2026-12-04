@@ -15,6 +15,7 @@ import {
   scanProject,
   writeKnowledge,
 } from '../../src/store/project';
+import { readRounds } from '../../src/store/repository';
 import { intakeIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
 import { fixedClock, makeProject, readJson, tempDir, writeFile } from '../support/project';
 
@@ -267,6 +268,27 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(s.seq.request).toBe(1);
     expect(Object.values(s.items).map((i) => i.hidden)).toEqual([false, false]);
     expect(checkProject(root).ok).toBe(true);
+  });
+
+  test('前の版の往復の記録にある、もう使わない op（reply_memo・ask_redraft・redraft_letter）も読める', () => {
+    const root = makeProject({ 'a.md': 'A' });
+    const at = '2026-03-01T09:00:00.000Z';
+    const round = (n: number, ops: unknown[]) =>
+      writeFile(
+        root,
+        `.ronten/rounds/${String(n).padStart(6, '0')}.json`,
+        JSON.stringify({ n, by: 'human', at, ops, message: null, changes: [] }),
+      );
+    round(1, [{ op: 'reply_memo', memo: 'M-0001', text: '答え' }]);
+    round(2, [
+      { op: 'ask_redraft', issue: 'I-001', items: ['K-0001'], note: '短く' },
+      { op: 'redraft_letter', letter: 'L-0001', note: '短く' },
+    ]);
+    const r = readRounds(root, 0);
+    expect(r.ok && r.value.map((x) => x.ops.map((o) => o.op))).toEqual([
+      ['reply_memo'],
+      ['ask_redraft', 'redraft_letter'],
+    ]);
   });
 
   test('版 1 の state.json は読まず、作り直しを促す', () => {

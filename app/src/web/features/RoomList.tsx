@@ -2,14 +2,15 @@
 // ひとことはルームの上で見る。並びは「あなたの番」→ 最近動いた順。まだ論点に入っていない質問があれば先頭に。
 // 上に：文字で探す・だれの番の切り替え（件数つき。常に出す）・「絞り込み」（段階・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
 // 条件は覚えない（開き直したら全部）。ルームを開いて一覧に戻っても残す（store）。
-import { ListFilter, Search, X } from 'lucide-react';
+// 空のとき：論点がまだ無ければ次にすること（『資料から論点を洗い出して』のコピー）、絞り込みで 0 件なら「条件を外す」。
+import { ListFilter, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { Turn, View } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
 import {
   formatDay,
   lastActivity,
-  messageLine,
+  lastLine,
   type RoomFilter,
   roomFilterCount,
   roomOrder,
@@ -17,16 +18,19 @@ import {
   STAGES,
   sameTag,
   turnCounts,
+  turnText,
 } from '../derive';
-import { TurnMark } from './parts';
+import type { RontenStore } from '../store';
+import { type Condition, Conditions, CopyButton, TurnMark } from './parts';
 import { TagsDialog } from './TagsDialog';
 
-const TURN_TABS: readonly { readonly turn: Turn | 'all'; readonly label: string }[] = [
-  { turn: 'all', label: 'すべて' },
-  { turn: 'you', label: 'あなた' },
-  { turn: 'ai', label: 'AI' },
-  { turn: 'them', label: '相手' },
-  { turn: 'none', label: '済' },
+/** だれの番の切り替え：印と同じ語（一覧の欄は狭いので短い形。読み上げは長い形） */
+const TURN_TABS: readonly { readonly turn: Turn | 'all'; readonly label: string; readonly name: string }[] = [
+  { turn: 'all', label: 'すべて', name: 'すべて' },
+  { turn: 'you', label: 'あなた', name: 'あなたの番' },
+  { turn: 'ai', label: 'AI', name: 'AI の番' },
+  { turn: 'them', label: '返事待ち', name: '返事待ち' },
+  { turn: 'none', label: 'なし', name: 'やることなし' },
 ];
 
 /** 保留の札：除く・だけ（どちらか 1 つ。もう一度押すと外れる。何も選んでいない＝含める） */
@@ -85,6 +89,8 @@ export function RoomList({ view }: { readonly view: View }) {
               type="button"
               className="segment"
               aria-pressed={filter.turn === t.turn}
+              aria-label={`${t.name} ${counts[t.turn]}`}
+              title={t.name}
               onClick={() => setRoomFilter({ turn: t.turn })}
             >
               {t.label}
@@ -93,7 +99,7 @@ export function RoomList({ view }: { readonly view: View }) {
           ))}
         </fieldset>
         {open ? <FilterPanel view={view} filter={filter} /> : null}
-        <Conditions filter={filter} />
+        <Conditions conds={roomConditions(filter, store)} onClear={store.getState().clearRoomFilter} />
       </search>
 
       <ul className="rows">
@@ -110,7 +116,7 @@ export function RoomList({ view }: { readonly view: View }) {
           </li>
         ) : null}
         {rooms.map((issue) => {
-          const last = issue.timeline.at(-1);
+          const last = lastLine(issue);
           return (
             <li key={issue.id}>
               <button
@@ -126,15 +132,35 @@ export function RoomList({ view }: { readonly view: View }) {
                   <span className="row-time num">{formatDay(lastActivity(issue))}</span>
                 </span>
                 <span className="row-next">
-                  <TurnMark turn={issue.turn} />
+                  <TurnMark turn={issue.turn} issue={issue.id} />
                   {issue.status === 'parked' ? <span>保留</span> : null}
-                  {last ? <span className="row-last">{messageLine(last)}</span> : null}
+                  {last ? <span className="row-last">{last}</span> : null}
                 </span>
               </button>
             </li>
           );
         })}
-        {rooms.length === 0 ? <li className="empty muted">合う論点がありません。</li> : null}
+        {rooms.length === 0 ? (
+          <li className="empty muted">
+            {view.issues.length === 0 ? (
+              <>
+                <p>まだ論点はありません。エージェントに『資料から論点を洗い出して』と頼んでください。</p>
+                <CopyButton
+                  text="資料から論点を洗い出して"
+                  label="『資料から論点を洗い出して』をコピー"
+                  className="btn second compact"
+                />
+              </>
+            ) : (
+              <>
+                <p>合う論点がありません。</p>
+                <button type="button" className="btn quiet compact" onClick={() => clearAll(store)}>
+                  条件を外す
+                </button>
+              </>
+            )}
+          </li>
+        ) : null}
       </ul>
     </aside>
   );
@@ -209,16 +235,19 @@ function FilterPanel({ view, filter }: { readonly view: View; readonly filter: R
   );
 }
 
-const TURN_LABEL: Readonly<Record<Turn, string>> = { you: 'あなた', ai: 'AI', them: '相手', none: '済' };
+/** 文字で探すのと、絞り込みの条件をどちらも外す */
+function clearAll(store: RontenStore): void {
+  store.getState().setQuery('');
+  store.getState().clearRoomFilter();
+}
 
-/** 付いている条件：「条件：あなた × 予約 ×」。× で 1 つ外し、「条件を外す」で全部 */
-function Conditions({ filter }: { readonly filter: RoomFilter }) {
-  const store = useRontenStore();
-  const { setRoomFilter, toggleRoomTag, clearRoomFilter } = store.getState();
-  const conds: { readonly key: string; readonly label: string; readonly off: () => void }[] = [
+/** 付いている条件：「条件：あなたの番 × 予約 ×」 */
+function roomConditions(filter: RoomFilter, store: RontenStore): Condition[] {
+  const { setRoomFilter, toggleRoomTag } = store.getState();
+  return [
     ...(filter.turn === 'all'
       ? []
-      : [{ key: 'turn', label: TURN_LABEL[filter.turn], off: () => setRoomFilter({ turn: 'all' }) }]),
+      : [{ key: 'turn', label: turnText(filter.turn, false), off: () => setRoomFilter({ turn: 'all' }) }]),
     ...filter.stages.map((s) => ({
       key: `stage:${s}`,
       label: STAGE_LABELS[s],
@@ -235,19 +264,4 @@ function Conditions({ filter }: { readonly filter: RoomFilter }) {
         ]),
     ...filter.tags.map((t) => ({ key: `tag:${t}`, label: t, off: () => toggleRoomTag(t) })),
   ];
-  if (conds.length === 0) return null;
-  return (
-    <p className="conditions">
-      <span className="small muted">条件：</span>
-      {conds.map((c) => (
-        <button key={c.key} type="button" className="cond" aria-label={`条件「${c.label}」を外す`} onClick={c.off}>
-          {c.label}
-          <X className="ic-s" aria-hidden="true" />
-        </button>
-      ))}
-      <button type="button" className="btn quiet compact" onClick={clearRoomFilter}>
-        条件を外す
-      </button>
-    </p>
-  );
 }

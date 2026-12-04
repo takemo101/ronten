@@ -1,18 +1,25 @@
 // AI の状態の印（ヘッダの右、1 か所だけ。live だけ）。状態が変わっても幅も画面の縦も変えない（帯を出さない）。
-//   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば件数）。
+//   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「伝えること n」）／
+//   画面のサーバーにつながらない：「画面のサーバー停止」（エージェントに『論点ボードを開いて』）。
 // 押すと、ページを押し下げない重ね表示に、伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
 import { useEffect, useRef, useState } from 'react';
 import type { View } from '../../shared/model';
-import { useRonten } from '../context';
-import { SAY_CONTINUE } from '../derive';
-import { CopyButton } from './parts';
+import { useRonten, useRontenStore } from '../context';
+import { SAY_CONTINUE, SAY_OPEN } from '../derive';
+import { CopyButton, PlainText } from './parts';
 
-type AiKind = 'busy' | 'waiting' | 'off';
+type AiKind = 'busy' | 'waiting' | 'off' | 'down';
 
-const SHORT: Readonly<Record<AiKind, string>> = { busy: '考え中', waiting: 'AI 待機中', off: 'AI 未接続' };
+const SHORT: Readonly<Record<AiKind, string>> = {
+  busy: '考え中',
+  waiting: 'AI 待機中',
+  off: 'AI 未接続',
+  down: '画面のサーバー停止',
+};
 
 /** 今の状態と、その全文（読み上げ・title・重ね表示の 1 行目） */
-function aiState(view: View, thinking: boolean): { readonly kind: AiKind; readonly text: string } {
+function aiState(view: View, thinking: boolean, offline: boolean): { readonly kind: AiKind; readonly text: string } {
+  if (offline) return { kind: 'down', text: '画面のサーバーにつながりません（止まっています）' };
   if (view.inbox.count > 0 && view.ai.live) return { kind: 'busy', text: '決めたことを AI に届けています' };
   if (thinking) return { kind: 'busy', text: 'AI が考えています' };
   if (view.ai.live) return { kind: 'waiting', text: 'AI は画面を待っています。決めると、すぐ AI が続けます' };
@@ -20,10 +27,12 @@ function aiState(view: View, thinking: boolean): { readonly kind: AiKind; readon
 }
 
 export function AiStatus({ view }: { readonly view: View }) {
+  const store = useRontenStore();
   const thinking = useRonten((s) => s.thinking !== null);
+  const offline = useRonten((s) => s.offline);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const { kind, text } = aiState(view, thinking);
+  const { kind, text } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
   const name = `${text}${count > 0 && kind === 'off' ? `（AI に伝えること ${count} 件）` : ''}`;
 
@@ -58,8 +67,9 @@ export function AiStatus({ view }: { readonly view: View }) {
         <span className="ai-mark" aria-hidden="true" />
         <span className="ai-label">{SHORT[kind]}</span>
         {count > 0 && kind === 'off' ? (
-          <span className="ai-count num" aria-hidden="true">
-            {count}
+          <span className="ai-count-wrap" aria-hidden="true">
+            <span className="ai-count-label">伝えること</span>
+            <span className="ai-count num">{count}</span>
           </span>
         ) : null}
       </button>
@@ -69,6 +79,12 @@ export function AiStatus({ view }: { readonly view: View }) {
       {open ? (
         <section className="ai-pop" aria-label="AI の状態">
           <p className="ai-pop-head">{text}</p>
+          {kind === 'down' ? (
+            <>
+              <p>エージェントに『{SAY_OPEN}』と言うと、画面のサーバーが動き、ここに戻ります。</p>
+              <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} className="btn second compact" />
+            </>
+          ) : null}
           {count > 0 ? (
             <>
               <p>
@@ -86,8 +102,8 @@ export function AiStatus({ view }: { readonly view: View }) {
                   {changes.map((c, i) => (
                     // 変更の文は、同じ文が並ぶことがある：並びの位置で区別する
                     // biome-ignore lint/suspicious/noArrayIndexKey: 並びは AI が受け取るまで変わらない
-                    <li key={i} className="pre">
-                      {c}
+                    <li key={i}>
+                      <PlainText view={view} text={c} />
                     </li>
                   ))}
                 </ul>
@@ -102,7 +118,16 @@ export function AiStatus({ view }: { readonly view: View }) {
                   .filter((i) => i.turn === 'ai')
                   .map((i) => (
                     <li key={i.id}>
-                      「{i.title}」の{i.next}
+                      <button
+                        type="button"
+                        className="jump"
+                        onClick={() => {
+                          setOpen(false);
+                          store.getState().openIssue(i.id);
+                        }}
+                      >
+                        「{i.title}」の{i.next}
+                      </button>
                     </li>
                   ))}
               </ul>

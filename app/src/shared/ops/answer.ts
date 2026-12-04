@@ -15,9 +15,9 @@ export const answerHumanSteps: Pick<HumanSteps, 'write_reply'> = {
       const found = findItem(s, op.item);
       if (!found.ok) return found;
       const item = found.value;
-      // 返事は何度でも足せる（回答ありの質問への追加の返事も）。決着・取り下げた質問には書かない
+      // 返事は何度でも足せる（回答ありの質問への追加の返事も）。決着した・やめた質問には書かない
       if (item.status === 'resolved' || item.status === 'dropped')
-        return fail(`${op.item} は決着・取り下げ済みです（返事は、まだ閉じていない質問に書く）`);
+        return fail(`${op.item} は決着した・やめた質問です（返事は、まだ閉じていない質問に書く）`);
       // 原文は取り込みに残し、回答はその全文を引く（AI の抜き出しと同じ形で、answer:・intake: として引用できる）
       s.seq.intake += 1;
       const intake = intakeId(s.seq.intake);

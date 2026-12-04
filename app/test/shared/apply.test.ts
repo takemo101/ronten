@@ -425,7 +425,17 @@ describe('人の op', () => {
     expect(inboxChanges(s).at(-1)).toBe('K-0001 を削除した（一覧から隠した）');
     expect(applyHumanOp(s, hop({ op: 'hide_item', item: 'K-0001', hidden: true }), human).ok).toBe(false);
     s = person(s, { op: 'hide_item', item: 'K-0001', hidden: false });
-    expect(s.items['K-0001']?.hidden).toBe(false);
+    expect(s.items['K-0001']).toMatchObject({ hidden: false, status: 'open' });
+    // 送った質問は、戻すと返事待ちに戻る
+    const sent = person(
+      person(person(s, { op: 'approve_draft', item: 'K-0001' }), { op: 'mark_sent_item', item: 'K-0001' }),
+      {
+        op: 'hide_item',
+        item: 'K-0001',
+        hidden: true,
+      },
+    );
+    expect(person(sent, { op: 'hide_item', item: 'K-0001', hidden: false }).items['K-0001']?.status).toBe('asking');
     s = person(s, { op: 'ask_ai', item: 'K-0001', text: '質問を短くして' });
     expect(s.requests['Q-0001']).toMatchObject({ issue: 'I-001', item: 'K-0001', answer: null });
     s = ai(s, [{ op: 'add_issue', title: '別の論点' }]);
@@ -450,7 +460,7 @@ describe('人の op', () => {
     expect(idsIn(r.changes)).toEqual(['K-0001']);
   });
 
-  test('承認は送ったことではない。「相手に送った」で、その相手の承認済みの質問だけが質問中になる', () => {
+  test('承認は送ったことではない。「相手に送った」で、その相手の承認済みの質問だけが返事待ちになる', () => {
     let s = ai(seeded(), [
       {
         op: 'add_item',
@@ -514,20 +524,31 @@ describe('人の op', () => {
     ).toBe(false);
   });
 
-  test('別案を頼む：まだ送っていない案を「こうしてほしい」と一緒に書き直しに回し、AI の新しい案で置き換わる', () => {
-    let s = person(seeded(), { op: 'ask_redraft', issue: 'I-001', items: ['K-0001'], note: '選択肢をつけて' });
-    expect(s.items['K-0001']?.draft).toMatchObject({ state: 'rejected', reason: '選択肢をつけて' });
-    expect(applyHumanOp(s, hop({ op: 'ask_redraft', issue: 'I-001', items: ['K-0001'], note: 'x' }), human).ok).toBe(
-      false,
-    );
-    s = ai(s, [{ op: 'draft', item: 'K-0001', text: '締め日は、月末・20 日・その他のどれでしょうか' }]);
-    expect(s.items['K-0001']?.draft).toMatchObject({
-      state: 'proposed',
-      text: '締め日は、月末・20 日・その他のどれでしょうか',
+  test('別案は依頼（ask_ai）で頼む：案は案のまま残り、AI が書き直すか答えるだけでも依頼が閉じる。ask_redraft・redraft_letter はもう無い', () => {
+    for (const raw of [
+      { op: 'ask_redraft', issue: 'I-001', items: ['K-0001'], note: 'x' },
+      { op: 'redraft_letter', letter: 'L-0001', note: 'x' },
+    ])
+      expect(humanOpSchema.safeParse(raw).success).toBe(false);
+    let s = person(seeded(), { op: 'ask_ai', item: 'K-0001', text: 'これって月末以外もできるの？' });
+    expect(s.items['K-0001']?.draft?.state).toBe('proposed');
+    s = ai(s, [{ op: 'answer_request', request: 'Q-0001', text: '月末以外も選べます。案はこのままでよいです' }]);
+    expect(s.requests['Q-0001']?.answer).not.toBeNull();
+    expect(s.items['K-0001']?.draft?.state).toBe('proposed');
+  });
+
+  test('前の版で別案を頼んだ（rejected）案・文は、人がこの案のまま OK で戻せる', () => {
+    const s = seeded();
+    const item = s.items['K-0001'];
+    if (item?.draft) item.draft = { ...item.draft, state: 'rejected', reason: '選択肢をつけて' };
+    expect(person(s, { op: 'approve_draft', item: 'K-0001' }).items['K-0001']?.draft).toEqual({
+      text: '締め日は月末でよろしいでしょうか',
+      state: 'approved',
+      by: 'ai',
     });
   });
 
-  test('ルームで 1 つだけ送る：その質問だけが質問中になる。未承認・社内・確認先が空の質問はエラー', () => {
+  test('ルームで 1 つだけ送る：その質問だけが返事待ちになる。未承認・社内・確認先が空の質問はエラー', () => {
     let s = ai(seeded(), [
       {
         op: 'add_item',

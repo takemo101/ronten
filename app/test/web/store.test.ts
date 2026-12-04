@@ -102,10 +102,14 @@ describe('前に開いた往復', () => {
 
 describe('AI の応答待ち', () => {
   const base = sampleView('live');
-  const withInbox = (count: number, live = false): View => ({
+  const withInbox = (count: number, live = false, issues: readonly string[] = []): View => ({
     ...base,
     ai: { live },
-    inbox: { count, changes: Array.from({ length: count }, (_, i) => `変更 ${i}`) },
+    inbox: {
+      count,
+      changes: Array.from({ length: count }, (_, i) => `変更 ${i}`),
+      issues: issues.map(issueIdOf),
+    },
   });
   const aiRound = (view: View, n: number): View => ({
     ...view,
@@ -115,9 +119,9 @@ describe('AI の応答待ち', () => {
     ],
   });
 
-  it('受信箱が空になったら待ち始め、AI の往復が届いたら終わる', () => {
-    const thinking = nextThinking(withInbox(2), withInbox(0), null, 1000);
-    expect(thinking).toEqual({ after: 7, since: 1000 });
+  it('受信箱が空になったら待ち始め（渡した受信箱が触った論点を覚える）、AI の往復が届いたら終わる', () => {
+    const thinking = nextThinking(withInbox(2, false, ['I-002']), withInbox(0), null, 1000);
+    expect(thinking).toEqual({ after: 7, since: 1000, issues: ['I-002'] });
     expect(nextThinking(withInbox(0), withInbox(0), thinking, 2000)).toBe(thinking);
     expect(nextThinking(withInbox(0), aiRound(withInbox(0), 8), thinking, 3000)).toBeNull();
   });

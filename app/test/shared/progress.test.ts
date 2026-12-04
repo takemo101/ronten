@@ -47,7 +47,7 @@ describe('段階・だれの番・次の一手', () => {
     expect(progress(s)).toMatchObject({ turn: 'you', next: '相手に質問を送る（1 件）' });
 
     s = person(s, { op: 'mark_sent', party: '発注元' });
-    expect(progress(s)).toMatchObject({ turn: 'them', next: '発注元の回答を待つ（1 件）' });
+    expect(progress(s)).toMatchObject({ turn: 'them', next: '発注元の返事を待つ（1 件）' });
 
     s = answered(s, 'K-0001', '月末で確定です');
     expect(progress(s)).toEqual({ phase: 'digging', turn: 'ai', next: '回答を深掘りする（1 件）' });
@@ -71,7 +71,7 @@ describe('段階・だれの番・次の一手', () => {
       { op: 'add_item', issue: 'I-001', text: '締め日は', evidence },
     ]);
     s = person(s, { op: 'edit_draft', item: 'K-0001', text: '締め日を教えてください' });
-    expect(progress(s)).toMatchObject({ turn: 'you', next: 'だれに聞くか決める（1 件）' });
+    expect(progress(s)).toMatchObject({ turn: 'you', next: '聞く相手を決める（1 件）' });
     s = person(s, { op: 'set_item_party', item: 'K-0001', party: '社内' });
     expect(progress(s)).toMatchObject({ turn: 'you', next: '社内で決める（1 件）' });
   });

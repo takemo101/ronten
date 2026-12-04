@@ -6,10 +6,10 @@
 import { useState } from 'react';
 import type { View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
-import { useAiActive } from '../context';
+import { useAiWorking } from '../context';
 import { aiDoing, formatDay, sendNote } from '../derive';
 import { RedraftForm, SendFlow } from './Decide';
-import { AiNote, CopyButton, ThreadTag, useField, useRun } from './parts';
+import { AiNote, CopyButton, ThreadTag, useField, useRun, useWriting } from './parts';
 
 export type LetterMessage = Extract<ViewMessage, { kind: 'letter' }>;
 
@@ -24,11 +24,15 @@ export function LetterPoints({ m }: { readonly m: LetterMessage }) {
   );
 }
 
-/** 文の本文（段落のまま。別案を頼んだ間は薄く） */
+/** 文の本文（段落のまま。相手に出す文なので Markdown にしない） */
 export function LetterText({ m }: { readonly m: LetterMessage }) {
   if (m.state === 'requested') return null;
-  return <p className={`bubble-text pre${m.state === 'rejected' ? ' old-text' : ''}`}>{m.text}</p>;
+  return <p className="bubble-text pre">{m.text}</p>;
 }
+
+/** この文の別案を AI に頼んで、まだ答えが無い（AI に頼む欄の依頼。`L-… の別案を：…`） */
+const redraftAsked = (view: View, m: LetterMessage): boolean =>
+  view.requests.some((r) => r.answer === null && r.text.startsWith(`${m.letter} の別案を`));
 
 /** 文の状態ごとの操作。`lead` は、画面の主ボタンをここに置くか（そうでなければ枠のボタン） */
 export function LetterActions({
@@ -42,9 +46,10 @@ export function LetterActions({
   readonly view: View;
   readonly lead?: boolean;
 }) {
-  const active = useAiActive();
+  const active = useAiWorking(issue.id);
   const { live, busy, run } = useRun();
   const [mode, setMode] = useState<'view' | 'edit' | 'redraft' | 'reply'>('view');
+  useWriting(`letter:${m.letter}`, mode !== 'view');
   const items = m.points.map((p) => p.item);
   const name = `${m.party}への文`;
   const main = lead ? 'btn primary' : 'btn second';
@@ -56,45 +61,51 @@ export function LetterActions({
         </p>
       );
     case 'rejected':
-      return (
-        <p className="state-mark">
-          別案を頼みました：{m.reason ?? '（理由なし）'}。{aiDoing(active, 'AI が書き直し中です', '書き直す')}
-        </p>
-      );
-    case 'proposed':
-      if (!live) return <p className="state-mark">AI が書いた文（まだ OK していない）</p>;
+    case 'proposed': {
       if (mode === 'edit') return <LetterEdit m={m} onDone={() => setMode('view')} />;
       if (mode === 'redraft')
         return (
           <RedraftForm
-            toOp={(note) => ({ op: 'redraft_letter', letter: m.letter, note })}
+            toOp={(note) => ({ op: 'ask_ai', issue: issue.id, item: null, text: `${m.letter} の別案を：${note}` })}
             onDone={() => setMode('view')}
           />
         );
       return (
-        <div className="actions">
-          <button
-            type="button"
-            className={main}
-            disabled={busy}
-            aria-busy={busy}
-            onClick={() => void run({ op: 'approve_letter', letter: m.letter })}
-          >
-            この文で OK
-          </button>
-          <button type="button" className="btn second" disabled={busy} onClick={() => setMode('edit')}>
-            直す
-          </button>
-          <button type="button" className="btn second" disabled={busy} onClick={() => setMode('redraft')}>
-            別案を頼む
-          </button>
-        </div>
+        <>
+          {/* 前の版で別案を頼んだ文（rejected）：AI を待たずに、このまま OK・直す・もう一度頼むができる */}
+          {m.state === 'rejected' ? <p className="state-mark">別案を頼みました：{m.reason ?? '（理由なし）'}</p> : null}
+          {redraftAsked(view, m) ? (
+            <p className="state-mark">別案を頼んでいます（{aiDoing(active, 'AI が作業中', '別案を書く')}）</p>
+          ) : null}
+          {live ? (
+            <div className="actions">
+              <button
+                type="button"
+                className={main}
+                disabled={busy}
+                aria-busy={busy}
+                onClick={() => void run({ op: 'approve_letter', letter: m.letter })}
+              >
+                {m.state === 'rejected' ? 'この案のまま OK' : 'この文で OK'}
+              </button>
+              <button type="button" className="btn second" disabled={busy} onClick={() => setMode('edit')}>
+                直す
+              </button>
+              <button type="button" className="btn second" disabled={busy} onClick={() => setMode('redraft')}>
+                別案を頼む
+              </button>
+            </div>
+          ) : (
+            <p className="state-mark">AI が書いた文（まだ OK していない）</p>
+          )}
+        </>
       );
+    }
     case 'approved': {
       const note = sendNote(issue, items, m.at);
       return (
         <>
-          <p className="state-mark">まだ送っていない</p>
+          <p className="state-mark">未送</p>
           {note ? <AiNote title="送る前に（AI）" text={note} view={view} /> : null}
           <SendFlow
             text={m.text}
@@ -170,7 +181,7 @@ function LetterEdit({ m, onDone }: { readonly m: LetterMessage; readonly onDone:
             onDone();
           }}
         >
-          戻る
+          閉じる
         </button>
       </div>
     </form>
@@ -196,14 +207,15 @@ function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone
     >
       <label className="field">
         <span>{m.party}からの返事（貼る・書く。どの点の答えかは AI が振り分けます）</span>
-        <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+        {/* biome-ignore lint/a11y/noAutofocus: 「この文への返事を貼る」を押して開いた欄なので、そのまま貼れる */}
+        <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       <div className="actions">
         <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
           返事を残す
         </button>
         <button type="button" className="btn quiet" onClick={onDone}>
-          戻る
+          閉じる
         </button>
       </div>
     </form>

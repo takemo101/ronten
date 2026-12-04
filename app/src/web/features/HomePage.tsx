@@ -1,13 +1,15 @@
 // いま（ホーム）：件数の 1 行 → 「いまやること」のカード 1 枚（押すボタンもカードの中に 1 つ。済ませると次のカード）
-// → ほかのやること（1 行ずつ）→ 返事待ち（相手ごとに 1 行）→ あらすじ（2 行）。最近の変化はベル（履歴）に置く。
+// → ほかのやること（1 行ずつ。押すと行く。送る行は、その相手の送るカードをここに出す）→ 返事待ち（相手ごとに 1 行）→ あらすじ（2 行）。
+// カードは、やること（view.todo）の順の先頭（保留は除く）。最近の変化はベル（履歴）に置く。
 // 決めることはルームの中で済ませる（判断 16）。はじめには 1 行（使い方へ）。1568×940 で 1 画面に収まる量にする。
 import { ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import type { HumanOp, View, ViewIssue, ViewMessage, ViewTodo } from '../../shared/model';
 import { isPending } from '../../shared/sending';
-import { useAiActive, useRonten, useRontenStore } from '../context';
+import { useRonten, useRontenStore } from '../context';
 import {
+  aiWorkingOn,
   awaitingByParty,
   formatAt,
   formatDay,
@@ -38,7 +40,7 @@ type Card =
       readonly party: string;
       readonly qs: readonly { readonly issue: ViewIssue; readonly q: Question }[];
     }
-  /** あなたの番の論点で、同じ確認先に質問の案が何点か：選んで文を作ってもらう（カードの中で） */
+  /** あなたの番の論点で、同じ確認先に質問の案が何件か：選んで文を作ってもらう（カードの中で） */
   | {
       readonly kind: 'drafts';
       readonly issue: ViewIssue;
@@ -47,14 +49,40 @@ type Card =
     }
   /** あなたの番の論点で、相手に出す文を確かめる・送る（ルームの文の吹き出しと同じ部品） */
   | { readonly kind: 'letter'; readonly issue: ViewIssue; readonly m: LetterMessage }
-  /** あなたの番の論点を開いて決める */
-  | { readonly kind: 'room'; readonly issue: ViewIssue }
+  /** あなたの番の論点を開いて決める（`item` はその質問：「ルームで見る」でそのカードを開く） */
+  | { readonly kind: 'room'; readonly issue: ViewIssue; readonly item: string | null }
   /** 相手に出す質問（相手ごと）を送る */
   | { readonly kind: 'send'; readonly out: Outbox }
   /** 返事が遅れている（確認先ごと）：もう一度コピー・ルームで見る（催促するかは人が決める） */
   | { readonly kind: 'nudge'; readonly party: string; readonly replies: readonly LateReply[] }
+  /** まだ論点に入っていない質問で、あなたが決めること */
+  | { readonly kind: 'unassigned'; readonly text: string }
+  /** 提案中のルールを確かめる */
+  | { readonly kind: 'rule'; readonly text: string }
   /** エージェントに言う（say があればコピー）・待つ */
   | { readonly kind: 'say'; readonly text: string; readonly say: string | null };
+
+/** カードの対象（替わったら、カードを作り直す：前のカードの「コピーした」を次に持ち越さない） */
+function cardKey(card: Card): string {
+  switch (card.kind) {
+    case 'send-room':
+      return `send-room:${card.issue.id}:${card.party}`;
+    case 'drafts':
+      return `drafts:${card.issue.id}:${card.party ?? ''}:${card.qs.map((q) => q.item).join(',')}`;
+    case 'letter':
+      return `letter:${card.m.letter}:${card.m.state}`;
+    case 'room':
+      return `room:${card.issue.id}:${card.item ?? ''}`;
+    case 'send':
+      return `send:${card.out.party}`;
+    case 'nudge':
+      return `nudge:${card.party}`;
+    case 'unassigned':
+    case 'rule':
+    case 'say':
+      return `${card.kind}:${card.text}`;
+  }
+}
 
 /** 論点の中に、あなたが確かめる案（未決の質問の案・結論の案）があるか */
 const hasDraft = (issue: ViewIssue): boolean =>
@@ -79,27 +107,30 @@ function pickCard(view: View, thinking: boolean): Card {
     if (!hasDraft(issue) && party) {
       return { kind: 'send-room', issue, party, qs: unsent.filter((u) => u.q.party === party) };
     }
-    return { kind: 'room', issue };
+    return { kind: 'room', issue, item: step.item };
   }
   if (step.kind === 'send') {
-    const out = view.outbox[0];
+    const out = view.outbox.find((o) => o.party === step.party) ?? view.outbox[0];
     if (out) return { kind: 'send', out };
   }
   if (step.kind === 'nudge') return { kind: 'nudge', party: step.party, replies: step.replies };
+  if (step.kind === 'unassigned' || step.kind === 'rule') return { kind: step.kind, text: step.text };
   return { kind: 'say', text: step.kind === 'say' ? step.text : '', say: step.kind === 'say' ? step.say : null };
 }
 
 export function HomePage({ view }: { readonly view: View }) {
   const intro = useRonten((s) => s.intro);
-  const thinking = useRonten((s) => s.thinking !== null);
-  const active = useAiActive();
-  const card = pickCard(view, thinking);
+  const thinking = useRonten((s) => s.thinking);
+  // ほかのやることの送る行を押したら、その相手の送るカードをここに出す（送り終えたら、ふつうの順に戻る）
+  const [focus, setFocus] = useState<string | null>(null);
+  const focused = focus ? view.outbox.find((o) => o.party === focus) : undefined;
+  const card: Card = focused ? { kind: 'send', out: focused } : pickCard(view, thinking !== null);
   return (
     <div className="page home">
       {intro ? <Intro /> : null}
-      <p className="home-counts">{homeCounts(view, active)}</p>
-      <NowCard view={view} card={card} />
-      <Others view={view} card={card} />
+      <p className="home-counts">{homeCounts(view, (issue) => aiWorkingOn(view, thinking, issue))}</p>
+      <NowCard key={cardKey(card)} view={view} card={card} />
+      <Others view={view} card={card} onSend={setFocus} />
       <Awaiting view={view} />
       <Story view={view} />
     </div>
@@ -159,11 +190,11 @@ const linesOf = (qs: readonly { readonly q: Question }[]): string => letterText(
 
 function NowCard({ view, card }: { readonly view: View; readonly card: Card }) {
   const store = useRontenStore();
-  const open = (issue: ViewIssue, primary: boolean) => (
+  const open = (issue: ViewIssue, primary: boolean, item: string | null = null) => (
     <button
       type="button"
       className={primary ? 'btn primary' : 'btn quiet'}
-      onClick={() => store.getState().openIssue(issue.id)}
+      onClick={() => store.getState().openIssue(issue.id, item)}
     >
       ルームで見る
       {primary ? null : <ChevronRight className="ic-s" aria-hidden="true" />}
@@ -197,7 +228,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: Card }) {
         <section className="card" aria-label="いまやること">
           <p className="card-over">{card.issue.title}</p>
           <p className="card-lead">
-            {`${card.party ?? '聞く相手は未定'}への${leftoverDrafts(card.issue, card.party, card.qs) ? '残りの案' : '質問の案'}（${card.qs.length} 点）から、出すものを選ぶ`}
+            {`${card.party ?? '聞く相手は未定'}への${leftoverDrafts(card.issue, card.party, card.qs) ? '残りの案' : '質問の案'}（${card.qs.length} 件）から、出すものを選ぶ`}
           </p>
           <DraftsChooser
             issue={card.issue.id}
@@ -225,7 +256,32 @@ function NowCard({ view, card }: { readonly view: View; readonly card: Card }) {
         <section className="card" aria-label="いまやること">
           <p className="card-over">{card.issue.title}</p>
           <p className="card-lead">{card.issue.next}</p>
-          <div className="card-actions">{open(card.issue, true)}</div>
+          <div className="card-actions">{open(card.issue, true, card.item)}</div>
+        </section>
+      );
+    case 'unassigned':
+      return (
+        <section className="card" aria-label="いまやること">
+          <p className="card-over">まだ論点に入っていない質問</p>
+          <p className="card-lead">{card.text}</p>
+          <div className="card-actions">
+            <button type="button" className="btn primary" onClick={() => store.getState().openUnassigned()}>
+              質問を見る
+            </button>
+          </div>
+        </section>
+      );
+    case 'rule':
+      return (
+        <section className="card" aria-label="いまやること">
+          <p className="card-over">ルール</p>
+          <p className="card-lead">ルールの案を確かめる</p>
+          <p className="muted">{card.text}</p>
+          <div className="card-actions">
+            <button type="button" className="btn primary" onClick={() => store.getState().go('rules')}>
+              ルールを見る
+            </button>
+          </div>
         </section>
       );
     case 'send': {
@@ -318,25 +374,45 @@ function NowCard({ view, card }: { readonly view: View; readonly card: Card }) {
 const OTHER_TODO: Partial<Record<ViewTodo['kind'], string>> = {
   rule: 'ルールの案を確かめる',
   internal: '社内で決めることがある',
-  assign: 'だれに聞くか決める',
+  assign: '聞く相手を決める',
 };
 
-/** カードに入らなかったやること：あなたの番のほかの論点・論点に入らないやること・ほかの相手に出す質問。1 行ずつ */
-function Others({ view, card }: { readonly view: View; readonly card: Card }) {
+/**
+ * カードに入らなかったやること：あなたの番のほかの論点・論点に入らないやること・相手に出す質問。1 行ずつ。
+ * どの行も押すと行く（›）。送る行は、その相手の送るカードを「いま」のカードに出す（決める操作はカード 1 枚に集める）。
+ * 同じ質問を 2 か所に出さない：送る行に入っている論点（送るだけの論点）は論点の行に出さない
+ */
+function Others({
+  view,
+  card,
+  onSend,
+}: {
+  readonly view: View;
+  readonly card: Card;
+  readonly onSend: (party: string) => void;
+}) {
   const store = useRontenStore();
   const shownIssue =
     card.kind === 'room' || card.kind === 'send-room' || card.kind === 'drafts' || card.kind === 'letter'
       ? card.issue.id
       : null;
-  const mine = view.issues.filter((i) => i.turn === 'you' && i.id !== shownIssue);
-  const loose = view.todo.filter((t) => t.issue === null && OTHER_TODO[t.kind]);
-  // カードで扱っている相手の分は出さない（カードの論点のほかにも、その相手に出す質問があるときだけ出す）
-  const outbox = view.outbox.filter((o) =>
-    card.kind === 'send' || card.kind === 'letter'
-      ? o.party !== (card.kind === 'send' ? card.out.party : card.m.party)
-      : card.kind === 'send-room' && o.party === card.party
-        ? o.count > card.qs.length
-        : true,
+  // 送る行の相手と件数（カードで扱っている分は除く）
+  const outbox = view.outbox.flatMap((o) => {
+    if (card.kind === 'send' && o.party === card.out.party) return [];
+    if (card.kind === 'letter' && o.party === card.m.party) return [];
+    const rest = card.kind === 'send-room' && o.party === card.party ? o.count - card.qs.length : o.count;
+    return rest > 0 ? [{ party: o.party, count: rest, left: rest < o.count }] : [];
+  });
+  const sending = new Set<string>(view.outbox.flatMap((o) => outboxQuestions(view, o).map((u) => u.issue.id)));
+  const sendOnly = (id: string) =>
+    sending.has(id) && !view.todo.some((t) => t.issue === id && t.kind !== 'send' && t.kind !== 'nudge');
+  const mine = view.issues.filter((i) => i.turn === 'you' && i.id !== shownIssue && !sendOnly(i.id));
+  const loose = view.todo.filter(
+    (t) =>
+      t.issue === null &&
+      OTHER_TODO[t.kind] &&
+      !(card.kind === 'rule' && t.kind === 'rule') &&
+      !(card.kind === 'unassigned' && t.text === card.text),
   );
   if (mine.length + loose.length + outbox.length === 0) return null;
   return (
@@ -367,24 +443,17 @@ function Others({ view, card }: { readonly view: View; readonly card: Card }) {
             </button>
           </li>
         ))}
-        {outbox.map((o) => {
-          const unmark = outboxUnmark(o);
-          return (
-            <li key={o.party} className="line line-send" aria-label={`${o.party} への質問`}>
+        {outbox.map((o) => (
+          <li key={o.party}>
+            <button type="button" className="line" onClick={() => onSend(o.party)}>
               <span className="line-title">
-                {o.party}に質問を {o.count} 件送る
+                {o.party}に{o.left ? '残り ' : '質問を '}
+                {o.count} 件送る
               </span>
-              <SendFlow
-                text={o.text}
-                name={`${o.party} への質問`}
-                unmark={unmark}
-                mark={[{ op: 'mark_sent', party: o.party }]}
-                tone="second"
-                compact
-              />
-            </li>
-          );
-        })}
+              <ChevronRight className="ic-s" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
       </ul>
     </section>
   );

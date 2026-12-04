@@ -1,8 +1,10 @@
 // live の画面とサーバーの通信（`/api/state`・`/api/op`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
 import type { HumanOp, View } from '../shared/model';
 
-/** どの呼び出しも、成功すれば新しい view を返す */
-export type Reply = { readonly ok: true; readonly view: View } | { readonly ok: false; readonly error: string };
+/** どの呼び出しも、成功すれば新しい view を返す。`offline` はサーバーにつながらない（画面のサーバーが止まっている） */
+export type Reply =
+  | { readonly ok: true; readonly view: View }
+  | { readonly ok: false; readonly error: string; readonly offline?: boolean };
 
 export interface RontenApi {
   state(): Promise<Reply>;
@@ -30,7 +32,11 @@ async function call(url: string, payload: unknown, pick: (body: unknown) => unkn
       body: payload === null ? undefined : JSON.stringify(payload),
     });
   } catch {
-    return { ok: false, error: 'サーバーにつながりません（止まっているかもしれません）' };
+    return {
+      ok: false,
+      error: 'サーバーにつながりません。エージェントに『論点ボードを開いて』と言ってください。',
+      offline: true,
+    };
   }
   let body: unknown;
   try {

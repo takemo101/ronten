@@ -55,7 +55,7 @@ function reviewReasonsOf(state: State, issue: Issue, parts: Parts): string[] {
   const reasons: string[] = [];
   const outdated = [
     ...(outdatedIn(c.evidence) ? ['結論'] : []),
-    ...(issue.decided.some((d) => outdatedIn(d.evidence)) ? ['決まっていること'] : []),
+    ...(issue.decided.some((d) => outdatedIn(d.evidence)) ? ['わかっていること'] : []),
     ...parts.items.filter((i) => outdatedIn(i.evidence)).map((i) => i.id),
     ...parts.answers.filter((a) => a.evidence?.outdated).map((a) => a.id),
   ];
@@ -133,7 +133,7 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   const internal = internalParty === undefined ? 0 : notAsked.filter((i) => i.party === internalParty).length;
   if (internal) return at('you', `社内で決める（${internal} 件）`);
   const unowned = notAsked.filter((i) => i.party === null).length;
-  if (unowned) return at('you', `だれに聞くか決める（${unowned} 件）`);
+  if (unowned) return at('you', `聞く相手を決める（${unowned} 件）`);
   const toWrite = letters.filter((l) => l.state === 'requested' || l.state === 'rejected').length;
   if (toWrite) return at('ai', `相手に出す文を書く（${toWrite} 通）`);
   // 人が「こうしてほしい」と書き直しを頼んだ案は、先に書き直す
@@ -143,7 +143,7 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   if (toDraft) return at('ai', `質問の案を書く（${toDraft} 件）`);
   if (asked.length) {
     const parties = [...new Set(asked.flatMap((i) => (i.party ? [i.party] : [])))];
-    return at('them', `${parties.length ? parties.join('・') : '相手'}の回答を待つ（${asked.length} 件）`);
+    return at('them', `${parties.length ? parties.join('・') : '相手'}の返事を待つ（${asked.length} 件）`);
   }
   if (phase === 'ready') return at('ai', '結論の案を出す');
   if (phase === 'settled') return at('none', '確定');

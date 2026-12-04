@@ -52,7 +52,7 @@ export function DraftEdit({
             onDone();
           }}
         >
-          戻る
+          閉じる
         </button>
       </div>
     </form>
@@ -89,7 +89,7 @@ export function RedraftForm({
       }}
     >
       <label className="field">
-        <span>どうしてほしいか{count > 1 ? `（${count} 点）` : ''}</span>
+        <span>どうしてほしいか{count > 1 ? `（${count} 件）` : ''}</span>
         <input
           type="text"
           placeholder="もっと短く／選択肢をつけて／丁寧すぎない言い方で"
@@ -102,64 +102,11 @@ export function RedraftForm({
           頼む
         </button>
         <button type="button" className="btn quiet" onClick={onDone}>
-          戻る
+          閉じる
         </button>
         {note.trim() ? null : <span className="small muted">書くと押せます。</span>}
       </div>
     </form>
-  );
-}
-
-/**
- * 質問の案（1 点）：この質問で OK・直す（直して OK）・別案を頼む・聞かない（取り下げ）
- */
-export function DraftActions({
-  issue,
-  item,
-  text: draft,
-}: {
-  readonly issue: IssueId;
-  readonly item: ItemId;
-  readonly text: string;
-}) {
-  const { live, busy, run } = useRun();
-  const [mode, setMode] = useState<'view' | 'edit' | 'redraft'>('view');
-  if (!live) return null;
-  if (mode === 'edit') return <DraftEdit item={item} text={draft} submit="直して OK" onDone={() => setMode('view')} />;
-  if (mode === 'redraft')
-    return (
-      <RedraftForm
-        toOp={(note) => ({ op: 'ask_redraft', issue, items: [item], note })}
-        onDone={() => setMode('view')}
-      />
-    );
-  return (
-    <div className="actions">
-      <button
-        type="button"
-        className="btn primary"
-        disabled={busy}
-        aria-busy={busy}
-        onClick={() => void run({ op: 'approve_draft', item })}
-      >
-        この質問で OK
-      </button>
-      <button type="button" className="btn second" disabled={busy} onClick={() => setMode('edit')}>
-        直す
-      </button>
-      <button type="button" className="btn second" disabled={busy} onClick={() => setMode('redraft')}>
-        別案を頼む
-      </button>
-      <button
-        type="button"
-        className="btn quiet"
-        disabled={busy}
-        aria-busy={busy}
-        onClick={() => void run({ op: 'set_item_status', item, status: 'dropped' })}
-      >
-        聞かない
-      </button>
-    </div>
   );
 }
 
@@ -239,10 +186,10 @@ export function DraftsChooser({
       {live && redraft ? (
         <RedraftForm
           toOp={(note) => ({
-            op: 'ask_redraft',
+            op: 'ask_ai',
             issue,
-            items: chosen.length > 0 ? chosen : points.map((p) => p.item),
-            note,
+            item: null,
+            text: `${(chosen.length > 0 ? chosen : points.map((p) => p.item)).join('・')} の別案を：${note}`,
           })}
           count={chosen.length > 0 ? chosen.length : points.length}
           onDone={() => setRedraft(false)}
@@ -257,7 +204,7 @@ export function DraftsChooser({
             aria-busy={busy}
             onClick={() => void run({ op: 'choose_drafts', issue, party, chosen })}
           >
-            選んだ {chosen.length} 点で文を作ってもらう
+            選んだ {chosen.length} 件で文を作ってもらう
           </button>
           <button type="button" className="btn second" disabled={busy} onClick={() => setRedraft(true)}>
             別案を頼む
@@ -265,7 +212,7 @@ export function DraftsChooser({
           {chosen.length === 0 ? (
             <span className="small warn-text">1 つ以上選んでください</span>
           ) : chosen.length < points.length ? (
-            <span className="small muted">選ばなかった {points.length - chosen.length} 点は、案のまま残ります</span>
+            <span className="small muted">選ばなかった {points.length - chosen.length} 件は、案のまま残ります</span>
           ) : null}
         </div>
       ) : null}
@@ -306,7 +253,7 @@ function RejectConclusionForm({
           {submit}
         </button>
         <button type="button" className="btn quiet" onClick={onDone}>
-          戻る
+          閉じる
         </button>
       </div>
     </form>
@@ -434,7 +381,7 @@ export function ConclusionForm({
           {submit}
         </button>
         <button type="button" className="btn quiet" onClick={onCancel}>
-          戻る
+          閉じる
         </button>
       </div>
     </form>
