@@ -145,6 +145,10 @@ function SideRail({
             e.currentTarget.setPointerCapture(e.pointerId);
             start.current = { x: e.clientX, width };
           }}
+          onPointerMove={(e) => {
+            // 引いている間もその場で幅を変える（離したときに覚える。AI に頼む欄のつまみと同じ）
+            if (start.current) onDrag(clampSide(start.current.width + (e.clientX - start.current.x)));
+          }}
           onPointerUp={(e) => {
             if (!start.current) return;
             const moved = e.clientX - start.current.x;

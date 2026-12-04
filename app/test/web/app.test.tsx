@@ -5,7 +5,7 @@
 // static は見るだけ、ポーリングで入力を壊さない。
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { View, ViewFlag, ViewMessage } from '../../src/shared/model';
 import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
 import { browserThemeMemory } from '../../src/web/theme';
@@ -434,6 +434,40 @@ describe('論点の一覧', () => {
     await user.dblClick(handle);
     expect(handle).toHaveAttribute('aria-valuenow', String(start));
     expect(localStorage.getItem('ronten:side-width')).toBeNull();
+  });
+
+  it('ルームの右の AI に頼む欄の幅は、つまみの ← で広がり → で狭まる（16px）、Home/End で最小・最大、ダブルクリックで既定。覚えて次も同じ幅', async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    const first = renderApp({ view: sampleView('static'), layoutMemory: browserLayoutMemory() });
+    await openRoom(user, /経費の科目の対応表/);
+    const handle = within(aiPanel()).getByRole('separator', { name: 'AI に頼む欄の幅' });
+    expect(handle).toHaveAttribute('aria-valuenow', '360');
+    expect(handle).toHaveAttribute('aria-valuemin', '300');
+    // ルームの幅（測れない jsdom では画面の幅）から、聞くことの列の 420px を残す
+    const max = String(window.innerWidth - 420);
+    expect(handle).toHaveAttribute('aria-valuemax', max);
+    handle.focus();
+    await user.keyboard('{ArrowLeft}{ArrowLeft}{ArrowRight}');
+    expect(handle).toHaveAttribute('aria-valuenow', '376');
+    expect(aiPanel().style.getPropertyValue('--ai-w')).toBe('376px');
+    expect(localStorage.getItem('ronten:ai-width')).toBe('376');
+    await user.keyboard('{Home}');
+    expect(handle).toHaveAttribute('aria-valuenow', '300');
+    await user.keyboard('{End}');
+    expect(handle).toHaveAttribute('aria-valuenow', max);
+    await user.dblClick(handle);
+    expect(handle).toHaveAttribute('aria-valuenow', '360');
+    expect(localStorage.getItem('ronten:ai-width')).toBeNull();
+    await user.keyboard('{ArrowLeft}');
+    first.unmount();
+
+    renderApp({ view: sampleView('static'), layoutMemory: browserLayoutMemory() });
+    await openRoom(user, /経費の科目の対応表/);
+    expect(within(aiPanel()).getByRole('separator', { name: 'AI に頼む欄の幅' })).toHaveAttribute(
+      'aria-valuenow',
+      '376',
+    );
   });
 
   it('一覧を畳むとルームが全幅、もう一度押すと戻る。畳んだことを覚えて、次もそのまま開く', async () => {
@@ -1321,7 +1355,7 @@ describe('ベル・ダイアログ', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('新しいもの（開いたときの未読）は上に全文を開き、これまでのものは論点の題と頭 1 行で畳む（どちらも新しい順）', async () => {
+  it('新しいもの（開いたときの未読）は上に全文を開き、これまでのものは論点の札と頭 2 行で畳む（どちらも新しい順）', async () => {
     const user = userEvent.setup();
     live();
     await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
@@ -1401,7 +1435,7 @@ describe('ベル・ダイアログ', () => {
     const read = { ...sample, messages: sample.messages.map((m) => ({ ...m, read: true })) };
     const { unmount } = renderApp({ view: read, server: fakeServer(read) });
     await user.click(screen.getByRole('button', { name: 'AI のメッセージ' }));
-    expect(within(screen.getByRole('dialog')).getByText('新しいメッセージはありません。')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('新しいメッセージはありません')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /^新しいメッセージ/ })).toBeNull();
     unmount();
 
@@ -1436,16 +1470,92 @@ describe('ベル・ダイアログ', () => {
     expect(within(tcard('K-0006')).getByRole('button', { expanded: true })).toBeInTheDocument();
   });
 
-  it('最近の変化は、いまではなくベルの中に畳んで（頭に新しい往復の数、新しいものに印）', async () => {
+  it('頭の切り替えで「メッセージ」と「変化の記録」。新しいものの数の札。記録は往復ごとに、新しい往復に印、論点は題のリンク', async () => {
     const user = userEvent.setup();
     const view = sampleView('live');
     renderApp({ view, seen: memorySeen(view.project, 5), server: fakeServer(view) });
-    expect(screen.queryByRole('region', { name: '最近の変化' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '変化の記録' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'AI のメッセージ（未読 2 件）' }));
-    const recent = within(screen.getByRole('dialog')).getByRole('region', { name: '最近の変化' });
-    expect(within(recent).getByText('新しい 2')).toBeInTheDocument();
-    await user.click(within(recent).getByText('最近の変化'));
-    expect(within(within(recent).getByRole('listitem', { name: '往復 7' })).getByText('新しい')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    const messages = within(dialog).getByRole('button', { name: 'メッセージ（新しい 2 件）' });
+    const changes = within(dialog).getByRole('button', { name: '変化の記録（新しい 2 件）' });
+    expect(messages).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).queryByRole('region', { name: '変化の記録' })).toBeNull();
+    await user.click(changes);
+    expect(changes).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).queryByRole('region', { name: /^新しいメッセージ/ })).toBeNull();
+    const record = within(dialog).getByRole('region', { name: '変化の記録' });
+    expect(within(within(record).getByRole('listitem', { name: '往復 7' })).getByText('新しい')).toBeInTheDocument();
+    expect(within(within(record).getByRole('listitem', { name: '往復 5' })).queryByText('新しい')).toBeNull();
+    const link = within(record).getByRole('link', { name: 'I-001 を開く' });
+    expect(link).toHaveTextContent('「申請の承認経路」I-001');
+    // 記録に書いてあった「題」は、リンクの題と 2 度並ばない
+    expect(within(record).getByRole('listitem', { name: '往復 7' })).not.toHaveTextContent('I-001「申請の承認経路」');
+    await user.click(link);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(room()).getByRole('heading', { level: 2, name: '申請の承認経路' })).toBeInTheDocument();
+  });
+
+  describe('日ごとの見出しと「さらに n 件」', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 22, 18, 0));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('これまでのメッセージは日ごとの見出し（今日・昨日・11/20）の下に時刻だけ。最後の「さらに n 件」で次の 10 件を足す（少なく見るは無い）', async () => {
+      const user = userEvent.setup();
+      const sample = sampleView('static');
+      const days = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 22];
+      const messages = days.map((d, i) => ({
+        at: new Date(2026, 10, d, 9, i).toISOString(),
+        round: i,
+        text: `${d} 日の知らせ（${i}）`,
+        read: true,
+        issue: null,
+        item: null,
+      }));
+      renderApp({ view: { ...sample, messages } });
+      await user.click(screen.getByRole('button', { name: 'AI のメッセージ' }));
+      const past = within(screen.getByRole('dialog')).getByRole('region', { name: /^これまでのメッセージ/ });
+      const headings = () =>
+        within(past)
+          .getAllByRole('heading', { level: 4 })
+          .map((h) => h.textContent);
+      expect(headings()).toEqual(['今日', '昨日', '11/20', '11/19', '11/18', '11/17', '11/16', '11/15', '11/14']);
+      expect(within(past).getAllByRole('listitem')).toHaveLength(10);
+      expect(within(past).getAllByRole('listitem')[0]).toHaveTextContent('09:13');
+      expect(within(past).queryByRole('button', { name: /少なく/ })).toBeNull();
+      await user.click(within(past).getByRole('button', { name: 'さらに 4 件' }));
+      expect(within(past).getAllByRole('listitem')).toHaveLength(14);
+      expect(headings().slice(-4)).toEqual(['11/13', '11/12', '11/11', '11/10']);
+      expect(within(past).queryByRole('button', { name: /^さらに/ })).toBeNull();
+    });
+
+    it('変化の記録も日ごとの見出しの下に往復を並べ、5 往復ずつ「さらに n 件」で足す', async () => {
+      const user = userEvent.setup();
+      const sample = sampleView('static');
+      const recent = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
+        n,
+        by: n % 2 === 0 ? ('human' as const) : ('ai' as const),
+        at: new Date(2026, 10, 15 + n, 10, 0).toISOString(),
+        message: null,
+        changes: [`往復 ${n} の変化`],
+      }));
+      renderApp({ view: { ...sample, recent } });
+      await user.click(screen.getByRole('button', { name: /^AI のメッセージ/ }));
+      await user.click(screen.getByRole('button', { name: /^変化の記録/ }));
+      const record = screen.getByRole('region', { name: '変化の記録' });
+      expect(
+        within(record)
+          .getAllByRole('heading', { level: 3 })
+          .map((h) => h.textContent),
+      ).toEqual(['今日', '昨日', '11/20', '11/19', '11/18']);
+      expect(within(within(record).getByRole('listitem', { name: '往復 6' })).getByText('あなた')).toBeInTheDocument();
+      await user.click(within(record).getByRole('button', { name: 'さらに 2 件' }));
+      expect(within(record).getByRole('listitem', { name: '往復 1' })).toHaveTextContent('往復 1 の変化');
+      expect(within(record).queryByRole('button', { name: /^さらに/ })).toBeNull();
+    });
   });
 });
 
