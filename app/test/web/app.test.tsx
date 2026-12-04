@@ -658,6 +658,19 @@ describe('論点のルーム', () => {
     ]);
   });
 
+  it('「聞かない」で取り下げた案には、もう OK・直す・聞かないを出さず、「やっぱり聞く」で未決に戻せる', async () => {
+    const user = userEvent.setup();
+    const view = editQuestions('I-002', (m) => (m.item === 'K-0003' ? { ...m, itemStatus: 'dropped' } : m));
+    const { server } = live(view);
+    await openRoom(user, /交通費の自動計算/);
+    const q = within(log()).getByRole('listitem', { name: 'こちらの質問 K-0003' });
+    expect(q).toHaveTextContent('聞かないことにしました');
+    for (const name of ['この質問で OK', '直す', '別案を頼む', '聞かない'])
+      expect(within(q).queryByRole('button', { name })).toBeNull();
+    await user.click(within(q).getByRole('button', { name: 'やっぱり聞く' }));
+    expect(server.ops).toEqual([{ op: 'set_item_status', item: 'K-0003', status: 'open' }]);
+  });
+
   it('別案を頼んだ案は、前の文を薄く出し「別案を頼みました：理由」と、AI の番', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });

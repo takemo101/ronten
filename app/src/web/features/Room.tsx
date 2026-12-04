@@ -470,6 +470,8 @@ function QuestionState({ m, ctx }: { readonly m: Question; readonly ctx: BubbleC
   const open = isPending(m.itemStatus);
   // 聞く相手が決まっていない未決の質問は、まず「だれに聞くか」
   const pick = open && m.party === null && m.state !== 'rejected' ? <PartyPick m={m} view={ctx.view} /> : null;
+  // 取り下げた・決着した質問は、送る前の案のボタンを出さない（案が残っていても、もう決める物ではない）
+  if (!open && m.state !== 'sent') return <ClosedQuestion m={m} />;
   switch (m.state) {
     case 'todo':
       // AI が質問の文を書く：未決で、相手に聞く質問だけ（社内で決める質問・決着した質問には書かない）
@@ -520,14 +522,12 @@ function QuestionState({ m, ctx }: { readonly m: Question; readonly ctx: BubbleC
         </>
       );
     case 'rejected':
-      // 未決のまま案を戻した：別案を頼んだ（AI が書き直す）。決着・取り下げなら、やめた質問
-      return open ? (
+      // 未決のまま案を戻した：別案を頼んだ（AI が書き直す）
+      return (
         <p className="state-mark">
           別案を頼みました：{ctx.issue.items.find((i) => i.id === m.item)?.draft?.reason ?? '（理由なし）'}。
           {aiDoing(ctx.active, 'AI が書き直し中です', '書き直す')}
         </p>
-      ) : (
-        <p className="state-mark">この質問はやめました</p>
       );
   }
 }
@@ -608,6 +608,28 @@ function GroupBubble({
       </span>
       <DraftsChooser issue={ctx.issue.id} party={party} points={qs.map((q) => ({ item: q.item, text: q.text }))} />
     </Frame>
+  );
+}
+
+/** 送る前に取り下げた（「聞かない」）・決着した質問。取り下げは「やっぱり聞く」で未決に戻せる */
+function ClosedQuestion({ m }: { readonly m: Question }) {
+  const { live, busy, run } = useRun();
+  if (m.itemStatus !== 'dropped') return <p className="state-mark">この質問は決着しました</p>;
+  return (
+    <div className="state-line">
+      <p className="state-mark">聞かないことにしました</p>
+      {live ? (
+        <button
+          type="button"
+          className="btn quiet compact"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => void run({ op: 'set_item_status', item: m.item, status: 'open' })}
+        >
+          やっぱり聞く
+        </button>
+      ) : null}
+    </div>
   );
 }
 
