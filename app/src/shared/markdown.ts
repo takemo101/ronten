@@ -1,4 +1,4 @@
-// Markdown（AI が書く文）をトークンにする所と、記号を外した平文（1 行の要約）。描くのは features/RichText.tsx。
+// Markdown（AI が書く文）をトークンにする所と、記号を外した平文（1 行の要約・変更の文）。描くのは web/features/RichText.tsx。
 // marked の lexer だけを使う（HTML の文字列は作らない）。1 つの改行も改行にする（breaks）。
 import { Marked, type MarkedToken, type Token, type Tokens } from 'marked';
 

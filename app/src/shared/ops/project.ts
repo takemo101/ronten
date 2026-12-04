@@ -1,7 +1,7 @@
 // 案件の全体にかかる op：あらすじ・読み終えた（資料・取り込み）・メッセージ。
 import { fail, ok } from '../result';
 import { parseVirtualPath } from '../virtual';
-import { quoted } from './changes';
+import { quoted, quotedPlain } from './changes';
 import { findIssue, findItem } from './refs';
 import type { AiSteps, HumanSteps } from './run';
 
@@ -50,7 +50,7 @@ export const projectAiSteps: Pick<AiSteps, 'write_story' | 'mark_read' | 'messag
       issue: issue.value?.id ?? null,
       item: item.value?.id ?? null,
     });
-    return ok([`メッセージ：${quoted(op.text)}`]);
+    return ok([`メッセージ：${quotedPlain(op.text)}`]);
   },
 };
 

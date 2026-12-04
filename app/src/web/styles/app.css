@@ -429,7 +429,9 @@
   .bubble-body .actions, .bubble-body .sub-form { margin-top: var(--s-1); }
   .bubble-text { font-size: var(--fs-body); line-height: 1.75; }
   .bubble-foot { font-size: var(--fs-note); color: var(--ink-3); }
-  .conclusion-text { font-weight: 600; }
+  /* 結論：最初の段落（要点の 1 行）を太く、少し大きく。下の箇条書き・表はふつうの太さ（全体を太くしない：中の太字が埋もれる） */
+  :is(.conclusion-text, .settled-text) > p:first-child { margin-bottom: 0.7em; font-size: 1.06em; font-weight: 600; line-height: 1.65; }
+  .conclusion-why { display: grid; gap: 2px; }
   .risk-list { margin: 0; padding-left: 1.2em; list-style: disc; }
   /* 質問の札：見た目は小さな pill、押せる範囲は上下に広げて 32px */
   .thread-tag { position: relative; min-width: 0; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-2); font-size: var(--fs-cap); line-height: 1.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -503,36 +505,46 @@
   }
 
   /* ---------- Markdown（AI が書く文：結論・わかっていること・答え・メッセージ・メモ・概要。RichText） ----------
-     見出しは画面の中の小さめの見出し。余白は詰め、字は周りの文と同じ大きさ。色はトークンだけ */
-  .md { min-width: 0; overflow-wrap: anywhere; }
+     見出しは画面の中の小さめの見出し。字は周りの文と同じ大きさ。色はトークンだけ。rikai の本文の見え方を、この画面の大きさに合わせた */
+  .md { min-width: 0; line-height: 1.75; overflow-wrap: anywhere; }
   .md > :first-child { margin-top: 0; }
   .md > :last-child { margin-bottom: 0; }
-  .md :is(p, ul, ol, pre, blockquote, .md-table, hr) { margin: 0.5em 0; }
-  .md :is(h4, h5, h6) { margin: 0.9em 0 0.3em; font-weight: 600; line-height: 1.5; }
-  .md h4 { font-size: 1.06em; }
+  .md :is(p, ul, ol, pre, blockquote, .md-table, hr) { margin: 0.6em 0; }
+  .md strong { font-weight: 600; color: var(--ink); }
+  .md :is(h4, h5, h6) { margin: 1.1em 0 0.35em; font-weight: 600; line-height: 1.5; }
+  .md h4 { padding-bottom: 0.25em; border-bottom: 1px solid var(--line); font-size: 1.06em; }
   .md h5 { font-size: 1em; }
   .md h6 { font-size: 0.94em; color: var(--ink-2); }
-  .md :is(ul, ol) { padding-left: 1.4em; }
+  .md :is(ul, ol) { padding-left: 1.35em; }
   .md ul { list-style: disc; }
+  .md ul ul { list-style: circle; }
   .md ol { list-style: decimal; }
-  .md li + li { margin-top: 0.2em; }
-  .md li > :is(ul, ol) { margin: 0.2em 0; }
-  .md li.md-task { list-style: none; margin-left: -1.4em; }
+  .md li::marker { color: var(--ink-3); }
+  .md ol > li::marker { font-variant-numeric: tabular-nums; }
+  .md li + li { margin-top: 0.3em; }
+  .md li > :is(ul, ol) { margin: 0.3em 0; }
+  .md li > p { margin: 0.3em 0; }
+  .md li.md-task { list-style: none; margin-left: -1.35em; }
   .md .md-check { width: 1em; height: 1em; margin: 0 0.45em 0 0; vertical-align: -0.12em; accent-color: var(--accent); }
   .md li.md-task[data-done] { color: var(--ink-2); }
-  .md code { padding: 0.05em 0.35em; border-radius: var(--r-s); background: var(--sunken); }
-  .md .md-code { padding: var(--s-2) var(--s-3); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--sunken); font: 0.88em/1.6 var(--mono); white-space: pre; }
+  .md code { padding: 0.1em 0.4em; border-radius: var(--r-s); background: var(--sunken); font-family: var(--mono); font-size: 0.88em; }
+  .md .md-code { padding: var(--s-3) var(--s-4); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--sunken); font: 0.86em/1.65 var(--mono); white-space: pre; }
   .md .md-code code { padding: 0; background: none; font-size: inherit; }
   .md blockquote { padding-left: var(--s-3); border-left: 3px solid var(--line-strong); color: var(--ink-2); }
-  .md .md-alert { padding: var(--s-2) var(--s-3); border-left-color: var(--accent); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--surface); color: var(--ink); }
-  .md .md-alert:is([data-alert="warning"], [data-alert="caution"]) { border-left-color: var(--warn); }
-  .md .md-alert-title { margin: 0 0 0.2em; font-size: var(--fs-note); font-weight: 600; color: var(--accent-ink); }
+  /* 注意書き（`> [!NOTE]` など）：色の帯・薄い地・印つきの題。注意・警告は warn の色 */
+  .md .md-alert { padding: var(--s-2) var(--s-4) var(--s-3); border-left-color: var(--accent); border-radius: 0 var(--r-m) var(--r-m) 0; background: var(--accent-soft); color: var(--ink); }
+  .md .md-alert:is([data-alert="warning"], [data-alert="caution"]) { border-left-color: var(--warn); background: var(--warn-soft); }
+  .md .md-alert-title { display: flex; align-items: center; gap: 6px; margin: 0 0 0.15em; font-size: var(--fs-note); font-weight: 600; color: var(--accent-ink); }
+  .md .md-alert-title svg { flex: none; }
   .md .md-alert:is([data-alert="warning"], [data-alert="caution"]) .md-alert-title { color: var(--warn); }
-  .md .md-table { max-width: 100%; overflow-x: auto; }
-  .md table { border-collapse: collapse; font-size: 0.94em; }
-  .md :is(th, td) { padding: var(--s-1) var(--s-2); border: 1px solid var(--line); vertical-align: top; text-align: left; }
-  .md th { background: var(--sunken); font-weight: 600; }
-  .md hr { border: 0; border-top: 1px solid var(--line); }
+  /* 表：外枠を角丸に、行の間に線、見出しの行は薄い地。はみ出すときは表だけ横に動く */
+  .md .md-table { width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-m); }
+  .md table { border-collapse: collapse; font-size: 0.94em; line-height: 1.6; }
+  .md :is(th, td) { padding: 7px 14px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+  .md :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+  .md tbody tr:last-child td { border-bottom: 0; }
+  .md th { background: var(--sunken); color: var(--ink-2); font-size: 0.94em; font-weight: 600; white-space: nowrap; }
+  .md hr { margin: 1em 0; border: 0; border-top: 1px solid var(--line); }
   .md a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
   .md .md-img, .md .md-raw { color: var(--ink-2); }
   .md .md-raw { white-space: pre-wrap; font-family: var(--mono); font-size: 0.9em; }
@@ -541,7 +553,8 @@
   .settled-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
   .settled { display: grid; gap: var(--s-1); }
   .settled-title { font-size: var(--fs-note); }
-  .settled-text { font-size: var(--fs-sub); font-weight: 600; line-height: 1.75; }
+  .settled-text { font-size: var(--fs-body); line-height: 1.75; }
+  .settled-text > p:first-child { font-size: var(--fs-sub); }
   .knowledge-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2) var(--s-4); }
   .view-switch { flex: none; }
   .view-switch .segment { min-width: 4.5em; }
@@ -587,7 +600,7 @@
   .map-tag-text { font-size: 12px; fill: var(--ink-2); pointer-events: none; }
   .map-detail { display: grid; gap: var(--s-2); justify-items: start; }
   .map-detail .id { margin-right: var(--s-2); }
-  .map-detail-conclusion { display: grid; gap: 2px; font-weight: 600; line-height: 1.7; }
+  .map-detail-conclusion { display: grid; gap: 2px; line-height: 1.7; }
   .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
   .legend-item { display: inline-flex; align-items: center; }
   .legend-dot { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border: 2px solid var(--ink-3); border-radius: 50%; background: var(--surface); vertical-align: -1px; }

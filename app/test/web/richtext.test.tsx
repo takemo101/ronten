@@ -2,8 +2,8 @@
 // AI が書く文の Markdown：書き方ごとに要素になる。HTML・危ないリンク・画像は文字のまま（読み込まない・動かさない）。
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { plainOf } from '../../src/shared/markdown';
 import { RichText } from '../../src/web/features/RichText';
-import { plainOf } from '../../src/web/markdown';
 
 const md = (text: string) => render(<RichText text={text} />).container;
 

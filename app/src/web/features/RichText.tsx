@@ -1,14 +1,24 @@
 // AI が書く文（結論・わかっていること・AI に頼むの答え・メモ・論点の概要・AI のメッセージ）を Markdown として描く。
-// marked の lexer のトークン（markdown.ts）を React の要素に組み立てる（HTML の文字列は作らない・dangerouslySetInnerHTML は使わない）。
+// marked の lexer のトークン（shared/markdown.ts）を React の要素に組み立てる（HTML の文字列は作らない・dangerouslySetInnerHTML は使わない）。
 // - 対応：見出し（h1〜h6 は画面の小さめの見出しに揃える）・段落・改行（1 つの改行も改行）・箇条書き（入れ子・番号・チェック（表示だけ））・
 //   太字・斜体・取り消し線・インラインコード・コードブロック・引用・注意書き（GitHub の `> [!NOTE]` など）・表・区切り線・リンク。
 // - リンクは http・https だけ（別タブ・rel="noopener noreferrer"）。ほかのスキーム（javascript: など）は、書いた文字のまま。
 // - 画像は読み込まない（説明の文字と URL を文字で出す）。HTML（`<b>`・`<script>` など）は文字のまま。知らないトークンも書いた文字のまま。
 // - 相手に出す文・質問・相手の返事の原文には使わない（コピーして送る物・原文は文字のまま）。
-// - 1 行の要約（一覧の 2 行目・切り詰め）は markdown.ts の `plainOf` で記号を外した平文にする。
+// - 1 行の要約（一覧の 2 行目・切り詰め）は shared/markdown.ts の `plainOf` で記号を外した平文にする。
+import { Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { Token, Tokens } from 'marked';
 import type { ReactNode } from 'react';
-import { ALERTS, alertOf, decode, isType, lexMarkdown, safeHref } from '../markdown';
+import { ALERTS, type Alert, alertOf, decode, isType, lexMarkdown, safeHref } from '../../shared/markdown';
+
+/** 注意書きの印（題の前に置く。色は種類の色） */
+const ALERT_ICONS: Readonly<Record<Alert, LucideIcon>> = {
+  note: Info,
+  tip: Lightbulb,
+  important: MessageSquareWarning,
+  warning: TriangleAlert,
+  caution: OctagonAlert,
+};
 
 /** 文字の葉（ふつうの文字）の描き方。既定は文字のまま。AI の文では、ID を題に読み替えたリンクにする */
 export type Leaf = (text: string, key: string) => ReactNode;
@@ -141,9 +151,13 @@ function renderer(leaf: Leaf) {
       if (isType(t, 'blockquote')) {
         const alert = alertOf(t);
         if (alert) {
+          const Icon = ALERT_ICONS[alert.type];
           return (
             <blockquote key={key} className="md-alert" data-alert={alert.type}>
-              <p className="md-alert-title">{ALERTS[alert.type]}</p>
+              <p className="md-alert-title">
+                <Icon size={16} aria-hidden="true" />
+                {ALERTS[alert.type]}
+              </p>
               {blocks(alert.tokens)}
             </blockquote>
           );
