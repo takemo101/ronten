@@ -28,7 +28,7 @@
 | `.ronten/ai-waiting` | エージェントが `pull --wait` で待っている間だけ（pid） |
 | `.ronten/.gitignore` | `server.json`・`lock`・`snap/`・`port`・`ai-waiting` |
 
-`state.json` は、読むときに `store/repository.ts` の `upgradeState` で今の版（4）にしてから parse する（前の版は 1 版ずつ上げる）。版 3 → 4 は、メモの問い（`kind: ask`）を依頼（`Q-…`。答えは `replyTo` でそれを指す `answer` のメモの文と時刻、`changed` は空）にし、`answer` のメモを消し、覚え書き（`note`）を `{id, at, text}` のメモにし、質問に `hidden: false` を足す。版 2 → 3 は、版 2 の間に足した欄（`seq.letter`・`letters`・確認事項の `background`・`letter`・取り込みの `letter`・論点の `wantConclusion`・決まったことの `at`（無ければ論点の `created`）・メッセージの `issue`・`item`・根拠の `outdated`・ルールの `why`）を埋め、受信箱の項目の変更の文（`change`）を移行のときの状態で作る。書くときは今の版で書く。往復の記録の、もう使わない op（`reply_memo`）は `retiredOpSchema` で読む。版 1 は読まずにエラーにする（「古い形です。`.ronten/state.json` と `rounds/` を消して作り直してください」。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。
+`state.json` は、読むときに `store/repository.ts` の `upgradeState` で今の版（4）にしてから parse する（前の版は 1 版ずつ上げる）。版 3 → 4 は、メモの問い（`kind: ask`）を依頼（`Q-…`。答えは `replyTo` でそれを指す `answer` のメモの文と時刻、`changed` は空）にし、`answer` のメモを消し、覚え書き（`note`）を `{id, at, text}` のメモにし、質問に `hidden: false` を足す。版 2 → 3 は、版 2 の間に足した欄（`seq.letter`・`letters`・確認事項の `background`・`letter`・取り込みの `letter`・論点の `wantConclusion`・わかっていること（`decided`）の `at`（無ければ論点の `created`）・メッセージの `issue`・`item`・根拠の `outdated`・ルールの `why`）を埋め、受信箱の項目の変更の文（`change`）を移行のときの状態で作る。書くときは今の版で書く。往復の記録の、もう使わない op（`reply_memo`・`ask_redraft`・`redraft_letter`）は `retiredOpSchema` で読む。版 1 は読まずにエラーにする（「古い形です。`.ronten/state.json` と `rounds/` を消して作り直してください」。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。
 
 ## 用語と ID
 
@@ -194,8 +194,8 @@ AI は、ルールの承認・確認事項の決着（`resolved`・`dropped`）�
 | `write_reply` | 返事を書く：決着した・やめた質問でない確認事項に、相手からの返事（社内で決めた答え）を書く。何度でも書ける（追加の返事）。原文のまま取り込み（`T-…`。読み終えた扱い）に残し、その全文を引用した回答（`via: 'reply'`・`from` は確認先）にする。未決なら `answered` にする。AI が深掘りする |
 | `ask_followup` | 追加で聞く：論点に、人が書いた問いを足す（`origin.type: 'written'`。承認済みの質問の案つき＝「相手に出す質問」にたまる）。`item` を渡すと、その確認先・`ext`・最新の返事（`from`。その返事は深掘り済みになる）を引き継ぐ。別の論点の確認事項はエラー |
 | `request_conclusion` | 結論を出して（画面は「結論の案を頼む」）：`wantConclusion` に時刻を入れる。論点は AI の番（`結論の案を出す（頼まれた）`）になり、`propose_conclusion`・`edit_conclusion` で消える。結論の案が出ている間はエラー |
-| `approve_draft` / `edit_draft` | 質問の案を採る・直す（直した文は承認済み）。前の版で別案を頼んだ（`rejected`）案も、このまま採れる。画面の「聞かない」は、確認事項の取り下げ（`set_item_status` の `dropped`） |
-| `choose_drafts` | 質問の案から選ぶ：論点・確認先が同じ「案のまま」の質問のうち、`chosen` を選び、相手に出す文（`L-…`・`requested`）を作る（選んだ質問は承認済み・`letter` を持つ）。選ばなかったものは案のまま残る（あとで選ぶか、1 点ずつ取り下げる）。社内・確認先が空はエラー |
+| `approve_draft` / `edit_draft` | 質問の案を採る・直す（直した文は承認済み）。前の版で別案を頼んだ（`rejected`）案も、このまま採れる。画面の「聞かない」は、確認事項を「やめた」にする（`set_item_status` の `dropped`） |
+| `choose_drafts` | 質問の案から選ぶ：論点・確認先が同じ「案のまま」の質問のうち、`chosen` を選び、相手に出す文（`L-…`・`requested`）を作る（選んだ質問は承認済み・`letter` を持つ）。選ばなかったものは案のまま残る（あとで選ぶか、1 点ずつ「聞かない」にする）。社内・確認先が空はエラー |
 | `approve_letter` / `edit_letter` | 文を OK する／直して OK する（`by: 'human'`）。前の版で別案を頼んだ（`rejected`）文も、このまま OK・直して OK できる |
 | `mark_letter_sent` / `unmark_letter_sent` | 文を送った（`askedAt`。入れた質問も返事待ち）／戻す（返事が来る前だけ） |
 | `reply_letter` | 送った文への返事を書く。原文のまま取り込み（未読・`letter` 付き）になり、AI がどの質問への答えかを `record_answer` で振り分ける（答えられなかった質問は返事待ちのまま） |
@@ -244,7 +244,7 @@ op を適用するたびに、人と AI が読める短い文を作る（例：`
 - 確認事項（`ViewItem`）の `hidden`：人が削除した質問（画面は一覧から隠す。`timeline` には残す）。`timeline` の `memo` は覚え書きだけ（`{kind: 'memo', at, side: 'me', memo, text}`）
 - `ai.live`：エージェントが `pull --wait` で待っているか（`.ronten/ai-waiting` の pid が生きている）
 - `storyBehind`：あらすじを書いてから進んだ往復の数（あらすじが古いと画面で分かる）
-- `issues[].timeline`：論点のやり取り。質問（`question`：こちら→相手。状態は todo・proposed・approved・sent・rejected。文に入れた質問は出さない）・返事（`reply`：相手→こちら）・相手に出す文（`letter`：入れた点と、点ごとに答えられたか）・文への返事（`letter_reply`：原文と、振り分けた回答）・メモ（`memo`）・決まったこと（`decided`）・結論（`conclusion`）・頼みごと（`request`）・AI のメッセージ（`message`。この論点が対象のもの）を時間順の 1 本にする（保存しない。`buildTimeline`）。質問と返事は確認事項の ID を持ち、画面はこれを質問ごとのスレッド（「聞くこと」のカード）に分け、全体は畳んだ「やり取りの履歴」に出す
+- `issues[].timeline`：論点のやり取り。質問（`question`：こちら→相手。状態は todo・proposed・approved・sent・rejected。文に入れた質問は出さない）・返事（`reply`：相手→こちら）・相手に出す文（`letter`：入れた点と、点ごとに答えられたか）・文への返事（`letter_reply`：原文と、振り分けた回答）・メモ（`memo`）・わかっていること（`decided`）・結論（`conclusion`）・結論の依頼（`want_conclusion`：人が「結論の案を頼む」を押した。まだ案が出ていない）・AI のメッセージ（`message`。この論点が対象のもの）を時間順の 1 本にする（保存しない。`buildTimeline`）。質問と返事は確認事項の ID を持ち、画面はこれを質問ごとのスレッド（「聞くこと」のカード）に分け、全体は畳んだ「やり取りの履歴」に出す
 - `messages[].issue`・`messages[].item`：ベルのメッセージの対象の論点・質問
 - `todo`：あなたの番（[段階・だれの番・次の一手](#段階だれの番次の一手導く保存しない)の「あなたの番」）
 - `inbox`：まだエージェントが受け取っていない人の操作の件数（`count`）と、その変更の文（`changes`）、その操作が触った論点（`issues`。ID の順・重ねない。未分類の質問だけの操作は入らない。画面は、渡した直後に「その論点だけ AI が作業中」にするのに使う）
