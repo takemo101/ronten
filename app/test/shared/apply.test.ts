@@ -344,6 +344,30 @@ describe('結論', () => {
     expect(issueIn(replaced, 'I-001').conclusion).toMatchObject({ state: 'proposed', text: '請求は 20 日締めにする' });
   });
 
+  test('Markdown の結論は、そのまま残し、変更の文では記号を外して引く', () => {
+    const s = answered(seeded(), 'K-0001', '月末で確定です');
+    const text = '**請求は月末締めにする。**\n\n- **締め日**：月末\n- **例外**：なし';
+    const r = value(
+      applyAiOps(
+        s,
+        ops([
+          { op: 'explore', answer: 'A-0001', note: '足すことは無い' },
+          {
+            op: 'propose_conclusion',
+            issue: 'I-001',
+            text,
+            why: '- 発注元が月末で確定と答えた',
+            evidence: [{ path: 'answer:A-0001', quote: '月末で確定です' }],
+          },
+        ]),
+        ctx,
+      ),
+    );
+    expect(issueIn(r.state, 'I-001').conclusion?.text).toBe(text);
+    const change = r.changes.find((c) => c.includes('結論の案を出した'));
+    expect(change).toContain('「請求は月末締めにする。 締め日：月末 例外：なし」');
+  });
+
   test('確定した結論も取り消せる（間違っていた）。取り消すと決まったことから外れる', () => {
     const s = person(concluded(), { op: 'reject_conclusion', issue: 'I-001', reason: '前提が違っていた' }, LATER);
     expect(issueIn(s, 'I-001').conclusion).toMatchObject({ state: 'rejected', reason: '前提が違っていた' });

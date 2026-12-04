@@ -141,13 +141,16 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
             </div>
           ) : null}
           {shown.risks.length > 0 ? (
-            <ul className="risk-list small">
-              {shown.risks.map((r) => (
-                <li key={r}>
-                  <AiText view={view} text={r} />
-                </li>
-              ))}
-            </ul>
+            <div className="small conclusion-why">
+              <p className="muted">まだ確かでないこと</p>
+              <ul className="risk-list">
+                {shown.risks.map((r) => (
+                  <li key={r}>
+                    <AiText view={view} text={r} />
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {shown.state === 'proposed' ? <ConclusionActions issue={issue} /> : <CancelConclusion issue={issue} />}
         </div>
@@ -299,7 +302,12 @@ function Bubble({
           }
         >
           <AiText view={view} text={m.text} className="bubble-text conclusion-text" />
-          {m.why ? <AiText view={view} text={`理由：${m.why}`} className="small" /> : null}
+          {m.why ? (
+            <div className="small conclusion-why">
+              <p className="muted">理由</p>
+              <AiText view={view} text={m.why} />
+            </div>
+          ) : null}
           {m.state === 'rejected' && m.reason ? <p className="small muted pre">却下の理由：{m.reason}</p> : null}
         </Frame>
       );

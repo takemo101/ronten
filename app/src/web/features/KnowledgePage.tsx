@@ -134,7 +134,12 @@ function SettledEntry({ issue, view }: { readonly issue: ViewIssue; readonly vie
         <span className="id">{issue.id}</span>
       </button>
       {c ? <AiText view={view} text={c.text} className="settled-text" /> : null}
-      {c?.why ? <AiText view={view} text={`理由：${c.why}`} className="small muted" /> : null}
+      {c?.why ? (
+        <div className="small muted conclusion-why">
+          <p>理由</p>
+          <AiText view={view} text={c.why} />
+        </div>
+      ) : null}
       {issue.phase === 'review' && review ? <p className="small warn-text pre">見直し：{review.note}</p> : null}
       {c?.decidedAt ? <p className="small muted num">{formatAt(c.decidedAt)} に確定</p> : null}
     </li>

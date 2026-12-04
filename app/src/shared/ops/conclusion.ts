@@ -3,7 +3,7 @@ import { clip, issueLabel } from '../labels';
 import type { Conclusion } from '../model';
 import { phaseOf } from '../progress';
 import { fail, ok } from '../result';
-import { issueText, quoted } from './changes';
+import { issueText, quotedPlain } from './changes';
 import { findIssue, mustIssue } from './refs';
 import { type AiSteps, type HumanSteps, resolveAll, touch } from './run';
 
@@ -38,13 +38,13 @@ export const conclusionAiSteps: Pick<AiSteps, 'propose_conclusion'> = {
     };
     // 頼まれていた「結論を出して」は、案を出したので済み
     issue.wantConclusion = null;
-    const change = `${issueLabel(issue)}の結論の案を出した：${quoted(op.text)}`;
+    const change = `${issueLabel(issue)}の結論の案を出した：${quotedPlain(op.text)}`;
     touch(run, issue, change);
     return ok([change]);
   },
 };
 
-const conclusionText = (c: Conclusion | null | undefined): string => quoted(c?.text ?? '');
+const conclusionText = (c: Conclusion | null | undefined): string => quotedPlain(c?.text ?? '');
 
 export const conclusionHumanSteps: Pick<
   HumanSteps,
@@ -129,7 +129,7 @@ export const conclusionHumanSteps: Pick<
       found.value.updated = ctx.now;
       return ok(null);
     },
-    describe: (s, op) => `${issueText(s, op.issue)}の結論を直して確定した：${quoted(op.text)}`,
+    describe: (s, op) => `${issueText(s, op.issue)}の結論を直して確定した：${quotedPlain(op.text)}`,
     issue: (_s, op) => op.issue,
   },
 };

@@ -4,11 +4,11 @@
 import { questionLine } from '../shared/export';
 import { ISSUE_ID, ITEM_ID, type ItemId, type LetterId } from '../shared/ids';
 import { clip } from '../shared/labels';
+import { plainOf } from '../shared/markdown';
 import type { HumanOp, LetterState, Turn, View, ViewIssue, ViewItem, ViewMessage, ViewTodo } from '../shared/model';
 import { isKnowledgePhase } from '../shared/progress';
 import { isAwaiting, isPending } from '../shared/sending';
 import { tagKey } from '../shared/tags';
-import { plainOf } from './markdown';
 
 // ---------- 画面の言葉 ----------
 

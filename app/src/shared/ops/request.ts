@@ -3,7 +3,7 @@
 import { ANSWER_ID, ISSUE_ID, ITEM_ID, LETTER_ID, requestId } from '../ids';
 import type { State } from '../model';
 import { fail, invariant, ok } from '../result';
-import { issueText, quoted } from './changes';
+import { issueText, quoted, quotedPlain } from './changes';
 import { findIssue, findItem, itemIssueId, mustIssue, realId } from './refs';
 import { type AiSteps, type HumanSteps, touch, touchByHuman } from './run';
 
@@ -27,7 +27,7 @@ export const requestAiSteps: Pick<AiSteps, 'answer_request'> = {
       if (!changed.includes(real.value)) changed.push(real.value);
     }
     request.answer = { text: op.text, at: run.ctx.now, changed };
-    const change = `依頼 ${request.id} に答えた${changed.length ? `（変えたもの：${changed.join('・')}）` : ''}：${quoted(op.text)}`;
+    const change = `依頼 ${request.id} に答えた${changed.length ? `（変えたもの：${changed.join('・')}）` : ''}：${quotedPlain(op.text)}`;
     if (request.issue !== null) touch(run, mustIssue(run.s, request.issue), change);
     return ok([change]);
   },

@@ -7,6 +7,7 @@ import { buildExport } from './export';
 import { byId } from './ids';
 import { clip } from './labels';
 import { linkIndex } from './links';
+import { plainOf } from './markdown';
 import {
   type Answer,
   type Config,
@@ -175,7 +176,7 @@ function buildTodo(input: TodoInput): ViewTodo[] {
                 issue: issue.id,
                 item: null,
                 party: null,
-                text: `「${issue.title}」の結論を確かめる：「${clip(issue.conclusion.text, 60)}」`,
+                text: `「${issue.title}」の結論を確かめる：「${clip(plainOf(issue.conclusion.text), 60)}」`,
               },
             ]
           : [],

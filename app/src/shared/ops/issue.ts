@@ -4,7 +4,7 @@ import { clip, issueLabel } from '../labels';
 import type { Issue, Link } from '../model';
 import { fail, ok } from '../result';
 import { knownTags, mergeTags } from '../tags';
-import { issueText, quoted } from './changes';
+import { issueText, quoted, quotedPlain } from './changes';
 import { defineRef, findAnswer, findIssue } from './refs';
 import { type AiSteps, type HumanSteps, moveItem, replaceTags, resolveAll, touch } from './run';
 
@@ -175,7 +175,7 @@ export const issueAiSteps: Pick<
     const evidence = resolveAll(run, op.evidence);
     if (!evidence.ok) return evidence;
     found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
-    const change = `${issueLabel(found.value)}のわかっていることに足した：${quoted(op.text, 40)}`;
+    const change = `${issueLabel(found.value)}のわかっていることに足した：${quotedPlain(op.text, 40)}`;
     touch(run, found.value, change);
     return ok([change]);
   },

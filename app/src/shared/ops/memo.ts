@@ -1,7 +1,7 @@
 // メモの op：人の覚え書き（memo）。AI に頼むことは、依頼（ops/request.ts の ask_ai）。
 import { memoId } from '../ids';
 import { invariant, ok } from '../result';
-import { issueText, quoted } from './changes';
+import { issueText, quotedPlain } from './changes';
 import { findIssue, mustIssue } from './refs';
 import type { HumanSteps } from './run';
 
@@ -19,7 +19,7 @@ export const memoHumanSteps: Pick<HumanSteps, 'memo'> = {
       // 適用した直後に作るので、その時刻の同じ文のメモが、いま書いたメモ
       const memo = mustIssue(s, op.issue).memos.findLast((m) => m.at === at && m.text === op.text);
       invariant(memo, `${op.issue} に書いたメモがありません`);
-      return `${issueText(s, op.issue)}にメモを書いた（${memo.id}）：${quoted(op.text, 80)}`;
+      return `${issueText(s, op.issue)}にメモを書いた（${memo.id}）：${quotedPlain(op.text, 80)}`;
     },
     issue: (_s, op) => op.issue,
   },

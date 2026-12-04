@@ -414,7 +414,7 @@ function MapDetail({
         {c && c.state !== 'rejected' ? (
           <div className="map-detail-conclusion">
             <p className="small muted">{c.state === 'approved' ? '結論' : '結論の案'}</p>
-            <RichText text={c.text} />
+            <RichText text={c.text} className="conclusion-text" />
           </div>
         ) : null}
         {issue.tags.length > 0 ? (
