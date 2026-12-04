@@ -1,5 +1,5 @@
 // ライブ：エージェントが `pull --wait` で画面を待っている間だけ、`.ronten/ai-waiting` に pid を書く。
-// 画面はこれを見て「AI とつながっています」と出す。持ち主の pid が死んでいれば、待っていない扱い。
+// 画面はこれを見て「AI 待機中」と出す。持ち主の pid が死んでいれば、待っていない扱い。
 import fs from 'node:fs';
 import { readIfExists, writeFileAtomic } from './files';
 import { isAlive } from './lock';

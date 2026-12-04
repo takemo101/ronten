@@ -248,7 +248,7 @@ export function importTables(root: string, clock: Clock): Promise<Result<ImportO
   });
 }
 
-/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連） */
+/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文） */
 export function checkProject(root: string): Result<{ readonly warnings: readonly string[] }, string> {
   const data = readProject(root);
   if (!data.ok) return data;

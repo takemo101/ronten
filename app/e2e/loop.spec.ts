@@ -26,6 +26,20 @@ async function pageDoesNotScroll(page: Page): Promise<void> {
   expect(await page.evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) <= window.innerHeight)).toBe(true);
 }
 
+/** 中身が画面の右へはみ出さない（ページは横にスクロールしないので、はみ出した所は見えない） */
+async function nothingCutOff(page: Page): Promise<void> {
+  const out = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    return [...document.querySelectorAll('main *')].flatMap((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.right > width + 0.5
+        ? [`${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`]
+        : [];
+    });
+  });
+  expect(out).toEqual([]);
+}
+
 let root = '';
 
 test.beforeEach(() => {
@@ -195,4 +209,48 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   const book = ronten<{ files: string[] }>(root, ['knowledge', '--out', out]);
   expect(book.files).toContain('I-001.md');
   expect(fs.readFileSync(path.join(out, 'I-001.md'), 'utf8')).toContain('課長代理も不在なら部長が承認する');
+});
+
+test('狭い幅（320・390）でも、質問の案（3 点）のカードとルームが画面の右へはみ出さない。主ボタンは 1 つ', async ({
+  page,
+}) => {
+  const read = ronten<{ sources: { path: string; hash: string }[] }>(root, ['next']);
+  const src = read.sources[0];
+  if (!src) throw new Error('next が資料を返さない');
+  const evidence = [{ path: src.path, quote: '代理承認は、まだ決まっていない' }];
+  const questions = [
+    '課長が不在のときに、代理で承認する方は、どの役職の方になりますか。',
+    '代理の方も不在のときは、だれが承認しますか。それとも、戻るまで待ちますか。',
+    '代理で承認したことは、あとで課長に知らせる必要がありますか。',
+  ];
+  ronten(
+    root,
+    ['apply'],
+    JSON.stringify({
+      ops: [
+        { op: 'add_issue', ref: 'a', title: '経費の承認経路', gist: '課長が不在のときに、だれが代わりに承認するか。' },
+        ...questions.flatMap((text, i) => [
+          { op: 'add_item', ref: `q${i}`, issue: '@a', party: '発注元', text, evidence },
+          { op: 'draft', item: `@q${i}`, text },
+        ]),
+        { op: 'mark_read', path: src.path, hash: src.hash },
+      ],
+      message: '質問の案を 3 点',
+    }),
+  );
+  const { url } = ronten<{ url: string }>(root, ['open', '--no-open']);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(url);
+    const card = page.getByRole('region', { name: 'いまやること' });
+    await expect(card).toContainText('発注元への質問の案（3 点）から、出すものを選ぶ');
+    await nothingCutOff(page);
+    await card.getByRole('button', { name: 'ルームで見る' }).click();
+    const room = page.getByRole('main', { name: '論点のルーム' });
+    await expect(room.getByRole('heading', { level: 2, name: '経費の承認経路' })).toBeVisible();
+    await nothingCutOff(page);
+    await expect(room.locator('.btn.primary:visible')).toHaveCount(1);
+    // 開き直すと最後に開いていたルームへ戻る：次の幅は いま から確かめる
+    await page.evaluate(() => window.localStorage.clear());
+  }
 });

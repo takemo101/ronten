@@ -2,7 +2,7 @@
 
 import { answersOf, latestAnswer } from '../answers';
 import { byId, itemId } from '../ids';
-import { clip, STATUS_LABELS } from '../labels';
+import { STATUS_LABELS } from '../labels';
 import type { Item } from '../model';
 import { fail, ok } from '../result';
 import { isNotSent, isOutside, unsentFor } from '../sending';
@@ -136,7 +136,6 @@ export const itemHumanSteps: Pick<
   | 'mark_sent_item'
   | 'unmark_sent_item'
   | 'approve_draft'
-  | 'reject_draft'
   | 'ask_redraft'
   | 'edit_draft'
 > = {
@@ -339,24 +338,6 @@ export const itemHumanSteps: Pick<
       return ok(null);
     },
     describe: (s, op) => `${op.item} の質問の案を承認した：${quoted(mustItem(s, op.item).draft?.text ?? '')}`,
-    issue: (s, op) => itemIssueId(s, op.item),
-  },
-  reject_draft: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const draft = found.value.draft;
-      if (!draft) return fail(`${op.item} に質問の案がありません`);
-      found.value.draft = {
-        text: draft.text,
-        state: 'rejected',
-        by: draft.by,
-        ...(op.reason ? { reason: op.reason } : {}),
-      };
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.item} の質問の案を採らなかった${op.reason ? `（理由：${clip(op.reason, 60)}）` : ''}`,
     issue: (s, op) => itemIssueId(s, op.item),
   },
   edit_draft: {

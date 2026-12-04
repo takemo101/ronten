@@ -684,6 +684,31 @@ describe('論点のルーム', () => {
     expect(within(log()).getByRole('listitem', { name: '結論の依頼' })).toBeInTheDocument();
   });
 
+  it('吹き出しに相手に出す文（案・OK 済み）があるときは、頭の「結論の案を頼む」は副ボタン（主ボタンは 1 画面に 1 つ）', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    // 決めることは文の案だけ（ほかの質問・深掘り・結論は無い）
+    live({
+      ...view,
+      issues: view.issues.map((i) =>
+        i.id === 'I-002'
+          ? {
+              ...i,
+              timeline: i.timeline.filter((m) => m.kind === 'letter'),
+              items: i.items.filter((it) => it.letter !== null),
+              counts: { ...i.counts, unexplored: 0 },
+              conclusion: null,
+              wantConclusion: null,
+            }
+          : i,
+      ),
+    });
+    await openRoom(user, /交通費の自動計算/);
+    expect(within(room()).getByRole('button', { name: '結論の案を頼む' })).not.toHaveClass('primary');
+    expect(primaries(room())).toHaveLength(1);
+    expect(within(log()).getByRole('button', { name: 'この文で OK' })).toHaveClass('primary');
+  });
+
   it('確定した結論は「あなたが確定」と出す（案だけ AI）', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });

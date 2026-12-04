@@ -21422,7 +21422,6 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
     party: external_exports.string().nullable(),
     chosen: external_exports.array(itemIdSchema).min(1)
   }),
-  external_exports.object({ op: external_exports.literal("reject_draft"), item: itemIdSchema, reason: external_exports.string().optional() }),
   /**
    * 別案を頼む：まだ送っていない質問の案（1 点でも 1 通の何点かでも）について、「こうしてほしい」を添えて AI に書き直しを頼む。
    * 案は rejected（理由に note）になり、AI が digest の「書き直しを頼まれた質問の案」を見て書き直す
@@ -22765,24 +22764,6 @@ var itemHumanSteps = {
       return ok(null);
     },
     describe: (s, op) => `${op.item} \u306E\u8CEA\u554F\u306E\u6848\u3092\u627F\u8A8D\u3057\u305F\uFF1A${quoted(mustItem(s, op.item).draft?.text ?? "")}`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  reject_draft: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const draft = found.value.draft;
-      if (!draft) return fail(`${op.item} \u306B\u8CEA\u554F\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.draft = {
-        text: draft.text,
-        state: "rejected",
-        by: draft.by,
-        ...op.reason ? { reason: op.reason } : {}
-      };
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.item} \u306E\u8CEA\u554F\u306E\u6848\u3092\u63A1\u3089\u306A\u304B\u3063\u305F${op.reason ? `\uFF08\u7406\u7531\uFF1A${clip(op.reason, 60)}\uFF09` : ""}`,
     issue: (s, op) => itemIssueId(s, op.item)
   },
   edit_draft: {
@@ -28376,15 +28357,15 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
   digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u3042\u3089\u3059\u3058\u30FBAI \u306E\u756A\u30FB\u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9\u30FB\u30BF\u30B0
   recall [--query Q] [--tag T]... [--issue I] [--limit N]
                                        \u8FD1\u3044\u8AD6\u70B9\u3068\u305D\u306E\u7D50\u8AD6\u3092\u5F15\u304F\uFF08\u30CA\u30EC\u30C3\u30B8\u306E\u691C\u7D22\uFF09
-  pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u3068\u3064\u306A\u304C\u3063\u3066\u3044\u307E\u3059\u300D\uFF09
-  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u6D3E\u751F\u5143\u30FB\u524D\u63D0\u30FB\u95A2\u9023\uFF09
+  pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
+  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u6D3E\u751F\u5143\u30FB\u524D\u63D0\u30FB\u95A2\u9023\u30FB\u76F8\u624B\u306B\u51FA\u3059\u6587\uFF09
   status                               \u4EF6\u6570\uFF08\u6BB5\u968E\u3054\u3068\u30FB\u3060\u308C\u306E\u756A\u30FB\u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF09\u3068\u3001\u52D5\u3044\u3066\u3044\u308B\u30B5\u30FC\u30D0\u30FC
   build [-o FILE]                      \u898B\u308B\u3060\u3051\u306E\u5358\u4F53 HTML\uFF08\u65E2\u5B9A .ronten/board.html\uFF09
   open [--no-open]                     \u753B\u9762\u306E\u30B5\u30FC\u30D0\u30FC\u3092\u88CF\u3067\u8D77\u52D5\u3057\u3001URL \u3092\u8FD4\u3059
   stop                                 \u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B
   serve                                \u30B5\u30FC\u30D0\u30FC\u3092\u524D\u3067\u52D5\u304B\u3059\uFF08open \u304C\u4F7F\u3046\uFF09
   export --party NAME [--format md|csv]
-                                       \u76F8\u624B\u306B\u51FA\u3059\u8CEA\u554F\u306E\u4E0B\u66F8\u304D\uFF08\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u306E\u6848\u3060\u3051\uFF09
+                                       \u76F8\u624B\u306B\u51FA\u3059\u4E0B\u66F8\u304D\uFF08\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u306E\u6848\u3068\u3001OK \u6E08\u307F\u306E\u76F8\u624B\u306B\u51FA\u3059\u6587\uFF09
   knowledge --out DIR                  \u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u3092\u30011 \u8AD6\u70B9 1 \u30D5\u30A1\u30A4\u30EB\u306E Markdown \u306B\u66F8\u304D\u51FA\u3059
 
   -h, --help                           \u3053\u306E\u8AAC\u660E
