@@ -5,7 +5,7 @@ import { byId, itemId } from '../ids';
 import { STATUS_LABELS } from '../labels';
 import type { Item } from '../model';
 import { fail, ok } from '../result';
-import { isNotSent, isOutside, unsentFor } from '../sending';
+import { isNotSent, isOutside, isPending, unsentFor } from '../sending';
 import { answerPath, wholeTextEvidence } from '../virtual';
 import { issueText, placeLabel, quoted } from './changes';
 import { defineRef, findAnswer, findIssue, findItem, issueOfItem, itemIssueId, mustItem } from './refs';
@@ -53,6 +53,7 @@ export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item'
       draft: null,
       askedAt: null,
       letter: null,
+      hidden: false,
       created: ctx.now,
       updated: ctx.now,
     };
@@ -138,6 +139,7 @@ export const itemHumanSteps: Pick<
   | 'approve_draft'
   | 'ask_redraft'
   | 'edit_draft'
+  | 'hide_item'
 > = {
   ask_redraft: {
     apply: ({ s, ctx }, op) => {
@@ -197,6 +199,7 @@ export const itemHumanSteps: Pick<
         draft: { text: op.text, state: 'approved', by: 'human' },
         askedAt: null,
         letter: null,
+        hidden: false,
         created: ctx.now,
         updated: ctx.now,
       };
@@ -349,6 +352,22 @@ export const itemHumanSteps: Pick<
       return ok(null);
     },
     describe: (_s, op) => `${op.item} の質問の案を直して承認した：${quoted(op.text)}`,
+    issue: (s, op) => itemIssueId(s, op.item),
+  },
+  hide_item: {
+    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は取り下げにする（戻すときの状態は画面が set_item_status で送る）
+    apply: ({ s, ctx }, op) => {
+      const found = findItem(s, op.item);
+      if (!found.ok) return found;
+      const item = found.value;
+      if (item.hidden === op.hidden)
+        return fail(`${op.item} は${op.hidden ? 'もう削除しています' : '削除していません'}`);
+      item.hidden = op.hidden;
+      if (op.hidden && isPending(item.status)) item.status = 'dropped';
+      touchByHuman({ s, ctx }, item.issue, item);
+      return ok(null);
+    },
+    describe: (_s, op) => (op.hidden ? `${op.item} を削除した（一覧から隠した）` : `${op.item} を戻した`),
     issue: (s, op) => itemIssueId(s, op.item),
   },
 };

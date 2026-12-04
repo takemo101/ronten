@@ -1,7 +1,7 @@
 // 論点の画面：左に一覧、右にルーム（か、まだ論点に入っていない質問）。狭い画面では、一覧とルームを切り替える。
 // 広い画面では、一覧とルームの間の細い柱に「一覧を畳む」と幅のつまみ（ドラッグ・← →・Home/End・ダブルクリックで既定）。幅と畳んだかは覚える。
 // 一覧を畳んでいるときは、柱の「絞り込み」で一覧を出して絞り込める。
-// ルームは自分の中でやり取りだけをスクロールする（上の題と下の入力欄は固定）。
+// ルームは自分の中で、聞くこと（左）と AI に頼む（右）を別々にスクロールする（上の題は固定）。
 import { ArrowLeft, ListFilter, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { type CSSProperties, useRef, useState } from 'react';
 import type { View } from '../../shared/model';

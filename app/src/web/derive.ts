@@ -4,7 +4,7 @@
 import { questionLine } from '../shared/export';
 import { ISSUE_ID, ITEM_ID, type ItemId, type LetterId } from '../shared/ids';
 import { clip } from '../shared/labels';
-import type { HumanOp, Turn, View, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
+import type { HumanOp, LetterState, Turn, View, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
 import { isKnowledgePhase } from '../shared/progress';
 import { isAwaiting, isPending } from '../shared/sending';
 import { tagKey } from '../shared/tags';
@@ -275,6 +275,87 @@ export const leftoverDrafts = (issue: ViewIssue, party: string | null, qs: reado
   const last = qs.at(-1)?.at ?? '';
   return issue.timeline.some((m) => m.kind === 'letter' && m.party === party && m.at >= last);
 };
+
+// ---------- 質問のスレッド（ルームの左の一覧） ----------
+
+/**
+ * 質問のスレッドの状態：案（あなたが確かめる）・AI が書いている・未送・返事待ち・答えあり・やめた・社内で決める。
+ * 相手に出す文（L-…）に入れた質問は、文の状態に従う：文の準備中（AI が文を書く）・文を確かめる・未送（文で送る）。
+ * 文に入れた質問のカードには主ボタンを出さない（文のカードに主ボタンがある）
+ */
+export type ThreadStatus =
+  | 'draft'
+  | 'writing'
+  | 'unsent'
+  | 'letterWriting'
+  | 'letterCheck'
+  | 'letterUnsent'
+  | 'waiting'
+  | 'answered'
+  | 'dropped'
+  | 'internal';
+
+export const THREAD_LABELS: Readonly<Record<ThreadStatus, string>> = {
+  draft: '案',
+  writing: '案',
+  unsent: '未送',
+  letterWriting: '文の準備中',
+  letterCheck: '文を確かめる',
+  letterUnsent: '未送',
+  waiting: '返事待ち',
+  answered: '答えあり',
+  dropped: 'やめた',
+  internal: '社内で決める',
+};
+
+/** 質問 1 つ＝スレッド 1 つ：確認事項と、そのやり取りの質問（案・送った質問。文に入れた質問は無い） */
+export interface Thread {
+  readonly item: ViewItem;
+  /** やり取りの質問（無ければ、確認事項の文だけ） */
+  readonly q: Question | null;
+  readonly status: ThreadStatus;
+  /** 相手に聞く文（質問の文。無ければ確認事項の文） */
+  readonly text: string;
+}
+
+/**
+ * 状態は確認事項（status・draft・letter・askedAt）から作る（timeline は文に入れた質問の question を出さないため）。
+ * `letter` は、その質問を入れた文の状態（文に入れていなければ null）
+ */
+export function threadStatus(item: ViewItem, letter: LetterState | null, internalParty: string): ThreadStatus {
+  if (item.status === 'dropped') return 'dropped';
+  if (!isPending(item.status)) return 'answered';
+  if (item.party === internalParty) return 'internal';
+  if (isAwaiting(item)) return 'waiting';
+  if (item.letter !== null && letter !== null) {
+    if (letter === 'sent') return 'waiting';
+    if (letter === 'approved') return 'letterUnsent';
+    if (letter === 'proposed') return 'letterCheck';
+    return 'letterWriting';
+  }
+  if (item.draft?.state === 'proposed') return 'draft';
+  if (item.draft?.state === 'approved') return 'unsent';
+  return 'writing';
+}
+
+/** 論点の質問のスレッド（確認事項の順。削除したものも含む：item.hidden） */
+export function threadsOf(issue: ViewIssue, internalParty: string): Thread[] {
+  const letters = new Map(issue.timeline.flatMap((m) => (m.kind === 'letter' ? [[m.letter, m.state] as const] : [])));
+  return issue.items.map((item) => {
+    const q = issue.timeline.find((m): m is Question => m.kind === 'question' && m.item === item.id) ?? null;
+    const letter = item.letter === null ? null : (letters.get(item.letter) ?? null);
+    return {
+      item,
+      q,
+      status: threadStatus(item, letter, internalParty),
+      text: item.draft?.text ?? q?.text ?? item.text,
+    };
+  });
+}
+
+/** 質問の返事から生まれた追加の質問（`from` がその質問の回答のもの） */
+export const derivedFrom = (issue: ViewIssue, item: ViewItem): ViewItem[] =>
+  issue.items.filter((i) => i.from !== null && item.answers.some((a) => a.id === i.from));
 
 /** 同じ確認先の案が 2 つ以上なら、1 つのまとまりにする（置く場所は、いちばん新しい点の位置） */
 export function groupTimeline(list: readonly ViewMessage[]): TimelineEntry[] {

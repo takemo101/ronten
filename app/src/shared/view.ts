@@ -129,6 +129,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       .map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
     rules,
     messages: state.messages,
+    requests: Object.values(state.requests).sort(byId),
     inbox: { count: state.inbox.length, changes: inboxChanges(state) },
   };
 }

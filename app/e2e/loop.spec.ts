@@ -1,10 +1,11 @@
 // 実際の Chrome で、AI と人の往復を端から端まで通す。ビルド済みの skills/ronten/（ronten.js・public/app.html）を使う（先に pnpm build）。
 //   AI：apply（論点・ひとこと・質問・質問の案・あらすじ）
-//   → 人：いまのカードの「ルームで見る」でルームへ → 吹き出しで「この質問で OK」→ コピー →「送り済みにする」→「元に戻す」→ もう一度送り済みにする
+//   → 人：いまのカードの「ルームで見る」でルームへ → 質問のカードで「この質問で OK」→ コピー →「送り済みにする」→「元に戻す」
+//     → もう一度送り済みにする
 //   → AI：pull で受け取る（受信箱が 1 つの往復になる）
-//   → 人：ルームの入力欄（閉じた形を押して開く）で「相手の返事」を書く → 「追加で聞く」→「結論の案を頼む」
+//   → 人：カードの「返事を貼る」で相手の返事を残す → 「…」の「追加で聞く」→ 右の AI に頼む欄の「結論の案を頼む」
 //   → AI：pull で受け取り、結論の案を出す（根拠は画面で書いた返事）
-//   → 人：ルームの吹き出しで「確定する」→ 決まったことに出る
+//   → 人：結論のカードで「確定する」→ 決まったことに出る
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,8 +103,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await page.goto(url);
   const nav = page.getByRole('navigation', { name: '画面' });
   const room = page.getByRole('main', { name: '論点のルーム' });
-  const log = room.getByRole('region', { name: 'やり取り' });
-  const composer = room.getByRole('form', { name: 'やり取りに書く' });
+  const ai = room.getByRole('complementary', { name: 'AI に頼む' });
 
   // 人：いまのカード（1 枚）から、あなたの番の論点のルームを開く
   const card = page.getByRole('region', { name: 'いまやること' });
@@ -111,22 +111,23 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await expect(page.getByRole('region', { name: 'あらすじ' })).toContainText('代理が決まっていない');
   await card.getByRole('button', { name: 'ルームで見る' }).click();
   await expect(room.getByRole('heading', { level: 2, name: '経費の承認経路' })).toBeVisible();
+  await expect(ai).toBeVisible();
   await pageDoesNotScroll(page);
 
-  // 人：吹き出しの中で、質問の案を OK する
-  const question = log.getByRole('listitem', { name: 'こちらの質問 K-0001' });
+  // 人：質問のカードで、質問の案を OK する
+  const question = room.getByRole('listitem', { name: '質問 K-0001' });
   await expect(question).toContainText('課長が不在の場合、代理で承認する方はどなたですか。');
   await question.getByRole('button', { name: 'この質問で OK' }).click();
-  await expect(question).toContainText('まだ送っていない');
+  await expect(question).toContainText('未送');
 
-  // 人：吹き出しで コピー → 送り済みにする。押したあと 5 秒の「元に戻す」で戻し、もう一度送り済みにする
+  // 人：カードで コピー → 送り済みにする。押したあと 5 秒の「元に戻す」で戻し、もう一度送り済みにする
   await question.getByRole('button', { name: 'K-0001 をコピー' }).click();
   await question.getByRole('button', { name: 'K-0001 を送り済みにする' }).click();
-  await expect(question).toContainText('✓ 送った');
+  await expect(question).toContainText('返事待ち');
   await page.getByRole('status').getByRole('button', { name: '元に戻す' }).click();
-  await expect(question).toContainText('まだ送っていない');
+  await expect(question).toContainText('未送');
   await question.getByRole('button', { name: 'K-0001 を送り済みにする' }).click();
-  await expect(question).toContainText('✓ 送った');
+  await expect(question).toContainText('返事待ち');
   // AI は待っていない：ヘッダの印に、伝えることの件数
   const aiMark = page.getByRole('banner').getByRole('button', { name: /^AI は画面を待っていません/ });
   await expect(aiMark).toHaveAccessibleName(/AI に伝えること \d+ 件/);
@@ -138,27 +139,28 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
     timeout: 10_000,
   });
 
-  // 人：相手から返事が来た。入力欄（閉じた形は 1 行）を開き、「相手の返事」として書く（返す質問は 1 つなので選ばない）
+  // 人：相手から返事が来た。カードの「返事を貼る」で、この質問への返事として残す（返事先は選ばない）
   await nav.getByRole('button', { name: '論点' }).click();
-  await expect(question).toContainText('送った');
-  await composer.getByRole('button', { name: '相手の返事を書く・貼る…' }).click();
-  await composer.getByRole('textbox', { name: '相手の返事' }).fill(REPLY);
-  await composer.getByRole('button', { name: '返事を残す' }).click();
-  await expect(log.getByRole('listitem', { name: '返事 A-0001' })).toContainText('課長代理も不在なら');
+  await question.getByRole('button', { name: 'K-0001 の返事を貼る' }).click();
+  const replyForm = question.getByRole('form', { name: 'K-0001 の返事を貼る' });
+  await replyForm.getByRole('textbox').fill(REPLY);
+  await replyForm.getByRole('button', { name: '返事を残す' }).click();
+  await expect(question.getByRole('listitem', { name: '返事 A-0001' })).toContainText('課長代理も不在なら');
+  await expect(question).toContainText('答えあり');
 
-  // 人：その返事に追加で聞く（K-0001 への追加。書いた問いは OK 済みの質問になる）
-  await composer.getByRole('button', { name: '追加で聞く' }).click();
-  await composer.getByRole('combobox', { name: '追加先' }).selectOption('K-0001');
-  await composer
+  // 人：その返事に追加で聞く（カードの「…」から。書いた問いは OK 済みの質問のカードになる）
+  await question.getByRole('button', { name: 'K-0001 の操作' }).click();
+  await page.getByRole('menuitem', { name: '追加で聞く' }).click();
+  const more = question.getByRole('form', { name: 'K-0001 に追加で聞く' });
+  await more
     .getByRole('textbox', { name: '追加で聞くこと' })
     .fill('部長が承認するのは、課長と課長代理がどちらも不在のときだけですか。');
-  await composer.getByRole('button', { name: '質問をためる' }).click();
-  await expect(log.getByRole('listitem', { name: 'こちらの質問 K-0002' })).toContainText('まだ送っていない');
+  await more.getByRole('button', { name: '質問をためる' }).click();
+  await expect(room.getByRole('listitem', { name: '質問 K-0002' })).toContainText('未送');
 
-  // 人：結論の案を頼む
-  await room.getByRole('button', { name: '結論の案を頼む' }).click();
-  await expect(log.getByRole('listitem', { name: '結論の依頼' })).toBeVisible();
-  await expect(room.getByRole('button', { name: '結論の案を頼む' })).toBeHidden();
+  // 人：右の AI に頼む欄で、結論の案を頼む
+  await ai.getByRole('button', { name: '結論の案を頼む' }).click();
+  await expect(ai).toContainText('結論の案を頼みました');
 
   // AI：受け取り、画面で書いた返事を根拠に結論の案を出す
   const pulled = ronten<{ status: string; digest: string }>(root, ['pull']);
@@ -182,12 +184,11 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
     }),
   );
 
-  // 人：画面が読み直すと、結論の案の吹き出しが出る。その場で確定する
-  const proposed = log.getByRole('listitem', { name: '結論の案' });
-  await expect(proposed).toContainText('課長代理も不在なら部長が承認する', { timeout: 10_000 });
-  await proposed.getByRole('button', { name: '確定する' }).click();
-  await expect(log.getByRole('listitem', { name: '結論（確定）' })).toBeVisible();
-  await expect(room).toContainText('結論（確定）：課長が不在のときは課長代理が承認し');
+  // 人：画面が読み直すと、結論のカードに案が出る。その場で確定する
+  const conclusion = room.getByRole('region', { name: '結論' });
+  await expect(conclusion).toContainText('課長代理も不在なら部長が承認する', { timeout: 10_000 });
+  await conclusion.getByRole('button', { name: '確定する' }).click();
+  await expect(conclusion).toContainText('結論（確定）');
   await pageDoesNotScroll(page);
 
   // ダイアログは画面の中央に出る（左上に貼りつかない）
@@ -250,6 +251,12 @@ test('狭い幅（320・390）でも、質問の案（3 点）のカードとル
     await expect(room.getByRole('heading', { level: 2, name: '経費の承認経路' })).toBeVisible();
     await nothingCutOff(page);
     await expect(room.locator('.btn.primary:visible')).toHaveCount(1);
+    // 狭い幅の AI に頼む欄は、下から開くシート（はみ出さない）。Esc で閉じる
+    await room.getByRole('button', { name: 'AI に頼む', exact: true }).click();
+    await expect(room.getByRole('complementary', { name: 'AI に頼む' })).toBeVisible();
+    await nothingCutOff(page);
+    await page.keyboard.press('Escape');
+    await expect(room.getByRole('complementary', { name: 'AI に頼む' })).toBeHidden();
     // 開き直すと最後に開いていたルームへ戻る：次の幅は いま から確かめる
     await page.evaluate(() => window.localStorage.clear());
   }

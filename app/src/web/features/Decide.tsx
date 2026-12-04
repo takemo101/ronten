@@ -1,43 +1,17 @@
-// 決める操作（ルームの吹き出しの中と、いまのカードで使う）：その場のボタンで済ませる。済んだら view が変わり、静かに次へ。
+// 決める操作（質問のカード・結論のカード・いまのカードで使う）：その場のボタンで済ませる。済んだら view が変わり、静かに次へ。
 // 質問の案（この質問で OK・直す・やめる）／結論の案（確定する・直して確定・却下。確定のあと 5 秒「元に戻す」、確定した結論は
-// いつでも「確定を取り消す」）／送る（コピー → 送り済みにする → 5 秒「元に戻す」）。
-// 1 つの吹き出しに主ボタンは 1 つ。
+// いつでも「確定を取り消す」）／送る（コピー → 送り済みにする → 5 秒「元に戻す」）。「結論の案を頼む」は AI に頼む欄にある。
+// 1 つのカードに主ボタンは 1 つ。
 
 import { useState } from 'react';
 import type { IssueId, ItemId } from '../../shared/ids';
 import type { HumanOp, ViewIssue } from '../../shared/model';
 import { useLive, useRontenStore } from '../context';
-import { formatDay, roomProgress } from '../derive';
 import type { RontenStore } from '../store';
 import { CopyButton, useField, useRun } from './parts';
 
-/**
- * 「結論の案を頼む」：結論の案が無い（か却下された）とき。ほかに決めることが無いときだけ主ボタン（1 画面に主ボタンは 1 つ）。
- * 頼んだあとは、頼んだことを出す。ルームの頭と、詳しくの概要に置く（狭い幅では頭に置かない）
- */
-export function RequestConclusion({ issue }: { readonly issue: ViewIssue }) {
-  const { live, busy, run } = useRun();
-  const c = issue.conclusion;
-  if (c && c.state !== 'rejected') return null;
-  if (issue.wantConclusion)
-    return <p className="small muted room-asked">結論の案を頼みました（{formatDay(issue.wantConclusion)}）</p>;
-  if (!live) return null;
-  const ready = roomProgress(issue) === '結論を出せます';
-  return (
-    <button
-      type="button"
-      className={`btn ${ready ? 'primary' : 'second'} compact`}
-      disabled={busy}
-      aria-busy={busy}
-      onClick={() => void run({ op: 'request_conclusion', issue: issue.id })}
-    >
-      結論の案を頼む
-    </button>
-  );
-}
-
 /** 質問の文を直す（`edit_draft`。直した質問は承認済みになる） */
-function DraftEdit({
+export function DraftEdit({
   item,
   text: draft,
   submit,
@@ -205,10 +179,13 @@ export function DraftsChooser({
   issue,
   party,
   points,
+  lead = true,
 }: {
   readonly issue: IssueId;
   readonly party: string | null;
   readonly points: readonly DraftPoint[];
+  /** 画面の主ボタンをここに置くか（そうでなければ枠のボタン） */
+  readonly lead?: boolean;
 }) {
   const { live, busy, run } = useRun();
   const [off, setOff] = useState<ReadonlySet<ItemId>>(new Set());
@@ -275,7 +252,7 @@ export function DraftsChooser({
         <div className="actions">
           <button
             type="button"
-            className="btn primary"
+            className={lead ? 'btn primary' : 'btn second'}
             disabled={busy || chosen.length === 0}
             aria-busy={busy}
             onClick={() => void run({ op: 'choose_drafts', issue, party, chosen })}

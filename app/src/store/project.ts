@@ -263,6 +263,7 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
     ['answer', state.answers],
     ['intake', state.intakes],
     ['letter', state.letters],
+    ['request', state.requests],
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -330,9 +331,11 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
         if (!state.issues[p]) errors.push(`${issue.id} の結論の前提 ${p} がありません`);
     }
     for (const l of issue.links) if (!state.issues[l.to]) errors.push(`${issue.id} の関連の先 ${l.to} がありません`);
-    const memos = new Set(issue.memos.map((m) => m.id));
-    for (const m of issue.memos)
-      if (m.replyTo !== null && !memos.has(m.replyTo)) errors.push(`${m.id} が答えた問い ${m.replyTo} がありません`);
+  }
+  // 依頼：対象の論点・質問がある（質問はあとで移せるので、論点との組は見ない）
+  for (const r of Object.values(state.requests)) {
+    if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} の論点 ${r.issue} がありません`);
+    if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} の質問 ${r.item} がありません`);
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);

@@ -42,7 +42,7 @@ export interface RontenState {
   readonly knowledgeView: KnowledgeView;
   /** 図から論点・タグへ飛んだ（ブラウザの戻るで、図へ戻す） */
   readonly fromMap: boolean;
-  /** ルームで、この質問（K-…）のやり取りだけに絞る。null は全部 */
+  /** ルームで開いている質問のスレッド（K-…）。null は全部閉じている */
   readonly thread: string | null;
   /** 色のモード（ライト・ダーク・システム） */
   readonly theme: Theme;
@@ -59,11 +59,13 @@ export interface RontenState {
   readonly pending: number;
   /** 押したあと少しのあいだ出す「元に戻す」（送り済みにした など。確認のダイアログの代わり） */
   readonly undo: { readonly text: string; readonly ops: readonly HumanOp[] } | null;
-  /** 吹き出しの「返事を書く」から開く入力欄の返事先（その論点の入力欄が受け取ったら消す） */
-  readonly replyTo: ReplyTo | null;
+  /** AI に頼む欄：対象（この論点か全体・質問）と、狭い幅・ほかのページで開いているか */
+  readonly ai: AiPanel;
 
-  setReplyTo(replyTo: ReplyTo | null): void;
-  /** 論点の書きかけ（入力欄）。覚えたもの（無ければ空） */
+  /** AI に頼む欄を開く（対象を決めて、入力にフォーカス）。ルームの広い幅では、欄は出したまま対象だけ変わる */
+  openAi(target: { readonly all: boolean; readonly item?: string | null }): void;
+  closeAi(): void;
+  /** 論点のページの書きかけ（AI に頼む欄。論点ごと・全体は "all"）。覚えたもの（無ければ空） */
   draftOf(issue: string): string;
   /** 書きかけを覚える（空で消す。送ったら空にする） */
   setDraft(issue: string, text: string): void;
@@ -71,7 +73,7 @@ export interface RontenState {
   scrollOf(issue: string): number | null;
   setScroll(issue: string, top: number | null): void;
   go(page: Page): void;
-  /** 論点のルームを開く（item を渡すと、その質問のやり取りだけに絞って開く） */
+  /** 論点のルームを開く（item を渡すと、その質問のスレッドを開いて見せる） */
   openIssue(id: string, item?: string | null): void;
   /** 図の点から飛ぶ：論点はそのルームを開き、タグはその札で絞った論点の一覧へ。ブラウザの戻るで図へ戻れる */
   leaveMap(to: MapTarget): void;
@@ -116,10 +118,12 @@ export type MapTarget =
   | { readonly kind: 'issue'; readonly id: string }
   | { readonly kind: 'tag'; readonly name: string };
 
-/** 入力欄の返事先を、吹き出しから決める（その論点の、送った文か単独の質問） */
-export interface ReplyTo {
-  readonly issue: string;
-  readonly id: string;
+/** AI に頼む欄の対象と開き具合。`focus` は入力にフォーカスを移すたびに増やす */
+export interface AiPanel {
+  readonly open: boolean;
+  readonly all: boolean;
+  readonly item: string | null;
+  readonly focus: number;
 }
 
 const toggle = (tags: readonly string[], tag: string): string[] =>
@@ -240,10 +244,16 @@ export function createRontenStore(options: {
       error: null,
       pending: 0,
       undo: null,
-      replyTo: null,
+      ai: { open: false, all: false, item: null, focus: 0 },
       ...(options.view ? restore(options.view) : {}),
 
-      setReplyTo: (replyTo) => set({ replyTo }),
+      openAi: ({ all, item = null }) =>
+        set((s) => ({
+          ai: { open: true, all, item: all ? null : item, focus: s.ai.focus + 1 },
+          // 狭い幅で一覧を見ているときも、欄はルームの中にあるので、ルームを出す
+          pane: s.page === 'issues' && s.opened ? 'detail' : s.pane,
+        })),
+      closeAi: () => set((s) => ({ ai: { ...s.ai, open: false } })),
       draftOf: (issue) => {
         const project = get().view?.project;
         return drafts.get(issue) ?? (project && resume ? resume.recallDraft(project, issue) : '');
@@ -286,7 +296,14 @@ export function createRontenStore(options: {
         set({ knowledgeView });
       },
       openIssue: (id, item = null) =>
-        set({ page: 'issues', opened: { kind: 'issue', id }, pane: 'detail', thread: item }),
+        set((s) => ({
+          page: 'issues',
+          opened: { kind: 'issue', id },
+          pane: 'detail',
+          thread: item,
+          // 別の論点を開いたら、AI に頼む欄の対象はその論点に戻す
+          ai: s.opened?.kind === 'issue' && s.opened.id === id ? s.ai : { ...s.ai, all: false, item: null },
+        })),
       openUnassigned: () => set({ page: 'issues', opened: { kind: 'unassigned' }, pane: 'detail', thread: null }),
       back: () => set({ pane: 'list' }),
       setQuery: (query) => set({ query }),

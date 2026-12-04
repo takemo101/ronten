@@ -128,6 +128,7 @@ export const issueAiSteps: Pick<
       // 相手に出す文と、論点が対象のメッセージも、まとめた先へ（閉じた論点に残すと、送れず見えない）
       for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
       for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
+      for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
       from.decided = [];
       from.flags = [];
       from.memos = [];

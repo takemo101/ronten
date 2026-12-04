@@ -179,7 +179,7 @@ describe('view', () => {
   });
 
   test('論点のやり取りは、質問・返事・メモ・結論を時間順の 1 本にする（追加で聞いた問いも同じ論点に並ぶ）', () => {
-    let s = person(project(), { op: 'memo', issue: 'I-002', text: '先方に急ぎで聞く？', ask: true }, LATER);
+    let s = person(project(), { op: 'memo', issue: 'I-002', text: '先方に急ぎで聞く？' }, LATER);
     s = person(s, { op: 'write_reply', item: 'K-0002', text: '前営業日です' }, '2026-04-06T09:00:00.000Z');
     s = person(
       s,
@@ -298,12 +298,15 @@ describe('export', () => {
 });
 
 describe('digest', () => {
-  test('AI の番：深掘りしていない回答の原文と、答えていないメモの問いを出す', () => {
+  test('AI の番：人からの依頼（論点・全体）と、深掘りしていない回答の原文を出す', () => {
     let s = answered(project(), 'K-0002', '祝日のときは前営業日です');
-    s = person(s, { op: 'memo', issue: 'I-003', text: 'この様式はだれが決める？', ask: true });
+    s = person(s, { op: 'ask_ai', issue: 'I-003', text: 'この様式はだれが決める？' });
+    s = person(s, { op: 'ask_ai', issue: null, item: null, text: '全体を見直して' });
     const digest = buildDigest(s, config, { now: NOW });
     expect(digest).toContain('A-0002（K-0002「祝日の締めは」への回答・I-002）：「祝日のときは前営業日です」');
-    expect(digest).toMatch(/M-0001（I-003「請求書の様式」）：「この様式はだれが決める？」/);
+    expect(digest).toContain('### 人からの依頼');
+    expect(digest).toContain('- Q-0001（I-003「請求書の様式」）：「この様式はだれが決める？」');
+    expect(digest).toContain('- Q-0002（案件の全体）：「全体を見直して」');
     expect(digest).toContain('まだ無い。書く');
   });
 

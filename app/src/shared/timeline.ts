@@ -65,16 +65,7 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
       });
     }
   }
-  for (const m of issue.memos)
-    out.push({
-      kind: 'memo',
-      at: m.at,
-      side: m.by === 'ai' ? 'ai' : 'me',
-      memo: m.id,
-      memoKind: m.kind,
-      text: m.text,
-      replyTo: m.replyTo,
-    });
+  for (const m of issue.memos) out.push({ kind: 'memo', at: m.at, side: 'me', memo: m.id, text: m.text });
   for (const d of issue.decided) out.push({ kind: 'decided', at: d.at, side: 'ai', text: d.text });
   const c = issue.conclusion;
   if (c)

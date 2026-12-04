@@ -153,6 +153,7 @@ export function CopyButton({
   label,
   name,
   className = 'btn second',
+  iconOnly = false,
   onCopied,
 }: {
   readonly text: string;
@@ -160,6 +161,8 @@ export function CopyButton({
   /** 読み上げの名前（省くと label） */
   readonly name?: string;
   readonly className?: string;
+  /** 印だけのボタン（文字は読み上げと title に。写したら印が ✓ になる） */
+  readonly iconOnly?: boolean;
   /** 写せたとき（写せずに文を選ぶ形を出したときも、写す操作をしたので呼ぶ） */
   readonly onCopied?: () => void;
 }) {
@@ -188,13 +191,19 @@ export function CopyButton({
   };
   return (
     <>
-      <button type="button" className={className} aria-label={name} onClick={() => void copy()}>
+      <button
+        type="button"
+        className={className}
+        aria-label={name ?? (iconOnly ? label : undefined)}
+        title={iconOnly ? (state === 'done' ? 'コピーしました' : label) : undefined}
+        onClick={() => void copy()}
+      >
         {state === 'done' ? (
           <Check className="ic-s" aria-hidden="true" />
         ) : (
           <Copy className="ic-s" aria-hidden="true" />
         )}
-        {state === 'done' ? 'コピーしました' : label}
+        {iconOnly ? null : state === 'done' ? 'コピーしました' : label}
       </button>
       {state === 'manual' ? (
         <label className="copy-manual">
@@ -250,8 +259,8 @@ export function Dialog({
 export interface MenuChoice {
   readonly key: string;
   readonly label: string;
-  /** 選んでいるもの（✓ を付ける） */
-  readonly checked: boolean;
+  /** 選んでいるもの（✓ を付ける）。省くと、選ぶものでなく操作（menuitem） */
+  readonly checked?: boolean;
   readonly onSelect: () => void;
 }
 
@@ -305,24 +314,32 @@ export function Menu({
       </button>
       {open ? (
         <div className="menu" role="menu" aria-label={label} data-up={up ? '' : undefined}>
-          {choices.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              className="menu-item"
-              role="menuitemradio"
-              aria-checked={c.checked}
-              onClick={() => {
-                setOpen(false);
-                c.onSelect();
-              }}
-            >
-              <span className="menu-check" aria-hidden="true">
-                {c.checked ? <Check className="ic-s" /> : null}
-              </span>
-              {c.label}
-            </button>
-          ))}
+          {choices.map((c) => {
+            const select = () => {
+              setOpen(false);
+              c.onSelect();
+            };
+            return c.checked === undefined ? (
+              <button key={c.key} type="button" className="menu-item" role="menuitem" onClick={select}>
+                <span className="menu-check" aria-hidden="true" />
+                {c.label}
+              </button>
+            ) : (
+              <button
+                key={c.key}
+                type="button"
+                className="menu-item"
+                role="menuitemradio"
+                aria-checked={c.checked}
+                onClick={select}
+              >
+                <span className="menu-check" aria-hidden="true">
+                  {c.checked ? <Check className="ic-s" /> : null}
+                </span>
+                {c.label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -461,7 +478,7 @@ export function Clamp({
 }
 
 /**
- * 質問の札（題だけ。ID は title）：押すと、その質問のやり取りだけに絞る（もう一度押すと戻す）。
+ * 質問の札（題だけ。ID は title）：押すと、聞くことの一覧でその質問のカードを開く（そこまで動く）。
  * `mark` は前に添える印（文の点の ✓ 解決・○ まだ）
  */
 export function ThreadTag({
@@ -474,15 +491,13 @@ export function ThreadTag({
   readonly mark?: string;
 }) {
   const store = useRontenStore();
-  const on = useRonten((s) => s.thread === item);
   return (
     <button
       type="button"
       className="thread-tag"
-      aria-pressed={on}
       data-done={mark === '✓' ? '' : undefined}
-      title={`${item}：${on ? '全部のやり取りに戻す' : 'この質問のやり取りだけを見る'}`}
-      onClick={() => store.getState().showThread(on ? null : item)}
+      title={`${item}：この質問のカードを開く`}
+      onClick={() => store.getState().showThread(item)}
     >
       {mark ? <span aria-hidden="true">{mark} </span> : null}
       {clip(about, 24)}

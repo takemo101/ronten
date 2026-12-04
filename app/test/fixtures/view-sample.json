@@ -104,26 +104,7 @@
         {
           "id": "M-0001",
           "at": "2026-11-26T01:00:00.000Z",
-          "by": "human",
-          "kind": "note",
-          "text": "部長承認の件は、次の定例で念のため口頭でも確かめる。\n<b>タグも文字のまま</b>",
-          "replyTo": null
-        },
-        {
-          "id": "M-0002",
-          "at": "2026-11-27T01:00:00.000Z",
-          "by": "human",
-          "kind": "ask",
-          "text": "10 万円ちょうどの申請は、どちらの段数になる？",
-          "replyTo": null
-        },
-        {
-          "id": "M-0003",
-          "at": "2026-11-28T01:00:00.000Z",
-          "by": "ai",
-          "kind": "answer",
-          "text": "回答（A-0001）は「10 万円以上」なので、10 万円ちょうどは 2 段と読める。ただし推定なので、結論の残るリスクに書いた。",
-          "replyTo": "M-0002"
+          "text": "部長承認の件は、次の定例で念のため口頭でも確かめる。\n<b>タグも文字のまま</b>"
         }
       ],
       "log": [
@@ -214,7 +195,8 @@
               "recorded": "2026-11-18T05:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0002",
@@ -279,7 +261,8 @@
               "recorded": "2026-11-24T05:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "proposed",
@@ -375,27 +358,7 @@
           "at": "2026-11-26T01:00:00.000Z",
           "side": "me",
           "memo": "M-0001",
-          "memoKind": "note",
-          "text": "部長承認の件は、次の定例で念のため口頭でも確かめる。\n<b>タグも文字のまま</b>",
-          "replyTo": null
-        },
-        {
-          "kind": "memo",
-          "at": "2026-11-27T01:00:00.000Z",
-          "side": "me",
-          "memo": "M-0002",
-          "memoKind": "ask",
-          "text": "10 万円ちょうどの申請は、どちらの段数になる？",
-          "replyTo": null
-        },
-        {
-          "kind": "memo",
-          "at": "2026-11-28T01:00:00.000Z",
-          "side": "ai",
-          "memo": "M-0003",
-          "memoKind": "answer",
-          "text": "回答（A-0001）は「10 万円以上」なので、10 万円ちょうどは 2 段と読める。ただし推定なので、結論の残るリスクに書いた。",
-          "replyTo": "M-0002"
+          "text": "部長承認の件は、次の定例で念のため口頭でも確かめる。\n<b>タグも文字のまま</b>"
         },
         {
           "kind": "conclusion",
@@ -502,7 +465,8 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0004",
@@ -563,7 +527,8 @@
               "recorded": "2026-11-29T02:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0005",
@@ -608,7 +573,8 @@
             }
           ],
           "answers": [],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0016",
@@ -635,7 +601,8 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": "L-0001"
+          "letter": "L-0001",
+          "hidden": false
         },
         {
           "id": "K-0017",
@@ -662,7 +629,8 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": "L-0001"
+          "letter": "L-0001",
+          "hidden": false
         }
       ],
       "phase": "digging",
@@ -865,7 +833,8 @@
               "recorded": "2026-11-29T03:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "digging",
@@ -1035,7 +1004,8 @@
               "recorded": "2026-11-10T03:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "settled",
@@ -1185,7 +1155,8 @@
             }
           ],
           "answers": [],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0008",
@@ -1226,7 +1197,8 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0009",
@@ -1266,7 +1238,8 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "fresh",
@@ -1370,16 +1343,7 @@
         "at": "2026-11-20T01:00:00.000Z",
         "decidedAt": "2026-11-21T01:00:00.000Z"
       },
-      "memos": [
-        {
-          "id": "M-0004",
-          "at": "2026-11-30T03:00:00.000Z",
-          "by": "human",
-          "kind": "ask",
-          "text": "規程の表と回答のどちらが新しい？",
-          "replyTo": null
-        }
-      ],
+      "memos": [],
       "log": [],
       "updated": "2026-11-30T02:00:00.000Z",
       "flags": [],
@@ -1452,7 +1416,8 @@
               "recorded": "2026-11-29T04:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "review",
@@ -1520,15 +1485,6 @@
           "via": "extract",
           "source": "発注元とのメール（11 月）",
           "explored": true
-        },
-        {
-          "kind": "memo",
-          "at": "2026-11-30T03:00:00.000Z",
-          "side": "me",
-          "memo": "M-0004",
-          "memoKind": "ask",
-          "text": "規程の表と回答のどちらが新しい？",
-          "replyTo": null
         }
       ]
     },
@@ -1608,7 +1564,8 @@
               "recorded": "2026-11-05T03:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         }
       ],
       "phase": "ready",
@@ -1759,7 +1716,8 @@
               "recorded": "2026-11-29T05:00:00.000Z"
             }
           ],
-          "letter": null
+          "letter": null,
+          "hidden": false
         },
         {
           "id": "K-0018",
@@ -1810,7 +1768,8 @@
               "recorded": "2026-11-27T02:00:00.000Z"
             }
           ],
-          "letter": "L-0002"
+          "letter": "L-0002",
+          "hidden": false
         },
         {
           "id": "K-0019",
@@ -1837,7 +1796,8 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
-          "letter": "L-0002"
+          "letter": "L-0002",
+          "hidden": false
         }
       ],
       "phase": "ready",
@@ -1992,7 +1952,8 @@
         }
       ],
       "answers": [],
-      "letter": null
+      "letter": null,
+      "hidden": false
     },
     {
       "id": "K-0015",
@@ -2029,7 +1990,8 @@
       "updated": "2026-11-25T02:00:00.000Z",
       "autoFlags": [],
       "answers": [],
-      "letter": null
+      "letter": null,
+      "hidden": false
     },
     {
       "id": "K-0016",
@@ -2088,7 +2050,8 @@
           "recorded": "2026-11-21T01:00:00.000Z"
         }
       ],
-      "letter": null
+      "letter": null,
+      "hidden": false
     }
   ],
   "intakes": [
@@ -2345,12 +2308,50 @@
     {
       "party": "発注元",
       "count": 1,
-      "items": ["K-0008"],
+      "items": [
+        "K-0008"
+      ],
       "letters": [],
       "text": "# 発注元 へのご確認（経費精算システムの刷新）\n\n## 経費の科目の対応表（I-005）\n\n1. 来年度に科目を増やす予定はありますか。（K-0008）\n"
     }
   ],
   "ai": {
     "live": false
-  }
+  },
+  "requests": [
+    {
+      "id": "Q-0001",
+      "issue": "I-001",
+      "item": null,
+      "text": "10 万円ちょうどの申請は、どちらの段数になる？",
+      "at": "2026-11-27T01:00:00.000Z",
+      "answer": {
+        "text": "回答（A-0001）は「10 万円以上」なので、10 万円ちょうどは 2 段と読める。ただし推定なので、結論の残るリスクに書いた。",
+        "at": "2026-11-28T01:00:00.000Z",
+        "changed": []
+      }
+    },
+    {
+      "id": "Q-0002",
+      "issue": "I-001",
+      "item": "K-0001",
+      "text": "この質問を、もっと短くして",
+      "at": "2026-11-29T01:00:00.000Z",
+      "answer": null
+    },
+    {
+      "id": "Q-0003",
+      "issue": null,
+      "item": null,
+      "text": "全体で、まだ聞いていないことを洗い出して",
+      "at": "2026-11-29T02:00:00.000Z",
+      "answer": {
+        "text": "交通費の自動計算（I-002）に質問を 1 つ足しました。",
+        "at": "2026-11-29T03:00:00.000Z",
+        "changed": [
+          "I-002"
+        ]
+      }
+    }
+  ]
 }

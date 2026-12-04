@@ -86,6 +86,7 @@ export function applyImportedRows(state: State, rows: readonly ImportedRow[], no
         // 相手の台帳にある質問は、もう相手に届いている
         askedAt: now,
         letter: null,
+        hidden: false,
         created: now,
         updated: now,
       };

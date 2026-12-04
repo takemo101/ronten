@@ -1,18 +1,8 @@
 // 画面へ渡す形（view）。保存しない（状態から毎回作る）。
 import type { AnswerId, IntakeId, IssueId, ItemId, LetterId, MemoId } from '../ids';
 
-import type { Answer, Intake, Issue, Item, LetterState, Message, Rule, Story } from './state';
-import type {
-  Actor,
-  AnswerVia,
-  ConclusionState,
-  FlagType,
-  ItemStatus,
-  MemoKind,
-  Phase,
-  Turn,
-  ViewLinkType,
-} from './vocab';
+import type { AiRequest, Answer, Intake, Issue, Item, LetterState, Message, Rule, Story } from './state';
+import type { Actor, AnswerVia, ConclusionState, FlagType, ItemStatus, Phase, Turn, ViewLinkType } from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
 
@@ -99,11 +89,9 @@ export type ViewMessage =
   | {
       readonly kind: 'memo';
       readonly at: string;
-      readonly side: 'me' | 'ai';
+      readonly side: 'me';
       readonly memo: MemoId;
-      readonly memoKind: MemoKind;
       readonly text: string;
-      readonly replyTo: MemoId | null;
     }
   | { readonly kind: 'decided'; readonly at: string; readonly side: 'ai'; readonly text: string }
   | {
@@ -190,6 +178,9 @@ export interface ViewRound {
   readonly changes: readonly string[];
 }
 
+/** 人から AI への依頼（画面の「頼む」）。issue・item がどちらも null は案件の全体 */
+export type ViewRequest = AiRequest;
+
 export interface View {
   readonly mode: 'static' | 'live';
   readonly project: string;
@@ -230,6 +221,8 @@ export interface View {
   readonly recent: readonly ViewRound[];
   readonly rules: readonly Rule[];
   readonly messages: readonly Message[];
+  /** 人から AI への依頼（全件。古い順）。答えていないものは AI の番 */
+  readonly requests: readonly ViewRequest[];
   readonly inbox: { readonly count: number; readonly changes: readonly string[] };
 }
 

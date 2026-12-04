@@ -19,7 +19,7 @@ import {
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
 import { addTags, formatAt, partyChoices, roomProgress } from '../derive';
-import { ConclusionForm, RequestConclusion } from './Decide';
+import { ConclusionForm } from './Decide';
 import { Dialog, EvidenceFold, IssueJump, PlainText, TagEditor, TagList, TurnMark, useField, useRun } from './parts';
 import { TagsDialog } from './TagsDialog';
 
@@ -32,21 +32,14 @@ const ITEM_STATUS_TEXT: Readonly<Record<ItemStatus, string>> = {
   dropped: '取り下げ',
 };
 
-export type SheetTab = 'about' | 'history' | 'evidence' | 'links' | 'edit';
-
-const TAB_LABEL: Readonly<Record<SheetTab, string>> = {
-  about: '概要',
-  history: '経緯',
-  evidence: '根拠',
-  links: '関係',
-  edit: '直す',
-};
+/** 右のシート：詳しく（概要・経緯・根拠・関係をまとめて 1 つ）か、直す */
+export type SheetTab = 'about' | 'edit';
 
 /** 論点の詳しく・直すシート */
 export function RoomSheet({
   issue,
   view,
-  tab: first,
+  tab,
   onClose,
 }: {
   readonly issue: ViewIssue;
@@ -54,51 +47,37 @@ export function RoomSheet({
   readonly tab: SheetTab;
   readonly onClose: () => void;
 }) {
-  const live = useLive();
-  const [tab, setTab] = useState<SheetTab>(first);
-  const id = useId();
   const evidence = [
     ...(issue.conclusion?.evidence ?? []),
     ...issue.decided.flatMap((d) => d.evidence),
     ...issue.items.flatMap((i) => i.evidence),
   ];
-  const tabs: SheetTab[] = ['about', 'history', 'evidence', 'links', ...(live ? (['edit'] as const) : [])];
-  const count: Partial<Record<SheetTab, number>> = {
-    history: issue.log.length,
-    evidence: evidence.length,
-    links: issue.links.length,
-  };
+  if (tab === 'edit') {
+    return (
+      <Dialog title={`${issue.title}（直す）`} variant="sheet" onClose={onClose}>
+        <Edit issue={issue} view={view} />
+      </Dialog>
+    );
+  }
   return (
     <Dialog title={issue.title} variant="sheet" onClose={onClose}>
-      <div className="tabs" role="tablist" aria-label="詳しく">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            id={`${id}-${t}`}
-            className="tab"
-            aria-selected={tab === t}
-            aria-controls={`${id}-panel`}
-            onClick={() => setTab(t)}
-          >
-            {TAB_LABEL[t]}
-            {count[t] ? <span className="num tab-count">{count[t]}</span> : null}
-          </button>
-        ))}
-      </div>
-      <div className="tab-panel" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`}>
-        {tab === 'about' ? <About issue={issue} /> : null}
-        {tab === 'history' ? <History issue={issue} view={view} /> : null}
-        {tab === 'evidence' ? (
-          evidence.length > 0 ? (
-            <EvidenceFold evidence={evidence} open />
-          ) : (
-            <p className="muted">根拠はまだありません。</p>
-          )
-        ) : null}
-        {tab === 'links' ? <Links issue={issue} /> : null}
-        {tab === 'edit' ? <Edit issue={issue} view={view} /> : null}
+      <div className="sheet-parts">
+        <section aria-label="概要">
+          <h3 className="part-h">概要</h3>
+          <About issue={issue} />
+        </section>
+        <section aria-label="経緯">
+          <h3 className="part-h">経緯（{issue.log.length}）</h3>
+          <History issue={issue} view={view} />
+        </section>
+        <section aria-label="根拠">
+          <h3 className="part-h">根拠（{evidence.length}）</h3>
+          {evidence.length > 0 ? <EvidenceFold evidence={evidence} /> : <p className="muted">根拠はまだありません。</p>}
+        </section>
+        <section aria-label="関係">
+          <h3 className="part-h">関係（{issue.links.length}）</h3>
+          <Links issue={issue} />
+        </section>
       </div>
     </Dialog>
   );
@@ -120,9 +99,6 @@ function About({ issue }: { readonly issue: ViewIssue }) {
       <div>
         <dt>進み具合</dt>
         <dd>{roomProgress(issue)}</dd>
-        <dd>
-          <RequestConclusion issue={issue} />
-        </dd>
       </div>
       {issue.gist ? (
         <div>
