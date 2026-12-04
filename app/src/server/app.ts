@@ -1,0 +1,129 @@
+// 画面のサーバー（Hono）。要求を受けて応答を返すだけなので、`app.request()` でポートを開かずに試せる。
+//
+//   GET  /?t=<token>   合言葉を Cookie（HttpOnly・SameSite=Strict）に移して / へ 302
+//   GET  /             画面（mode: "live"）
+//   GET  /api/state    View
+//   POST /api/op       HumanOp → {ok, view}（受信箱に積む。エージェントの次の `pull` が受け取る）
+//   GET  /api/ping     CLI の疎通の確認
+//
+// 守り：Host が 127.0.0.1:<port> / localhost:<port> 以外は 403。POST の Origin が付いていて自分でなければ 403。
+// 合言葉は Cookie か、CLI 用のヘッダ `x-ronten-token`。
+import crypto from 'node:crypto';
+import { type Context, Hono } from 'hono';
+import { type Clock, humanOpSchema } from '../shared';
+import { parseJsonWith } from '../store/parse';
+import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
+import { loadTemplate, renderPage } from './html';
+
+/** 本文の上限 */
+export const BODY_LIMIT = 1024 * 1024;
+
+export interface AppOptions {
+  readonly root: string;
+  readonly token: string;
+  /** 待ち受けているポート。Host・Origin の検査と Cookie の名前に使う */
+  readonly port: number;
+  /** 画面の雛形（app.html）の置き場 */
+  readonly publicDir: string;
+  readonly clock: Clock;
+}
+
+const sha256 = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
+
+export function createApp(opts: AppOptions): Hono {
+  const { root, token, port, publicDir, clock } = opts;
+  const cookieName = `ronten_t_${port}`;
+  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
+  const tokenHash = sha256(token);
+  const sameToken = (v: string | null | undefined): boolean =>
+    typeof v === 'string' && crypto.timingSafeEqual(sha256(v), tokenHash);
+  const cookieOf = (c: Context): string | undefined => {
+    for (const part of (c.req.header('cookie') ?? '').split(';')) {
+      const i = part.indexOf('=');
+      if (i > 0 && part.slice(0, i).trim() === cookieName) return part.slice(i + 1).trim();
+    }
+    return undefined;
+  };
+  const authed = (c: Context): boolean => sameToken(cookieOf(c)) || sameToken(c.req.header('x-ronten-token'));
+
+  const viewOf = (data: ProjectData) => projectView(root, data, 'live', clock.now());
+  const failure = (c: Context, errors: readonly string[], status: 400 | 401 | 403 | 404 | 413 = 400): Response =>
+    c.json({ ok: false, errors }, status);
+
+  async function readBody(c: Context): Promise<{ ok: true; text: string } | { ok: false; res: Response }> {
+    const declared = Number(c.req.header('content-length'));
+    if (Number.isFinite(declared) && declared > BODY_LIMIT)
+      return { ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) };
+    const text = await c.req.text();
+    if (Buffer.byteLength(text) > BODY_LIMIT)
+      return { ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) };
+    return { ok: true, text };
+  }
+
+  const app = new Hono();
+
+  app.use('*', async (c, next) => {
+    c.header('cache-control', 'no-store');
+    c.header('x-content-type-options', 'nosniff');
+    c.header('referrer-policy', 'no-referrer');
+    if (!hosts.has((c.req.header('host') ?? '').toLowerCase())) return c.text('Host が正しくありません\n', 403);
+    const origin = c.req.header('origin');
+    if (c.req.method === 'POST' && origin !== undefined && !origins.has(origin))
+      return c.text('Origin が正しくありません\n', 403);
+    await next();
+  });
+
+  app.onError((err, c) => c.json({ ok: false, errors: [`サーバーの内部エラー：${err.message}`] }, 500));
+
+  app.get('/favicon.ico', (c) => c.body(null, 204));
+
+  app.get('/', (c) => {
+    const t = c.req.query('t');
+    if (t !== undefined && sameToken(t)) {
+      c.header('set-cookie', `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`);
+      return c.redirect('/', 302);
+    }
+    if (!authed(c))
+      return c.text('合言葉がありません。ronten open が返した URL（?t= つき）から開き直してください\n', 401);
+    const data = readProject(root);
+    if (!data.ok) return c.text(`${data.errors.join('\n')}\n`, 400);
+    const view = viewOf(data.value);
+    if (!view.ok) return c.text(`${view.errors.join('\n')}\n`, 400);
+    const page = renderPage(loadTemplate(publicDir), data.value.config.name || 'ronten', {
+      mode: 'live',
+      view: view.value,
+    });
+    return c.html(page);
+  });
+
+  app.use('/api/*', async (c, next) => {
+    if (!authed(c)) return failure(c, ['合言葉がありません（ronten open が返した URL から開き直してください）'], 401);
+    await next();
+  });
+
+  app.get('/api/ping', (c) => c.json({ ok: true, pid: process.pid }));
+
+  app.get('/api/state', (c) => {
+    const data = readProject(root);
+    if (!data.ok) return failure(c, data.errors);
+    const view = viewOf(data.value);
+    return view.ok ? c.json(view.value) : failure(c, view.errors);
+  });
+
+  app.post('/api/op', async (c) => {
+    const body = await readBody(c);
+    if (!body.ok) return body.res;
+    const op = parseJsonWith(humanOpSchema, body.text, '本文');
+    if (!op.ok) return failure(c, op.errors);
+    const r = await applyHuman(root, op.value, clock);
+    if (!r.ok) return failure(c, r.errors);
+    const view = viewOf(r.value);
+    if (!view.ok) return failure(c, view.errors);
+    return c.json({ ok: true, changes: r.value.changes, view: view.value });
+  });
+
+  app.all('/api/*', (c) => failure(c, ['見つかりません'], 404));
+  app.notFound((c) => c.json({ ok: false, errors: ['見つかりません'] }, 404));
+  return app;
+}

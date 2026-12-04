@@ -1,0 +1,108 @@
+{
+  "version": 2,
+  "seq": { "issue": 1, "item": 2, "answer": 1, "intake": 1, "memo": 1, "rule": 1, "round": 3 },
+  "story": { "text": "見本の案件。請求の締め日を確かめている。", "at": "2026-03-01T09:00:00.000Z", "round": 2 },
+  "sources": {
+    "docs/spec.md": {
+      "hash": "h1",
+      "kind": "text",
+      "role": "material",
+      "size": 40,
+      "status": "read",
+      "readHash": "h1",
+      "firstSeen": "2026-03-01T09:00:00.000Z"
+    }
+  },
+  "issues": {
+    "I-001": {
+      "id": "I-001",
+      "title": "請求の締め日",
+      "gist": "月末締めかどうか",
+      "tags": ["請求"],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [
+        {
+          "text": "請求書は電子で出す",
+          "evidence": [
+            { "path": "docs/spec.md", "lines": [3, 3], "quote": "請求は月末締めで翌月払い。", "hash": "h1", "verified": true }
+          ]
+        }
+      ],
+      "conclusion": null,
+      "links": [],
+      "flags": [],
+      "memos": [
+        { "id": "M-0001", "at": "2026-03-02T09:00:00.000Z", "by": "human", "kind": "note", "text": "先方に確認中", "replyTo": null }
+      ],
+      "log": [{ "at": "2026-03-01T09:00:00.000Z", "by": "ai", "text": "I-001「請求の締め日」を足した", "round": 1 }],
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-02T09:00:00.000Z"
+    }
+  },
+  "items": {
+    "K-0001": {
+      "id": "K-0001",
+      "issue": "I-001",
+      "text": "締め日は月末か",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        { "path": "docs/spec.md", "lines": [3, 3], "quote": "請求は月末締めで翌月払い。", "hash": "h1", "verified": true }
+      ],
+      "origin": { "type": "extracted", "ref": null },
+      "ext": null,
+      "from": null,
+      "draft": { "text": "締め日は月末でよろしいですか", "state": "approved", "by": "ai" },
+      "askedAt": "2026-03-01T10:00:00.000Z",
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-02T09:00:00.000Z"
+    },
+    "K-0002": {
+      "id": "K-0002",
+      "issue": "I-001",
+      "text": "祝日の扱い",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "open",
+      "tags": [],
+      "evidence": [{ "path": "answer:A-0001", "lines": [1, 1], "quote": "月末で確定です", "hash": "answer:A-0001", "verified": true }],
+      "origin": { "type": "extracted", "ref": null },
+      "ext": null,
+      "from": "A-0001",
+      "draft": null,
+      "askedAt": null,
+      "created": "2026-03-02T09:00:00.000Z",
+      "updated": "2026-03-02T09:00:00.000Z"
+    }
+  },
+  "answers": {
+    "A-0001": {
+      "id": "A-0001",
+      "item": "K-0001",
+      "text": "月末で確定です",
+      "from": "発注元",
+      "at": null,
+      "via": "extract",
+      "evidence": { "path": "intake:T-0001", "lines": [1, 1], "quote": "月末で確定です", "hash": "intake:T-0001", "verified": true },
+      "ext": null,
+      "explored": true,
+      "exploredNote": "",
+      "recorded": "2026-03-02T09:00:00.000Z"
+    }
+  },
+  "intakes": {
+    "T-0001": { "id": "T-0001", "label": "相手の返事", "text": "月末で確定です", "at": "2026-03-02T09:00:00.000Z", "read": true }
+  },
+  "rules": {
+    "R-001": { "id": "R-001", "text": "敬語で書く", "status": "active", "created": "2026-03-01T09:00:00.000Z", "decidedAt": "2026-03-01T09:30:00.000Z" }
+  },
+  "messages": [{ "at": "2026-03-02T09:00:00.000Z", "round": 2, "text": "返事を振り分けました", "read": false }],
+  "inbox": [{ "at": "2026-03-03T09:00:00.000Z", "op": { "op": "set_item_party", "item": "K-0002", "party": "発注元" } }],
+  "cursor": { "aiSeenRound": 2 }
+}

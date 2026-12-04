@@ -1,0 +1,135 @@
+// ナレッジの書き出し：段階が確定・見直しの論点を、1 論点 1 ファイル（I-003.md）と目次（index.md）に。
+// 読み手は人とほかの AI・ノートの道具。関連は [[I-003]] の形。メモは入れない（照合していない覚え書き）。
+
+import { answersOf, itemsOf } from '../answers';
+import { byId } from '../ids';
+import { clip, LINK_LABELS, PHASE_LABELS, STATUS_LABELS, VIA_LABELS } from '../labels';
+import { linkIndex } from '../links';
+import type { Config, Evidence, Issue, Phase, State, ViewLink } from '../model';
+import { isKnowledgePhase, progressOf } from '../progress';
+import { tagKey } from '../tags';
+
+export interface KnowledgeFile {
+  /** `I-003.md`・`index.md` */
+  readonly path: string;
+  readonly text: string;
+}
+
+const wiki = (id: string): string => `[[${id}]]`;
+
+/** 根拠の 1 行：資料のパスと行・引用 */
+function evidenceLine(e: Evidence): string {
+  const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ''}` : e.path;
+  return `- \`${where}\`：「${clip(e.quote, 200)}」${e.verified ? '' : '（照合していない）'}${e.outdated ? '（資料の今の版に無い）' : ''}`;
+}
+
+function issueFile(
+  state: State,
+  issue: Issue,
+  phase: Phase,
+  reasons: readonly string[],
+  links: ReadonlyMap<string, readonly ViewLink[]>,
+): string {
+  const c = issue.conclusion;
+  const out: string[] = [
+    '---',
+    `id: ${issue.id}`,
+    // YAML の二重引用符の文字列は JSON の文字列と同じ書き方で読める
+    `title: ${JSON.stringify(issue.title)}`,
+    `tags: ${JSON.stringify(issue.tags)}`,
+    `phase: ${phase}`,
+    '---',
+    '',
+    `# ${issue.title}`,
+    '',
+  ];
+  if (issue.gist) out.push(`> ${issue.gist}`, '');
+  if (phase === 'review') out.push(`**${PHASE_LABELS.review}**：${reasons.join('・')}`, '');
+  if (c) {
+    out.push('## 結論', '', c.text, '');
+    if (c.why) out.push('### 理由', '', c.why, '');
+    if (c.premises.length) {
+      out.push('### 前提', '');
+      for (const id of c.premises) {
+        const premise = state.issues[id];
+        out.push(`- ${wiki(id)}${premise ? ` ${premise.title}` : ''}`);
+      }
+      out.push('');
+    }
+    if (c.risks.length) out.push('### 残るリスク', '', ...c.risks.map((r) => `- ${r}`), '');
+  }
+  if (issue.decided.length) out.push('## 決まっていること', '', ...issue.decided.map((d) => `- ${d.text}`), '');
+
+  const items = itemsOf(state, issue.id);
+  const evidence = [...(c?.evidence ?? []), ...issue.decided.flatMap((d) => d.evidence)];
+  if (evidence.length) out.push('## 根拠', '', ...evidence.map(evidenceLine), '');
+
+  if (items.length) {
+    out.push('## 問いと回答の流れ', '');
+    for (const item of items) {
+      out.push(`- ${item.id} ${item.text}（${STATUS_LABELS[item.status]}${item.party ? `・${item.party}` : ''}）`);
+      for (const a of answersOf(state, item.id)) {
+        const who = [VIA_LABELS[a.via], a.from, a.at].filter(Boolean).join('・');
+        out.push(`  - ${a.id}（${who}）：「${a.text.replace(/\s+/gu, ' ').trim()}」`);
+        for (const derived of Object.values(state.items)
+          .filter((i) => i.from === a.id)
+          .sort(byId))
+          out.push(
+            `    - → ${derived.id} ${derived.text}${derived.issue && derived.issue !== issue.id ? `（${wiki(derived.issue)}）` : ''}`,
+          );
+        for (const derived of Object.values(state.issues)
+          .filter((i) => i.from === a.id && i.status !== 'closed')
+          .sort(byId))
+          out.push(`    - → ${wiki(derived.id)} ${derived.title}`);
+      }
+    }
+    out.push('');
+  }
+
+  const related = links.get(issue.id) ?? [];
+  if (related.length) {
+    out.push('## 関連', '');
+    for (const link of related)
+      out.push(
+        `- ${LINK_LABELS[link.type]}${link.dir === 'out' ? '→' : '←'} ${wiki(link.issue)} ${link.title}${link.note ? `：${link.note}` : ''}`,
+      );
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+export function buildKnowledge(state: State, config: Config): KnowledgeFile[] {
+  const links = linkIndex(state);
+  const settled = Object.values(state.issues)
+    .filter((i) => i.status !== 'closed')
+    .sort(byId)
+    .flatMap((issue) => {
+      const p = progressOf(state, issue);
+      return isKnowledgePhase(p.phase) ? [{ issue, phase: p.phase, reasons: p.reviewReasons }] : [];
+    });
+  const files: KnowledgeFile[] = settled.map(({ issue, phase, reasons }) => ({
+    path: `${issue.id}.md`,
+    text: issueFile(state, issue, phase, reasons, links),
+  }));
+
+  // 目次：タグごとの一覧（鍵でまとめ、表示は最初の形）。タグの無い論点は最後に
+  const byTag = new Map<string, { name: string; lines: string[] }>();
+  const untagged: string[] = [];
+  for (const { issue, phase } of settled) {
+    const line = `- ${wiki(issue.id)} ${issue.title}（${PHASE_LABELS[phase]}）`;
+    if (issue.tags.length === 0) untagged.push(line);
+    for (const tag of issue.tags) {
+      const key = tagKey(tag);
+      const entry = byTag.get(key) ?? { name: tag, lines: [] };
+      entry.lines.push(line);
+      byTag.set(key, entry);
+    }
+  }
+  const index: string[] = [`# ナレッジ${config.name ? `：${config.name}` : ''}`, ''];
+  if (settled.length === 0) index.push('（確定した結論はまだありません）', '');
+  for (const [, { name, lines }] of [...byTag].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    index.push(`## ${name}`, '', ...lines, '');
+  if (untagged.length) index.push('## タグなし', '', ...untagged, '');
+  files.push({ path: 'index.md', text: index.join('\n') });
+  return files;
+}

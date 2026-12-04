@@ -1,0 +1,17 @@
+{
+  "name": "ronten",
+  "plugins": [
+    {
+      "name": "ronten",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

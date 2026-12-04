@@ -1,0 +1,318 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { applyInputSchema, emptyState, humanOpSchema, type State } from '../../src/shared';
+import { sourceReader } from '../../src/store/evidence';
+import { withLock } from '../../src/store/lock';
+import { nextSources } from '../../src/store/next';
+import { lockFile } from '../../src/store/paths';
+import {
+  applyAi,
+  applyHuman,
+  checkProject,
+  pullHumanRounds,
+  readProject,
+  scanProject,
+  writeKnowledge,
+} from '../../src/store/project';
+import { intakeIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
+import { fixedClock, makeProject, readJson, tempDir, writeFile } from '../support/project';
+
+const SPEC = ['# 見本の仕様', '', '請求は月末締めで翌月払い。', '解約は 30 日前までに申し出る。', ''].join('\n');
+
+function stateOf(root: string): State {
+  const r = readProject(root);
+  if (!r.ok) throw new Error(r.errors.join('\n'));
+  return r.value.state;
+}
+
+async function ok<T>(p: Promise<{ ok: true; value: T } | { ok: false; errors: readonly string[] }>): Promise<T> {
+  const r = await p;
+  if (!r.ok) throw new Error(r.errors.join('\n'));
+  return r.value;
+}
+
+const input = (ops: unknown[]) => applyInputSchema.parse({ ops });
+const hop = (raw: unknown) => humanOpSchema.parse(raw);
+
+async function seeded() {
+  const clock = fixedClock();
+  const root = makeProject({ 'docs/spec.md': SPEC, 'docs/memo.txt': '補足のメモ' });
+  await ok(scanProject(root, clock));
+  await ok(
+    applyAi(
+      root,
+      input([
+        { op: 'add_issue', ref: 'a', title: '請求の締め日' },
+        {
+          op: 'add_item',
+          issue: '@a',
+          text: '締め日は月末で確定か',
+          evidence: [{ path: 'docs/spec.md', lines: [3, 3], quote: '請求は月末締め' }],
+        },
+        {
+          op: 'add_item',
+          issue: '@a',
+          text: '解約の期限',
+          evidence: [{ path: 'docs/spec.md', quote: '解約は 30 日前' }],
+        },
+      ]),
+      clock,
+    ),
+  );
+  return { root, clock };
+}
+
+describe('scan', () => {
+  test('新しい・変わった・消えた・戻った資料を見つける。隠しファイル・~$・.ronten は除く', async () => {
+    const clock = fixedClock();
+    const root = makeProject({ 'a.md': 'A', 'b.md': 'B', '.hidden.md': 'H', '~$見積.xlsx': 'x', 'sub/c.md': 'C' });
+    const first = await ok(scanProject(root, clock));
+    expect(first.added.sort()).toEqual(['a.md', 'b.md', 'sub/c.md']);
+    writeFile(root, 'a.md', 'A2');
+    fs.rmSync(path.join(root, 'b.md'));
+    const second = await ok(scanProject(root, clock));
+    expect(second).toMatchObject({ added: [], changed: ['a.md'], missing: ['b.md'], restored: [] });
+    writeFile(root, 'b.md', 'B');
+    const third = await ok(scanProject(root, clock));
+    expect(third.restored).toEqual(['b.md']);
+    expect(Object.keys(stateOf(root).sources).some((p) => p.startsWith('.ronten'))).toBe(false);
+  });
+
+  test('変わった資料の根拠：引用が残っていれば行を直し、無くなれば outdated', async () => {
+    const { root, clock } = await seeded();
+    writeFile(root, 'docs/spec.md', ['# 見本の仕様', '', '## 追記', '請求は 月末締め で翌月払い。', ''].join('\n'));
+    const r = await ok(scanProject(root, clock));
+    expect(r.evidence.relocated).toBe(1);
+    expect(r.evidence.outdated).toEqual(['K-0002']);
+    const s = stateOf(root);
+    expect(s.items['K-0001']?.evidence[0]).toMatchObject({ lines: [4, 4], outdated: false, verified: true });
+    expect(s.items['K-0002']?.evidence[0]?.outdated).toBe(true);
+  });
+});
+
+describe('apply', () => {
+  test('1 つでも失敗したら、状態も往復の記録も書かない', async () => {
+    const { root, clock } = await seeded();
+    const before = fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8');
+    const r = await applyAi(
+      root,
+      input([
+        { op: 'add_issue', title: '新しい論点' },
+        { op: 'add_item', text: '引用が無い', evidence: [{ path: 'docs/spec.md', quote: '資料に無い文です' }] },
+      ]),
+      clock,
+    );
+    expect(r.ok).toBe(false);
+    expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
+    expect(fs.readdirSync(path.join(root, '.ronten/rounds'))).toEqual(['000001.json']);
+  });
+
+  test('往復の記録が既にあればエラー（何も書かない）', async () => {
+    const { root, clock } = await seeded();
+    writeFile(root, '.ronten/rounds/000002.json', '{}');
+    const r = await applyAi(root, input([{ op: 'add_issue', title: 'x の確認' }]), clock);
+    expect(r.ok).toBe(false);
+    expect(stateOf(root).seq.round).toBe(1);
+  });
+
+  test('mark_read：今の版のハッシュなら読み終え、読み終えた版の本文を残す。違えばエラー', async () => {
+    const { root, clock } = await seeded();
+    const hash = stateOf(root).sources['docs/spec.md']?.hash ?? '';
+    writeFile(root, 'docs/spec.md', `${SPEC}追記\n`);
+    const stale = await applyAi(root, input([{ op: 'mark_read', path: 'docs/spec.md', hash }]), clock);
+    expect(stale.ok).toBe(false);
+    await ok(scanProject(root, clock));
+    const now = stateOf(root).sources['docs/spec.md']?.hash ?? '';
+    await ok(applyAi(root, input([{ op: 'mark_read', path: 'docs/spec.md', hash: now }]), clock));
+    expect(stateOf(root).sources['docs/spec.md']).toMatchObject({ status: 'read', readHash: now });
+    expect(fs.existsSync(path.join(root, '.ronten/snap', `${now}.txt`))).toBe(true);
+  });
+
+  test('一覧に無いパスの根拠は受け付けない', async () => {
+    const { root, clock } = await seeded();
+    const r = await applyAi(
+      root,
+      input([{ op: 'add_item', text: 'x を確かめる', evidence: [{ path: '../outside.md', quote: 'どこかの文' }] }]),
+      clock,
+    );
+    expect(r.ok).toBe(false);
+  });
+
+  test('check は整合していれば ok', async () => {
+    const { root } = await seeded();
+    expect(checkProject(root).ok).toBe(true);
+    fs.rmSync(path.join(root, 'docs/spec.md'));
+    const r = checkProject(root);
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('人の往復と pull', () => {
+  test('pull は画面の受信箱を往復にして受け取る。同じ往復を 2 度返さない。--wait は操作が静かになるまで待つ', async () => {
+    const { root, clock } = await seeded();
+    expect(await ok(pullHumanRounds(root, clock))).toBeNull();
+    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '先方は月末で合意', ask: false }), clock));
+    // 決めた直後（静かになっていない）は、まだ受け取らない
+    expect(await ok(pullHumanRounds(root, clock, { quietMs: 2000 }))).toBeNull();
+    expect(stateOf(root).inbox).toHaveLength(1);
+    const first = await ok(pullHumanRounds(root, clock));
+    expect(first?.rounds).toEqual([2]);
+    expect(first?.digest).toContain('先方は月末で合意');
+    expect(stateOf(root).inbox).toEqual([]);
+    expect(await ok(pullHumanRounds(root, clock))).toBeNull();
+    expect(readJson(root, '.ronten/rounds/000002.json')).toMatchObject({ n: 2, by: 'human' });
+  });
+});
+
+describe('取り込みから回答へ', () => {
+  test('会話で受けた相手の文は、取り込みに残して同じ列で回答にでき、資料が変わっても古くならない', async () => {
+    const { root, clock } = await seeded();
+    await ok(
+      applyAi(
+        root,
+        input([
+          { op: 'add_intake', ref: 't', label: '先方の返事', text: '1 について：締め日は月末で確定です。' },
+          { op: 'record_answer', item: 'K-0001', path: 'intake:@t', quote: '締め日は月末で確定です' },
+        ]),
+        clock,
+      ),
+    );
+    const data = readProject(root);
+    if (!data.ok) throw new Error();
+    // AI が中身を持って足した取り込みは、読み終えたもの（next に出さない）
+    const n = nextSources(root, data.value.config, data.value.state, sourceReader(root), {});
+    if (!n.ok) throw new Error(n.errors.join('\n'));
+    expect(n.value.sources.map((s) => s.path)).not.toContain('intake:T-0001');
+    const bad = await applyAi(
+      root,
+      input([{ op: 'record_answer', item: 'K-0002', path: 'intake:T-0001', quote: '貼った文に無い答えです' }]),
+      clock,
+    );
+    expect(bad.ok).toBe(false);
+    writeFile(root, 'docs/spec.md', '全部書き直した。\n');
+    await ok(scanProject(root, clock));
+    const s = stateOf(root);
+    expect(s.answers['A-0001']).toMatchObject({ item: 'K-0001', text: '締め日は月末で確定です', via: 'extract' });
+    expect(s.answers['A-0001']?.evidence).toMatchObject({ path: 'intake:T-0001', outdated: false });
+    expect(s.intakes['T-0001']?.read).toBe(true);
+    expect(s.items['K-0001']?.status).toBe('answered');
+    expect(Object.keys(s.answers)).toEqual(['A-0001']);
+  });
+});
+
+describe('check', () => {
+  test('相手に出す文（L-）も、採番・論点と質問の実在・質問との向き・返事の文の実在を見る', () => {
+    const root = makeProject({ 'a.md': 'A' });
+    const at = '2026-04-01T09:00:00.000Z';
+    const s = emptyState();
+    s.seq.intake = 1;
+    s.letters['L-0001'] = {
+      id: letterIdOf('L-0001'),
+      issue: issueIdOf('I-009'),
+      party: '発注元',
+      items: [itemIdOf('K-0001')],
+      text: '',
+      state: 'requested',
+      by: 'ai',
+      reason: null,
+      askedAt: null,
+      created: at,
+      updated: at,
+    };
+    s.intakes['T-0001'] = {
+      id: intakeIdOf('T-0001'),
+      label: '',
+      text: '返事',
+      at,
+      read: false,
+      letter: letterIdOf('L-0005'),
+    };
+    writeFile(root, '.ronten/state.json', JSON.stringify(s));
+    const r = checkProject(root);
+    expect(r.ok).toBe(false);
+    if (!r.ok)
+      expect(r.errors).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('L-0001 の番号が採番（seq 0）より大きい'),
+          expect.stringContaining('L-0001 の論点 I-009 がありません'),
+          expect.stringContaining('L-0001 の質問 K-0001 がありません'),
+          expect.stringContaining('T-0001 が返事をした文 L-0005 がありません'),
+        ]),
+      );
+  });
+});
+
+describe('状態の版とナレッジの書き出し', () => {
+  test('版 1 の state.json は読まず、作り直しを促す', () => {
+    const root = makeProject({ 'a.md': 'A' });
+    writeFile(root, '.ronten/state.json', JSON.stringify({ version: 1 }));
+    const r = readProject(root);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toContain('作り直して');
+  });
+
+  test('版 2 の state.json は版 3 に上げて読み、書くときは版 3 で書く', async () => {
+    const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
+    const v2 = fs.readFileSync(new URL('../fixtures/state-v2.json', import.meta.url), 'utf8');
+    writeFile(root, '.ronten/state.json', v2);
+    const s = stateOf(root);
+    expect(s.version).toBe(3);
+    expect(s.seq.letter).toBe(0);
+    expect(s.letters).toEqual({});
+    expect(s.items['K-0001']).toMatchObject({ background: '', letter: null });
+    expect(s.items['K-0001']?.evidence[0]?.outdated).toBe(false);
+    expect(s.answers['A-0001']?.evidence?.outdated).toBe(false);
+    expect(s.intakes['T-0001']?.letter).toBe(null);
+    // 時刻の無い決まったことは、論点を作った時刻に置く
+    expect(s.issues['I-001']?.decided[0]?.at).toBe('2026-03-01T09:00:00.000Z');
+    expect(s.issues['I-001']?.wantConclusion).toBe(null);
+    expect(s.rules['R-001']?.why).toBe('');
+    expect(s.messages[0]).toMatchObject({ issue: null, item: null });
+    // 版 2 の受信箱には変更の文が無い：移行で作る
+    expect(s.inbox[0]?.change).toBe('K-0002 の確認先を「発注元」にした');
+    await ok(applyHuman(root, hop({ op: 'set_item_status', item: 'K-0002', status: 'dropped' }), fixedClock()));
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 3, seq: { letter: 0 } });
+  });
+
+  test('knowledge は指定の場所に目次と論点のファイルを書き、メモを入れない', async () => {
+    const { root, clock } = await seeded();
+    await ok(
+      applyAi(
+        root,
+        input([
+          {
+            op: 'propose_conclusion',
+            issue: 'I-001',
+            text: '請求は月末締めとする',
+            why: '仕様に書かれている',
+            evidence: [{ path: 'docs/spec.md', quote: '請求は月末締め' }],
+          },
+        ]),
+        clock,
+      ),
+    );
+    await ok(applyHuman(root, hop({ op: 'approve_conclusion', issue: 'I-001' }), clock));
+    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '社内だけの覚え書き', ask: false }), clock));
+    const out = path.join(tempDir(), 'kb');
+    const r = writeKnowledge(root, out);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    expect(r.value.files).toContain('index.md');
+    expect(r.value.files).toContain('I-001.md');
+    const text = fs.readFileSync(path.join(out, 'I-001.md'), 'utf8');
+    expect(text).toContain('請求は月末締めとする');
+    expect(text).not.toContain('社内だけの覚え書き');
+  });
+});
+
+describe('排他', () => {
+  test('死んだ pid のロックは取り直す。生きている pid のロックは待ちの上限でエラー', async () => {
+    const { root } = await seeded();
+    fs.writeFileSync(lockFile(root), '999999999');
+    await expect(withLock(root, () => 'done')).resolves.toBe('done');
+    expect(fs.existsSync(lockFile(root))).toBe(false);
+    fs.writeFileSync(lockFile(root), String(process.pid));
+    await expect(withLock(root, () => 'never', 200)).rejects.toThrow(/取れません/);
+    fs.rmSync(lockFile(root));
+  });
+});

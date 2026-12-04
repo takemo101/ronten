@@ -1,0 +1,20 @@
+{
+  "name": "ronten",
+  "version": "0.1.0",
+  "private": true,
+  "description": "プロジェクトの資料から論点と確認事項を洗い出し、人と AI の往復で育てる課題管理スキル",
+  "keywords": ["pi-package"],
+  "pi": {
+    "skills": ["./skills"]
+  },
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "pnpm --dir app test",
+    "typecheck": "pnpm --dir app typecheck",
+    "lint": "pnpm --dir app lint",
+    "format": "pnpm --dir app format",
+    "build": "pnpm --dir app build",
+    "test:e2e": "pnpm --dir app test:e2e"
+  }
+}

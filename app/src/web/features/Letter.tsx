@@ -1,0 +1,178 @@
+// 相手に出す文（L-…）：人が選んだ質問を、AI が相手に自然に聞く 1 通にしたもの。ルームの吹き出しと、いまのカードで同じ部品。
+//   書いてもらっている（requested）→ 案（proposed：この文で OK・直す・別案を頼む）→ OK（approved：コピー → 送り済みにする → 元に戻す）
+//   → 送った（sent：「この文への返事を書く」で、下の入力欄をこの文への返事に決めて開く）。
+//   別案を頼んだ（rejected）間は、前の文を薄く出す。AI のすることは、AI が動いているときだけ進行形（そうでなければ「AI の番」）。
+// 下に点の札（何を確かめる文か。解決した点は ✓、返事待ちの点は ○）。返事は文に対して書き、どの点が解決したかは AI が振り分ける。
+import { useState } from 'react';
+import type { View, ViewIssue, ViewMessage } from '../../shared/model';
+import { isPending } from '../../shared/sending';
+import { useAiActive, useRontenStore } from '../context';
+import { aiDoing, formatDay, sendNote } from '../derive';
+import { RedraftForm, SendFlow } from './Decide';
+import { AiNote, CopyButton, ThreadTag, useField, useRun } from './parts';
+
+export type LetterMessage = Extract<ViewMessage, { kind: 'letter' }>;
+
+/** 点の札（押すと、その点のやり取りだけに絞る）。解決した点は ✓、まだの点は ○ */
+export function LetterPoints({ m }: { readonly m: LetterMessage }) {
+  return (
+    <span className="group-tags">
+      {m.points.map((p) => (
+        <ThreadTag key={p.item} item={p.item} about={p.about} mark={p.answered ? '✓' : '○'} />
+      ))}
+    </span>
+  );
+}
+
+/** 文の本文（段落のまま。別案を頼んだ間は薄く） */
+export function LetterText({ m }: { readonly m: LetterMessage }) {
+  if (m.state === 'requested') return null;
+  return <p className={`bubble-text pre${m.state === 'rejected' ? ' old-text' : ''}`}>{m.text}</p>;
+}
+
+/** 文の状態ごとの操作 */
+export function LetterActions({
+  m,
+  issue,
+  view,
+}: {
+  readonly m: LetterMessage;
+  readonly issue: ViewIssue;
+  readonly view: View;
+}) {
+  const store = useRontenStore();
+  const active = useAiActive();
+  const { live, busy, run } = useRun();
+  const [mode, setMode] = useState<'view' | 'edit' | 'redraft'>('view');
+  const items = m.points.map((p) => p.item);
+  const name = `${m.party}への文`;
+  switch (m.state) {
+    case 'requested':
+      return (
+        <p className="state-mark">
+          {aiDoing(active, `AI が文を書いています（${m.points.length} 点）`, `${m.points.length} 点で文を書く`)}
+        </p>
+      );
+    case 'rejected':
+      return (
+        <p className="state-mark">
+          別案を頼みました：{m.reason ?? '（理由なし）'}。{aiDoing(active, 'AI が書き直し中です', '書き直す')}
+        </p>
+      );
+    case 'proposed':
+      if (!live) return <p className="state-mark">AI が書いた文（まだ OK していない）</p>;
+      if (mode === 'edit') return <LetterEdit m={m} onDone={() => setMode('view')} />;
+      if (mode === 'redraft')
+        return (
+          <RedraftForm
+            toOp={(note) => ({ op: 'redraft_letter', letter: m.letter, note })}
+            onDone={() => setMode('view')}
+          />
+        );
+      return (
+        <div className="actions">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void run({ op: 'approve_letter', letter: m.letter })}
+          >
+            この文で OK
+          </button>
+          <button type="button" className="btn second" disabled={busy} onClick={() => setMode('edit')}>
+            直す
+          </button>
+          <button type="button" className="btn second" disabled={busy} onClick={() => setMode('redraft')}>
+            別案を頼む
+          </button>
+        </div>
+      );
+    case 'approved': {
+      const note = sendNote(issue, items, m.at);
+      return (
+        <>
+          <p className="state-mark">まだ送っていない</p>
+          {note ? <AiNote title="送る前に（AI）" text={note} view={view} /> : null}
+          <SendFlow
+            text={m.text}
+            name={name}
+            mark={[{ op: 'mark_letter_sent', letter: m.letter }]}
+            unmark={[{ op: 'unmark_letter_sent', letter: m.letter }]}
+            compact
+          />
+        </>
+      );
+    }
+    case 'sent': {
+      const late = view.todo.some((t) => t.kind === 'nudge' && t.item !== null && items.includes(t.item));
+      const waiting = m.points.some((p) => !p.answered && isPending(p.itemStatus));
+      return (
+        <>
+          <p className="state-mark">✓ 送った{m.sentAt ? ` ${formatDay(m.sentAt)}` : ''}</p>
+          {late && waiting ? (
+            <div className="state-line">
+              <span className="small warn-text">返事が遅れています</span>
+              <CopyButton
+                text={m.text}
+                label="もう一度コピー"
+                name={`${name}をもう一度コピー`}
+                className="btn second compact"
+              />
+            </div>
+          ) : null}
+          {live && waiting ? (
+            <div className="actions">
+              <button
+                type="button"
+                className="btn second compact"
+                onClick={() => store.getState().setReplyTo({ issue: issue.id, id: m.letter })}
+              >
+                この文への返事を書く
+              </button>
+            </div>
+          ) : null}
+        </>
+      );
+    }
+  }
+}
+
+/** 文を直して OK する（`edit_letter`） */
+function LetterEdit({ m, onDone }: { readonly m: LetterMessage; readonly onDone: () => void }) {
+  const { busy, run } = useRun();
+  const text = useField(m.text);
+  return (
+    <form
+      className="sub-form"
+      aria-label={`${m.letter} の文を直す`}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await run({ op: 'edit_letter', letter: m.letter, text: text.value.trim() })) {
+          text.reset();
+          onDone();
+        }
+      }}
+    >
+      <label className="field">
+        <span>相手に出す文を直す</span>
+        <textarea rows={5} value={text.value} onChange={(e) => text.set(e.target.value)} />
+      </label>
+      <div className="actions">
+        <button type="submit" className="btn primary" disabled={busy || !text.value.trim()} aria-busy={busy}>
+          直して OK
+        </button>
+        <button
+          type="button"
+          className="btn quiet"
+          onClick={() => {
+            text.reset();
+            onDone();
+          }}
+        >
+          戻る
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,31 @@
+// 画面（React）のビルドと、開発サーバー。
+// - root は src/web。出力は skills/ronten/public/app.html（JS・CSS を、すべて 1 つの HTML に埋め込んだ「雛形」）。
+//   CLI の build もサーバーも、この 1 ファイルの `__TITLE__`・`__BOOT_JSON__` を置き換えて使う。
+// - **`vite build` を、そのまま実行すると、skills/ronten/public/ を書き換える**。試すときは `pnpm run build:web --outdir /tmp/…`。
+// - `pnpm dev`：置換されていない雛形は、test/fixtures/view-sample.json を見るだけの画面で開く（main.tsx。本番には入らない）。
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
+
+const appDir = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(appDir, 'src', 'web');
+
+export default defineConfig({
+  root,
+  base: './',
+  plugins: [react(), tailwindcss(), viteSingleFile()],
+  build: {
+    outDir: '../../../skills/ronten/public',
+    emptyOutDir: false,
+    rolldownOptions: {
+      input: path.join(root, 'app.html'),
+      // 画面は shared の型だけを使う。万一 import しても、zod のスキーマ（モジュールの実行）を引き込まない
+      treeshake: { moduleSideEffects: [{ test: /[\\/]src[\\/]shared[\\/]/, sideEffects: false }] },
+    },
+  },
+  // 開発のとき、見本（test/fixtures）を読めるように
+  server: { host: '127.0.0.1', port: 5173, fs: { allow: [appDir] } },
+});
