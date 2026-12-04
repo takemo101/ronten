@@ -85,7 +85,7 @@ describe('view-sample.json', () => {
     for (const o of view.outbox) expect(view.parties).toContain(o.party);
   });
 
-  it('画面で確かめたいもの（全段階・全だれの番・回答と派生・結論の 3 状態・メモの問いと答え・関連・取り込み・todo・相手に出す質問・recent）を含む', () => {
+  it('画面で確かめたいもの（全段階・全だれの番・回答と派生・結論の 3 状態・メモと AI への依頼・関連・取り込み・todo・相手に出す質問・recent）を含む', () => {
     expect(new Set(view.issues.map((i) => i.phase))).toEqual(new Set(PHASES));
     expect(new Set(view.issues.map((i) => i.turn))).toEqual(new Set(TURNS));
     expect(view.issues.some((i) => i.status === 'parked')).toBe(true);
@@ -98,8 +98,11 @@ describe('view-sample.json', () => {
     expect(new Set(items.flatMap((i) => (i.draft ? [i.draft.state] : [])))).toEqual(
       new Set(['proposed', 'approved', 'rejected']),
     );
-    const memos = view.issues.flatMap((i) => i.memos);
-    expect(memos.some((m) => m.kind === 'answer' && m.replyTo !== null)).toBe(true);
+    expect(view.issues.some((i) => i.memos.length > 0)).toBe(true);
+    // AI への依頼：論点への・質問への・全体への、答えたものと答え待ち
+    expect(view.requests.some((r) => r.issue === null)).toBe(true);
+    expect(view.requests.some((r) => r.item !== null)).toBe(true);
+    expect(new Set(view.requests.map((r) => r.answer === null))).toEqual(new Set([true, false]));
     expect(new Set(view.issues.flatMap((i) => i.links.map((l) => l.type)))).toEqual(
       new Set(['relates', 'conflicts', 'supersedes', 'derived', 'premise']),
     );

@@ -1,10 +1,12 @@
-// 画面の全体：ヘッダ（画面の切り替え・AI の状態・使い方・色・ベル）と、開いている画面（いま・論点・決まったこと・ルール）、
-// 下に重ねて出すもの（エラー・押したあと 5 秒の「元に戻す」）。
+// 画面の全体：ヘッダ（画面の切り替え・AI に頼む・AI の状態・使い方・色・ベル）と、開いている画面（いま・論点・決まったこと・ルール）、
+// 下に重ねて出すもの（エラー・押したあと 5 秒の「元に戻す」）。AI に頼む欄は、ルームでは右に常設（ルームが描く）、
+// ほかのページでは、ヘッダの「AI に頼む」で右から開く（対象は全体）。
 // 枠は 2 行（ヘッダ・画面）。AI の状態はヘッダの印 1 か所に出す（帯を出し入れしない。画面の縦は中身や AI の状態で変わらない）。
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
 import { useRonten, useRontenStore } from './context';
+import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
@@ -29,6 +31,7 @@ export function App() {
   const page = useRonten((s) => s.page);
   const pane = useRonten((s) => s.pane);
   const theme = useRonten((s) => s.theme);
+  const opened = useRonten((s) => s.opened);
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
   // 図から飛んだとき（KnowledgeMap が履歴を 1 つ積む）、ブラウザの戻るで図へ戻す
   useEffect(() => {
@@ -45,6 +48,7 @@ export function App() {
     );
   }
   const Current = PAGES[page];
+  const inRoom = page === 'issues' && opened?.kind === 'issue' && view.issues.some((i) => i.id === opened.id);
   return (
     <div className="shell" data-page={page} data-pane={pane}>
       <Header view={view} />
@@ -58,6 +62,7 @@ export function App() {
           </main>
         )}
       </div>
+      {inRoom ? null : <AiPanel view={view} issue={null} />}
       <UndoBar />
       <ErrorBar />
     </div>

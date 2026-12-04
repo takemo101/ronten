@@ -1,0 +1,262 @@
+// AI に頼む：ルームの右に常設（狭い幅では下から開くシート。ほかのページではヘッダの「AI に頼む」で開く）。
+// 対象は「この論点」か「全体」。質問のカードの「AI に直してもらう」で、対象がその質問（札。× で外す）になる。
+// 頼みと答えを、古い順に下へ積む（人の頼みは右、AI の答えは左。答えで変わった論点・質問は札で、押すとそこへ）。
+// 答え待ちは「AI の番」（AI が動いているときだけ「AI が作業中」）。入力は 1 本（Enter は改行、Cmd/Ctrl+Enter で送る）。
+// 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」。
+import { Bot, User, X } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import type { HumanOp, View, ViewIssue } from '../../shared/model';
+import { useAiActive, useLive, useRonten, useRontenStore } from '../context';
+import { aiDoing, formatDay, idTitle, issueOfId } from '../derive';
+import { LinkedText, useRun } from './parts';
+
+/** 定型の頼み（押すと入力に入る） */
+const PRESETS = ['この論点の質問を考えて', '資料から確認事項を足して'] as const;
+
+type Entry =
+  | { readonly kind: 'request'; readonly at: string; readonly r: View['requests'][number] }
+  | { readonly kind: 'memo'; readonly at: string; readonly id: string; readonly text: string };
+
+export function AiPanel({ view, issue }: { readonly view: View; readonly issue: ViewIssue | null }) {
+  const store = useRontenStore();
+  const live = useLive();
+  const active = useAiActive();
+  const ai = useRonten((s) => s.ai);
+  const { busy, run } = useRun();
+  const all = issue === null || ai.all;
+  const item = all || !ai.item ? null : (issue?.items.find((i) => i.id === ai.item)?.id ?? null);
+  const key = all ? 'all' : (issue?.id ?? 'all');
+  const [text, setTextState] = useState(() => store.getState().draftOf(key));
+  const [memo, setMemo] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+
+  // 対象（論点・全体）が変わったら、その書きかけに替える
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 鍵が変わったときだけ読み直す
+  useEffect(() => setTextState(store.getState().draftOf(key)), [key]);
+  // 「AI に直してもらう」・ヘッダの「AI に頼む」：入力へ
+  useEffect(() => {
+    if (ai.focus > 0) area.current?.focus();
+  }, [ai.focus]);
+  // シートのとき：Esc で閉じる
+  useEffect(() => {
+    if (!ai.open) return;
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') store.getState().closeAi();
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [ai.open, store]);
+
+  const entries: Entry[] = [
+    ...view.requests
+      .filter((r) => (all ? r.issue === null : r.issue === issue?.id))
+      .map((r): Entry => ({ kind: 'request', at: r.at, r })),
+    ...(all || !issue ? [] : issue.memos.map((m): Entry => ({ kind: 'memo', at: m.at, id: m.id, text: m.text }))),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  // 新しい頼み・答えが来たとき・シートを開いたときは、いちばん下（新しいもの）を見せる
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 数が変わったとき・開いたときだけ動かす
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [entries.length, ai.open]);
+
+  const setText = (next: string) => {
+    setTextState(next);
+    store.getState().setDraft(key, next);
+  };
+  const asMemo = memo && !all;
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    const op: HumanOp =
+      asMemo && issue
+        ? { op: 'memo', issue: issue.id, text: body }
+        : { op: 'ask_ai', issue: all ? null : (issue?.id ?? null), item, text: body };
+    if (await run(op)) setText('');
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void send();
+    }
+  };
+  /** 答えで変わった論点・質問へ（この論点の質問ならスレッドを開く） */
+  const jump = (id: string) => {
+    const at = issueOfId(view, id);
+    if (at) store.getState().openIssue(at.issue, at.item);
+  };
+
+  return (
+    <aside
+      className="ai-panel"
+      aria-label="AI に頼む"
+      data-open={ai.open ? '' : undefined}
+      data-docked={issue ? '' : undefined}
+    >
+      <div className="ai-top">
+        <div className="ai-head">
+          <h3 className="ai-title">
+            <Bot className="ic-s" aria-hidden="true" />
+            AI に頼む
+          </h3>
+          {issue ? (
+            <label className="pick">
+              <span className="sr-only">頼む対象</span>
+              <select
+                aria-label="頼む対象"
+                value={all ? 'all' : 'issue'}
+                onChange={(e) => store.getState().openAi({ all: e.target.value === 'all' })}
+              >
+                <option value="issue">この論点</option>
+                <option value="all">全体</option>
+              </select>
+            </label>
+          ) : (
+            <span className="small muted">全体</span>
+          )}
+          <button
+            type="button"
+            className="icon-btn ai-close"
+            aria-label="AI に頼む欄を閉じる"
+            title="閉じる"
+            onClick={() => store.getState().closeAi()}
+          >
+            <X className="ic-s" aria-hidden="true" />
+          </button>
+        </div>
+        {item ? (
+          <p className="ai-target">
+            <span className="tag">
+              {idTitle(view, item) ?? item}
+              <button
+                type="button"
+                className="tag-x"
+                aria-label={`対象 ${item} を外す`}
+                onClick={() => store.getState().openAi({ all: false })}
+              >
+                <X className="ic-s" aria-hidden="true" />
+              </button>
+            </span>
+            <span className="small muted">の質問について頼む</span>
+          </p>
+        ) : null}
+      </div>
+      <ol ref={list} className="ai-log" aria-label="頼みと答え">
+        {entries.length === 0 ? (
+          <li className="small muted ai-empty">
+            {all ? '案件の全体について、AI に頼めます。' : 'この論点について、AI に頼めます。'}
+            答えはここに出ます。
+          </li>
+        ) : null}
+        {entries.map((e) =>
+          e.kind === 'memo' ? (
+            <li key={e.id} className="ai-msg" data-side="me" data-memo="" aria-label={`メモ ${e.id}`}>
+              <p className="ai-who">
+                <User className="ic-s" aria-hidden="true" />
+                メモ・<span className="num">{formatDay(e.at)}</span>
+              </p>
+              <p className="pre">{e.text}</p>
+            </li>
+          ) : (
+            <li key={e.r.id} className="ai-pair" aria-label={`頼み ${e.r.id}`}>
+              <div className="ai-msg" data-side="me">
+                <p className="ai-who">
+                  <User className="ic-s" aria-hidden="true" />
+                  あなた・<span className="num">{formatDay(e.r.at)}</span>
+                  {e.r.item ? <span className="tag">{idTitle(view, e.r.item) ?? e.r.item}</span> : null}
+                </p>
+                <p className="pre">{e.r.text}</p>
+              </div>
+              {e.r.answer ? (
+                <div className="ai-msg" data-side="ai">
+                  <p className="ai-who">
+                    <Bot className="ic-s" aria-hidden="true" />
+                    AI・<span className="num">{formatDay(e.r.answer.at)}</span>
+                  </p>
+                  <LinkedText view={view} text={e.r.answer.text} />
+                  {e.r.answer.changed.length > 0 ? (
+                    <p className="ai-changed">
+                      <span className="small muted">変えたもの：</span>
+                      {e.r.answer.changed.map((id) => (
+                        <button key={id} type="button" className="thread-tag" onClick={() => jump(id)}>
+                          {idTitle(view, id) ?? id}
+                        </button>
+                      ))}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="small muted ai-wait">{aiDoing(active, 'AI が作業中', '依頼に応える')}</p>
+              )}
+            </li>
+          ),
+        )}
+      </ol>
+      {live ? (
+        <form
+          className="ai-form"
+          aria-label="AI に頼む"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <label className="field ai-field">
+            <span className="sr-only">{asMemo ? 'メモ' : 'AI に頼むこと'}</span>
+            <textarea
+              ref={area}
+              rows={3}
+              placeholder={asMemo ? 'メモを書く（頼みごとにはしない）' : '頼むことを書く（⌘Enter で送る）'}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={onKeyDown}
+            />
+          </label>
+          <div className="ai-foot">
+            {all ? null : (
+              <label className="ai-memo">
+                <input type="checkbox" checked={memo} onChange={(e) => setMemo(e.target.checked)} />
+                メモとして残す
+              </label>
+            )}
+            <button type="submit" className="btn second compact" disabled={busy || !text.trim()} aria-busy={busy}>
+              {asMemo ? 'メモする' : '頼む'}
+            </button>
+          </div>
+          {all || !issue ? null : (
+            <div className="ai-presets">
+              {PRESETS.map((p) => (
+                <button key={p} type="button" className="chip" onClick={() => setText(p)}>
+                  {p}
+                </button>
+              ))}
+              <ConclusionAsk issue={issue} />
+            </div>
+          )}
+        </form>
+      ) : null}
+    </aside>
+  );
+}
+
+/** 定型の頼み「結論の案を頼む」（`request_conclusion`。案が出ている・確定・頼んだあとは出さない） */
+function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
+  const { busy, run } = useRun();
+  const c = issue.conclusion;
+  if (c && c.state !== 'rejected') return null;
+  if (issue.wantConclusion)
+    return <span className="small muted">結論の案を頼みました（{formatDay(issue.wantConclusion)}）</span>;
+  return (
+    <button
+      type="button"
+      className="chip"
+      disabled={busy}
+      aria-busy={busy}
+      onClick={() => void run({ op: 'request_conclusion', issue: issue.id })}
+    >
+      結論の案を頼む
+    </button>
+  );
+}

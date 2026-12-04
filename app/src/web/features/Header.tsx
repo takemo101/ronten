@@ -1,6 +1,6 @@
-// ヘッダ：案件名・画面（いま・論点・決まったこと）・AI の状態の印・使い方・色のモード・ベル（AI のメッセージと最近の変化）。
-// ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
-import { Bell, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
+// ヘッダ：案件名・画面（いま・論点・決まったこと）・AI に頼む（どのページでも。対象は全体）・AI の状態の印・使い方・色のモード・
+// ベル（AI のメッセージと最近の変化）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
+import { Bell, Bot, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { useLive, useRonten, useRontenStore } from '../context';
@@ -38,6 +38,18 @@ export function Header({ view }: { readonly view: View }) {
         ))}
       </nav>
       <div className="hd-tools">
+        {live ? (
+          <button
+            type="button"
+            className="btn quiet compact hd-ai"
+            title="AI に頼む（全体）"
+            aria-label="AI に頼む（全体）"
+            onClick={() => store.getState().openAi({ all: true })}
+          >
+            <Bot className="ic-s" aria-hidden="true" />
+            <span className="hd-ai-label">AI に頼む</span>
+          </button>
+        ) : null}
         {live ? (
           <AiStatus view={view} />
         ) : (
