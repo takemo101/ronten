@@ -206,7 +206,8 @@
   .shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
   .scroll { position: relative; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--s-8) var(--s-6) var(--s-12); scroll-behavior: smooth; }
-  .page { display: grid; gap: var(--s-10); max-width: var(--measure); margin: 0 auto; animation: appear var(--t) var(--ease) backwards; }
+  /* 列は minmax(0, 1fr)：中身の最小幅（折り返さないボタンなど）でページを画面より広げない */
+  .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-10); max-width: var(--measure); margin: 0 auto; animation: appear var(--t) var(--ease) backwards; }
   .page-head { display: grid; gap: var(--s-1); }
   .page-title { font-size: var(--fs-lead); }
   .part-h { font-size: var(--fs-note); font-weight: 600; color: var(--ink-2); margin-bottom: var(--s-2); }
@@ -243,7 +244,8 @@
   .home { gap: var(--s-8); }
   .intro { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4); border-radius: var(--r-m); background: var(--sunken); font-size: var(--fs-note); }
   .home-counts { margin-bottom: calc(-1 * var(--s-5)); font-size: var(--fs-note); color: var(--ink-2); }
-  .card { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-6); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); justify-items: start; min-width: 0; padding: var(--s-6); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+  .card > * { max-width: 100%; }
   .card > .clamp, .card > .ai-note, .card > .fold { justify-self: stretch; }
   .card-over { font-size: var(--fs-note); color: var(--ink-2); }
   .card-lead { font-size: var(--fs-lead); font-weight: 600; line-height: 1.45; letter-spacing: 0.01em; }
@@ -377,7 +379,7 @@
   .conclusion-text { font-weight: 600; }
   .risk-list { margin: 0; padding-left: 1.2em; list-style: disc; }
   /* 質問の札：見た目は小さな pill、押せる範囲は上下に広げて 32px */
-  .thread-tag { position: relative; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-2); font-size: var(--fs-cap); line-height: 1.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thread-tag { position: relative; min-width: 0; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-2); font-size: var(--fs-cap); line-height: 1.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .thread-tag::after { content: ""; position: absolute; inset: -4px 0; }
   .thread-tag:hover { color: var(--ink); border-color: var(--ink-3); }
   .thread-tag[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
@@ -392,6 +394,8 @@
   .drafts { display: grid; gap: var(--s-2); min-width: 0; margin: 0; padding: 0; border: 0; }
   .draft-points { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
   .draft-point { display: flex; align-items: flex-start; gap: var(--s-2); }
+  /* 行の右の「直す」は縮めない（縮めるのは文のほう。狭い幅で 1 字ずつ折れないように） */
+  .draft-point > .btn { flex: none; white-space: nowrap; }
   .draft-check { display: flex; flex: 1 1 auto; align-items: flex-start; gap: var(--s-2); min-width: 0; cursor: pointer; }
   .draft-check input { flex: none; width: 18px; height: 18px; margin-top: 0.45em; accent-color: var(--accent); }
   .draft-point > .sub-form { flex: 1 1 auto; margin-top: 0; }
@@ -577,6 +581,9 @@
     .ai-label { min-width: 0; }
     .word-list > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .composer-hint { display: none; }
+    /* 狭い幅：長いボタンの文は折り返す（カードの外へ出さない）。ルームの頭は題を縮めて、だれの番と「詳しく」を残す */
+    .btn { white-space: normal; }
+    .room-title { flex: 1 1 0; min-width: 0; max-width: none; }
   }
 }
 

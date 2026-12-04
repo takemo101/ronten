@@ -216,7 +216,7 @@ export interface View {
   /** AI がいま画面を待っているか（エージェントが `pull --wait` 中）。true なら、画面で決めたことはすぐ AI に届き、AI が続ける */
   readonly ai: { readonly live: boolean };
   /**
-   * 相手に出す質問（確認先ごと。承認済みの質問の案だけ。中身は export と同じ）。
+   * 相手に出す下書き（確認先ごと。承認済みの質問の案と OK 済みの文。中身は export と同じ）。
    * items・letters は、その確認先の mark_sent で送る 1 点の質問の ID と、文の ID（送り済みを戻す op を作るため）
    */
   readonly outbox: readonly {

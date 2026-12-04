@@ -138,7 +138,7 @@ export async function pull(root: string, args: Args, ctx: CliContext): Promise<O
     return r.value ? { ok: true, status: 'new', ...r.value } : { ok: true, status: 'none' };
   }
   const deadline = Date.now() + wait.value * 1000;
-  // 待っている間だけ、画面に「AI とつながっています」と出す
+  // 待っている間だけ、画面に「AI 待機中」と出す
   markAiWaiting(root, ctx.pid);
   try {
     for (;;) {

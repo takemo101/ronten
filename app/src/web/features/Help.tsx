@@ -36,7 +36,8 @@ export function HelpDialog({ onClose }: { readonly onClose: () => void }) {
         <p>
           「いま」のカードに、次にすることが 1
           つ出ます。そのボタンを押すか、ルームで質問や結論をボタンで決めます。相手の返事・追加で聞くこと・AI
-          に聞きたいことは、ルームの下の欄に書きます。送り済みにしたあと 5 秒は「元に戻す」で戻せます。
+          に聞きたいことは、ルームの下の欄に書きます。送り済みにしたあとと、結論を確定したあとの 5
+          秒は「元に戻す」で戻せます。確定した結論は、あとから「確定を取り消す」もできます。
         </p>
       </section>
       <section className="help-part" aria-labelledby="help-say">

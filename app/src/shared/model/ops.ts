@@ -162,7 +162,6 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     party: z.string().nullable(),
     chosen: z.array(itemIdSchema).min(1),
   }),
-  z.object({ op: z.literal('reject_draft'), item: itemIdSchema, reason: z.string().optional() }),
   /**
    * 別案を頼む：まだ送っていない質問の案（1 点でも 1 通の何点かでも）について、「こうしてほしい」を添えて AI に書き直しを頼む。
    * 案は rejected（理由に note）になり、AI が digest の「書き直しを頼まれた質問の案」を見て書き直す

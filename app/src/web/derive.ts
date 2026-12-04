@@ -178,14 +178,21 @@ export function inThread(m: ViewMessage, item: string, letters: ReadonlySet<stri
  */
 export function roomProgress(issue: ViewIssue): string {
   const questions = issue.timeline.filter((m) => m.kind === 'question');
-  const count = (state: string) => questions.filter((q) => q.state === state).length;
+  const letters = issue.timeline.filter((m) => m.kind === 'letter');
+  const count = (state: string) =>
+    questions.filter((q) => q.state === state).length + letters.filter((l) => l.state === state).length;
   const awaiting = issue.items.filter(waitingReply).length;
+  // 案（質問・相手に出す文）を確かめる・OK したものを送る・AI が書く（質問・文）は、結論より先にすること
   const parts = [
     ['あなたの確認', count('proposed')],
     ['送る', count('approved')],
     ['返事待ち', awaiting],
     ['AI の深掘り', issue.counts.unexplored],
-    ['AI が質問を作る', questions.filter((q) => q.state === 'todo' && isPending(q.itemStatus)).length],
+    [
+      'AI が書く',
+      questions.filter((q) => q.state === 'todo' && isPending(q.itemStatus)).length +
+        letters.filter((l) => l.state === 'requested' || l.state === 'rejected').length,
+    ],
   ] as const;
   const shown = parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`);
   const c = issue.conclusion;

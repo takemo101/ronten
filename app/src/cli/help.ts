@@ -39,15 +39,15 @@ export const HELP = `ronten — 資料と相手との質疑から論点を洗い
   digest                               AI 向けの要約（Markdown）：あらすじ・AI の番・手当てが要る論点・タグ
   recall [--query Q] [--tag T]... [--issue I] [--limit N]
                                        近い論点とその結論を引く（ナレッジの検索）
-  pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI とつながっています」）
-  check                                整合の検査（参照の実在・ID・根拠の資料・派生元・前提・関連）
+  pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI 待機中」）
+  check                                整合の検査（参照の実在・ID・根拠の資料・派生元・前提・関連・相手に出す文）
   status                               件数（段階ごと・だれの番・深掘りしていない回答）と、動いているサーバー
   build [-o FILE]                      見るだけの単体 HTML（既定 .ronten/board.html）
   open [--no-open]                     画面のサーバーを裏で起動し、URL を返す
   stop                                 サーバーを止める
   serve                                サーバーを前で動かす（open が使う）
   export --party NAME [--format md|csv]
-                                       相手に出す質問の下書き（承認済みの質問の案だけ）
+                                       相手に出す下書き（承認済みの質問の案と、OK 済みの相手に出す文）
   knowledge --out DIR                  確定した結論を、1 論点 1 ファイルの Markdown に書き出す
 
   -h, --help                           この説明
