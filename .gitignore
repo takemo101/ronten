@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+app/.build/
+app/test-results/
+app/playwright-report/
+.ronten/
+*.log
+.mikan/
