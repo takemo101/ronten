@@ -155,7 +155,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await more
     .getByRole('textbox', { name: '追加で聞くこと' })
     .fill('部長が承認するのは、課長と課長代理がどちらも不在のときだけですか。');
-  await more.getByRole('button', { name: '質問をためる' }).click();
+  await more.getByRole('button', { name: '追加で聞く' }).click();
   await expect(room.getByRole('listitem', { name: '質問 K-0002' })).toContainText('未送');
 
   // 人：右の AI に頼む欄で、結論の案を頼む
@@ -212,7 +212,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   expect(fs.readFileSync(path.join(out, 'I-001.md'), 'utf8')).toContain('課長代理も不在なら部長が承認する');
 });
 
-test('狭い幅（320・390）でも、質問の案（3 点）のカードとルームが画面の右へはみ出さない。主ボタンは 1 つ', async ({
+test('狭い幅（320・390）でも、質問の案（3 件）のカードとルームが画面の右へはみ出さない。主ボタンは 1 つ', async ({
   page,
 }) => {
   const read = ronten<{ sources: { path: string; hash: string }[] }>(root, ['next']);
@@ -244,7 +244,7 @@ test('狭い幅（320・390）でも、質問の案（3 点）のカードとル
     await page.setViewportSize({ width, height: 780 });
     await page.goto(url);
     const card = page.getByRole('region', { name: 'いまやること' });
-    await expect(card).toContainText('発注元への質問の案（3 点）から、出すものを選ぶ');
+    await expect(card).toContainText('発注元への質問の案（3 件）から、出すものを選ぶ');
     await nothingCutOff(page);
     await card.getByRole('button', { name: 'ルームで見る' }).click();
     const room = page.getByRole('main', { name: '論点のルーム' });

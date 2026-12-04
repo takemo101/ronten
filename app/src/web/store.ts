@@ -19,6 +19,8 @@ export type Opened = { readonly kind: 'issue'; readonly id: string } | { readonl
 export interface Thinking {
   readonly after: number;
   readonly since: number;
+  /** AI に渡した受信箱の op が触った論点（この論点だけ「AI が作業中」にする） */
+  readonly issues: readonly string[];
 }
 
 /** AI の応答を待つ長さの上限（これを過ぎたら「考えています」を出さない。AI が途中で止まったときに出しっぱなしにしない） */
@@ -42,6 +44,8 @@ export interface RontenState {
   readonly knowledgeView: KnowledgeView;
   /** 図から論点・タグへ飛んだ（ブラウザの戻るで、図へ戻す） */
   readonly fromMap: boolean;
+  /** ルームをほかの画面（いま・決まったこと）から開いたとき、その画面（狭い幅のルームの ← で、そこへ戻す） */
+  readonly cameFrom: Page | null;
   /** ルームで開いている質問のスレッド（K-…）。null は全部閉じている */
   readonly thread: string | null;
   /** 色のモード（ライト・ダーク・システム） */
@@ -55,6 +59,8 @@ export interface RontenState {
   /** 受信箱が AI に渡り、AI の応答を待っている */
   readonly thinking: Thinking | null;
   readonly error: { readonly text: string; readonly from: 'poll' | 'op' } | null;
+  /** 画面のサーバーにつながらない（止まっている）。つながらない間は、決めるボタンを押せない */
+  readonly offline: boolean;
   /** 送っている op の数 */
   readonly pending: number;
   /** 押したあと少しのあいだ出す「元に戻す」（送り済みにした など。確認のダイアログの代わり） */
@@ -81,6 +87,7 @@ export interface RontenState {
   backToMap(): void;
   setKnowledgeView(view: KnowledgeView): void;
   openUnassigned(): void;
+  /** 狭い幅のルームの ←：開いた所（いま・決まったこと）へ。論点の一覧から開いたなら一覧へ */
   back(): void;
   setQuery(query: string): void;
   setRoomFilter(patch: Partial<RoomFilter>): void;
@@ -134,7 +141,9 @@ const toggle = (tags: readonly string[], tag: string): string[] =>
  * 受信箱が空になった（AI が pull した）ら待ち始め、AI の往復が届くか、AI がまた待ち始めた（ai.live）ら終わる。
  */
 export function nextThinking(prev: View | null, next: View, current: Thinking | null, now: number): Thinking | null {
-  if (prev && prev.inbox.count > 0 && next.inbox.count === 0) return { after: next.recent[0]?.n ?? 0, since: now };
+  if (prev && prev.inbox.count > 0 && next.inbox.count === 0) {
+    return { after: next.recent[0]?.n ?? 0, since: now, issues: prev.inbox.issues };
+  }
   if (!current) return null;
   const answered = next.recent.some((r) => r.by === 'ai' && r.n > current.after);
   if (answered || next.ai.live || now - current.since > THINKING_LIMIT_MS) return null;
@@ -204,7 +213,7 @@ export function createRontenStore(options: {
   const store = createStore<RontenState>()((set, get) => {
     const accept = (seq: number, reply: Reply, from: 'poll' | 'op'): boolean => {
       if (!reply.ok) {
-        set({ error: { text: reply.error, from } });
+        set({ error: { text: reply.error, from }, offline: reply.offline === true });
         return false;
       }
       if (seq < applied) return true;
@@ -213,6 +222,7 @@ export function createRontenStore(options: {
       const since = notice(reply.view);
       set({
         view: reply.view,
+        offline: false,
         thinking: nextThinking(prev, reply.view, thinking, now()),
         error: from === 'op' || error?.from === 'poll' ? null : error,
         ...(since === undefined ? {} : { since }),
@@ -235,6 +245,7 @@ export function createRontenStore(options: {
       knowledge: NO_KNOWLEDGE_FILTER,
       knowledgeView: knowledgeViewMemory?.recall() ?? 'list',
       fromMap: false,
+      cameFrom: null,
       thread: null,
       theme: themeMemory?.recall() ?? 'system',
       side: layoutMemory?.recall() ?? { width: null, hidden: false },
@@ -242,6 +253,7 @@ export function createRontenStore(options: {
       intro: firstVisit ? firstVisit.isFirst() : false,
       thinking: null,
       error: null,
+      offline: false,
       pending: 0,
       undo: null,
       ai: { open: false, all: false, item: null, focus: 0 },
@@ -274,11 +286,18 @@ export function createRontenStore(options: {
         if (project) resume?.rememberScroll(project, issue, top);
       },
 
-      go: (page) => set({ page, pane: 'list', fromMap: false }),
+      go: (page) => set({ page, pane: 'list', fromMap: false, cameFrom: null }),
       leaveMap: (to) =>
         set(
           to.kind === 'issue'
-            ? { page: 'issues', opened: { kind: 'issue', id: to.id }, pane: 'detail', thread: null, fromMap: true }
+            ? {
+                page: 'issues',
+                opened: { kind: 'issue', id: to.id },
+                pane: 'detail',
+                thread: null,
+                fromMap: true,
+                cameFrom: 'knowledge',
+              }
             : {
                 page: 'issues',
                 pane: 'list',
@@ -301,11 +320,22 @@ export function createRontenStore(options: {
           opened: { kind: 'issue', id },
           pane: 'detail',
           thread: item,
+          cameFrom: s.page === 'issues' ? s.cameFrom : s.page,
           // 別の論点を開いたら、AI に頼む欄の対象はその論点に戻す
           ai: s.opened?.kind === 'issue' && s.opened.id === id ? s.ai : { ...s.ai, all: false, item: null },
         })),
-      openUnassigned: () => set({ page: 'issues', opened: { kind: 'unassigned' }, pane: 'detail', thread: null }),
-      back: () => set({ pane: 'list' }),
+      openUnassigned: () =>
+        set((s) => ({
+          page: 'issues',
+          opened: { kind: 'unassigned' },
+          pane: 'detail',
+          thread: null,
+          cameFrom: s.page === 'issues' ? s.cameFrom : s.page,
+        })),
+      back: () =>
+        set((s) =>
+          s.cameFrom ? { page: s.cameFrom, pane: 'list', cameFrom: null } : { pane: 'list', cameFrom: null },
+        ),
       setQuery: (query) => set({ query }),
       setRoomFilter: (patch) => set((s) => ({ roomFilter: { ...s.roomFilter, ...patch } })),
       toggleRoomTag: (tag) => set((s) => ({ roomFilter: { ...s.roomFilter, tags: toggle(s.roomFilter.tags, tag) } })),

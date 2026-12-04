@@ -4,26 +4,44 @@
 import { questionLine } from '../shared/export';
 import { ISSUE_ID, ITEM_ID, type ItemId, type LetterId } from '../shared/ids';
 import { clip } from '../shared/labels';
-import type { HumanOp, LetterState, Turn, View, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
+import type { HumanOp, LetterState, Turn, View, ViewIssue, ViewItem, ViewMessage, ViewTodo } from '../shared/model';
 import { isKnowledgePhase } from '../shared/progress';
 import { isAwaiting, isPending } from '../shared/sending';
 import { tagKey } from '../shared/tags';
+import { plainOf } from './markdown';
 
 // ---------- 画面の言葉 ----------
 
 const TURN_TEXT: Readonly<Record<Turn, string>> = {
   you: 'あなたの番',
   ai: 'AI の番',
-  them: '相手待ち',
+  them: '返事待ち',
   none: 'やることなし',
 };
 
 /**
- * だれの番の表示（「あなたの番」「AI の番」「相手待ち」「やることなし」）。
- * AI の番は、AI が実際に動いている（`active`）ときだけ「AI が作業中」
+ * だれの番の表示（「あなたの番」「AI の番」「返事待ち」「やることなし」）。
+ * AI の番は、AI がその論点を実際に作業している（`working`）ときだけ「AI が作業中」
  */
-export const turnText = (turn: Turn, active: boolean): string =>
-  turn === 'ai' && active ? 'AI が作業中' : TURN_TEXT[turn];
+export const turnText = (turn: Turn, working: boolean): string =>
+  turn === 'ai' && working ? 'AI が作業中' : TURN_TEXT[turn];
+
+/**
+ * AI が作業しているか：受信箱を AI に渡して応答を待つ間（`thinking`）だけ。AI が画面を待っているだけでは作業中にしない。
+ * `issue` を渡すと、その論点（渡した受信箱が触った論点・答えていない依頼のある論点）か。null は、どれかを作業しているか
+ */
+export function aiWorkingOn(
+  view: View | null,
+  thinking: { readonly issues: readonly string[] } | null,
+  issue: string | null,
+): boolean {
+  if (!view || !thinking) return false;
+  if (issue === null) return true;
+  if (thinking.issues.includes(issue)) return true;
+  return view.requests.some(
+    (r) => r.answer === null && (r.issue === issue || (r.item !== null && issueOfId(view, r.item)?.issue === issue)),
+  );
+}
 
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 
@@ -137,7 +155,7 @@ export function turnCounts(view: View, query: string, filter: RoomFilter): Reado
 
 const SIDE_NAME: Readonly<Record<'me' | 'ai', string>> = { me: 'あなた', ai: 'AI' };
 
-/** やり取り 1 件の短い文（一覧の「最後のやり取り」に使う） */
+/** やり取り 1 件の短い文（一覧の「最後のやり取り」に使う）。AI が書く文は Markdown の記号を外す */
 export function messageLine(m: ViewMessage): string {
   switch (m.kind) {
     case 'question':
@@ -145,20 +163,27 @@ export function messageLine(m: ViewMessage): string {
     case 'reply':
       return `${m.from ?? '相手'}：${clip(m.text, 30)}`;
     case 'memo':
-      return `${SIDE_NAME[m.side]}：${clip(m.text, 30)}`;
+      return `${SIDE_NAME[m.side]}：${clip(plainOf(m.text), 30)}`;
     case 'decided':
-      return `決まった：${clip(m.text, 30)}`;
+      return `わかっていること：${clip(plainOf(m.text), 26)}`;
     case 'conclusion':
-      return `結論${m.state === 'approved' ? '（確定）' : m.state === 'proposed' ? 'の案' : '（却下）'}：${clip(m.text, 26)}`;
+      return `結論${m.state === 'approved' ? '（確定）' : m.state === 'proposed' ? 'の案' : '（却下）'}：${clip(plainOf(m.text), 26)}`;
     case 'request':
       return 'あなた：結論の案を頼んだ';
     case 'message':
-      return `AI：${clip(m.text, 30)}`;
+      return `AI：${clip(plainOf(m.text), 30)}`;
     case 'letter':
-      return `こちら（文）：${clip(m.text, 26)}`;
+      return m.state === 'requested' ? 'こちら（文）：AI が書いています' : `こちら（文）：${clip(m.text, 26)}`;
     case 'letter_reply':
       return `${m.from}：${clip(m.text, 30)}`;
   }
+}
+
+/** 一覧の 2 行目：最後のやり取り（削除した質問のやり取りは飛ばす） */
+export function lastLine(issue: ViewIssue): string | null {
+  const hidden = new Set(issue.items.flatMap((i) => (i.hidden ? [i.id] : [])));
+  const last = issue.timeline.findLast((m) => !((m.kind === 'question' || m.kind === 'reply') && hidden.has(m.item)));
+  return last ? messageLine(last) : null;
 }
 
 /** どの質問のやり取りか（札に出す ID。質問・返事だけ。文とその返事は、入れた質問ごとに inThread で見る） */
@@ -280,8 +305,8 @@ export const leftoverDrafts = (issue: ViewIssue, party: string | null, qs: reado
 
 /**
  * 質問のスレッドの状態：案（あなたが確かめる）・AI が書いている・未送・返事待ち・答えあり・やめた・社内で決める。
- * 相手に出す文（L-…）に入れた質問は、文の状態に従う：文の準備中（AI が文を書く）・文を確かめる・未送（文で送る）。
- * 文に入れた質問のカードには主ボタンを出さない（文のカードに主ボタンがある）
+ * 相手に出す文（L-…）に入れた質問は、文の状態に従う：AI が文を書く・文を確かめる・未送（文で送る）。札は質問の札と同じ語
+ * （文を書く・確かめるの間は「案」。文のことは添え書きで）。文に入れた質問のカードには主ボタンを出さない（文のカードに主ボタンがある）
  */
 export type ThreadStatus =
   | 'draft'
@@ -295,12 +320,13 @@ export type ThreadStatus =
   | 'dropped'
   | 'internal';
 
+/** 質問の状態の札（画面のどこでも、この語で言う） */
 export const THREAD_LABELS: Readonly<Record<ThreadStatus, string>> = {
   draft: '案',
   writing: '案',
   unsent: '未送',
-  letterWriting: '文の準備中',
-  letterCheck: '文を確かめる',
+  letterWriting: '案',
+  letterCheck: '案',
   letterUnsent: '未送',
   waiting: '返事待ち',
   answered: '答えあり',
@@ -330,10 +356,12 @@ export function threadStatus(item: ViewItem, letter: LetterState | null, interna
   if (item.letter !== null && letter !== null) {
     if (letter === 'sent') return 'waiting';
     if (letter === 'approved') return 'letterUnsent';
-    if (letter === 'proposed') return 'letterCheck';
+    // 別案を頼んだ前の版の文（rejected）も、このまま OK・直す・別案ができる（文を確かめる）
+    if (letter === 'proposed' || letter === 'rejected') return 'letterCheck';
     return 'letterWriting';
   }
-  if (item.draft?.state === 'proposed') return 'draft';
+  // 別案を頼んだ前の版の案（rejected）も、このまま OK できる案
+  if (item.draft?.state === 'proposed' || item.draft?.state === 'rejected') return 'draft';
   if (item.draft?.state === 'approved') return 'unsent';
   return 'writing';
 }
@@ -460,6 +488,8 @@ export function idTitle(view: View, id: string): string | null {
 // ---------- いま（ホーム） ----------
 
 export const SAY_CONTINUE = '続けて';
+/** 画面のサーバーが止まっているときに、エージェントに言うこと */
+export const SAY_OPEN = '論点ボードを開いて';
 
 /** 相手に送って、返事を待っている未決の質問（送った印があるか、状態が「返事待ち」） */
 const waitingReply = (item: ViewItem): boolean => isPending(item.status) && isAwaiting(item);
@@ -538,24 +568,48 @@ export const aiDoing = (active: boolean, doing: string, task: string): string =>
 
 /** いま押すべき 1 つ。状態から機械で作る（AI の文に頼らない） */
 export type HomeStep =
-  /** あなたの番の論点を開く */
-  | { readonly kind: 'room'; readonly issue: ViewIssue; readonly text: string }
-  /** 相手に出す質問を送る */
-  | { readonly kind: 'send'; readonly text: string }
+  /** あなたの番の論点を開く（`item` はその質問。カードの「ルームで見る」でそのカードを開く） */
+  | { readonly kind: 'room'; readonly issue: ViewIssue; readonly item: ItemId | null; readonly text: string }
+  /** 相手に出す質問を送る（相手ごと） */
+  | { readonly kind: 'send'; readonly party: string | null; readonly text: string }
   /** 遅れている返事を確かめる（催促するかは人が決める） */
   | { readonly kind: 'nudge'; readonly party: string; readonly replies: readonly LateReply[] }
+  /** まだ論点に入っていない質問で、あなたが決めること（社内で決める・聞く相手を決める） */
+  | { readonly kind: 'unassigned'; readonly text: string }
+  /** 提案中のルールを確かめる */
+  | { readonly kind: 'rule'; readonly text: string }
   /** エージェントに言う（say があればコピーできる）・待つ */
   | { readonly kind: 'say'; readonly text: string; readonly say: string | null };
 
-/** `thinking`：受信箱が AI に渡り、AI の応答を待っている */
+/** やること（todo）1 つを、いまのカードにする。保留の論点・見つからない論点は飛ばす */
+function todoStep(view: View, t: ViewTodo): HomeStep | null {
+  if (t.kind === 'rule') return { kind: 'rule', text: t.text };
+  if (t.kind === 'nudge') {
+    const late = lateReplies(view).find((g) => g.party === (t.party ?? '相手'));
+    return late ? { kind: 'nudge', party: late.party, replies: late.replies } : null;
+  }
+  if (t.issue === null) {
+    if (t.kind === 'send') {
+      // 送るものが無くなった相手（送り済みにした直後など）は飛ばす
+      return view.outbox.some((o) => o.party === t.party) ? { kind: 'send', party: t.party, text: t.text } : null;
+    }
+    return { kind: 'unassigned', text: t.text };
+  }
+  const issue = view.issues.find((i) => i.id === t.issue);
+  if (!issue || issue.status === 'parked') return null;
+  return { kind: 'room', issue, item: t.item, text: `「${issue.title}」：${issue.next}` };
+}
+
+/** `thinking`：受信箱が AI に渡り、AI の応答を待っている。カードは、やること（`view.todo`）の順の先頭 */
 export function homeStep(view: View, thinking: boolean): HomeStep {
-  const mine = view.issues.find((i) => i.turn === 'you');
-  if (mine) return { kind: 'room', issue: mine, text: `「${mine.title}」：${mine.next}` };
+  for (const t of view.todo) {
+    const step = todoStep(view, t);
+    if (step) return step;
+  }
+  const mine = view.issues.find((i) => i.turn === 'you' && i.status !== 'parked');
+  if (mine) return { kind: 'room', issue: mine, item: null, text: `「${mine.title}」：${mine.next}` };
   const out = view.outbox[0];
-  if (out)
-    return { kind: 'send', text: `${out.party}に出す質問が ${out.count} 件あります。コピーして送ってください。` };
-  const late = lateReplies(view)[0];
-  if (late) return { kind: 'nudge', party: late.party, replies: late.replies };
+  if (out) return { kind: 'send', party: out.party, text: `${out.party}に質問を ${out.count} 件送る` };
   if (view.inbox.count > 0) {
     return view.ai.live
       ? { kind: 'say', text: '決めたことを AI に届けています。少し待つと、AI が続けます。', say: null }
@@ -576,30 +630,33 @@ export function homeStep(view: View, thinking: boolean): HomeStep {
   const ai = view.issues.filter((i) => i.turn === 'ai');
   const first = ai[0];
   if (first) {
-    if (view.ai.live) return { kind: 'say', text: 'AI が進めています。少し待つと、ここに出ます。', say: null };
-    // AI は動いていない：何を頼んでいるかを出し、『続けて』で進めてもらう
+    // AI が画面を待っているだけ・止まっている：何を頼んでいるかを出す（止まっていれば『続けて』で進めてもらう）
     const more = ai.length > 1 ? `（ほか ${ai.length - 1} 件）` : '';
-    return {
-      kind: 'say',
-      text: `AI の番：「${first.title}」の${first.next}${more}。${AI_GO}。`,
-      say: SAY_CONTINUE,
-    };
+    return view.ai.live
+      ? { kind: 'say', text: `AI の番：「${first.title}」の${first.next}${more}。`, say: null }
+      : { kind: 'say', text: `AI の番：「${first.title}」の${first.next}${more}。${AI_GO}。`, say: SAY_CONTINUE };
   }
   if (view.issues.some((i) => i.turn === 'them')) {
     return {
       kind: 'say',
-      text: '相手の返事待ちです。返事が来たら、その論点で「相手の返事」に書いてください。',
+      text: '返事待ちです。返事が来たら、その質問のカードの「返事を貼る」で貼ってください（文で送ったものは、文のカードの「この文への返事を貼る」）。',
       say: null,
     };
   }
   return { kind: 'say', text: 'いま、することはありません。', say: null };
 }
 
-/** 「あなたの番 2・返事待ち 5・AI の番 2」（AI が動いているときは「AI が作業中 2」） */
-export function homeCounts(view: View, active: boolean): string {
+/**
+ * 「あなたの番 2・返事待ち 5 件・AI の番 2」。あなたの番・AI の番は論点の数（ルールの案もあなたの番に数える）、
+ * 返事待ちは質問の数（件）。AI がどれかの論点を作業しているときは「AI の番 2（作業中 1）」
+ */
+export function homeCounts(view: View, working: (issue: string) => boolean): string {
   const awaiting = awaitingByParty(view).reduce((n, g) => n + g.items.length, 0);
-  const turn = (t: Turn) => view.issues.filter((i) => i.turn === t).length;
-  return `あなたの番 ${turn('you')}・返事待ち ${awaiting}・${turnText('ai', active)} ${turn('ai')}`;
+  const turn = (t: Turn) => view.issues.filter((i) => i.turn === t);
+  const rules = view.todo.filter((t) => t.kind === 'rule').length;
+  const ai = turn('ai');
+  const busy = ai.filter((i) => working(i.id)).length;
+  return `あなたの番 ${turn('you').length + rules}・返事待ち ${awaiting} 件・AI の番 ${ai.length}${busy > 0 ? `（作業中 ${busy}）` : ''}`;
 }
 
 // ---------- タグ ----------

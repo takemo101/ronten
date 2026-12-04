@@ -9,7 +9,7 @@ import type { Page } from '../store';
 import { THEME_LABELS, THEMES } from '../theme';
 import { AiStatus } from './AiStatus';
 import { HelpDialog } from './Help';
-import { Dialog, LinkedText, Menu, PlainText } from './parts';
+import { AiText, Dialog, Menu, PlainText } from './parts';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'いま' },
@@ -148,7 +148,7 @@ function MessageBell({ view }: { readonly view: View }) {
                   {fresh.has(key(m)) ? <span className="new-mark">新しい</span> : null}
                   <span className="num">{formatAt(m.at)}</span>
                 </p>
-                <LinkedText view={view} text={m.text} onOpen={() => setOpen(false)} />
+                <AiText view={view} text={m.text} onOpen={() => setOpen(false)} />
                 {m.issue && view.issues.some((i) => i.id === m.issue) ? (
                   <button
                     type="button"

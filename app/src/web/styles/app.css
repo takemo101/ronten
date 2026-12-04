@@ -234,6 +234,10 @@
   .ai-state[data-kind="waiting"] .ai-mark { border-color: var(--ink); background: var(--ink); transform: scale(0.75); }
   .ai-state[data-kind="busy"] .ai-mark { border-color: var(--ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
   .ai-count { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: var(--fs-cap); font-weight: 600; line-height: 18px; text-align: center; color: var(--paper); background: var(--ink); }
+  .ai-count-wrap { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .ai-count-label { font-size: var(--fs-cap); color: var(--ink-2); }
+  .ai-state[data-kind="down"] { color: var(--warn); }
+  .ai-state[data-kind="down"] .ai-mark { border-color: var(--warn); }
   .ai-pop { position: absolute; top: calc(100% + var(--s-1)); right: 0; z-index: 20; display: grid; gap: var(--s-2); justify-items: start; width: min(360px, calc(100vw - 2 * var(--s-3))); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--fs-note); white-space: normal; animation: appear var(--t) var(--ease) backwards; }
   .ai-pop-head { font-size: var(--fs-body); font-weight: 600; }
   .ai-pop .fold { margin: 0; }
@@ -474,6 +478,7 @@
   .ai-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
   .ai-wait, .ai-empty { padding: 0 var(--s-1); }
   .ai-form { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); border-top: 1px solid var(--line); }
+  .ai-form > .btn, .ai-form > .small { justify-self: start; }
   .ai-field textarea { field-sizing: content; min-height: calc(3lh + 2 * var(--s-2) + 2px); max-height: 30dvh; resize: none; overflow-y: auto; font-size: var(--fs-note); }
   .ai-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); }
   .ai-memo { display: inline-flex; align-items: center; gap: var(--s-1); margin-right: auto; font-size: var(--fs-note); color: var(--ink-2); cursor: pointer; }
@@ -493,7 +498,44 @@
   @media (max-width: 1099px) {
     /* 下の 1 行がすぐ下にあるので、一覧の下の余白は控えめに */
     .room-main { padding-bottom: var(--s-6); }
+    /* ルームでは、AI に頼む入口は下の 1 行だけ（ヘッダの「AI に頼む」と 2 つにしない。全体へは欄の選ぶ欄で） */
+    .shell[data-room][data-pane="detail"] .hd-ai { display: none; }
   }
+
+  /* ---------- Markdown（AI が書く文：結論・わかっていること・答え・メッセージ・メモ・概要。RichText） ----------
+     見出しは画面の中の小さめの見出し。余白は詰め、字は周りの文と同じ大きさ。色はトークンだけ */
+  .md { min-width: 0; overflow-wrap: anywhere; }
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md :is(p, ul, ol, pre, blockquote, .md-table, hr) { margin: 0.5em 0; }
+  .md :is(h4, h5, h6) { margin: 0.9em 0 0.3em; font-weight: 600; line-height: 1.5; }
+  .md h4 { font-size: 1.06em; }
+  .md h5 { font-size: 1em; }
+  .md h6 { font-size: 0.94em; color: var(--ink-2); }
+  .md :is(ul, ol) { padding-left: 1.4em; }
+  .md ul { list-style: disc; }
+  .md ol { list-style: decimal; }
+  .md li + li { margin-top: 0.2em; }
+  .md li > :is(ul, ol) { margin: 0.2em 0; }
+  .md li.md-task { list-style: none; margin-left: -1.4em; }
+  .md .md-check { width: 1em; height: 1em; margin: 0 0.45em 0 0; vertical-align: -0.12em; accent-color: var(--accent); }
+  .md li.md-task[data-done] { color: var(--ink-2); }
+  .md code { padding: 0.05em 0.35em; border-radius: var(--r-s); background: var(--sunken); }
+  .md .md-code { padding: var(--s-2) var(--s-3); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--sunken); font: 0.88em/1.6 var(--mono); white-space: pre; }
+  .md .md-code code { padding: 0; background: none; font-size: inherit; }
+  .md blockquote { padding-left: var(--s-3); border-left: 3px solid var(--line-strong); color: var(--ink-2); }
+  .md .md-alert { padding: var(--s-2) var(--s-3); border-left-color: var(--accent); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--surface); color: var(--ink); }
+  .md .md-alert:is([data-alert="warning"], [data-alert="caution"]) { border-left-color: var(--warn); }
+  .md .md-alert-title { margin: 0 0 0.2em; font-size: var(--fs-note); font-weight: 600; color: var(--accent-ink); }
+  .md .md-alert:is([data-alert="warning"], [data-alert="caution"]) .md-alert-title { color: var(--warn); }
+  .md .md-table { max-width: 100%; overflow-x: auto; }
+  .md table { border-collapse: collapse; font-size: 0.94em; }
+  .md :is(th, td) { padding: var(--s-1) var(--s-2); border: 1px solid var(--line); vertical-align: top; text-align: left; }
+  .md th { background: var(--sunken); font-weight: 600; }
+  .md hr { border: 0; border-top: 1px solid var(--line); }
+  .md a { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+  .md .md-img, .md .md-raw { color: var(--ink-2); }
+  .md .md-raw { white-space: pre-wrap; font-family: var(--mono); font-size: 0.9em; }
 
   /* ---------- 決まったこと ---------- */
   .settled-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
@@ -634,9 +676,9 @@
     .shell[data-page="issues"][data-pane="detail"] .hd-title,
     .shell[data-page="issues"][data-pane="detail"] .hd-nav { display: none; }
     .shell[data-page="issues"][data-pane="detail"] .hd { grid-template-areas: "title tools"; }
-    .hd-note-text, .hd-ai-label { display: none; }
-    /* 次の一手は「詳しく」の概要に（ヘッダ＋頭を 120px 以内に、1 行で） */
-    .room-next, .room-edit-btn { display: none; }
+    .hd-note-text, .hd-ai-label, .ai-count-label { display: none; }
+    /* 次の一手は「詳しく」の概要に（ヘッダ＋頭を 120px 以内に、1 行で）。「直す」は鉛筆の印だけで残す（ほかに入口が無い） */
+    .room-next, .room-edit-label { display: none; }
     .room-title { font-size: var(--fs-body); }
     .dlg[data-variant="sheet"] { width: 100vw; }
     .line-title { max-width: 50%; }

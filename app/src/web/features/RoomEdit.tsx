@@ -4,11 +4,10 @@
 // まだ論点に入っていない質問（未分類）の画面も、ここ。
 import { Tags, X } from 'lucide-react';
 import { type KeyboardEvent, useId, useState } from 'react';
-import { clip, LINK_LABELS } from '../../shared/labels';
+import { clip, LINK_LABELS, STATUS_LABELS } from '../../shared/labels';
 import {
   type HumanOp,
   ITEM_STATUSES,
-  type ItemStatus,
   LINK_TYPES,
   type LinkType,
   type View,
@@ -21,16 +20,11 @@ import { useLive, useRonten, useRontenStore } from '../context';
 import { addTags, formatAt, partyChoices, roomProgress } from '../derive';
 import { ConclusionForm } from './Decide';
 import { Dialog, EvidenceFold, IssueJump, PlainText, TagEditor, TagList, TurnMark, useField, useRun } from './parts';
+import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
 
-/** 画面の言葉の状態（質問・返事） */
-const ITEM_STATUS_TEXT: Readonly<Record<ItemStatus, string>> = {
-  open: 'まだ聞いていない',
-  asking: '返事待ち',
-  answered: '返事あり',
-  resolved: '決着',
-  dropped: '取り下げ',
-};
+/** 画面の言葉の状態（質問）。質問の札と同じ語（shared の STATUS_LABELS：案・返事待ち・答えあり・決着・やめた） */
+const ITEM_STATUS_TEXT = STATUS_LABELS;
 
 /** 右のシート：詳しく（概要・経緯・根拠・関係をまとめて 1 つ）か、直す */
 export type SheetTab = 'about' | 'edit';
@@ -89,7 +83,7 @@ function About({ issue }: { readonly issue: ViewIssue }) {
       <div>
         <dt>だれの番</dt>
         <dd>
-          <TurnMark turn={issue.turn} />
+          <TurnMark turn={issue.turn} issue={issue.id} />
         </dd>
       </div>
       <div>
@@ -103,13 +97,17 @@ function About({ issue }: { readonly issue: ViewIssue }) {
       {issue.gist ? (
         <div>
           <dt>ひとこと</dt>
-          <dd className="pre">{issue.gist}</dd>
+          <dd>
+            <RichText text={issue.gist} />
+          </dd>
         </div>
       ) : null}
       {issue.conclusion?.state === 'approved' ? (
         <div>
           <dt>結論（確定）</dt>
-          <dd className="pre">{issue.conclusion.text}</dd>
+          <dd>
+            <RichText text={issue.conclusion.text} />
+          </dd>
         </div>
       ) : null}
       {issue.due ? (
@@ -205,7 +203,7 @@ function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View 
                   <summary aria-label={`${item.id} を直す`}>
                     <span className="edit-q-title">{clip(item.text, 28)}</span>
                     <span className="edit-q-meta">
-                      {ITEM_STATUS_TEXT[item.status]}・{item.party ?? '相手は未定'}
+                      {ITEM_STATUS_TEXT[item.status]}・{item.party ?? '聞く相手は未定'}
                     </span>
                   </summary>
                   <QuestionEdit item={item} view={view} />
@@ -380,10 +378,10 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
         </label>
         <div className="actions">
           <button type="submit" className="btn primary" disabled={busy} aria-busy={busy}>
-            結論を取り消す
+            確定を取り消す
           </button>
           <button type="button" className="btn quiet" onClick={() => setMode('menu')}>
-            戻る
+            閉じる
           </button>
         </div>
       </form>
@@ -396,7 +394,7 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
       </button>
       {c?.state === 'approved' ? (
         <button type="button" className="btn quiet" onClick={() => setMode('revoke')}>
-          結論を取り消す…
+          確定を取り消す
         </button>
       ) : null}
     </div>

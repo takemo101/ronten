@@ -59,7 +59,7 @@ function TagRow({ name, issues, items }: { readonly name: string; readonly issue
             変える
           </button>
           <button type="button" className="btn quiet" onClick={() => setEditing(false)}>
-            戻る
+            閉じる
           </button>
         </form>
       ) : null}
