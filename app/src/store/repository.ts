@@ -12,6 +12,8 @@ import {
   ok,
   type Result,
   type RoundRecord,
+  requestId,
+  retiredOpSchema,
   STATE_VERSION,
   type State,
   stateSchema,
@@ -77,24 +79,66 @@ function upgradeFrom2(s: JsonObject): JsonObject {
 }
 
 /**
- * 読んだ状態（JSON）を今の版（STATE_VERSION）の形にして parse する。版 1 は移行を作らず、作り直しを促す（判断 14）。
- * 往復の記録（rounds/）の op は、その時の op の形で読む。op を消す・改名するときは、記録の移行もここに足す
+ * 版 3 → 4：メモの問い（`kind: 'ask'`）は依頼（Q-…）に、その答え（`kind: 'answer'`）は依頼の答えに移し、
+ * 覚え書き（`note`）だけをメモに残す。質問に「削除した」（`hidden`）を足す
+ */
+function upgradeFrom3(s: JsonObject): JsonObject {
+  if (isObject(s.seq)) fill(s.seq, { request: 0 });
+  const requests: JsonObject = {};
+  for (const item of objectsIn(s.items)) fill(item, { hidden: false });
+  const asks: { issue: unknown; memo: JsonObject; answer: JsonObject | undefined }[] = [];
+  for (const issue of objectsIn(s.issues)) {
+    const memos = objectsIn(issue.memos);
+    for (const memo of memos)
+      if (memo.kind === 'ask')
+        asks.push({ issue: issue.id, memo, answer: memos.find((m) => m.kind === 'answer' && m.replyTo === memo.id) });
+    issue.memos = memos.filter((m) => m.kind === 'note').map((m) => ({ id: m.id, at: m.at, text: m.text }));
+  }
+  // 番号は問いを書いた順
+  asks.sort(
+    (a, b) => String(a.memo.at).localeCompare(String(b.memo.at)) || String(a.memo.id).localeCompare(String(b.memo.id)),
+  );
+  let n = 0;
+  for (const { issue, memo, answer } of asks) {
+    n += 1;
+    const id = requestId(n);
+    requests[id] = {
+      id,
+      issue,
+      item: null,
+      text: memo.text,
+      at: memo.at,
+      answer: answer ? { text: answer.text, at: answer.at, changed: [] } : null,
+    };
+  }
+  if (isObject(s.seq)) s.seq.request = n;
+  s.requests = requests;
+  // 版 2 からの受信箱のメモの問いは、もうメモではないので、ここで文を作る（ほかの op の文は parse のあとに作る）
+  for (const entry of objectsIn(s.inbox))
+    if (entry.change === '' && isObject(entry.op) && entry.op.op === 'memo' && entry.op.ask === true)
+      entry.change = `${String(entry.op.issue)}で AI に聞いた：「${String(entry.op.text)}」`;
+  s.version = 4;
+  return s;
+}
+
+/**
+ * 読んだ状態（JSON）を今の版（STATE_VERSION）の形にして parse する。前の版は 1 版ずつ上げる。
+ * 版 1 は移行を作らず、作り直しを促す（判断 14）。
+ * 往復の記録（rounds/）の op は、その時の op の形で読む。op を消す・改名するときは、記録の読み方もここに足す（`retiredOpSchema`）
  */
 export function upgradeState(raw: unknown): Result<State, string> {
   const version = isObject(raw) ? raw.version : undefined;
-  if (isObject(raw) && version === 2) {
-    const parsed = parseWith(stateSchema, upgradeFrom2(raw), 'state.json');
-    if (!parsed.ok) return parsed;
-    // 版 2 は受信箱の文を pull のときに作っていた。同じく、今の状態で作る
-    const state = parsed.value;
-    for (const entry of state.inbox) entry.change = describeHumanOp(state, entry.op, entry.at);
-    return ok(state);
-  }
-  if (version !== STATE_VERSION)
+  if (!isObject(raw) || (version !== 2 && version !== 3 && version !== STATE_VERSION))
     return fail(
       `state.json の形が古い（version ${String(version)}）。ronten ${STATE_VERSION} の形ではありません。.ronten/state.json と .ronten/rounds/ を消して作り直してください`,
     );
-  return parseWith(stateSchema, raw, 'state.json');
+  const json = version === 2 ? upgradeFrom3(upgradeFrom2(raw)) : version === 3 ? upgradeFrom3(raw) : raw;
+  const parsed = parseWith(stateSchema, json, 'state.json');
+  if (!parsed.ok || version !== 2) return parsed;
+  // 版 2 は受信箱の文を pull のときに作っていた。同じく、今の状態で作る
+  const state = parsed.value;
+  for (const entry of state.inbox) if (entry.change === '') entry.change = describeHumanOp(state, entry.op, entry.at);
+  return ok(state);
 }
 
 export function saveState(root: string, state: State): void {
@@ -116,7 +160,7 @@ const roundSchema = z.object({
   n: z.number().int().min(1),
   by: z.enum(['ai', 'human']),
   at: z.string(),
-  ops: z.array(z.union([aiOpSchema, humanOpSchema])),
+  ops: z.array(z.union([aiOpSchema, humanOpSchema, retiredOpSchema])),
   message: z.string().nullable(),
   changes: z.array(z.string()),
 });

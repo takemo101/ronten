@@ -9,9 +9,10 @@ import { issueAiSteps, issueHumanSteps } from './ops/issue';
 import { itemAiSteps, itemHumanSteps } from './ops/item';
 import { letterAiSteps, letterHumanSteps } from './ops/letter';
 import { linkAiSteps, linkHumanSteps } from './ops/link';
-import { memoAiSteps, memoHumanSteps } from './ops/memo';
+import { memoHumanSteps } from './ops/memo';
 import { projectAiSteps, projectHumanSteps } from './ops/project';
 import { mustIssue } from './ops/refs';
+import { requestAiSteps, requestHumanSteps } from './ops/request';
 import { ruleAiSteps, ruleHumanSteps } from './ops/rule';
 import type { AiRun, AiSteps, HumanStep, HumanSteps, Step } from './ops/run';
 import { tagHumanSteps } from './ops/tag';
@@ -24,7 +25,7 @@ const aiSteps: AiSteps = {
   ...answerAiSteps,
   ...conclusionAiSteps,
   ...linkAiSteps,
-  ...memoAiSteps,
+  ...requestAiSteps,
   ...ruleAiSteps,
   ...projectAiSteps,
   ...letterAiSteps,
@@ -38,6 +39,7 @@ const humanSteps: HumanSteps = {
   ...answerHumanSteps,
   ...linkHumanSteps,
   ...memoHumanSteps,
+  ...requestHumanSteps,
   ...ruleHumanSteps,
   ...projectHumanSteps,
   ...letterHumanSteps,

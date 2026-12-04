@@ -3,7 +3,6 @@
 import { answerIndex, itemsOf, unexploredAnswers } from './answers';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
-import { unansweredAsks } from './memos';
 import {
   AI_FLAGS,
   AUTO_FLAGS,
@@ -20,6 +19,7 @@ import {
 } from './model';
 import { DATA_NOTICE } from './notice';
 import { autoFlagsOf, itemAutoFlags, type Progress, progressOf } from './progress';
+import { openRequests } from './requests';
 import { countSources } from './sources';
 import { countTags } from './tags';
 import { textLines } from './virtual';
@@ -120,7 +120,26 @@ export function buildDigest(state: State, config: Config, opts: DigestOptions): 
   );
 
   // 7. AI の番
-  out.push('## AI の番', '', '### 未読の取り込み（next --path intake:T-… で読み、record_answer で振り分ける）', '');
+  out.push(
+    '## AI の番',
+    '',
+    '### 人からの依頼（最優先。頼まれたことを論点に対して行い、answer_request で何を変えたかを返す。決める操作（確定・取り下げ・保留・ルールの承認）は人だけ）',
+    '',
+  );
+  out.push(
+    ...list(
+      openRequests(state).map((r) => {
+        const item = r.item === null ? undefined : state.items[r.item];
+        const issue = r.issue === null ? undefined : state.issues[r.issue];
+        const target = [
+          issue ? issueLabel(issue) : r.item === null ? '案件の全体' : '未分類',
+          ...(item ? [`${item.id}「${clip(item.text, 60)}」`] : []),
+        ].join('・');
+        return `- ${r.id}（${target}）：「${clip(r.text, 300)}」`;
+      }),
+    ),
+  );
+  out.push('', '### 未読の取り込み（next --path intake:T-… で読み、record_answer で振り分ける）', '');
   out.push(
     ...list(
       unreadIntakes.map((i) => {
@@ -141,14 +160,6 @@ export function buildDigest(state: State, config: Config, opts: DigestOptions): 
         const where = item?.issue ? `・${item.issue}` : '・未分類';
         return `- ${a.id}（${a.item}「${clip(item?.text ?? '', 40)}」への回答${where}${a.from ? `・${a.from}` : ''}）：「${clip(a.text, 200)}」`;
       }),
-    ),
-  );
-  out.push('', '### 答えていないメモの問い（reply_memo）', '');
-  out.push(
-    ...list(
-      issues.flatMap(({ issue }) =>
-        unansweredAsks(issue.memos).map((m) => `- ${m.id}（${issueLabel(issue)}）：「${clip(m.text, 200)}」`),
-      ),
     ),
   );
   out.push('', '### 見直し・結論待ちの論点', '');

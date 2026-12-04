@@ -3,8 +3,8 @@
 
 import { itemsOf } from './answers';
 import { byId, type ItemId } from './ids';
-import { unansweredAsks } from './memos';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
+import { openRequests } from './requests';
 import { isAwaiting, isOutside, isPending, isUnsent } from './sending';
 
 export interface Progress {
@@ -102,11 +102,13 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   const at = (turn: Turn, next: string): Progress => ({ phase, turn, next, reviewReasons });
 
   if (issue.status === 'parked') return at('none', '保留中');
+  // 人が画面で頼んだこと（依頼）は、AI の番の最優先（人が待っている）
+  const requests = openRequests(state, issue.id).length;
+  if (requests) return at('ai', `依頼に応える（${requests} 件）`);
   if (issue.conclusion?.state === 'proposed') return at('you', '結論の案を確かめる');
   if (phase === 'review') return at('ai', '結論を見直す');
   // 人が「結論を出して」と頼んだ：質問が残っていても、今ある情報で案を出す
   if (issue.wantConclusion !== null) return at('ai', '結論の案を出す（頼まれた）');
-  if (unansweredAsks(issue.memos).length) return at('ai', 'メモの問いに答える');
   const pending = parts.items.filter((i) => isPending(i.status));
   const drafts = pending.filter((i) => i.draft?.state === 'proposed').length;
   if (drafts) return at('you', `質問の案を確かめる（${drafts} 件）`);

@@ -1,6 +1,6 @@
 // 状態（.ronten/state.json）の形と、往復の記録。版を上げたら移行は store/repository.ts の upgradeState に足す。
 import { z } from 'zod';
-import { type AiOp, type HumanOp, humanOpSchema } from './ops';
+import { type AiOp, type HumanOp, humanOpSchema, type RetiredOp } from './ops';
 import {
   type Actor,
   AI_FLAGS,
@@ -16,9 +16,9 @@ import {
   LINK_TYPES,
   letterIdSchema,
   linesSchema,
-  MEMO_KINDS,
   memoIdSchema,
   RULE_STATUSES,
+  requestIdSchema,
   ruleIdSchema,
   SOURCE_KINDS,
   SOURCE_ROLES,
@@ -74,6 +74,8 @@ export const itemSchema = z.object({
   askedAt: z.string().nullable(),
   /** 相手に出す文（L-…）に入れた質問。送る・送ったは、その文の単位でする */
   letter: letterIdSchema.nullable(),
+  /** 人が「削除」した質問（一覧から隠す。記録は消さない＝設計原則 D） */
+  hidden: z.boolean(),
   created: z.string(),
   updated: z.string(),
 });
@@ -165,17 +167,27 @@ export const linkSchema = z.object({
 });
 export type Link = z.infer<typeof linkSchema>;
 
+/** 人の覚え書き（AI への頼みは「依頼」。`requestSchema`） */
 export const memoSchema = z.object({
   id: memoIdSchema,
   at: z.string(),
-  by: z.enum(['ai', 'human']),
-  /** note：人の覚え書き。ask：人から AI への問い。answer：AI の答え */
-  kind: z.enum(MEMO_KINDS),
   text: z.string().min(1),
-  /** answer が答えた問い */
-  replyTo: memoIdSchema.nullable(),
 });
 export type Memo = z.infer<typeof memoSchema>;
+
+/**
+ * 人から AI への依頼（画面の「頼む」）。issue・item が対象（どちらも null は案件の全体）。
+ * answer は AI の答え：何をしたかの文と、変えたもの（I-・K-・L-・A- の ID）
+ */
+export const requestSchema = z.object({
+  id: requestIdSchema,
+  issue: issueIdSchema.nullable(),
+  item: itemIdSchema.nullable(),
+  text: z.string().min(1),
+  at: z.string(),
+  answer: z.object({ text: z.string().min(1), at: z.string(), changed: z.array(z.string()) }).nullable(),
+});
+export type AiRequest = z.infer<typeof requestSchema>;
 
 export const issueSchema = z.object({
   id: issueIdSchema,
@@ -248,7 +260,7 @@ export type Story = z.infer<typeof storySchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
@@ -261,6 +273,7 @@ export const stateSchema = z.object({
     rule: z.number().int().min(0),
     round: z.number().int().min(0),
     letter: z.number().int().min(0),
+    request: z.number().int().min(0),
   }),
   story: storySchema.nullable(),
   sources: z.record(z.string(), sourceEntrySchema),
@@ -269,6 +282,7 @@ export const stateSchema = z.object({
   answers: z.record(z.string(), answerSchema),
   intakes: z.record(z.string(), intakeSchema),
   letters: z.record(z.string(), letterSchema),
+  requests: z.record(z.string(), requestSchema),
   rules: z.record(z.string(), ruleSchema),
   messages: z.array(messageSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
@@ -280,7 +294,7 @@ export type State = z.infer<typeof stateSchema>;
 export function emptyState(): State {
   return {
     version: STATE_VERSION,
-    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0 },
+    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0 },
     story: null,
     sources: {},
     issues: {},
@@ -288,6 +302,7 @@ export function emptyState(): State {
     answers: {},
     intakes: {},
     letters: {},
+    requests: {},
     rules: {},
     messages: [],
     inbox: [],
@@ -300,7 +315,8 @@ export interface RoundRecord {
   readonly n: number;
   readonly by: Actor;
   readonly at: string;
-  readonly ops: readonly (AiOp | HumanOp)[];
+  /** 前の版の記録には、もう使わない op（RetiredOp）もある */
+  readonly ops: readonly (AiOp | HumanOp | RetiredOp)[];
   readonly message: string | null;
   /** 適用した結果を、人と AI が読める短い文で */
   readonly changes: readonly string[];

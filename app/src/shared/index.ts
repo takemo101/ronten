@@ -9,12 +9,13 @@ export * from './knowledge/book';
 export * from './knowledge/recall';
 export * from './labels';
 export * from './links';
-export * from './memos';
+
 export * from './model';
 export * from './notice';
 export * from './ops/context';
 export * from './party';
 export * from './progress';
+export * from './requests';
 export * from './result';
 export * from './sending';
 export * from './sources';

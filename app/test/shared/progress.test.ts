@@ -76,26 +76,28 @@ describe('段階・だれの番・次の一手', () => {
     expect(progress(s)).toMatchObject({ turn: 'you', next: '社内で決める（1 件）' });
   });
 
-  test('メモの問いは AI の番。答えると、元の番に戻る', () => {
+  test('依頼は AI の番の最優先。答えると元の番に戻り、二度は答えられない。全体の依頼は論点の番に入れない', () => {
     let s = ai(stateWithSources(['spec.md']), [{ op: 'add_issue', title: '請求の締め日' }]);
-    s = person(s, { op: 'memo', issue: 'I-001', text: 'これは何の話だった？', ask: true });
-    expect(progress(s)).toMatchObject({ turn: 'ai', next: 'メモの問いに答える' });
+    s = person(s, { op: 'ask_ai', issue: 'I-001', text: '確認事項を資料から挙げて' });
+    s = person(s, { op: 'ask_ai', issue: null, text: '全体のあらすじを直して' });
+    expect(progress(s)).toMatchObject({ turn: 'ai', next: '依頼に応える（1 件）' });
     s = person(s, { op: 'memo', issue: 'I-001', text: '覚え書き' });
-    s = ai(s, [{ op: 'reply_memo', memo: 'M-0001', text: '締め日を決める話です' }]);
-    expect(progress(s)).toMatchObject({ turn: 'ai', next: '確認事項を洗い出す' });
-    expect(s.issues['I-001']?.memos.map((m) => [m.id, m.kind, m.replyTo])).toEqual([
-      ['M-0001', 'ask', null],
-      ['M-0002', 'note', null],
-      ['M-0003', 'answer', 'M-0001'],
+    s = ai(s, [
+      {
+        op: 'add_item',
+        issue: 'I-001',
+        ref: 'k',
+        text: '締め日は',
+        evidence: [{ path: 'spec.md', quote: '請求は月末締め' }],
+      },
+      { op: 'answer_request', request: 'Q-0001', text: '締め日の確認を足しました', changed: ['@k'] },
     ]);
-    // 覚え書きには答えられない
-    expect(
-      applyAiOps(
-        s,
-        applyInputSchema.parse({ ops: [{ op: 'reply_memo', memo: 'M-0002', text: 'x' }] }).ops,
-        memoryCtx(docs),
-      ).ok,
-    ).toBe(false);
+    expect(s.requests['Q-0001']?.answer).toMatchObject({ text: '締め日の確認を足しました', changed: ['K-0001'] });
+    expect(progress(s).next).not.toContain('依頼');
+    expect(s.issues['I-001']?.memos.map((m) => m.id)).toEqual(['M-0001']);
+    const again = (raw: unknown) => applyAiOps(s, applyInputSchema.parse({ ops: [raw] }).ops, memoryCtx(docs)).ok;
+    expect(again({ op: 'answer_request', request: 'Q-0001', text: 'もう一度' })).toBe(false);
+    expect(again({ op: 'answer_request', request: 'Q-0002', text: 'x', changed: ['K-0009'] })).toBe(false);
   });
 
   test('「結論を出して」と頼まれたら、質問が残っていても AI の番（今ある情報で案を出す）', () => {

@@ -36,9 +36,6 @@ export type LinkType = (typeof LINK_TYPES)[number];
 /** 画面に出す関連（保存する 3 つと、状態から導く派生・前提） */
 export type ViewLinkType = LinkType | 'derived' | 'premise';
 
-export const MEMO_KINDS = ['note', 'ask', 'answer'] as const;
-export type MemoKind = (typeof MEMO_KINDS)[number];
-
 /** 論点の段階（状態から導く。保存しない） */
 export const PHASES = ['fresh', 'digging', 'ready', 'proposed', 'settled', 'review'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -78,6 +75,7 @@ export const intakeIdSchema = z.string().regex(idPattern('intake')).brand<'intak
 export const memoIdSchema = z.string().regex(idPattern('memo')).brand<'memo'>();
 export const ruleIdSchema = z.string().regex(idPattern('rule')).brand<'rule'>();
 export const letterIdSchema = z.string().regex(idPattern('letter')).brand<'letter'>();
+export const requestIdSchema = z.string().regex(idPattern('request')).brand<'request'>();
 
 /**
  * 根拠の資料のパス：プロジェクトのファイル（`docs/spec.md`）か、ronten の中の文。

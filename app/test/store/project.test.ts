@@ -152,7 +152,7 @@ describe('人の往復と pull', () => {
   test('pull は画面の受信箱を往復にして受け取る。同じ往復を 2 度返さない。--wait は操作が静かになるまで待つ', async () => {
     const { root, clock } = await seeded();
     expect(await ok(pullHumanRounds(root, clock))).toBeNull();
-    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '先方は月末で合意', ask: false }), clock));
+    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '先方は月末で合意' }), clock));
     // 決めた直後（静かになっていない）は、まだ受け取らない
     expect(await ok(pullHumanRounds(root, clock, { quietMs: 2000 }))).toBeNull();
     expect(stateOf(root).inbox).toHaveLength(1);
@@ -244,6 +244,31 @@ describe('check', () => {
 });
 
 describe('状態の版とナレッジの書き出し', () => {
+  test('版 3 の state.json は版 4 に上げる：メモの問いは依頼（答えつき）に、覚え書きはメモに、質問は隠していない', () => {
+    const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
+    writeFile(
+      root,
+      '.ronten/state.json',
+      fs.readFileSync(new URL('../fixtures/state-v3.json', import.meta.url), 'utf8'),
+    );
+    const s = stateOf(root);
+    expect(s.version).toBe(4);
+    expect(s.issues['I-001']?.memos).toEqual([{ id: 'M-0001', at: '2026-03-02T09:00:00.000Z', text: '先方に確認中' }]);
+    expect(s.requests).toEqual({
+      'Q-0001': {
+        id: 'Q-0001',
+        issue: 'I-001',
+        item: null,
+        text: '祝日の扱いは資料にある？',
+        at: '2026-03-02T10:00:00.000Z',
+        answer: { text: '資料には無いので、確認事項 K-0002 にしました', at: '2026-03-02T11:00:00.000Z', changed: [] },
+      },
+    });
+    expect(s.seq.request).toBe(1);
+    expect(Object.values(s.items).map((i) => i.hidden)).toEqual([false, false]);
+    expect(checkProject(root).ok).toBe(true);
+  });
+
   test('版 1 の state.json は読まず、作り直しを促す', () => {
     const root = makeProject({ 'a.md': 'A' });
     writeFile(root, '.ronten/state.json', JSON.stringify({ version: 1 }));
@@ -252,12 +277,12 @@ describe('状態の版とナレッジの書き出し', () => {
     if (!r.ok) expect(r.errors[0]).toContain('作り直して');
   });
 
-  test('版 2 の state.json は版 3 に上げて読み、書くときは版 3 で書く', async () => {
+  test('版 2 の state.json は今の版に上げて読み、書くときは今の版で書く', async () => {
     const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
     const v2 = fs.readFileSync(new URL('../fixtures/state-v2.json', import.meta.url), 'utf8');
     writeFile(root, '.ronten/state.json', v2);
     const s = stateOf(root);
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.seq.letter).toBe(0);
     expect(s.letters).toEqual({});
     expect(s.items['K-0001']).toMatchObject({ background: '', letter: null });
@@ -272,7 +297,7 @@ describe('状態の版とナレッジの書き出し', () => {
     // 版 2 の受信箱には変更の文が無い：移行で作る
     expect(s.inbox[0]?.change).toBe('K-0002 の確認先を「発注元」にした');
     await ok(applyHuman(root, hop({ op: 'set_item_status', item: 'K-0002', status: 'dropped' }), fixedClock()));
-    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 3, seq: { letter: 0 } });
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 4, seq: { letter: 0, request: 0 } });
   });
 
   test('knowledge は指定の場所に目次と論点のファイルを書き、メモを入れない', async () => {
@@ -293,7 +318,7 @@ describe('状態の版とナレッジの書き出し', () => {
       ),
     );
     await ok(applyHuman(root, hop({ op: 'approve_conclusion', issue: 'I-001' }), clock));
-    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '社内だけの覚え書き', ask: false }), clock));
+    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-001', text: '社内だけの覚え書き' }), clock));
     const out = path.join(tempDir(), 'kb');
     const r = writeKnowledge(root, out);
     if (!r.ok) throw new Error(r.errors.join('\n'));

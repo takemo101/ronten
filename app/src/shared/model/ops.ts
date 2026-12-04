@@ -10,7 +10,7 @@ import {
   LINK_TYPES,
   letterIdSchema,
   linesSchema,
-  memoIdSchema,
+  requestIdSchema,
   ruleIdSchema,
 } from './vocab';
 
@@ -115,7 +115,16 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     risks: z.array(text).default([]),
   }),
   z.object({ op: z.literal('link'), issue: issueRef, to: issueRef, type: z.enum(LINK_TYPES), note: text }),
-  z.object({ op: z.literal('reply_memo'), memo: memoIdSchema, text }),
+  /**
+   * 人の依頼（Q-…）に答える：頼まれたことを論点に対して行った（同じ列の op で）あとに、何をしたかを返す。
+   * changed は変えたもの（論点・確認事項・文・回答の ID）。答えた依頼に二度は答えない
+   */
+  z.object({
+    op: z.literal('answer_request'),
+    request: requestIdSchema,
+    text,
+    changed: z.array(z.union([issueRef, itemRef, answerRef, letterIdSchema])).default([]),
+  }),
   z.object({ op: z.literal('write_story'), text }),
   z.object({ op: z.literal('propose_rule'), text, why: z.string().default('') }),
   z.object({ op: z.literal('mark_read'), path: z.string().min(1), hash: z.string().min(1) }),
@@ -129,6 +138,10 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('write_letter'), letter: letterIdSchema, text }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
+
+/** 前の版にあり、もう使わない op。往復の記録（rounds/）を読むためだけに残す（設計原則 7） */
+export const retiredOpSchema = z.object({ op: z.literal('reply_memo'), memo: z.string(), text: z.string() });
+export type RetiredOp = z.infer<typeof retiredOpSchema>;
 
 export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('rename_issue'), issue: issueIdSchema, title: text }),
@@ -192,8 +205,20 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     why: z.string().optional(),
     risks: z.array(text).optional(),
   }),
-  /** ask: true は AI への問い（AI が reply_memo で答える） */
-  z.object({ op: z.literal('memo'), issue: issueIdSchema, text, ask: z.boolean().default(false) }),
+  /** 人の覚え書き（AI に頼むときは ask_ai） */
+  z.object({ op: z.literal('memo'), issue: issueIdSchema, text }),
+  /**
+   * AI に頼む（画面の「頼む」）：論点（issue）・質問（item）か、どちらも null で案件の全体へ。
+   * item だけを書けば、その質問の論点への依頼。AI が answer_request で何をしたかを返す
+   */
+  z.object({
+    op: z.literal('ask_ai'),
+    issue: issueIdSchema.nullable().default(null),
+    item: itemIdSchema.nullable().default(null),
+    text,
+  }),
+  /** 質問を削除する（一覧から隠す。記録は消さない）。hidden: false で戻す */
+  z.object({ op: z.literal('hide_item'), item: itemIdSchema, hidden: z.boolean() }),
   /**
    * 追加で聞く：論点のやり取りから、こちらの問いを足す。item は返す先の確認事項（その確認先と派生元の回答を引き継ぐ）。
    * 人が書いた問いは、承認済みの質問になり「相手に出す質問」にたまる

@@ -419,6 +419,19 @@ describe('タグ', () => {
 });
 
 describe('人の op', () => {
+  test('質問を削除すると隠して取り下げ（記録は残る）、戻せる。質問への依頼はその論点の依頼になり、違う論点はエラー', () => {
+    let s = person(seeded(), { op: 'hide_item', item: 'K-0001', hidden: true });
+    expect(s.items['K-0001']).toMatchObject({ hidden: true, status: 'dropped' });
+    expect(inboxChanges(s).at(-1)).toBe('K-0001 を削除した（一覧から隠した）');
+    expect(applyHumanOp(s, hop({ op: 'hide_item', item: 'K-0001', hidden: true }), human).ok).toBe(false);
+    s = person(s, { op: 'hide_item', item: 'K-0001', hidden: false });
+    expect(s.items['K-0001']?.hidden).toBe(false);
+    s = person(s, { op: 'ask_ai', item: 'K-0001', text: '質問を短くして' });
+    expect(s.requests['Q-0001']).toMatchObject({ issue: 'I-001', item: 'K-0001', answer: null });
+    s = ai(s, [{ op: 'add_issue', title: '別の論点' }]);
+    expect(applyHumanOp(s, hop({ op: 'ask_ai', issue: 'I-002', item: 'K-0001', text: 'x' }), human).ok).toBe(false);
+  });
+
   test('受信箱の変更の文は適用したときの文：同じ文のメモを 2 度書いても、それぞれのメモの ID になる', () => {
     let s = person(seeded(), { op: 'memo', issue: 'I-001', text: '同じ覚え書き' });
     s = person(s, { op: 'memo', issue: 'I-001', text: '同じ覚え書き' }, LATER);
@@ -648,7 +661,7 @@ describe('人の op', () => {
   });
 
   test('「AI に送る」で受信箱が 1 つの往復になり、論点の経緯に書き、空になる。空で一言も無ければエラー', () => {
-    let s = person(seeded(), { op: 'memo', issue: 'I-001', text: '先方は月末で合意済み？', ask: true });
+    let s = person(seeded(), { op: 'ask_ai', issue: 'I-001', text: '先方は月末で合意済み？' });
     const sent = value(sendInbox(s, '確認お願いします', NOW));
     expect(sent.round).toMatchObject({ n: 2, by: 'human', message: '確認お願いします' });
     expect(sent.round.changes[0]).toContain('先方は月末で合意済み？');
