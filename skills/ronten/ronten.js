@@ -21078,7 +21078,8 @@ var byId = (a, b3) => idNumber(a.id) - idNumber(b3.id);
 
 // src/shared/sending.ts
 var isPending = (s) => s === "open" || s === "asking";
-var isAwaiting = (item) => item.askedAt !== null || item.status === "asking";
+var wasSent = (item) => item.askedAt !== null || item.status === "asking";
+var isAnswered = (s) => s === "answered" || s === "resolved";
 var isNotSent = (item) => item.status === "open" && item.askedAt === null;
 var isUnsent = (item) => isNotSent(item) && item.letter === null && item.draft?.state === "approved";
 var isOutside = (party, internalParty) => party !== null && party !== internalParty;
@@ -21094,6 +21095,10 @@ function unsentFor(state, party, internalParty) {
 // src/shared/answers.ts
 var itemsOf = (state, issue2) => Object.values(state.items).filter((i2) => i2.issue === issue2).sort(byId);
 var answersOf = (state, item) => Object.values(state.answers).filter((a) => a.item === item).sort(byId);
+function issueAnswers(state, issue2) {
+  const ids = new Set(Object.values(state.items).flatMap((i2) => i2.issue === issue2 ? [i2.id] : []));
+  return Object.values(state.answers).filter((a) => ids.has(a.item)).sort(byId);
+}
 function answerIndex(state) {
   const index = /* @__PURE__ */ new Map();
   for (const answer of Object.values(state.answers).sort(byId)) {
@@ -21109,9 +21114,46 @@ var unexploredAnswers = (state) => unexplored(Object.values(state.answers).sort(
   const issue2 = state.items[a.item]?.issue ?? null;
   return issue2 === null || state.issues[issue2]?.status !== "closed";
 });
+function addItem(s, fields, now) {
+  s.seq.item += 1;
+  const item = {
+    id: itemId(s.seq.item),
+    issue: fields.issue,
+    text: fields.text,
+    background: fields.background,
+    party: fields.party,
+    kind: fields.kind,
+    status: fields.status ?? "open",
+    tags: fields.tags,
+    evidence: fields.evidence,
+    origin: fields.origin,
+    ext: fields.ext,
+    from: fields.from,
+    draft: fields.draft ?? null,
+    askedAt: fields.askedAt ?? null,
+    letter: null,
+    hidden: false,
+    created: now,
+    updated: now
+  };
+  s.items[item.id] = item;
+  return item;
+}
 function addAnswer(s, answer, settles = true) {
   s.seq.answer += 1;
-  const stored = { id: answerId(s.seq.answer), ...answer };
+  const stored = {
+    id: answerId(s.seq.answer),
+    item: answer.item,
+    text: answer.text,
+    from: answer.from,
+    at: answer.at,
+    via: answer.via,
+    evidence: answer.evidence,
+    ext: answer.ext,
+    explored: false,
+    exploredNote: "",
+    recorded: answer.recorded
+  };
   s.answers[stored.id] = stored;
   const item = s.items[answer.item];
   if (item) {
@@ -21431,7 +21473,7 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   /**
    * 質問の案から選ぶ：同じ論点・同じ確認先の質問の案（AI が一度に出した何点か）のうち、相手に聞くものを選ぶ。
    * 選んだ点は「相手に出す文」（L-…。requested）にまとまり、AI が自然な 1 通の文を書く。
-   * 選ばなかった点は、案のまま残る（あとで選ぶか、1 点ずつ「聞かない」で取り下げる）
+   * 選ばなかった点は、案のまま残る（あとで選ぶか、1 点ずつ「聞かない」にする）
    */
   external_exports.object({
     op: external_exports.literal("choose_drafts"),
@@ -23400,9 +23442,9 @@ var lexMarkdown = (text2) => marked.lexer(text2);
 var isType = (t, type) => t.type === type;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
 var decode3 = (s) => s.replace(/&(amp|lt|gt|quot|#39|apos);/gu, (whole, e) => ENTITIES[e] ?? whole);
-var ALERTS = { note: "\u30E1\u30E2", tip: "\u30D2\u30F3\u30C8", important: "\u91CD\u8981", warning: "\u8B66\u544A", caution: "\u6CE8\u610F" };
+var ALERTS = ["note", "tip", "important", "warning", "caution"];
 var ALERT_MARK = /^\[!(note|tip|important|warning|caution)\]\s*$/iu;
-var isAlert = (s) => s in ALERTS;
+var isAlert = (s) => ALERTS.includes(s);
 function alertOf(t) {
   const [first, ...rest] = t.tokens;
   if (!first || !isType(first, "paragraph")) return null;
@@ -23571,6 +23613,25 @@ function touchByHuman(run, issue2, ...touched) {
   for (const t of touched) t.updated = run.ctx.now;
   if (issue2 !== null) mustIssue(run.s, issue2).updated = run.ctx.now;
 }
+function markAsked(run, item) {
+  item.askedAt = run.ctx.now;
+  item.status = "asking";
+  touchByHuman(run, item.issue, item);
+}
+function unmarkAsked(run, item) {
+  item.askedAt = null;
+  item.status = "open";
+  touchByHuman(run, item.issue, item);
+}
+function sendLetter(run, letter) {
+  letter.state = "sent";
+  letter.askedAt = run.ctx.now;
+  touchByHuman(run, letter.issue, letter);
+  for (const id of letter.items) {
+    const item = mustItem(run.s, id);
+    if (item.status === "open") markAsked(run, item);
+  }
+}
 function moveItem(s, item, to, now) {
   const from = issueOfItem(s, item);
   if (from) from.updated = now;
@@ -23580,6 +23641,19 @@ function moveItem(s, item, to, now) {
 }
 
 // src/shared/ops/answer.ts
+function addIntake(s, fields) {
+  s.seq.intake += 1;
+  const intake = {
+    id: intakeId(s.seq.intake),
+    label: fields.label,
+    text: fields.text,
+    at: fields.at,
+    read: fields.read,
+    letter: fields.letter
+  };
+  s.intakes[intake.id] = intake;
+  return intake;
+}
 var answerHumanSteps = {
   write_reply: {
     apply: ({ s, ctx }, op) => {
@@ -23588,27 +23662,21 @@ var answerHumanSteps = {
       const item = found.value;
       if (item.status === "resolved" || item.status === "dropped")
         return fail(`${op.item} \u306F\u6C7A\u7740\u3057\u305F\u30FB\u3084\u3081\u305F\u8CEA\u554F\u3067\u3059\uFF08\u8FD4\u4E8B\u306F\u3001\u307E\u3060\u9589\u3058\u3066\u3044\u306A\u3044\u8CEA\u554F\u306B\u66F8\u304F\uFF09`);
-      s.seq.intake += 1;
-      const intake = intakeId(s.seq.intake);
-      const who = item.party ?? "\u76F8\u624B";
-      s.intakes[intake] = {
-        id: intake,
-        label: `${op.item} \u3078\u306E\u8FD4\u4E8B\uFF08${who}\u30FB\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
+      const intake = addIntake(s, {
+        label: `${op.item} \u3078\u306E\u8FD4\u4E8B\uFF08${item.party ?? "\u76F8\u624B"}\u30FB\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
         text: op.text,
         at: ctx.now,
         read: true,
         letter: null
-      };
+      });
       addAnswer(s, {
         item: item.id,
         text: op.text,
         from: item.party,
         at: ctx.now.slice(0, 10),
         via: "reply",
-        evidence: wholeTextEvidence(intakePath(intake), op.text),
+        evidence: wholeTextEvidence(intakePath(intake.id), op.text),
         ext: item.ext,
-        explored: false,
-        exploredNote: "",
         recorded: ctx.now
       });
       touchByHuman({ s, ctx }, item.issue);
@@ -23624,11 +23692,9 @@ var answerHumanSteps = {
 var answerAiSteps = {
   add_intake: (run, op) => {
     const { s, ctx } = run;
-    const id = intakeId(s.seq.intake + 1);
-    const ref2 = defineRef(run.refs, op.ref, id);
+    const ref2 = defineRef(run.refs, op.ref, intakeId(s.seq.intake + 1));
     if (!ref2.ok) return ref2;
-    s.seq.intake += 1;
-    s.intakes[id] = { id, label: op.label.trim(), text: op.text, at: ctx.now, read: true, letter: null };
+    const { id } = addIntake(s, { label: op.label.trim(), text: op.text, at: ctx.now, read: true, letter: null });
     const lines = textLines(op.text).length;
     return ok([`\u53D6\u308A\u8FBC\u307F ${id}${op.label.trim() ? `\u300C${op.label.trim()}\u300D` : ""}\u3092\u6B8B\u3057\u305F\uFF08${lines} \u884C\uFF09`]);
   },
@@ -23656,8 +23722,6 @@ var answerAiSteps = {
         via: "extract",
         evidence: evidence.value,
         ext: ext ?? item.ext,
-        explored: false,
-        exploredNote: "",
         recorded: ctx.now
       },
       op.settles
@@ -23686,12 +23750,7 @@ function openRequests(state, issue2) {
 
 // src/shared/progress.ts
 function partsOf(state, issue2) {
-  const items = itemsOf(state, issue2.id);
-  const ids = new Set(items.map((i2) => i2.id));
-  return {
-    items,
-    answers: Object.values(state.answers).filter((a) => ids.has(a.item)).sort(byId)
-  };
+  return { items: itemsOf(state, issue2.id), answers: issueAnswers(state, issue2.id) };
 }
 var isAfter = (a, b3) => Date.parse(a) > Date.parse(b3);
 var outdatedIn = (evidence) => evidence.some((e) => e.outdated);
@@ -23766,7 +23825,7 @@ function progressOf(state, issue2, internalParty) {
   if (unsentLetters) return at2("you", `\u76F8\u624B\u306B\u6587\u3092\u9001\u308B\uFF08${unsentLetters} \u901A\uFF09`);
   const unsent = pending.filter((i2) => isUnsent(i2) && isOutside(i2.party, internalParty));
   if (unsent.length) return at2("you", `\u76F8\u624B\u306B\u8CEA\u554F\u3092\u9001\u308B\uFF08${unsent.length} \u4EF6\uFF09`);
-  const asked = pending.filter(isAwaiting);
+  const asked = pending.filter(wasSent);
   const notAsked = pending.filter((i2) => !asked.includes(i2) && i2.letter === null);
   const internal = internalParty === void 0 ? 0 : notAsked.filter((i2) => i2.party === internalParty).length;
   if (internal) return at2("you", `\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF08${internal} \u4EF6\uFF09`);
@@ -23796,10 +23855,10 @@ function itemAutoFlags(item, answers) {
     flags.push({ type: "outdated", note: OUTDATED_NOTE, items: [item.id] });
   return flags;
 }
-function autoFlagsOf(issue2, input2) {
-  const { items, progress, staleDays, now } = input2;
+function issueFlags(issue2, items, progress, staleDays, now) {
+  const byItem = new Map(items.map(({ item, answers }) => [item.id, itemAutoFlags(item, answers)]));
   const flags = [];
-  const flagged = (type) => items.filter((i2) => i2.autoFlags.some((f) => f.type === type)).map((i2) => i2.id);
+  const flagged = (type) => [...byItem].filter(([, f]) => f.some((x2) => x2.type === type)).map(([id]) => id);
   const noOwner = flagged("no_owner");
   if (noOwner.length) flags.push({ type: "no_owner", note: `\u78BA\u8A8D\u5148\u304C\u7A7A\u306E\u672A\u6C7A ${noOwner.length} \u4EF6`, items: noOwner });
   const days = Math.floor((now - Date.parse(issue2.updated)) / DAY_MS);
@@ -23809,7 +23868,7 @@ function autoFlagsOf(issue2, input2) {
   if (outdated.length || issue2.decided.some((d) => outdatedIn(d.evidence)) || issue2.conclusion !== null && outdatedIn(issue2.conclusion.evidence))
     flags.push({ type: "outdated", note: OUTDATED_NOTE, items: outdated });
   if (progress.phase === "review") flags.push({ type: "review", note: progress.reviewReasons.join("\u30FB"), items: [] });
-  return flags;
+  return { issue: flags, items: byItem };
 }
 
 // src/shared/ops/conclusion.ts
@@ -24148,31 +24207,25 @@ var itemAiSteps = {
     if (!from.ok) return from;
     const evidence = resolveAll(run, op.evidence);
     if (!evidence.ok) return evidence;
-    const id = itemId(s.seq.item + 1);
-    const ref2 = defineRef(run.refs, op.ref, id);
+    const ref2 = defineRef(run.refs, op.ref, itemId(s.seq.item + 1));
     if (!ref2.ok) return ref2;
-    s.seq.item += 1;
-    s.items[id] = {
-      id,
-      issue: issue2.value ? issue2.value.id : null,
-      text: op.text,
-      background: op.background ?? "",
-      party: party.value ?? null,
-      kind: op.kind ?? "question",
-      status: "open",
-      tags: replaceTags(s, op.tags ?? []),
-      evidence: evidence.value,
-      origin: { type: "extracted", ref: null },
-      // 派生した確認事項は、元の回答の相手の道具の参照を引き継ぐ（相手の同じスレッドへ返せる）
-      ext: from.value ? from.value.ext : null,
-      from: from.value ? from.value.id : null,
-      draft: null,
-      askedAt: null,
-      letter: null,
-      hidden: false,
-      created: ctx.now,
-      updated: ctx.now
-    };
+    const { id } = addItem(
+      s,
+      {
+        issue: issue2.value ? issue2.value.id : null,
+        text: op.text,
+        background: op.background ?? "",
+        party: party.value ?? null,
+        kind: op.kind ?? "question",
+        tags: replaceTags(s, op.tags ?? []),
+        evidence: evidence.value,
+        origin: { type: "extracted", ref: null },
+        // 派生した確認事項は、元の回答の相手の道具の参照を引き継ぐ（相手の同じスレッドへ返せる）
+        ext: from.value ? from.value.ext : null,
+        from: from.value ? from.value.id : null
+      },
+      ctx.now
+    );
     if (from.value) from.value.explored = true;
     const change = `${id}${quoted(op.text, 40)}\u3092${placeLabel(issue2.value)}\u306B\u8DB3\u3057\u305F${from.value ? `\uFF08${from.value.id} \u304B\u3089\uFF09` : ""}`;
     if (issue2.value) touch(run, issue2.value, change);
@@ -24251,28 +24304,23 @@ var itemHumanSteps = {
       const party = op.party === void 0 ? ok(parent.value?.party ?? null) : partyOf(op.party, ctx);
       if (!party.ok) return party;
       const from = parent.value ? latestAnswer(answersOf(s, parent.value.id)) : void 0;
-      s.seq.item += 1;
-      const id = itemId(s.seq.item);
-      s.items[id] = {
-        id,
-        issue: issue2.value.id,
-        text: op.text,
-        background: "",
-        party: party.value ?? null,
-        kind: "question",
-        status: "open",
-        tags: [...parent.value?.tags ?? []],
-        evidence: from ? [wholeTextEvidence(answerPath(from.id), from.text)] : [],
-        origin: { type: "written", ref: null },
-        ext: parent.value?.ext ?? null,
-        from: from?.id ?? null,
-        draft: { text: op.text, state: "approved", by: "human" },
-        askedAt: null,
-        letter: null,
-        hidden: false,
-        created: ctx.now,
-        updated: ctx.now
-      };
+      addItem(
+        s,
+        {
+          issue: issue2.value.id,
+          text: op.text,
+          background: "",
+          party: party.value ?? null,
+          kind: "question",
+          tags: [...parent.value?.tags ?? []],
+          evidence: from ? [wholeTextEvidence(answerPath(from.id), from.text)] : [],
+          origin: { type: "written", ref: null },
+          ext: parent.value?.ext ?? null,
+          from: from?.id ?? null,
+          draft: { text: op.text, state: "approved", by: "human" }
+        },
+        ctx.now
+      );
       if (from) from.explored = true;
       issue2.value.updated = ctx.now;
       return ok(null);
@@ -24285,28 +24333,16 @@ var itemHumanSteps = {
   },
   mark_sent: {
     // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「返事待ち」にする
-    apply: ({ s, ctx }, op) => {
+    apply: (run, op) => {
+      const { s, ctx } = run;
       const party = ctx.normalizeParty(op.party);
       if (!party.ok) return party;
       if (!isOutside(party.value, ctx.internalParty))
         return fail(`${party.value}\u306E\u8CEA\u554F\u306F\u76F8\u624B\u306B\u9001\u308A\u307E\u305B\u3093\uFF08\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF09`);
       const { items, letters } = unsentFor(s, party.value, ctx.internalParty);
-      const unsent = [...items];
-      if (unsent.length === 0 && letters.length === 0) return fail(`${party.value}\u306B\u9001\u308B\u3001\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093`);
-      for (const l3 of letters) {
-        l3.state = "sent";
-        l3.askedAt = ctx.now;
-        l3.updated = ctx.now;
-        for (const id of l3.items) {
-          const item = mustItem(s, id);
-          if (item.status === "open") unsent.push(item);
-        }
-      }
-      for (const item of unsent) {
-        item.askedAt = ctx.now;
-        item.status = "asking";
-        touchByHuman({ s, ctx }, item.issue, item);
-      }
+      if (items.length === 0 && letters.length === 0) return fail(`${party.value}\u306B\u9001\u308B\u3001\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093`);
+      for (const l3 of letters) sendLetter(run, l3);
+      for (const item of items) markAsked(run, item);
       return ok(null);
     },
     // 適用した時刻（at）に送ったものを引く（確認先の別名で押しても、送った質問を取り違えない）
@@ -24320,18 +24356,16 @@ var itemHumanSteps = {
   },
   mark_sent_item: {
     // 論点のルームで、その質問 1 つだけを送った
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
+    apply: (run, op) => {
+      const found = findItem(run.s, op.item);
       if (!found.ok) return found;
       const item = found.value;
       if (item.draft?.state !== "approved" || !isNotSent(item))
         return fail(`${op.item} \u306F\u3001\u627F\u8A8D\u6E08\u307F\u3067\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
       if (item.letter !== null) return fail(`${op.item} \u306F\u76F8\u624B\u306B\u51FA\u3059\u6587 ${item.letter} \u3067\u9001\u308A\u307E\u3059`);
-      if (!isOutside(item.party, ctx.internalParty))
+      if (!isOutside(item.party, run.ctx.internalParty))
         return fail(`${op.item} \u306F\u76F8\u624B\u306B\u9001\u308B\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u78BA\u8A8D\u5148\u304C${item.party ?? "\u7A7A"}\uFF09`);
-      item.askedAt = ctx.now;
-      item.status = "asking";
-      touchByHuman({ s, ctx }, item.issue, item);
+      markAsked(run, item);
       return ok(null);
     },
     describe: (s, op) => {
@@ -24342,15 +24376,13 @@ var itemHumanSteps = {
   },
   unmark_sent_item: {
     // 送り済みを戻す（押し間違い）。返事が来たあとは戻さない（返事の記録と食い違うため）
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
+    apply: (run, op) => {
+      const found = findItem(run.s, op.item);
       if (!found.ok) return found;
       const item = found.value;
       if (item.askedAt === null || item.status !== "asking")
         return fail(`${op.item} \u306F\u3001\u8FD4\u4E8B\u5F85\u3061\u306E\u9001\u308A\u6E08\u307F\u306E\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      item.askedAt = null;
-      item.status = "open";
-      touchByHuman({ s, ctx }, item.issue, item);
+      unmarkAsked(run, item);
       return ok(null);
     },
     describe: (_s, op) => `${op.item} \u306E\u9001\u308A\u6E08\u307F\u3092\u623B\u3057\u305F\uFF08\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\uFF09`,
@@ -24541,22 +24573,11 @@ var letterHumanSteps = {
     issue: (s, op) => mustLetter(s, op.letter).issue
   },
   mark_letter_sent: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
+    apply: (run, op) => {
+      const found = findLetter(run.s, op.letter);
       if (!found.ok) return found;
-      const l3 = found.value;
-      if (l3.state !== "approved") return fail(`${op.letter} \u306F OK \u6E08\u307F\u3067\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u6587\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      l3.state = "sent";
-      l3.askedAt = ctx.now;
-      l3.updated = ctx.now;
-      for (const id of l3.items) {
-        const item = mustItem(s, id);
-        if (item.status !== "open") continue;
-        item.askedAt = ctx.now;
-        item.status = "asking";
-        item.updated = ctx.now;
-      }
-      mustIssue(s, l3.issue).updated = ctx.now;
+      if (found.value.state !== "approved") return fail(`${op.letter} \u306F OK \u6E08\u307F\u3067\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u6587\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+      sendLetter(run, found.value);
       return ok(null);
     },
     describe: (s, op) => {
@@ -24567,7 +24588,8 @@ var letterHumanSteps = {
   },
   unmark_letter_sent: {
     // 押し間違いを戻す。返事（文への返事・質問への回答）が来たあとは戻さない
-    apply: ({ s, ctx }, op) => {
+    apply: (run, op) => {
+      const { s } = run;
       const found = findLetter(s, op.letter);
       if (!found.ok) return found;
       const l3 = found.value;
@@ -24576,13 +24598,10 @@ var letterHumanSteps = {
       if (replied) return fail(`${op.letter} \u306B\u306F\u3082\u3046\u8FD4\u4E8B\u304C\u6765\u3066\u3044\u307E\u3059\uFF08\u623B\u305B\u307E\u305B\u3093\uFF09`);
       l3.state = "approved";
       l3.askedAt = null;
-      touchByHuman({ s, ctx }, l3.issue, l3);
+      touchByHuman(run, l3.issue, l3);
       for (const id of l3.items) {
         const item = mustItem(s, id);
-        if (item.status !== "asking") continue;
-        item.askedAt = null;
-        item.status = "open";
-        item.updated = ctx.now;
+        if (item.status === "asking") unmarkAsked(run, item);
       }
       return ok(null);
     },
@@ -24596,16 +24615,13 @@ var letterHumanSteps = {
       if (!found.ok) return found;
       const l3 = found.value;
       if (l3.state !== "sent") return fail(`${op.letter} \u306F\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u6587\u3067\u3059\uFF08\u9001\u308A\u6E08\u307F\u306B\u3057\u3066\u304B\u3089\u8FD4\u4E8B\u3092\u66F8\u304F\uFF09`);
-      s.seq.intake += 1;
-      const id = intakeId(s.seq.intake);
-      s.intakes[id] = {
-        id,
+      addIntake(s, {
         label: `${l3.id} \u3078\u306E\u8FD4\u4E8B\uFF08${l3.party}\u30FB\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
         text: op.text,
         at: ctx.now,
         read: false,
         letter: l3.id
-      };
+      });
       mustIssue(s, l3.issue).updated = ctx.now;
       return ok(null);
     },
@@ -24726,7 +24742,7 @@ var projectHumanSteps = {
 
 // src/shared/ops/request.ts
 var exists = (s, id) => s.issues[id] !== void 0 || s.items[id] !== void 0 || s.letters[id] !== void 0 || s.answers[id] !== void 0;
-var KIND_OF_CHANGED = [ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID];
+var CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID].map((p) => p.source).join("|"));
 var requestAiSteps = {
   answer_request: (run, op) => {
     const request = run.s.requests[op.request];
@@ -24734,7 +24750,7 @@ var requestAiSteps = {
     if (request.answer !== null) return fail(`\u4F9D\u983C ${request.id} \u306B\u306F\u3082\u3046\u7B54\u3048\u3066\u3044\u307E\u3059`);
     const changed = [];
     for (const id of op.changed) {
-      const real = realId(id, run.refs, new RegExp(KIND_OF_CHANGED.map((p) => p.source).join("|")), "\u5909\u3048\u305F\u3082\u306E");
+      const real = realId(id, run.refs, CHANGED_ID, "\u5909\u3048\u305F\u3082\u306E");
       if (!real.ok) return real;
       if (!exists(run.s, real.value)) return fail(`\u5909\u3048\u305F\u3082\u306E ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
       if (!changed.includes(real.value)) changed.push(real.value);
@@ -24963,52 +24979,99 @@ function issueDigests(state, config2, now) {
   return Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
     const items = itemsOf(state, issue2.id);
     const progress = progressOf(state, issue2, config2.internalParty);
-    const flagged = items.map((i2) => ({ id: i2.id, autoFlags: itemAutoFlags(i2, answersByItem.get(i2.id) ?? []) }));
-    const autoFlags = autoFlagsOf(issue2, { items: flagged, progress, staleDays: config2.staleDays, now });
+    const parts = items.map((item) => ({ item, answers: answersByItem.get(item.id) ?? [] }));
+    const autoFlags = issueFlags(issue2, parts, progress, config2.staleDays, now).issue;
     return { issue: issue2, items, progress, autoFlags };
   });
 }
 function buildDigest(state, config2, opts) {
-  const issues = issueDigests(state, config2, Date.parse(opts.now));
-  const unassigned = itemsOf(state, null);
   const intakes = Object.values(state.intakes).sort(byId);
-  const out = [`# ronten digest${config2.name ? `\uFF1A${config2.name}` : ""}`, ""];
-  out.push(`> ${DATA_NOTICE}`, "");
-  out.push("## \u6848\u4EF6\u306E\u6CE8\u610F", "", config2.notes.trim() || "\uFF08\u306A\u3057\uFF09", "", "## \u78BA\u8A8D\u5148", "");
-  for (const p of config2.parties) out.push(`- ${p.name}${p.aliases.length ? `\uFF08\u5225\u540D\uFF1A${p.aliases.join("\u30FB")}\uFF09` : ""}`);
-  out.push(`- ${config2.internalParty}\uFF08\u793E\u5185\uFF09`, "");
+  const input2 = {
+    state,
+    issues: issueDigests(state, config2, Date.parse(opts.now)),
+    unassigned: itemsOf(state, null),
+    intakes,
+    unreadIntakes: intakes.filter((i2) => !i2.read),
+    unexplored: unexploredAnswers(state)
+  };
+  return [
+    `# ronten digest${config2.name ? `\uFF1A${config2.name}` : ""}`,
+    "",
+    `> ${DATA_NOTICE}`,
+    "",
+    ...partiesPart(config2),
+    ...rulesPart(state),
+    ...roundsPart(opts.rounds ?? []),
+    "## \u3042\u3089\u3059\u3058",
+    "",
+    state.story ? state.story.text : "\u307E\u3060\u7121\u3044\u3002\u66F8\u304F\uFF08write_story\uFF09",
+    "",
+    ...countsPart(input2),
+    ...aiTurnPart(input2),
+    ...needsPart(input2),
+    ...tagsPart(state)
+  ].join("\n");
+}
+function partiesPart(config2) {
+  return [
+    "## \u6848\u4EF6\u306E\u6CE8\u610F",
+    "",
+    config2.notes.trim() || "\uFF08\u306A\u3057\uFF09",
+    "",
+    "## \u78BA\u8A8D\u5148",
+    "",
+    ...config2.parties.map((p) => `- ${p.name}${p.aliases.length ? `\uFF08\u5225\u540D\uFF1A${p.aliases.join("\u30FB")}\uFF09` : ""}`),
+    `- ${config2.internalParty}\uFF08\u793E\u5185\uFF09`,
+    ""
+  ];
+}
+function rulesPart(state) {
   const rules = Object.values(state.rules).sort(byId);
-  out.push("## \u30EB\u30FC\u30EB", "", "### \u52B9\u3044\u3066\u3044\u308B\u30EB\u30FC\u30EB\uFF08\u5FC5\u305A\u5B88\u308B\uFF09", "");
-  out.push(
+  return [
+    "## \u30EB\u30FC\u30EB",
+    "",
+    "### \u52B9\u3044\u3066\u3044\u308B\u30EB\u30FC\u30EB\uFF08\u5FC5\u305A\u5B88\u308B\uFF09",
+    "",
     ...list(
       rules.filter((r) => r.status === "active").map((r) => `- ${r.id} ${r.text}${r.why ? `\uFF08\u7406\u7531\uFF1A${r.why}\uFF09` : ""}`)
-    )
-  );
-  out.push("", "### \u63D0\u6848\u4E2D\u306E\u30EB\u30FC\u30EB\uFF08\u4EBA\u306E\u627F\u8A8D\u5F85\u3061\u3002\u307E\u3060\u52B9\u3044\u3066\u3044\u306A\u3044\uFF09", "");
-  out.push(...list(rules.filter((r) => r.status === "proposed").map((r) => `- ${r.id} ${r.text}`)), "");
-  if (opts.rounds?.length) {
-    out.push("## \u4EBA\u306E\u65B0\u3057\u3044\u5F80\u5FA9", "");
-    for (const round of opts.rounds) {
-      out.push(`### \u5F80\u5FA9 ${round.n}\uFF08${round.at}\uFF09`, "");
-      if (round.message) out.push(`- \u4E00\u8A00\uFF1A\u300C${round.message}\u300D`);
-      out.push(...round.changes.map((c) => `- ${c}`), "");
-    }
-  }
-  out.push("## \u3042\u3089\u3059\u3058", "", state.story ? state.story.text : "\u307E\u3060\u7121\u3044\u3002\u66F8\u304F\uFF08write_story\uFF09", "");
-  const answers = Object.values(state.answers).sort(byId);
-  const unexplored2 = unexploredAnswers(state);
-  const unreadIntakes = intakes.filter((i2) => !i2.read);
+    ),
+    "",
+    "### \u63D0\u6848\u4E2D\u306E\u30EB\u30FC\u30EB\uFF08\u4EBA\u306E\u627F\u8A8D\u5F85\u3061\u3002\u307E\u3060\u52B9\u3044\u3066\u3044\u306A\u3044\uFF09",
+    "",
+    ...list(rules.filter((r) => r.status === "proposed").map((r) => `- ${r.id} ${r.text}`)),
+    ""
+  ];
+}
+function roundsPart(rounds) {
+  if (rounds.length === 0) return [];
+  return [
+    "## \u4EBA\u306E\u65B0\u3057\u3044\u5F80\u5FA9",
+    "",
+    ...rounds.flatMap((round) => [
+      `### \u5F80\u5FA9 ${round.n}\uFF08${round.at}\uFF09`,
+      "",
+      ...round.message ? [`- \u4E00\u8A00\uFF1A\u300C${round.message}\u300D`] : [],
+      ...round.changes.map((c) => `- ${c}`),
+      ""
+    ])
+  ];
+}
+function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplored: unexplored2 }) {
   const evidence = [
     ...Object.values(state.items).flatMap((i2) => i2.evidence),
-    ...answers.flatMap((a) => a.evidence ? [a.evidence] : []),
-    ...Object.values(state.issues).filter((i2) => i2.status !== "closed").flatMap((i2) => [...i2.decided.flatMap((d) => d.evidence), ...i2.conclusion?.evidence ?? []])
+    ...Object.values(state.answers).flatMap((a) => a.evidence ? [a.evidence] : []),
+    ...issues.flatMap(({ issue: issue2 }) => [
+      ...issue2.decided.flatMap((d) => d.evidence),
+      ...issue2.conclusion?.evidence ?? []
+    ])
   ];
   const flagCounts = /* @__PURE__ */ new Map();
   for (const { issue: issue2, autoFlags } of issues)
     for (const f of [...issue2.flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
   const sources = countSources(state);
-  out.push("## \u4EF6\u6570", "");
-  out.push(
+  return [
+    "## \u4EF6\u6570",
+    "",
     `- \u8CC7\u6599\uFF1A\u5168 ${sources.total}\uFF08\u672A\u8AAD ${sources.unread}\u30FB\u5909\u308F\u3063\u305F ${sources.changed}\u30FB\u6D88\u3048\u305F ${sources.missing}\uFF09`,
     `- \u53D6\u308A\u8FBC\u307F\uFF1A\u5168 ${intakes.length}\uFF08\u672A\u8AAD ${unreadIntakes.length}\uFF09`,
     `- \u8AD6\u70B9\uFF1A${issues.length}\uFF08${PHASES.map((p) => `${PHASE_LABELS[p]} ${issues.filter((d) => d.progress.phase === p).length}`).join("\u30FB")}\u3002\u4FDD\u7559 ${issues.filter((d) => d.issue.status === "parked").length}\uFF09`,
@@ -25017,14 +25080,14 @@ function buildDigest(state, config2, opts) {
     `- \u672D\uFF1A${[...AI_FLAGS, ...AUTO_FLAGS].map((t) => `${FLAG_LABELS[t]} ${flagCounts.get(t) ?? 0}`).join("\u30FB")}`,
     `- \u7167\u5408\u3057\u3066\u3044\u306A\u3044\u6839\u62E0\uFF1A${evidence.filter((e) => !e.verified).length}`,
     ""
-  );
-  out.push(
+  ];
+}
+function aiTurnPart({ state, issues, unreadIntakes, unexplored: unexplored2 }) {
+  return [
     "## AI \u306E\u756A",
     "",
     "### \u4EBA\u304B\u3089\u306E\u4F9D\u983C\uFF08\u6700\u512A\u5148\u3002\u983C\u307E\u308C\u305F\u3053\u3068\u3092\u8AD6\u70B9\u306B\u5BFE\u3057\u3066\u884C\u3044\u3001answer_request \u3067\u4F55\u3092\u5909\u3048\u305F\u304B\u3092\u8FD4\u3059\u3002\u6C7A\u3081\u308B\u64CD\u4F5C\uFF08\u78BA\u5B9A\u30FB\u805E\u304B\u306A\u3044\u30FB\u4FDD\u7559\u30FB\u30EB\u30FC\u30EB\u306E\u627F\u8A8D\uFF09\u306F\u4EBA\u3060\u3051\uFF09",
-    ""
-  );
-  out.push(
+    "",
     ...list(
       openRequests(state).map((r) => {
         const item = r.item === null ? void 0 : state.items[r.item];
@@ -25035,59 +25098,63 @@ function buildDigest(state, config2, opts) {
         ].join("\u30FB");
         return `- ${r.id}\uFF08${target}\uFF09\uFF1A\u300C${clip(r.text, 300)}\u300D`;
       })
-    )
-  );
-  out.push("", "### \u672A\u8AAD\u306E\u53D6\u308A\u8FBC\u307F\uFF08next --path intake:T-\u2026 \u3067\u8AAD\u307F\u3001record_answer \u3067\u632F\u308A\u5206\u3051\u308B\uFF09", "");
-  out.push(
+    ),
+    "",
+    "### \u672A\u8AAD\u306E\u53D6\u308A\u8FBC\u307F\uFF08next --path intake:T-\u2026 \u3067\u8AAD\u307F\u3001record_answer \u3067\u632F\u308A\u5206\u3051\u308B\uFF09",
+    "",
     ...list(
       unreadIntakes.map((i2) => {
         const letter = i2.letter === null ? void 0 : state.letters[i2.letter];
         const points = letter ? `\u3002${letter.id} \u3067\u805E\u3044\u305F\u70B9\uFF1A${letter.items.map((id) => `${id}\u300C${clip(state.items[id]?.text ?? "", 40)}\u300D`).join("\u30FB")}` : "";
         return `- ${i2.id}${i2.label ? `\u300C${i2.label}\u300D` : ""}\uFF08${textLines(i2.text).length} \u884C\u30FB${i2.at}${points}\uFF09`;
       })
-    )
-  );
-  out.push("", "### \u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF08\u6D3E\u751F\u306E\u78BA\u8A8D\u4E8B\u9805\u30FB\u8AD6\u70B9\u3092\u51FA\u3059\u304B\u3001explore\uFF09", "");
-  out.push(
+    ),
+    "",
+    "### \u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF08\u6D3E\u751F\u306E\u78BA\u8A8D\u4E8B\u9805\u30FB\u8AD6\u70B9\u3092\u51FA\u3059\u304B\u3001explore\uFF09",
+    "",
     ...list(
       unexplored2.map((a) => {
         const item = state.items[a.item];
         const where = item?.issue ? `\u30FB${item.issue}` : "\u30FB\u672A\u5206\u985E";
         return `- ${a.id}\uFF08${a.item}\u300C${clip(item?.text ?? "", 40)}\u300D\u3078\u306E\u56DE\u7B54${where}${a.from ? `\u30FB${a.from}` : ""}\uFF09\uFF1A\u300C${clip(a.text, 200)}\u300D`;
       })
-    )
-  );
-  out.push("", "### \u898B\u76F4\u3057\u30FB\u7D50\u8AD6\u5F85\u3061\u306E\u8AD6\u70B9", "");
-  out.push(
+    ),
+    "",
+    "### \u898B\u76F4\u3057\u30FB\u7D50\u8AD6\u5F85\u3061\u306E\u8AD6\u70B9",
+    "",
     ...list(
       issues.filter((d) => d.issue.status === "open" && (d.progress.phase === "review" || d.progress.phase === "ready")).map(({ issue: issue2, progress, autoFlags }) => {
         const why = progress.phase === "review" ? autoFlags.find((f) => f.type === "review")?.note : void 0;
         return `- ${issueLabel(issue2)}\uFF1A${PHASE_LABELS[progress.phase]}${why ? `\uFF08${why}\uFF09` : ""}`;
       })
-    )
-  );
-  out.push("", "### \u3072\u3068\u3053\u3068\u306E\u7121\u3044\u8AD6\u70B9\uFF08update_issue \u3067 gist \u3092\u66F8\u304F\uFF09", "");
-  out.push(...list(issues.filter((d) => !d.issue.gist.trim()).map((d) => `- ${issueLabel(d.issue)}`)));
-  out.push("", "### \u5374\u4E0B\u3055\u308C\u305F\u7D50\u8AD6", "");
-  out.push(
+    ),
+    "",
+    "### \u3072\u3068\u3053\u3068\u306E\u7121\u3044\u8AD6\u70B9\uFF08update_issue \u3067 gist \u3092\u66F8\u304F\uFF09",
+    "",
+    ...list(issues.filter((d) => !d.issue.gist.trim()).map((d) => `- ${issueLabel(d.issue)}`)),
+    "",
+    "### \u5374\u4E0B\u3055\u308C\u305F\u7D50\u8AD6",
+    "",
     ...list(
       issues.map((d) => d.issue).filter((i2) => i2.conclusion?.state === "rejected").map(
         (i2) => `- ${issueLabel(i2)}\uFF1A\u300C${clip(i2.conclusion?.text ?? "", 60)}\u300D${i2.conclusion?.reason ? `\uFF08\u7406\u7531\uFF1A${i2.conclusion.reason}\uFF09` : ""}`
       )
-    )
-  );
-  out.push("", "### \u66F8\u304D\u76F4\u3057\u3092\u983C\u307E\u308C\u305F\u8CEA\u554F\u306E\u6848\uFF08\u7406\u7531\u306B\u6CBF\u3063\u3066 draft \u3092\u66F8\u304D\u76F4\u3059\uFF09", "");
-  out.push(
+    ),
+    // 人が「こうしてほしい」と書き直しを頼んだ質問の案（理由を読んで draft を書き直す）
+    "",
+    "### \u66F8\u304D\u76F4\u3057\u3092\u983C\u307E\u308C\u305F\u8CEA\u554F\u306E\u6848\uFF08\u7406\u7531\u306B\u6CBF\u3063\u3066 draft \u3092\u66F8\u304D\u76F4\u3059\uFF09",
+    "",
     ...list(
       issues.filter((d) => d.issue.status === "open").flatMap(
-        ({ issue: issue2, items }) => items.filter((it2) => (it2.status === "open" || it2.status === "asking") && it2.draft?.state === "rejected").map(
+        ({ issue: issue2, items }) => items.filter((it2) => isPending(it2.status) && it2.draft?.state === "rejected").map(
           (it2) => `- ${it2.id}\uFF08${issueLabel(issue2)}${it2.party ? `\u30FB${it2.party}` : ""}\uFF09\uFF1A\u524D\u306E\u6848\u300C${clip(it2.draft?.text ?? "", 80)}\u300D${it2.draft?.reason ? `\uFF08\u3053\u3046\u3057\u3066\u307B\u3057\u3044\uFF1A${it2.draft.reason}\uFF09` : "\uFF08\u7406\u7531\u306A\u3057\uFF09"}`
         )
       )
-    )
-  );
-  out.push("", "### \u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u66F8\u304F\uFF08write_letter\u3002\u9078\u3070\u308C\u305F\u70B9\u3092 1 \u901A\u306E\u81EA\u7136\u306A\u6587\u306B\uFF09", "");
-  out.push(
+    ),
+    // 人が選んだ質問（点）を、相手に自然に聞く 1 通の文にする（番号の羅列にしない）
+    "",
+    "### \u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u66F8\u304F\uFF08write_letter\u3002\u9078\u3070\u308C\u305F\u70B9\u3092 1 \u901A\u306E\u81EA\u7136\u306A\u6587\u306B\uFF09",
+    "",
     ...list(
       Object.values(state.letters).filter((l3) => l3.state === "requested" || l3.state === "rejected").map((l3) => {
         const points = l3.items.map(
@@ -25096,27 +25163,37 @@ function buildDigest(state, config2, opts) {
         const redo = l3.state === "rejected" ? `\u3002\u524D\u306E\u6587\u300C${clip(l3.text, 80)}\u300D\uFF08\u3053\u3046\u3057\u3066\u307B\u3057\u3044\uFF1A${l3.reason ?? "\u7406\u7531\u306A\u3057"}\uFF09` : "";
         return `- ${l3.id}\uFF08${l3.issue}\u30FB${l3.party}\u3042\u3066\uFF09\uFF1A\u70B9 ${points.join("\u30FB")}${redo}`;
       })
-    )
-  );
-  out.push("", "### AI \u306E\u756A\u306E\u8AD6\u70B9\uFF08\u6B21\u306E\u4E00\u624B\uFF09", "");
-  out.push(
+    ),
+    "",
+    "### AI \u306E\u756A\u306E\u8AD6\u70B9\uFF08\u6B21\u306E\u4E00\u624B\uFF09",
+    "",
     ...list(issues.filter((d) => d.progress.turn === "ai").map((d) => `- ${issueLabel(d.issue)}\uFF1A${d.progress.next}`)),
     ""
-  );
+  ];
+}
+function needsPart({ issues, unassigned }) {
   const needs = issues.filter((d) => d.issue.flags.length > 0 || d.autoFlags.length > 0);
-  out.push("## \u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9", "");
-  if (needs.length === 0 && unassigned.length === 0) out.push("\uFF08\u306A\u3057\uFF09");
-  for (const { issue: issue2, autoFlags } of needs) {
-    const marks = [...issue2.flags, ...autoFlags].map(
-      (f) => `${FLAG_LABELS[f.type]}${f.note ? `\uFF08${clip(f.note, 30)}\uFF09` : ""}`
-    );
-    out.push(`- ${issueLabel(issue2)}\uFF1A${marks.join("\u30FB")}`);
-  }
-  for (const item of unassigned) out.push(`- ${item.id}\uFF08\u672A\u5206\u985E\uFF09\u300C${clip(item.text)}\u300D`);
-  out.push("");
-  out.push("## \u30BF\u30B0\uFF08\u65B0\u3057\u304F\u4F5C\u308B\u524D\u306B\u3001\u4ECA\u3042\u308B\u30BF\u30B0\u3092\u4F7F\u3046\uFF09", "");
-  out.push(...list(countTags(state).map((t) => `- ${t.name}\uFF08\u8AD6\u70B9 ${t.issues}\u30FB\u78BA\u8A8D\u4E8B\u9805 ${t.items}\uFF09`)), "");
-  return out.join("\n");
+  return [
+    "## \u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9",
+    "",
+    ...needs.length === 0 && unassigned.length === 0 ? ["\uFF08\u306A\u3057\uFF09"] : [],
+    ...needs.map(({ issue: issue2, autoFlags }) => {
+      const marks = [...issue2.flags, ...autoFlags].map(
+        (f) => `${FLAG_LABELS[f.type]}${f.note ? `\uFF08${clip(f.note, 30)}\uFF09` : ""}`
+      );
+      return `- ${issueLabel(issue2)}\uFF1A${marks.join("\u30FB")}`;
+    }),
+    ...unassigned.map((item) => `- ${item.id}\uFF08\u672A\u5206\u985E\uFF09\u300C${clip(item.text)}\u300D`),
+    ""
+  ];
+}
+function tagsPart(state) {
+  return [
+    "## \u30BF\u30B0\uFF08\u65B0\u3057\u304F\u4F5C\u308B\u524D\u306B\u3001\u4ECA\u3042\u308B\u30BF\u30B0\u3092\u4F7F\u3046\uFF09",
+    "",
+    ...list(countTags(state).map((t) => `- ${t.name}\uFF08\u8AD6\u70B9 ${t.issues}\u30FB\u78BA\u8A8D\u4E8B\u9805 ${t.items}\uFF09`)),
+    ""
+  ];
 }
 
 // src/shared/export.ts
@@ -25333,8 +25410,7 @@ function coverage(query, doc) {
 function issueTexts(state, issue2) {
   const head = [issue2.title, issue2.gist, issue2.conclusion?.text ?? ""].join("\n");
   const items = itemsOf(state, issue2.id);
-  const itemIds = new Set(items.map((i2) => i2.id));
-  const answers = Object.values(state.answers).filter((a) => itemIds.has(a.item));
+  const answers = issueAnswers(state, issue2.id);
   const all = [
     head,
     issue2.conclusion?.why ?? "",
@@ -25484,8 +25560,6 @@ function addTableAnswer(s, item, row, now) {
     via: "table",
     evidence: row.evidence,
     ext: row.ext,
-    explored: false,
-    exploredNote: "",
     recorded: now
   });
   if (row.status !== void 0) item.status = status2;
@@ -25506,32 +25580,29 @@ function applyImportedRows(state, rows, now) {
     const sameId = row.ronten ? s.items[row.ronten] : void 0;
     const found = byRef.get(row.ref) ?? sameId;
     if (!found) {
-      s.seq.item += 1;
-      const id = itemId(s.seq.item);
-      const item2 = {
-        id,
-        issue: null,
-        text: row.text,
-        background: row.background ?? "",
-        party: row.party ?? null,
-        kind: "question",
-        status: row.status ?? "open",
-        tags: [],
-        evidence: [row.evidence],
-        origin: { type: "imported", ref: row.ref },
-        ext: row.ext,
-        from: null,
-        draft: null,
-        // 相手の台帳にある質問は、もう相手に届いている
-        askedAt: now,
-        letter: null,
-        hidden: false,
-        created: now,
-        updated: now
-      };
-      s.items[id] = item2;
+      const item2 = addItem(
+        s,
+        {
+          issue: null,
+          text: row.text,
+          background: row.background ?? "",
+          party: row.party ?? null,
+          kind: "question",
+          status: row.status,
+          tags: [],
+          evidence: [row.evidence],
+          origin: { type: "imported", ref: row.ref },
+          ext: row.ext,
+          from: null,
+          // 相手の台帳にある質問は、もう相手に届いている
+          askedAt: now
+        },
+        now
+      );
       const answer2 = addTableAnswer(s, item2, row, now);
-      changes.push(`${id}\u300C${clip(row.text)}\u300D\u3092\u8868\u304B\u3089\u53D6\u308A\u8FBC\u3093\u3060\uFF08${row.ref}${answer2 ? `\u30FB\u56DE\u7B54 ${answer2}` : ""}\uFF09`);
+      changes.push(
+        `${item2.id}\u300C${clip(row.text)}\u300D\u3092\u8868\u304B\u3089\u53D6\u308A\u8FBC\u3093\u3060\uFF08${row.ref}${answer2 ? `\u30FB\u56DE\u7B54 ${answer2}` : ""}\uFF09`
+      );
       continue;
     }
     const item = found;
@@ -25578,11 +25649,9 @@ function sourceOf(state, answer) {
   if (target?.kind === "intake") return state.intakes[target.id]?.label ?? path10;
   return path10.split("#")[0] ?? path10;
 }
-var answeredItem = (state, id) => state.items[id]?.status === "answered" || state.items[id]?.status === "resolved";
 function buildTimeline(state, issue2) {
   const out = [];
   const items = itemsOf(state, issue2.id);
-  const answers = Object.values(state.answers).sort(byId);
   const answersByItem = answerIndex(state);
   const letterReplyPath = new Set(
     Object.values(state.intakes).flatMap((t) => t.letter !== null ? [intakePath(t.id)] : [])
@@ -25598,7 +25667,7 @@ function buildTimeline(state, issue2) {
         about: item.text,
         text: item.draft?.text ?? item.text,
         party: item.party,
-        state: isAwaiting(item) ? "sent" : item.draft?.state ?? "todo",
+        state: wasSent(item) ? "sent" : item.draft?.state ?? "todo",
         by: item.draft?.by ?? "ai",
         sentAt: item.askedAt,
         ext: item.ext,
@@ -25638,7 +25707,7 @@ function buildTimeline(state, issue2) {
       reason: c.reason,
       decidedAt: c.decidedAt
     });
-  if (issue2.wantConclusion !== null) out.push({ kind: "request", at: issue2.wantConclusion, side: "me" });
+  if (issue2.wantConclusion !== null) out.push({ kind: "want_conclusion", at: issue2.wantConclusion, side: "me" });
   for (const m of state.messages)
     if (m.issue === issue2.id) out.push({ kind: "message", at: m.at, side: "ai", text: m.text, item: m.item });
   for (const l3 of Object.values(state.letters).sort(byId)) {
@@ -25654,12 +25723,15 @@ function buildTimeline(state, issue2) {
       by: l3.by,
       reason: l3.reason,
       sentAt: l3.askedAt,
-      points: l3.items.map((id) => ({
-        item: id,
-        about: state.items[id]?.text ?? id,
-        itemStatus: state.items[id]?.status ?? "open",
-        answered: answeredItem(state, id)
-      }))
+      points: l3.items.map((id) => {
+        const item = state.items[id];
+        return {
+          item: id,
+          about: item?.text ?? id,
+          itemStatus: item?.status ?? "open",
+          answered: item !== void 0 && isAnswered(item.status)
+        };
+      })
     });
     for (const t of Object.values(state.intakes).sort(byId)) {
       if (t.letter !== l3.id) continue;
@@ -25673,7 +25745,10 @@ function buildTimeline(state, issue2) {
         text: t.text,
         read: t.read,
         // 答えになっていない回答（settles: false）は、質問が返事待ちのままなので「解決」に入れない
-        resolved: answers.filter((a) => a.evidence?.path === intakePath(t.id) && answeredItem(state, a.item)).map((a) => ({ item: a.item, about: state.items[a.item]?.text ?? a.item, answer: a.id }))
+        resolved: Object.values(state.answers).filter((a) => {
+          const item = state.items[a.item];
+          return a.evidence?.path === intakePath(t.id) && item !== void 0 && isAnswered(item.status);
+        }).sort(byId).map((a) => ({ item: a.item, about: state.items[a.item]?.text ?? a.item, answer: a.id }))
       });
     }
   }
@@ -25682,42 +25757,42 @@ function buildTimeline(state, issue2) {
 
 // src/shared/view.ts
 var RECENT_ROUNDS = 30;
-function toViewItem(item, answers) {
+function toViewItem(item, answers, autoFlags) {
   const { created: _created, ...rest } = item;
-  return { ...rest, autoFlags: itemAutoFlags(item, answers), answers };
+  return { ...rest, autoFlags, answers };
 }
 function buildView(state, config2, opts) {
   const now = Date.parse(opts.now);
   const answersByItem = answerIndex(state);
-  const itemsByIssue = /* @__PURE__ */ new Map();
+  const partsByIssue = /* @__PURE__ */ new Map();
   for (const item of Object.values(state.items).sort(byId)) {
-    const list2 = itemsByIssue.get(item.issue) ?? [];
-    list2.push(toViewItem(item, answersByItem.get(item.id) ?? []));
-    itemsByIssue.set(item.issue, list2);
+    const list2 = partsByIssue.get(item.issue) ?? [];
+    list2.push({ item, answers: answersByItem.get(item.id) ?? [] });
+    partsByIssue.set(item.issue, list2);
   }
   const links = linkIndex(state);
   const issues = Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
     const { created: _created, flags, links: _links, ...rest } = issue2;
-    const items = itemsByIssue.get(issue2.id) ?? [];
+    const parts = partsByIssue.get(issue2.id) ?? [];
     const progress = progressOf(state, issue2, config2.internalParty);
+    const autoFlags = issueFlags(issue2, parts, progress, config2.staleDays, now);
+    const items = parts.map(({ item, answers }) => toViewItem(item, answers, autoFlags.items.get(item.id) ?? []));
     return {
       ...rest,
       flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
-      autoFlags: autoFlagsOf(issue2, { items, progress, staleDays: config2.staleDays, now }),
+      autoFlags: autoFlags.issue,
       items,
       phase: progress.phase,
       turn: progress.turn,
       next: progress.next,
       links: links.get(issue2.id) ?? [],
-      counts: {
-        open: items.filter((i2) => isPending(i2.status)).length,
-        total: items.length,
-        unexplored: items.reduce((n, i2) => n + unexplored(i2.answers).length, 0)
-      },
+      counts: { unexplored: items.reduce((n, i2) => n + unexplored(i2.answers).length, 0) },
       timeline: buildTimeline(state, issue2)
     };
   });
-  const unassigned = itemsByIssue.get(null) ?? [];
+  const unassigned = (partsByIssue.get(null) ?? []).map(
+    ({ item, answers }) => toViewItem(item, answers, itemAutoFlags(item, answers))
+  );
   const rules = Object.values(state.rules).sort(byId);
   const outboxParties = /* @__PURE__ */ new Set([
     ...Object.values(state.items).flatMap((i2) => i2.party === null ? [] : [i2.party]),
@@ -25743,7 +25818,6 @@ function buildView(state, config2, opts) {
     generatedAt: opts.now,
     parties: partyNames(config2),
     internalParty: config2.internalParty,
-    flagLabels: FLAG_LABELS,
     story: state.story,
     storyBehind: state.story === null ? 0 : Math.max(0, state.seq.round - state.story.round),
     sources: countSources(state),
@@ -29126,9 +29200,8 @@ function readProject(root) {
   if (!state.ok) return state;
   return ok({ config: config2.value, state: state.value });
 }
-var RECENT_ROUNDS2 = 30;
 function recentRounds(root, state) {
-  return readRounds(root, Math.max(0, state.seq.round - RECENT_ROUNDS2));
+  return readRounds(root, Math.max(0, state.seq.round - RECENT_ROUNDS));
 }
 function projectView(root, data, mode, now) {
   const rounds = recentRounds(root, data.state);
@@ -29737,7 +29810,7 @@ function buildContext(state, config2) {
       id: i2.id,
       title: i2.title,
       gist: i2.gist,
-      phase: progressOf(state, i2).phase,
+      phase: phaseOf(state, i2),
       tags: i2.tags,
       items: itemsOf(state, i2.id).map((it2) => ({ id: it2.id, text: it2.text, status: it2.status, party: it2.party }))
     })),
@@ -30107,7 +30180,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.6" : "0.0.0-dev";
+var VERSION = true ? "0.1.7" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
