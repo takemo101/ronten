@@ -1,12 +1,13 @@
-// recall：近い論点を引く。外へ通信せず、呼ぶたびに状態から索引を作る（保存しない）。
+// recall：近い論点と、今効いている決まりを引く。外へ通信せず、呼ぶたびに状態から索引を作る（保存しない）。
 // 点数：問いと論点の文の、文字の 2-gram の重なり ＋ タグの一致 ＋ 段階（確定を上に）。置き換えられた論点は下げ、
-// 関連の 1 歩先も候補に足す（点数は元の半分）。
+// 関連の 1 歩先も候補に足す（点数は元の半分）。決まりは 1 文なので、問いと決まりの重なり（両方向の平均）＋ タグの一致で、下限以上だけ。
 
 import { answersOf, issueAnswers, itemsOf } from '../answers';
-import { byId, type IssueId } from '../ids';
+import { agreedLabel, liveFacts } from '../facts';
+import { byId, type FactId, type IssueId, idNumber } from '../ids';
 import { clip, issueLabel, LINK_LABELS, PHASE_LABELS, VIA_LABELS } from '../labels';
 import { linkIndex } from '../links';
-import type { Config, Issue, Phase, State } from '../model';
+import type { Config, Fact, Issue, Phase, State } from '../model';
 import { DATA_NOTICE } from '../notice';
 import { phaseOf } from '../progress';
 import { fail, ok, type Result } from '../result';
@@ -29,6 +30,14 @@ export interface RecallHit {
   readonly via: 'match' | 'link';
 }
 
+/** recall で当たった決まり（今効いているもの） */
+export interface RecallFact {
+  readonly id: FactId;
+  readonly text: string;
+  readonly issue: IssueId | null;
+  readonly score: number;
+}
+
 const DEFAULT_LIMIT = 8;
 /** 題・ひとこと・結論に当たったときの上乗せ（本文全体の重なりに対して） */
 const HEAD_WEIGHT = 0.5;
@@ -36,6 +45,10 @@ const PHASE_BONUS: Readonly<Partial<Record<Phase, number>>> = { settled: 0.3, re
 /** 置き換えられた（supersedes の先の）論点の点数に掛ける */
 const SUPERSEDED_FACTOR = 0.3;
 const LINK_FACTOR = 0.5;
+/** 決まりが関係するとみなす点数の下限（文字の重なりの平均・タグの一致。どちらも 0〜1） */
+const FACT_MIN = 0.25;
+/** 質問に添える、関係する決まりの数 */
+const RELATED_FACTS = 3;
 
 /** 文字の 2-gram（NFKC・小文字・空白除き）。1 文字の文はその文字 */
 function grams(text: string): Set<string> {
@@ -69,7 +82,15 @@ function issueTexts(state: State, issue: Issue): { head: string; all: string; ta
   return { head, all, tags: new Set([...issue.tags, ...items.flatMap((i) => i.tags)].map(tagKey)) };
 }
 
-export function recall(state: State, opts: RecallOptions): Result<RecallHit[], string> {
+/** 問い：文の 2-gram・タグの鍵・近さの元の論点・数の上限 */
+interface Query {
+  readonly grams: ReadonlySet<string>;
+  readonly wanted: ReadonlySet<string>;
+  readonly base: Issue | undefined;
+  readonly limit: number;
+}
+
+function queryOf(state: State, opts: RecallOptions): Result<Query, string> {
   const base = opts.issue === undefined ? undefined : state.issues[opts.issue];
   if (opts.issue !== undefined && !base) return fail(`論点 ${opts.issue} がありません`);
   const queryText = [
@@ -82,8 +103,75 @@ export function recall(state: State, opts: RecallOptions): Result<RecallHit[], s
   if (!queryText && wanted.size === 0) return fail('問い（query）・タグ・論点（issue）のどれかを指定してください');
   const limit = opts.limit ?? DEFAULT_LIMIT;
   if (!Number.isInteger(limit) || limit < 1) return fail('limit は 1 以上の整数にしてください');
+  return ok({ grams: grams(queryText), wanted, base, limit });
+}
 
-  const query = grams(queryText);
+/** 決まりの点数：問いと決まりの文の重なり（両方向の平均。短い 1 文どうしでも長い問いでも偏らない）＋ タグの一致の割合 */
+function factScore(
+  query: ReadonlySet<string>,
+  wanted: ReadonlySet<string>,
+  doc: ReadonlySet<string>,
+  tags: ReadonlySet<string>,
+): number {
+  let tagHits = 0;
+  for (const k of wanted) if (tags.has(k)) tagHits += 1;
+  return (coverage(query, doc) + coverage(doc, query)) / 2 + (wanted.size ? tagHits / wanted.size : 0);
+}
+
+interface FactDoc {
+  readonly fact: Fact;
+  readonly grams: ReadonlySet<string>;
+  readonly tags: ReadonlySet<string>;
+}
+
+const factDocs = (facts: readonly Fact[]): FactDoc[] =>
+  facts.map((fact) => ({ fact, grams: grams(fact.text), tags: new Set(fact.tags.map(tagKey)) }));
+
+/** 点数の高い順（同点は ID の順）に、下限以上を上限まで */
+function topFacts(
+  docs: readonly FactDoc[],
+  query: ReadonlySet<string>,
+  wanted: ReadonlySet<string>,
+  limit: number,
+): RecallFact[] {
+  return docs
+    .map(({ fact, grams: doc, tags }) => ({
+      id: fact.id,
+      text: fact.text,
+      issue: fact.issue,
+      score: Math.round(factScore(query, wanted, doc, tags) * 1000) / 1000,
+    }))
+    .filter((h) => h.score >= FACT_MIN)
+    .sort((a, b) => b.score - a.score || idNumber(a.id) - idNumber(b.id))
+    .slice(0, limit);
+}
+
+/** 質問の文とタグ → 関係する決まり（点数の高い順に最大 3） */
+export type RelatedFacts = (text: string, tags: readonly string[]) => FactId[];
+
+/**
+ * 質問（文とタグ）に関係する決まりを引く関数（画面の「関係する決まり」）。live は今効いている決まり。索引は 1 度だけ作る
+ */
+export function relatedFactsFinder(live: readonly Fact[]): RelatedFacts {
+  const docs = factDocs(live);
+  return (text, tags) =>
+    docs.length === 0 ? [] : topFacts(docs, grams(text), new Set(tags.map(tagKey)), RELATED_FACTS).map((h) => h.id);
+}
+
+/** 問いに近い、今効いている決まり（近さの元の論点の決まりは除く） */
+export function recallFacts(state: State, opts: RecallOptions): Result<RecallFact[], string> {
+  const q = queryOf(state, opts);
+  if (!q.ok) return q;
+  const { base } = q.value;
+  const docs = factDocs(liveFacts(state).filter((f) => base === undefined || f.issue !== base.id));
+  return ok(topFacts(docs, q.value.grams, q.value.wanted, q.value.limit));
+}
+
+export function recall(state: State, opts: RecallOptions): Result<RecallHit[], string> {
+  const q = queryOf(state, opts);
+  if (!q.ok) return q;
+  const { base, wanted, limit } = q.value;
+  const query = q.value.grams;
   const candidates = Object.values(state.issues)
     .filter((i) => i.status !== 'closed' && i.id !== base?.id)
     .sort(byId);
@@ -134,10 +222,15 @@ export function buildRecall(
   state: State,
   config: Config,
   opts: RecallOptions,
-): Result<{ hits: RecallHit[]; digest: string }, string> {
+): Result<{ hits: RecallHit[]; facts: RecallFact[]; digest: string }, string> {
   const found = recall(state, opts);
   if (!found.ok) return found;
   const hits = found.value;
+  const nearFacts = recallFacts(state, opts);
+  if (!nearFacts.ok) return nearFacts;
+  const live = liveFacts(state);
+  const factLine = (f: Fact): string =>
+    `- 決まり ${f.id}（${f.kind}・${agreedLabel(f)}${f.ext ? `・${f.ext}` : ''}）：${f.text}`;
   const asked = [
     opts.query?.trim() ? `問い「${opts.query.trim()}」` : '',
     opts.tags?.length ? `タグ ${opts.tags.map((t) => `「${t}」`).join('・')}` : '',
@@ -170,6 +263,7 @@ export function buildRecall(
       for (const r of c.risks) out.push(`  - 残るリスク：${r}`);
     }
     for (const d of issue.decided) out.push(`- わかっていること：${d.text}`);
+    for (const f of live) if (f.issue === issue.id) out.push(factLine(f));
     for (const item of itemsOf(state, issue.id))
       for (const a of answersOf(state, item.id))
         out.push(
@@ -181,5 +275,18 @@ export function buildRecall(
       );
     out.push('');
   }
-  return ok({ hits, digest: out.join('\n') });
+  // 当たった論点の決まりは、その論点の下に出した。ほか（論点なし・当たらなかった論点）の近い決まり
+  const shown = new Set(hits.map((h) => h.id));
+  const facts = nearFacts.value;
+  const others = facts.flatMap((h) => {
+    const f = state.facts[h.id];
+    return f && (f.issue === null || !shown.has(f.issue)) ? [{ f, score: h.score }] : [];
+  });
+  if (others.length) {
+    out.push('## 近い決まり', '');
+    for (const { f, score } of others)
+      out.push(`${factLine(f)}（${f.issue ? `${f.issue}・` : '論点なし・'}点数 ${score}）`);
+    out.push('');
+  }
+  return ok({ hits, facts, digest: out.join('\n') });
 }

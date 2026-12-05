@@ -1,26 +1,141 @@
-// ナレッジ：確定した論点（見直し中も）の一覧の絞り込みと、決まったことの図（論点・タグの点と線）。
+// ナレッジ：決まったことの一覧（論点ごとに、結論の要点と決まりの行）の絞り込みと、決まったことの図（論点・タグの点と線）。
 
-import type { View, ViewIssue } from '../shared/model';
+import type { FactId } from '../shared/ids';
+import { plainOf } from '../shared/markdown';
+import type { View, ViewFact, ViewIssue } from '../shared/model';
 import { isKnowledgePhase } from '../shared/progress';
+import { tagKey } from '../shared/tags';
 import { type Stage, stageOf } from './rooms';
-import { hasAllTags, matchesQuery } from './search';
+import { fold, hasAllTags, matchesQuery } from './search';
+
+/** 決まりの札（1 つ選ぶ）：有効・候補・社内だけ（有効で合意の相手が無い）・置き換え済み */
+export type FactShow = 'active' | 'proposed' | 'internal' | 'superseded';
+
+export const FACT_SHOWS: readonly { readonly value: FactShow; readonly label: string }[] = [
+  { value: 'active', label: '有効' },
+  { value: 'proposed', label: '候補' },
+  { value: 'internal', label: '社内だけ' },
+  { value: 'superseded', label: '置き換え済み' },
+];
 
 export interface KnowledgeFilter {
   readonly text: string;
   readonly tags: readonly string[];
+  readonly show: FactShow;
+  /** 区分（null はすべて） */
+  readonly kind: string | null;
+  /** 合意の相手（null はすべて） */
+  readonly party: string | null;
 }
 
-export const NO_KNOWLEDGE_FILTER: KnowledgeFilter = { text: '', tags: [] };
+export const NO_KNOWLEDGE_FILTER: KnowledgeFilter = { text: '', tags: [], show: 'active', kind: null, party: null };
 
 /** 確定した論点（見直し中も、確定した結論を持つ）：ナレッジに入る段階 */
 const inKnowledge = (issue: ViewIssue): boolean => isKnowledgePhase(issue.phase);
 
-/** ナレッジ：確定・見直しの論点（タグ・文字で絞る） */
-export function knowledgeIssues(view: View, filter: KnowledgeFilter): ViewIssue[] {
-  return view.issues.filter(
-    (issue) => inKnowledge(issue) && hasAllTags(issue, filter.tags) && matchesQuery(issue, filter.text),
+/** 合意の表示（null は社内だけ） */
+export const INTERNAL_ONLY = '社内だけ';
+
+const inShow = (f: ViewFact, show: FactShow): boolean =>
+  show === 'internal' ? f.state === 'active' && f.agreedWith === null : f.state === show;
+
+/** 決まりが札以外の条件（文字・タグ・区分・相手）に合う。文字・タグは生まれた論点の題・タグも見る */
+function factMatches(f: ViewFact, issue: ViewIssue | null, filter: KnowledgeFilter): boolean {
+  if (filter.kind !== null && f.kind !== filter.kind) return false;
+  if (filter.party !== null && f.agreedWith !== filter.party) return false;
+  if (filter.tags.length > 0) {
+    const keys = new Set([...f.tags, ...(issue?.tags ?? [])].map(tagKey));
+    if (!filter.tags.every((t) => keys.has(tagKey(t)))) return false;
+  }
+  const q = fold(filter.text.trim());
+  if (!q) return true;
+  const hay = fold(
+    [f.id, f.ext ?? '', f.text, f.kind, f.agreedWith ?? INTERNAL_ONLY, ...f.tags, issue?.title ?? ''].join('\n'),
   );
+  return q.split(/\s+/u).every((word) => hay.includes(word));
 }
+
+/** 一覧のまとまり 1 つ：論点（null は論点なし）と、その決まり（空なら、決まりのまだ無い確定した論点：結論を出す） */
+export interface KnowledgeGroup {
+  readonly issue: ViewIssue | null;
+  readonly facts: readonly ViewFact[];
+}
+
+/**
+ * 決まったことの一覧：論点の順に、条件に合う決まりを持つ論点。札が「有効」で区分・相手を選んでいなければ、
+ * 決まりのまだ無い確定した論点も（結論を出す）。最後に論点なしの決まり
+ */
+export function knowledgeGroups(view: View, filter: KnowledgeFilter): KnowledgeGroup[] {
+  const issues = new Map(view.issues.map((i) => [i.id as string, i]));
+  const byIssue = new Map<string | null, ViewFact[]>();
+  for (const f of view.facts) {
+    const issue = f.issue === null ? null : (issues.get(f.issue) ?? null);
+    if (!inShow(f, filter.show) || !factMatches(f, issue, filter)) continue;
+    const key = issue?.id ?? null;
+    const list = byIssue.get(key);
+    if (list) list.push(f);
+    else byIssue.set(key, [f]);
+  }
+  const bare = filter.show === 'active' && filter.kind === null && filter.party === null;
+  const groups = view.issues.flatMap((issue): KnowledgeGroup[] => {
+    const facts = byIssue.get(issue.id) ?? [];
+    if (facts.length > 0) return [{ issue, facts }];
+    const settledOnly =
+      bare &&
+      inKnowledge(issue) &&
+      issue.counts.facts === 0 &&
+      hasAllTags(issue, filter.tags) &&
+      matchesQuery(issue, filter.text);
+    return settledOnly ? [{ issue, facts: [] }] : [];
+  });
+  const loose = byIssue.get(null);
+  return loose ? [...groups, { issue: null, facts: loose }] : groups;
+}
+
+/** 札ごとの決まりの数（ほかの条件はそのまま） */
+export function factShowCounts(view: View, filter: KnowledgeFilter): Record<FactShow, number> {
+  const issues = new Map(view.issues.map((i) => [i.id as string, i]));
+  const counts: Record<FactShow, number> = { active: 0, proposed: 0, internal: 0, superseded: 0 };
+  for (const f of view.facts) {
+    if (!factMatches(f, f.issue === null ? null : (issues.get(f.issue) ?? null), filter)) continue;
+    for (const s of FACT_SHOWS) if (inShow(f, s.value)) counts[s.value] += 1;
+  }
+  return counts;
+}
+
+/** 合意の相手の選ぶ欄の中身：決まりに出てくる相手（出てきた順） */
+export const factParties = (view: View): string[] => [
+  ...new Set(view.facts.flatMap((f) => (f.agreedWith === null ? [] : [f.agreedWith]))),
+];
+
+/** 置き換えの履歴（新しい → 古い）：いちばん新しい決まりまで上り、置き換えた古い決まりを順にたどる。履歴が無ければ空 */
+export function factHistory(view: View, fact: ViewFact): ViewFact[] {
+  const byId = new Map(view.facts.map((f) => [f.id as string, f]));
+  let newest = fact;
+  const up = new Set<string>([fact.id]);
+  while (newest.supersededBy !== null && !up.has(newest.supersededBy)) {
+    const next = byId.get(newest.supersededBy);
+    if (!next) break;
+    up.add(next.id);
+    newest = next;
+  }
+  const out: ViewFact[] = [];
+  const seen = new Set<FactId>();
+  const walk = (f: ViewFact) => {
+    if (seen.has(f.id)) return;
+    seen.add(f.id);
+    out.push(f);
+    for (const id of f.supersedes) {
+      const old = byId.get(id);
+      if (old) walk(old);
+    }
+  };
+  walk(newest);
+  return out.length > 1 ? out : [];
+}
+
+/** 結論の要点（最初の段落の平文） */
+export const conclusionGist = (text: string): string => plainOf(text.trim().split(/\n\s*\n/u)[0] ?? '');
 
 /** 決まったことの図の点：論点（段階・保留・大きさ）か、タグ（その札が付いた論点とつなぐ） */
 export type MapNode =

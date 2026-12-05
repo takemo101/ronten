@@ -9,6 +9,7 @@ import {
   emptyState,
   fail,
   humanOpSchema,
+  invariant,
   ok,
   type Result,
   type RoundRecord,
@@ -121,20 +122,40 @@ function upgradeFrom3(s: JsonObject): JsonObject {
   return s;
 }
 
+/** 版 4 → 5：決まり（facts）を足す。確定済みの論点は「結論を決まりに分ける」（AI の番）になる */
+function upgradeFrom4(s: JsonObject): JsonObject {
+  if (isObject(s.seq)) fill(s.seq, { fact: 0 });
+  fill(s, { facts: {} });
+  s.version = 5;
+  return s;
+}
+
+/** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す */
+const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
+  2: upgradeFrom2,
+  3: upgradeFrom3,
+  4: upgradeFrom4,
+};
+
 /**
  * 読んだ状態（JSON）を今の版（STATE_VERSION）の形にして parse する。前の版は 1 版ずつ上げる。
  * 版 1 は移行を作らず、作り直しを促す（判断 14）。
  * 往復の記録（rounds/）の op は、その時の op の形で読む。op を消す・改名するときは、記録の読み方もここに足す（`retiredOpSchema`）
  */
 export function upgradeState(raw: unknown): Result<State, string> {
-  const version = isObject(raw) ? raw.version : undefined;
-  if (!isObject(raw) || (version !== 2 && version !== 3 && version !== STATE_VERSION))
+  const given = isObject(raw) ? raw.version : undefined;
+  if (!isObject(raw) || typeof given !== 'number' || (given !== STATE_VERSION && UPGRADES[given] === undefined))
     return fail(
-      `state.json の形が古い（version ${String(version)}）。ronten ${STATE_VERSION} の形ではありません。.ronten/state.json と .ronten/rounds/ を消して作り直してください`,
+      `state.json の形が古い（version ${String(given)}）。ronten ${STATE_VERSION} の形ではありません。.ronten/state.json と .ronten/rounds/ を消して作り直してください`,
     );
-  const json = version === 2 ? upgradeFrom3(upgradeFrom2(raw)) : version === 3 ? upgradeFrom3(raw) : raw;
+  let json = raw;
+  for (let v = given; v < STATE_VERSION; v++) {
+    const upgrade = UPGRADES[v];
+    invariant(upgrade, `版 ${v} からの移行がありません`);
+    json = upgrade(json);
+  }
   const parsed = parseWith(stateSchema, json, 'state.json');
-  if (!parsed.ok || version !== 2) return parsed;
+  if (!parsed.ok || given !== 2) return parsed;
   // 版 2 は受信箱の文を pull のときに作っていた。同じく、今の状態で作る
   const state = parsed.value;
   for (const entry of state.inbox) if (entry.change === '') entry.change = describeHumanOp(state, entry.op, entry.at);

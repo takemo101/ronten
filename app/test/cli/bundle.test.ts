@@ -89,6 +89,35 @@ describe('ronten.js（bundle）', () => {
     expect((recall.out.hits as { id: string }[]).map((h) => h.id)).toContain('I-001');
     expect(ronten(['recall', '--root', project]).code).toBe(1);
 
+    // 決まり：AI の候補は、人が承認するまで書き出しに出ない。csv は BOM つきで、-o のファイルに書く
+    const proposed = ronten(
+      ['apply', '--root', project],
+      JSON.stringify({
+        ops: [
+          {
+            op: 'propose_fact',
+            issue: 'I-001',
+            text: '請求は月末締めとする',
+            evidence: [{ path: 'docs/spec.md', quote: '月末締め' }],
+          },
+        ],
+      }),
+    );
+    expect(proposed.out).toMatchObject({ ok: true });
+    expect(ronten(['facts', '--root', project, '--format', 'brief']).out).toMatchObject({
+      ok: true,
+      format: 'brief',
+      count: 0,
+    });
+    const csv = path.join(work, 'facts.csv');
+    expect(ronten(['facts', '--root', project, '--format', 'csv', '-o', csv]).out).toMatchObject({
+      ok: true,
+      count: 0,
+      file: csv,
+    });
+    expect(fs.readFileSync(csv, 'utf8')).toBe('\uFEFF番号,外部の番号,決まり,区分,合意,日付,論点\r\n');
+    expect(ronten(['facts', '--root', project, '--format', 'xml']).code).toBe(1);
+
     const out = path.join(work, 'board.html');
     expect(ronten(['build', '--root', project, '-o', out]).out).toMatchObject({ ok: true, file: out });
     const html = fs.readFileSync(out, 'utf8');

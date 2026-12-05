@@ -82,7 +82,7 @@ export function currentHashOf(state: State, read: SourceReader): (path: string) 
 export interface Relocation {
   /** 行を直した根拠の数 */
   readonly relocated: number;
-  /** 引用が今の版に無くなった（outdated になった）確認事項・論点 */
+  /** 引用が今の版に無くなった（outdated になった）確認事項・論点・決まり */
   readonly outdated: readonly string[];
 }
 
@@ -125,5 +125,6 @@ export function relocateEvidence(state: State, read: SourceReader): Relocation {
     for (const d of issue.decided) for (const e of d.evidence) fix(issue.id, e);
     for (const e of issue.conclusion?.evidence ?? []) fix(issue.id, e);
   }
+  for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
   return { relocated, outdated: [...outdated] };
 }

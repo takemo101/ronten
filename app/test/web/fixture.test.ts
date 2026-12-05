@@ -6,6 +6,8 @@ import {
   AUTO_FLAGS,
   answerSchema,
   evidenceSchema,
+  FACT_STATES,
+  factSchema,
   ITEM_KINDS,
   ITEM_STATUSES,
   intakeSchema,
@@ -47,6 +49,7 @@ describe('view-sample.json', () => {
       for (const m of issue.memos) expect(memoSchema.parse(m)).toEqual(m);
       expect(issue.counts).toEqual({
         unexplored: issue.items.flatMap((i) => i.answers).filter((a) => !a.explored).length,
+        facts: view.facts.filter((f) => f.issue === issue.id && f.state === 'active').length,
       });
     }
     for (const item of items) {
@@ -63,6 +66,11 @@ describe('view-sample.json', () => {
     for (const t of view.intakes) expect(intakeSchema.parse(t)).toEqual(t);
     for (const r of view.rules) expect(ruleSchema.parse(r)).toEqual(r);
     for (const m of view.messages) expect(messageSchema.parse(m)).toEqual(m);
+    for (const { state, supersededBy, ...fact } of view.facts) {
+      expect(factSchema.parse(fact)).toEqual(fact);
+      expect(FACT_STATES).toContain(state);
+      expect(view.factKinds).toContain(fact.kind);
+    }
   });
 
   it('派生元・前提・関連の参照が、見本の中にある', () => {
@@ -81,6 +89,13 @@ describe('view-sample.json', () => {
     const intakeIds = new Set(view.intakes.map((t) => `intake:${t.id}`));
     for (const a of answers) if (a.evidence?.path.startsWith('intake:')) expect(intakeIds).toContain(a.evidence.path);
     for (const o of view.outbox) expect(view.parties).toContain(o.party);
+    // 決まりの論点・置き換え・関係する決まりは、見本の中にある
+    const factIds = new Set(view.facts.map((f) => f.id));
+    for (const f of view.facts) {
+      if (f.issue) expect(issueIds).toContain(f.issue);
+      for (const id of [...f.supersedes, ...(f.supersededBy ? [f.supersededBy] : [])]) expect(factIds).toContain(id);
+    }
+    for (const item of items) for (const id of item.relatedFacts) expect(factIds).toContain(id);
   });
 
   it('画面で確かめたいもの（全段階・全だれの番・回答と派生・結論の 3 状態・メモと AI への依頼・関連・取り込み・todo・相手に出す質問・recent）を含む', () => {
@@ -107,8 +122,13 @@ describe('view-sample.json', () => {
     expect(view.unassigned.length).toBeGreaterThan(0);
     expect(new Set(view.intakes.map((t) => t.read))).toEqual(new Set([true, false]));
     expect(new Set(view.todo.map((t) => t.kind))).toEqual(
-      new Set(['conclusion', 'draft', 'send', 'nudge', 'internal', 'assign', 'rule']),
+      new Set(['conclusion', 'facts', 'draft', 'send', 'nudge', 'internal', 'assign', 'rule']),
     );
+    // 決まり：有効・候補・置き換え済み・却下、社内だけ、論点なし、関係する決まり
+    expect(new Set(view.facts.map((f) => f.state))).toEqual(new Set(['active', 'proposed', 'superseded', 'rejected']));
+    expect(view.facts.some((f) => f.state === 'active' && f.agreedWith === null)).toBe(true);
+    expect(view.facts.some((f) => f.issue === null)).toBe(true);
+    expect(items.some((i) => i.relatedFacts.length > 0)).toBe(true);
     expect(view.outbox.length).toBeGreaterThan(0);
     expect(items.some((i) => i.askedAt !== null && (i.status === 'open' || i.status === 'asking'))).toBe(true);
     expect(view.recent.length).toBeGreaterThan(1);

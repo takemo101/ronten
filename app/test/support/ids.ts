@@ -2,6 +2,8 @@
 import {
   type AnswerId,
   answerIdSchema,
+  type FactId,
+  factIdSchema,
   type IntakeId,
   type IssueId,
   type ItemId,
@@ -17,3 +19,4 @@ export const itemIdOf = (id: string): ItemId => itemIdSchema.parse(id);
 export const answerIdOf = (id: string): AnswerId => answerIdSchema.parse(id);
 export const intakeIdOf = (id: string): IntakeId => intakeIdSchema.parse(id);
 export const letterIdOf = (id: string): LetterId => letterIdSchema.parse(id);
+export const factIdOf = (id: string): FactId => factIdSchema.parse(id);

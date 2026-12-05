@@ -1,0 +1,276 @@
+{
+  "version": 4,
+  "seq": {
+    "issue": 2,
+    "item": 2,
+    "answer": 1,
+    "intake": 1,
+    "memo": 1,
+    "rule": 0,
+    "round": 3,
+    "letter": 0,
+    "request": 0
+  },
+  "story": null,
+  "sources": {
+    "docs/spec.md": {
+      "hash": "h1",
+      "kind": "text",
+      "role": "material",
+      "size": 60,
+      "status": "read",
+      "readHash": "h1",
+      "firstSeen": "2026-03-01T09:00:00.000Z"
+    }
+  },
+  "issues": {
+    "I-001": {
+      "id": "I-001",
+      "title": "請求の締め日",
+      "gist": "月末締めかどうか",
+      "tags": [
+        "請求"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": {
+        "text": "請求は**月末締め**・翌月払いとする。",
+        "why": "発注元の回答（A-0001）",
+        "evidence": [
+          {
+            "path": "answer:A-0001",
+            "lines": [
+              1,
+              1
+            ],
+            "quote": "月末締めで確定です。",
+            "hash": "answer:A-0001",
+            "verified": true,
+            "outdated": false
+          }
+        ],
+        "premises": [],
+        "risks": [],
+        "state": "approved",
+        "by": "ai",
+        "reason": null,
+        "at": "2026-03-03T09:00:00.000Z",
+        "decidedAt": "2026-03-04T09:00:00.000Z"
+      },
+      "wantConclusion": null,
+      "links": [],
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-03-01T09:00:00.000Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-03-01T09:00:00.000Z",
+          "by": "ai",
+          "text": "K-0001「締め日は月末で確定か」をI-001「請求の締め日」に足した",
+          "round": 1
+        },
+        {
+          "at": "2026-03-02T09:00:00.000Z",
+          "by": "ai",
+          "text": "K-0001 に回答を記録した（A-0001・intake:T-0001）：「月末締めで確定です。」",
+          "round": 2
+        },
+        {
+          "at": "2026-03-03T09:00:00.000Z",
+          "by": "ai",
+          "text": "A-0001 を深掘り済みにした：「足すことは無い」",
+          "round": 3
+        },
+        {
+          "at": "2026-03-03T09:00:00.000Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」の結論の案を出した：「請求は月末締め・翌月払いとする。」",
+          "round": 3
+        }
+      ],
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-04T09:00:00.000Z"
+    },
+    "I-002": {
+      "id": "I-002",
+      "title": "解約の期限",
+      "gist": "何日前までに申し出るか",
+      "tags": [
+        "契約"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": null,
+      "wantConclusion": null,
+      "links": [],
+      "flags": [],
+      "memos": [
+        {
+          "id": "M-0001",
+          "at": "2026-03-04T09:00:00.000Z",
+          "text": "先方の担当に確かめる"
+        }
+      ],
+      "log": [
+        {
+          "at": "2026-03-01T09:00:00.000Z",
+          "by": "ai",
+          "text": "I-002「解約の期限」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-03-01T09:00:00.000Z",
+          "by": "ai",
+          "text": "K-0002「解約の申し出は書面か」をI-002「解約の期限」に足した",
+          "round": 1
+        }
+      ],
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-04T09:00:00.000Z"
+    }
+  },
+  "items": {
+    "K-0001": {
+      "id": "K-0001",
+      "issue": "I-001",
+      "text": "締め日は月末で確定か",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/spec.md",
+          "lines": [
+            3,
+            3
+          ],
+          "quote": "月末締め",
+          "hash": "h1",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-03T09:00:00.000Z"
+    },
+    "K-0002": {
+      "id": "K-0002",
+      "issue": "I-002",
+      "text": "解約の申し出は書面か",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "open",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/spec.md",
+          "lines": [
+            4,
+            4
+          ],
+          "quote": "30 日前までに申し出る",
+          "hash": "h1",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "created": "2026-03-01T09:00:00.000Z",
+      "updated": "2026-03-01T09:00:00.000Z"
+    }
+  },
+  "answers": {
+    "A-0001": {
+      "id": "A-0001",
+      "item": "K-0001",
+      "text": "月末締めで確定です。",
+      "from": null,
+      "at": null,
+      "via": "extract",
+      "evidence": {
+        "path": "intake:T-0001",
+        "lines": [
+          1,
+          1
+        ],
+        "quote": "月末締めで確定です。",
+        "hash": "intake:T-0001",
+        "verified": true,
+        "outdated": false
+      },
+      "ext": null,
+      "explored": true,
+      "exploredNote": "足すことは無い",
+      "recorded": "2026-03-02T09:00:00.000Z"
+    }
+  },
+  "intakes": {
+    "T-0001": {
+      "id": "T-0001",
+      "label": "相手の返事",
+      "text": "月末締めで確定です。",
+      "at": "2026-03-02T09:00:00.000Z",
+      "read": true,
+      "letter": null
+    }
+  },
+  "letters": {},
+  "requests": {},
+  "rules": {},
+  "messages": [],
+  "inbox": [
+    {
+      "at": "2026-03-04T09:00:00.000Z",
+      "op": {
+        "op": "approve_conclusion",
+        "issue": "I-001"
+      },
+      "change": "I-001「請求の締め日」の結論を確定した：「請求は月末締め・翌月払いとする。」"
+    },
+    {
+      "at": "2026-03-04T09:00:00.000Z",
+      "op": {
+        "op": "memo",
+        "issue": "I-002",
+        "text": "先方の担当に確かめる"
+      },
+      "change": "I-002「解約の期限」にメモを書いた（M-0001）：「先方の担当に確かめる」"
+    }
+  ],
+  "cursor": {
+    "aiSeenRound": 0
+  }
+}

@@ -2,6 +2,7 @@
 // view・digest・recall・書き出しは、すべてここを通す。
 
 import { issueAnswers, itemsOf } from './answers';
+import { factsOf, needsFacts } from './facts';
 import type { ItemId } from './ids';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
 import { openRequests } from './requests';
@@ -99,7 +100,13 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   const requests = openRequests(state, issue.id).length;
   if (requests) return at('ai', `依頼に応える（${requests} 件）`);
   if (issue.conclusion?.state === 'proposed') return at('you', '結論の案を確かめる');
+  // 決まりの候補（AI が出した）は、人が承認するまで効かない。結論を決まりに分ける（AI の番）より先
+  const facts = factsOf(state, issue.id);
+  const proposedFacts = facts.filter((f) => f.status === 'proposed').length;
+  if (proposedFacts) return at('you', `決まりの候補を確かめる（${proposedFacts} 件）`);
   if (phase === 'review') return at('ai', '結論を見直す');
+  // 確定した結論を、まだ決まりに分けていない（確定のあとに作った決まりが無い）
+  if (phase === 'settled' && needsFacts(issue, facts)) return at('ai', '結論を決まりに分ける');
   // 人が「結論を出して」と頼んだ：質問が残っていても、今ある情報で案を出す
   if (issue.wantConclusion !== null) return at('ai', '結論の案を出す（頼まれた）');
   const pending = parts.items.filter((i) => isPending(i.status));

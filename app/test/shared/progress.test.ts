@@ -43,6 +43,12 @@ describe('段階・だれの番・次の一手', () => {
     expect(progress(s)).toEqual({ phase: 'proposed', turn: 'you', next: '結論の案を確かめる' });
 
     s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
+    expect(progress(s)).toEqual({ phase: 'settled', turn: 'ai', next: '結論を決まりに分ける' });
+
+    s = ai(s, [{ op: 'propose_fact', issue: 'I-001', text: '請求は月末締めとする', evidence }]);
+    expect(progress(s)).toEqual({ phase: 'settled', turn: 'you', next: '決まりの候補を確かめる（1 件）' });
+
+    s = person(s, { op: 'approve_facts', facts: ['D-0001'] });
     expect(progress(s)).toEqual({ phase: 'settled', turn: 'none', next: '確定' });
 
     s = person(s, { op: 'park', issue: 'I-001', parked: true });

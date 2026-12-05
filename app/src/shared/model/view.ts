@@ -1,8 +1,18 @@
 // 画面へ渡す形（view）。保存しない（状態から毎回作る）。
-import type { AnswerId, IntakeId, IssueId, ItemId, LetterId, MemoId } from '../ids';
+import type { AnswerId, FactId, IntakeId, IssueId, ItemId, LetterId, MemoId } from '../ids';
 
-import type { AiRequest, Answer, Intake, Issue, Item, LetterState, Message, Rule, Story } from './state';
-import type { Actor, AnswerVia, ConclusionState, FlagType, ItemStatus, Phase, Turn, ViewLinkType } from './vocab';
+import type { AiRequest, Answer, Fact, Intake, Issue, Item, LetterState, Message, Rule, Story } from './state';
+import type {
+  Actor,
+  AnswerVia,
+  ConclusionState,
+  FactState,
+  FlagType,
+  ItemStatus,
+  Phase,
+  Turn,
+  ViewLinkType,
+} from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
 
@@ -16,6 +26,14 @@ export interface ViewItem extends Omit<Item, 'created'> {
   readonly autoFlags: readonly ViewFlag[];
   /** この確認事項の回答（古い順） */
   readonly answers: readonly Answer[];
+  /** 未決（open・asking）の質問に関係する、今効いている決まり（タグ・文字の近さ。最大 3。ほかは空） */
+  readonly relatedFacts: readonly FactId[];
+}
+
+/** 画面の決まり：状態（置き換え済みを導いて足す）と、置き換えた先（置き換え済みのときだけ） */
+export interface ViewFact extends Fact {
+  readonly state: FactState;
+  readonly supersededBy: FactId | null;
 }
 
 export interface ViewLink {
@@ -39,6 +57,8 @@ export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links'> {
   readonly counts: {
     /** 深掘りしていない回答 */
     readonly unexplored: number;
+    /** この論点の、今効いている（有効で置き換えられていない）決まり */
+    readonly facts: number;
   };
   /** 論点のやり取り（チャットのように時間順。古い順） */
   readonly timeline: readonly ViewMessage[];
@@ -157,9 +177,10 @@ export interface ViewTodo {
   /**
    * conclusion：結論の案を確かめる。draft：質問の案を確かめる。send：承認済みの質問を相手に送る。
    * nudge：送ってから replyDays を過ぎても返事が無い。internal：社内で決める（答えはエージェントに伝える）。
-   * assign：だれに聞くか（確認先）を決める。rule：提案中のルールを確かめる
+   * assign：だれに聞くか（確認先）を決める。rule：提案中のルールを確かめる。
+   * facts：論点（null は論点なし）の決まりの候補を確かめる
    */
-  readonly kind: 'conclusion' | 'draft' | 'send' | 'nudge' | 'internal' | 'assign' | 'rule';
+  readonly kind: 'conclusion' | 'facts' | 'draft' | 'send' | 'nudge' | 'internal' | 'assign' | 'rule';
   readonly issue: IssueId | null;
   readonly item: ItemId | null;
   /** send・nudge の確認先 */
@@ -216,6 +237,10 @@ export interface View {
   /** 最近の往復（新しい順） */
   readonly recent: readonly ViewRound[];
   readonly rules: readonly Rule[];
+  /** 決まり（全件。ID の順） */
+  readonly facts: readonly ViewFact[];
+  /** 決まりの区分（設定の factKinds の順） */
+  readonly factKinds: readonly string[];
   readonly messages: readonly Message[];
   /** 人から AI への依頼（全件。古い順）。答えていないものは AI の番 */
   readonly requests: readonly ViewRequest[];

@@ -125,10 +125,11 @@ export const issueAiSteps: Pick<
       // 「結論を出して」の頼みは、まとめた先が引き継ぐ（先に頼まれていれば、その時刻を残す）
       if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
       from.wantConclusion = null;
-      // 相手に出す文と、論点が対象のメッセージも、まとめた先へ（閉じた論点に残すと、送れず見えない）
+      // 相手に出す文・論点が対象のメッセージ・依頼・決まりも、まとめた先へ（閉じた論点に残すと、送れず見えない）
       for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
       for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
       for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
+      for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
       from.decided = [];
       from.flags = [];
       from.memos = [];

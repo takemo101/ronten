@@ -1,6 +1,6 @@
 // op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（論点・確認事項・回答・取り込みで 1 つの名前空間）。
 import { ANSWER_ID, ISSUE_ID, ITEM_ID } from '../ids';
-import type { Answer, Issue, Item, Letter, Rule, State } from '../model';
+import type { Answer, Fact, Issue, Item, Letter, Rule, State } from '../model';
 import { fail, invariant, ok, type Result } from '../result';
 
 const NO_REFS: ReadonlyMap<string, string> = new Map();
@@ -51,6 +51,11 @@ export function findAnswer(s: State, id: string, refs: ReadonlyMap<string, strin
 export function findRule(s: State, id: string): Result<Rule, string> {
   const rule = s.rules[id];
   return rule ? ok(rule) : fail(`ルール ${id} がありません`);
+}
+
+export function findFact(s: State, id: string): Result<Fact, string> {
+  const fact = s.facts[id];
+  return fact ? ok(fact) : fail(`決まり ${id} がありません`);
 }
 
 /** `ref` を、この op の列の中で使えるようにする */

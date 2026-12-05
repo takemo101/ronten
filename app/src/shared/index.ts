@@ -4,6 +4,7 @@ export * from './apply';
 export * from './digest';
 export * from './evidence';
 export * from './export';
+export * from './facts';
 export * from './ids';
 export * from './knowledge/book';
 export * from './knowledge/recall';

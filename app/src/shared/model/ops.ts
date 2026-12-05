@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { refPattern } from '../ids';
 import {
   AI_FLAGS,
+  factIdSchema,
   ITEM_KINDS,
   ITEM_STATUSES,
   issueIdSchema,
@@ -28,6 +29,7 @@ export type EvidenceInput = z.infer<typeof evidenceInputSchema>;
 const issueRef = z.string().regex(refPattern('issue'));
 const itemRef = z.string().regex(refPattern('item'));
 const answerRef = z.string().regex(refPattern('answer'));
+const factRef = z.string().regex(refPattern('fact'));
 const text = z.string().trim().min(1);
 const ref = z.string().regex(/^[\w-]+$/);
 const tagList = z.array(text);
@@ -123,7 +125,7 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     op: z.literal('answer_request'),
     request: requestIdSchema,
     text,
-    changed: z.array(z.union([issueRef, itemRef, answerRef, letterIdSchema])).default([]),
+    changed: z.array(z.union([issueRef, itemRef, answerRef, letterIdSchema, factRef])).default([]),
   }),
   z.object({ op: z.literal('write_story'), text }),
   z.object({ op: z.literal('propose_rule'), text, why: z.string().default('') }),
@@ -136,6 +138,28 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('message'), text, issue: issueRef.optional(), item: itemRef.optional() }),
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   z.object({ op: z.literal('write_letter'), letter: letterIdSchema, text }),
+  /**
+   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む）。人が承認するまで効かない。
+   * issue：生まれた論点（null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
+   * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
+   */
+  z.object({
+    op: z.literal('propose_fact'),
+    ref: ref.optional(),
+    issue: issueRef.nullable(),
+    text,
+    ext: z.string().trim().min(1).nullable().optional(),
+    kind: text.optional(),
+    agreedWith: z.string().nullable().optional(),
+    agreedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u, '合意した日は YYYY-MM-DD で書いてください')
+      .nullable()
+      .optional(),
+    tags: tagList.optional(),
+    evidence: z.array(evidenceInputSchema).min(1),
+    supersedes: z.array(factIdSchema).default([]),
+  }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
 
@@ -238,6 +262,21 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('approve_rule'), rule: ruleIdSchema }),
   z.object({ op: z.literal('reject_rule'), rule: ruleIdSchema }),
   z.object({ op: z.literal('retire_rule'), rule: ruleIdSchema }),
+  /** 決まりの候補を承認する（有効にする） */
+  z.object({ op: z.literal('approve_facts'), facts: z.array(factIdSchema).min(1) }),
+  /** 承認を元に戻す（押し間違い）：有効な決まりを候補に戻す */
+  z.object({ op: z.literal('undo_facts'), facts: z.array(factIdSchema).min(1) }),
+  /** 候補・有効な決まりを直す（状態は変えない）。agreedWith の null は社内だけ */
+  z.object({
+    op: z.literal('edit_fact'),
+    fact: factIdSchema,
+    text,
+    kind: text.optional(),
+    agreedWith: z.string().nullable().optional(),
+  }),
+  z.object({ op: z.literal('reject_fact'), fact: factIdSchema, reason: z.string().optional() }),
+  /** 有効な決まりを取り消す（間違っていた） */
+  z.object({ op: z.literal('retire_fact'), fact: factIdSchema, reason: z.string().optional() }),
   z.object({ op: z.literal('read_messages') }),
 ]);
 export type HumanOp = z.infer<typeof humanOpSchema>;

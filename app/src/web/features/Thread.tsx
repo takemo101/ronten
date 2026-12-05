@@ -1,8 +1,8 @@
 // 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込みの札（すべて・案・返事待ち・答えあり）。
 // カードの頭：質問の文（2 行。下にその質問の札）・状態の札・コピー（いつでも）・主ボタン 1 つ（案：この質問で OK／未送：コピー → 送り済みにする／
 // 返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・聞かない／やっぱり聞く・削除）。
-// カードを押す（ボタン以外）と開閉し、開くとスレッド：送った日 → 相手の返事（原文）→ AI の注意 → AI への依頼と答え
-// → 返事から生まれた追加の質問。返事を貼る欄もここ。
+// カードを押す（ボタン以外）と開閉し、開くとスレッド：関係する決まり（未決の質問だけ）→ 送った日 → 相手の返事（原文）→ AI の注意
+// → AI への依頼と答え → 返事から生まれた追加の質問。返事を貼る欄もここ。
 // 並びは、いまやること順：同じ確認先の案（2 件以上）のまとまり（見出し → 左にチェックのある案のカード → 選ぶ操作）
 // → 確かめる文 → 送る（未送）→ 社内で決める → 返事待ち → AI が書いている。済んだもの（答えあり・やめた）は
 // 最後の「済んだ質問（n）」に畳む（「答えあり」で絞ると開く。開いているカード・AI に頼む対象は畳まない）。
@@ -42,6 +42,7 @@ import {
   redraftOf,
   SendFlow,
 } from './Decide';
+import { FactMini } from './Facts';
 import { LetterCard } from './Letter';
 import { AiNote, CopyButton, Flags, Menu, useRun, useWriting, WritingProvider } from './parts';
 
@@ -438,7 +439,7 @@ function ThreadCard({
 }
 
 /**
- * 開いたカードの中：送った日 → 相手の返事 → AI の注意 → この質問について AI に頼んだことと答え → 追加の質問。
+ * 開いたカードの中：関係する決まり（未決の質問。短い箇条）→ 送った日 → 相手の返事 → AI の注意 → この質問について AI に頼んだことと答え → 追加の質問。
  * 返事はこの質問の回答（`answers`）から出す：文への返事から振り分けた回答は timeline の reply にならないため。
  * 回答 1 件に 1 行（timeline の reply は同じ回答の ID で、出どころ・日時を補うだけ）
  */
@@ -462,9 +463,11 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
   const derived = derivedFrom(issue, t.item);
   const sentAt = t.q?.sentAt ?? t.item.askedAt;
   const empty = !sentAt && t.item.answers.length + notes.length + asks.length + derived.length === 0;
+  const related = t.item.relatedFacts.flatMap((id) => view.facts.find((f) => f.id === id) ?? []);
   return (
     <div className="tbody">
       {t.q && t.q.about !== t.text ? <p className="small muted pre">ねらい：{t.q.about}</p> : null}
+      <FactMini facts={related} title="関係する決まり" meta />
       {empty ? <p className="small muted">まだやり取りはありません。</p> : null}
       <ol className="tlog">
         {sentAt ? (

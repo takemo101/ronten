@@ -1,6 +1,7 @@
 // AI が読む要約（Markdown）。順は docs/design.md「digest」の 9 節どおり（節ごとに 1 つの関数）。
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
 import { answerIndex, itemsOf, unexploredAnswers } from './answers';
+import { factsOf, needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
 import {
@@ -9,6 +10,7 @@ import {
   AUTO_FLAGS,
   type Config,
   type Evidence,
+  type FactState,
   FLAG_LABELS,
   type FlagType,
   type Intake,
@@ -156,7 +158,10 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
       ...issue.decided.flatMap((d) => d.evidence),
       ...(issue.conclusion?.evidence ?? []),
     ]),
+    ...Object.values(state.facts).flatMap((f) => f.evidence),
   ];
+  const facts = viewFacts(state);
+  const factCount = (s: FactState): number => facts.filter((f) => f.state === s).length;
   const flagCounts = new Map<FlagType, number>();
   for (const { issue, autoFlags } of issues)
     for (const f of [...issue.flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
@@ -169,9 +174,36 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
     `- 論点：${issues.length}（${PHASES.map((p) => `${PHASE_LABELS[p]} ${issues.filter((d) => d.progress.phase === p).length}`).join('・')}。保留 ${issues.filter((d) => d.issue.status === 'parked').length}）`,
     `- 深掘りしていない回答：${unexplored.length}`,
     `- 未分類の確認事項：${unassigned.length}`,
+    `- 決まり：有効 ${factCount('active')}（候補 ${factCount('proposed')}・置き換え済み ${factCount('superseded')}）`,
     `- 札：${[...AI_FLAGS, ...AUTO_FLAGS].map((t) => `${FLAG_LABELS[t]} ${flagCounts.get(t) ?? 0}`).join('・')}`,
     `- 照合していない根拠：${evidence.filter((e) => !e.verified).length}`,
     '',
+  ];
+}
+
+/** 却下された決まりの候補を、digest に出す数（新しいものから） */
+const REJECTED_FACTS = 20;
+
+/** 決まり：結論を決まりに分ける論点（結論の文を引く）・承認待ちの候補の数・却下された候補（理由） */
+function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
+  const toSplit = issues.flatMap(({ issue, progress }) =>
+    issue.status === 'open' && progress.phase === 'settled' && needsFacts(issue, factsOf(state, issue.id))
+      ? [`- ${issueLabel(issue)}：結論を決まりに分ける。結論「${clip(issue.conclusion?.text ?? '', 300)}」`]
+      : [],
+  );
+  const facts = Object.values(state.facts).sort(byId);
+  const proposed = facts.filter((f) => f.status === 'proposed').length;
+  const rejected = facts
+    .filter((f) => f.status === 'rejected')
+    .slice(-REJECTED_FACTS)
+    .map((f) => {
+      const where = f.issue === null ? '論点なし' : f.issue;
+      return `- 却下された候補 ${f.id}（${where}）：「${clip(f.text, 80)}」${f.reason ? `（理由：${f.reason}）` : '（理由なし）'}`;
+    });
+  return [
+    ...toSplit,
+    ...(proposed ? [`- 承認待ちの候補：${proposed} 件（人が確かめる。同じ候補を出し直さない）`] : []),
+    ...rejected,
   ];
 }
 
@@ -193,6 +225,10 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored }: DigestInput): 
         return `- ${r.id}（${target}）：「${clip(r.text, 300)}」`;
       }),
     ),
+    '',
+    '### 決まり（確定した結論を、propose_fact で決まりの候補に分ける。今ある決まりは facts --format brief。承認・却下は人だけ）',
+    '',
+    ...list(factsLines(state, issues)),
     '',
     '### 未読の取り込み（next --path intake:T-… で読み、record_answer で振り分ける）',
     '',

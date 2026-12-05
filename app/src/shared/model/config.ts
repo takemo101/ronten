@@ -57,6 +57,8 @@ export const configSchema = z.object({
   tables: z.array(tableSchema).default([]),
   /** AI が毎回読む、案件の注意（相手に見せる文の書き方など）。相手に渡す書き出しには入れない */
   notes: z.string().default(''),
+  /** 決まりの区分（案件の言葉）。propose_fact の kind を省くと先頭 */
+  factKinds: z.array(z.string().trim().min(1)).min(1).default(['確定', '進める前提', '今回対応', '次期', '拒否']),
 });
 export type Config = z.infer<typeof configSchema>;
 export type TableConfig = z.infer<typeof tableSchema>;

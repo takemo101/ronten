@@ -1,5 +1,6 @@
 // いま（ホーム）：件数の 1 行 → 「いまやること」のカード 1 枚（押すボタンもカードの中に 1 つ。済ませると次のカード）
-// → ほかのやること（1 行ずつ。押すと行く。送る行は、その相手の送るカードをここに出す）→ 返事待ち（相手ごとに 1 行）→ あらすじ（2 行）。
+// → ほかのやること（1 行ずつ。押すと行く。送る行は、その相手の送るカードをここに出す。論点なしの決まりの候補は、決まったことの候補へ）
+// → 返事待ち（相手ごとに 1 行）→ あらすじ（2 行）。決まりの候補はカードの中で選んで決まりにする（ルームと同じ部品）。
 // カードは、やること（view.todo）の順の先頭（保留は除く）。最近の変化はベル（履歴）に置く。
 // 決めることはルームの中で済ませる（判断 16）。はじめには 1 行（使い方へ）。1568×940 で 1 画面に収まる量にする。
 import { ChevronRight, X } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 import { leftoverDrafts, letterText, type QuestionMessage, sendNote } from '../timeline';
 import { formatAt, formatDay } from '../when';
 import { DraftsChooser, SendFlow } from './Decide';
+import { FactsChooser } from './Facts';
 import { HelpDialog } from './Help';
 import { LetterActions, LetterPoints, LetterText } from './Letter';
 import { AiNote, Clamp, CopyButton } from './parts';
@@ -192,6 +194,15 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
           </div>
         </section>
       );
+    case 'facts':
+      return (
+        <section className="card" aria-label="いまやること">
+          <p className="card-over">{card.issue?.title ?? '論点なし（資料・既存の一覧から）'}</p>
+          <p className="card-lead">決まりの候補（{card.facts.length} 件）から、決まりにするものを選ぶ</p>
+          <FactsChooser facts={card.facts} view={view} />
+          {card.issue ? <div className="card-actions">{open(card.issue, false)}</div> : null}
+        </section>
+      );
     case 'send': {
       const { out } = card;
       const qs = outboxQuestions(view, out);
@@ -316,10 +327,20 @@ function Others({
             <button
               type="button"
               className="line"
-              onClick={() => (t.kind === 'rule' ? store.getState().go('rules') : store.getState().openUnassigned())}
+              onClick={() =>
+                t.kind === 'rule'
+                  ? store.getState().go('rules')
+                  : t.kind === 'facts'
+                    ? store.getState().openFacts()
+                    : store.getState().openUnassigned()
+              }
             >
               <span className="line-title">{OTHER_TODO[t.kind]}</span>
-              <span className="line-note">{t.text}</span>
+              <span className="line-note">
+                {t.kind === 'facts'
+                  ? `決まりの候補を確かめる（${view.facts.filter((f) => f.issue === null && f.state === 'proposed').length} 件）`
+                  : t.text}
+              </span>
               <ChevronRight className="ic-s" aria-hidden="true" />
             </button>
           </li>

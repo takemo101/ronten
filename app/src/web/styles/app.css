@@ -579,6 +579,30 @@
   .knowledge-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2) var(--s-4); }
   .view-switch { flex: none; }
   .view-switch .segment { min-width: 4.5em; }
+  /* 決まり：札（有効・候補・社内だけ・置き換え済み）と区分・相手の選ぶ欄の 1 行。論点ごとに、結論の要点 1 行と決まりの行 */
+  .fact-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-4); }
+  .fact-filter > .tag-row { flex: 1 1 100%; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .fact-filter .pick { flex: 0 1 11em; }
+  .settled-gist { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.65; }
+  .fact-rows { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  .fact-row { border-bottom: 1px solid var(--line); }
+  .fact-row > .sub-form { margin: 0 0 var(--s-3); }
+  .fact-line { display: flex; align-items: flex-start; gap: var(--s-1); }
+  .fact-toggle { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; padding: var(--s-2) var(--s-1); border: 0; border-radius: var(--r-s); background: none; color: var(--ink); font-size: var(--fs-body); line-height: 1.65; text-align: left; }
+  .fact-toggle:hover { background: var(--hover); }
+  .fact-row[data-state="superseded"] .fact-text { color: var(--ink-2); }
+  .fact-line > .menu-wrap { margin-top: 2px; }
+  .fact-meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-2); font-size: var(--fs-note); line-height: 1.6; color: var(--ink-2); }
+  .fact-open { display: grid; gap: var(--s-2); justify-items: start; padding: 0 var(--s-1) var(--s-3); }
+  .fact-open > .fold { margin-top: 0; }
+  .fact-history, .fact-mini { display: grid; gap: 2px; }
+  .fact-history ol, .fact-mini ul { margin: 0; padding-left: 1.2em; line-height: 1.7; }
+  .fact-history li[aria-current] { font-weight: 600; }
+  .fact-mini .id, .fact-history .id { margin-right: 2px; }
+  /* 候補のまとまり（ルーム・いま・決まったこと）：質問の案のまとまりと同じ形。行は文・添え書き・置き換える決まり */
+  .fact-body { display: grid; gap: 2px; min-width: 0; }
+  .fact-note { display: grid; }
+  .fact-cands { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-2) 0 0 var(--s-3); border-left: 3px solid var(--accent); }
   /* 図：横幅いっぱい（中身は点を押すとダイアログで）。図はページの中で動かす（ページは伸ばさない） */
   .page.knowledge[data-view="map"] { max-width: none; gap: var(--s-4); }
   .map-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }

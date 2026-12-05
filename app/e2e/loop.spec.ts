@@ -5,7 +5,8 @@
 //   → AI：pull で受け取る（受信箱が 1 つの往復になる）
 //   → 人：カードの「返事を貼る」で相手の返事を残す → 「…」の「追加で聞く」→ 右の AI に頼む欄の「結論の案を頼む」
 //   → AI：pull で受け取り、結論の案を出す（根拠は画面で書いた返事）
-//   → 人：結論のカードで「確定する」→ 決まったことに出る
+//   → 人：結論のカードで「確定する」
+//   → AI：結論を決まりに分ける（propose_fact）→ 人：結論のカードの下の候補で「選んだ 1 件を決まりにする」→ 決まったことに出る
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -64,7 +65,7 @@ test.afterEach(() => {
 
 const REPLY = '代理で承認するのは課長代理です。\n課長代理も不在なら、部長が承認します。';
 
-test('ルームで質問を OK して送り、返事を書き、追加で聞き、結論を頼んで確定すると決まったことに出る', async ({
+test('ルームで質問を OK して送り、返事を書き、追加で聞き、結論を頼んで確定し、決まりにすると決まったことに出る', async ({
   page,
 }) => {
   // AI：資料を読み、論点・質問・質問の案・あらすじを書く
@@ -191,6 +192,29 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await expect(conclusion).toContainText('結論（確定）');
   await pageDoesNotScroll(page);
 
+  // AI：確定した結論を決まりに分ける（候補）。人：結論のカードの下の候補で、決まりにする
+  ronten(
+    root,
+    ['apply'],
+    JSON.stringify({
+      ops: [
+        {
+          op: 'propose_fact',
+          issue: 'I-001',
+          text: '課長が不在のときは、課長代理が経費を承認する。',
+          evidence: [{ path: 'answer:A-0001', quote: '代理で承認するのは課長代理です' }],
+        },
+      ],
+      message: '結論を決まりに分けました',
+    }),
+  );
+  const candidates = room.getByRole('region', { name: '決まりの候補' });
+  await expect(candidates).toContainText('課長が不在のときは、課長代理が経費を承認する。', { timeout: 10_000 });
+  await expect(candidates).toContainText('発注元と合意');
+  await candidates.getByRole('button', { name: '選んだ 1 件を決まりにする' }).click();
+  await expect(conclusion).toContainText('決まり（1）');
+  await expect(candidates).toHaveCount(0);
+
   // ダイアログは画面の中央に出る（左上に貼りつかない）
   await page.getByRole('button', { name: '使い方' }).click();
   const help = page.getByRole('dialog');
@@ -204,6 +228,10 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   const settled = page.getByRole('list', { name: '決まったことの一覧' });
   await expect(settled).toContainText('経費の承認経路');
   await expect(settled).toContainText('課長が不在のときは課長代理が承認し');
+  const fact = settled.getByRole('listitem', { name: '決まり D-0001' });
+  await expect(fact).toContainText('課長が不在のときは、課長代理が経費を承認する。');
+  await fact.getByRole('button', { name: /課長代理が経費を承認する/ }).click();
+  await expect(fact).toContainText('根拠（1）');
   await pageDoesNotScroll(page);
 
   const out = path.join(root, 'knowledge');

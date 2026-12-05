@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { applyInputSchema, emptyState, humanOpSchema, type State } from '../../src/shared';
+import { applyInputSchema, emptyState, humanOpSchema, progressOf, type State } from '../../src/shared';
 import { sourceReader } from '../../src/store/evidence';
 import { withLock } from '../../src/store/lock';
 import { nextSources } from '../../src/store/next';
@@ -16,7 +16,7 @@ import {
   writeKnowledge,
 } from '../../src/store/project';
 import { readRounds } from '../../src/store/repository';
-import { intakeIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
+import { factIdOf, intakeIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
 import { fixedClock, makeProject, readJson, tempDir, writeFile } from '../support/project';
 
 const SPEC = ['# 見本の仕様', '', '請求は月末締めで翌月払い。', '解約は 30 日前までに申し出る。', ''].join('\n');
@@ -245,7 +245,7 @@ describe('check', () => {
 });
 
 describe('状態の版とナレッジの書き出し', () => {
-  test('版 3 の state.json は版 4 に上げる：メモの問いは依頼（答えつき）に、覚え書きはメモに、質問は隠していない', () => {
+  test('版 3 の state.json は今の版に上げる：メモの問いは依頼（答えつき）に、覚え書きはメモに、質問は隠していない', () => {
     const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
     writeFile(
       root,
@@ -253,7 +253,7 @@ describe('状態の版とナレッジの書き出し', () => {
       fs.readFileSync(new URL('../fixtures/state-v3.json', import.meta.url), 'utf8'),
     );
     const s = stateOf(root);
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.issues['I-001']?.memos).toEqual([{ id: 'M-0001', at: '2026-03-02T09:00:00.000Z', text: '先方に確認中' }]);
     expect(s.requests).toEqual({
       'Q-0001': {
@@ -268,6 +268,29 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(s.seq.request).toBe(1);
     expect(Object.values(s.items).map((i) => i.hidden)).toEqual([false, false]);
     expect(checkProject(root).ok).toBe(true);
+  });
+
+  test('版 4 の state.json は版 5 に上げる：決まりは空・採番は 0。確定済みの論点は「結論を決まりに分ける」（AI の番）', async () => {
+    const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
+    writeFile(
+      root,
+      '.ronten/state.json',
+      fs.readFileSync(new URL('../fixtures/state-v4.json', import.meta.url), 'utf8'),
+    );
+    const s = stateOf(root);
+    expect(s.version).toBe(5);
+    expect(s.facts).toEqual({});
+    expect(s.seq.fact).toBe(0);
+    expect(s.inbox.map((e) => e.change)).toEqual([
+      'I-001「請求の締め日」の結論を確定した：「請求は月末締め・翌月払いとする。」',
+      'I-002「解約の期限」にメモを書いた（M-0001）：「先方の担当に確かめる」',
+    ]);
+    const issue = s.issues['I-001'];
+    if (!issue) throw new Error('I-001 がありません');
+    expect(progressOf(s, issue, '社内')).toMatchObject({ phase: 'settled', turn: 'ai', next: '結論を決まりに分ける' });
+    expect(checkProject(root).ok).toBe(true);
+    await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-002', text: '期限は来週' }), fixedClock()));
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 5, seq: { fact: 0 }, facts: {} });
   });
 
   test('前の版の往復の記録にある、もう使わない op（reply_memo・ask_redraft・redraft_letter）も読める', () => {
@@ -304,7 +327,7 @@ describe('状態の版とナレッジの書き出し', () => {
     const v2 = fs.readFileSync(new URL('../fixtures/state-v2.json', import.meta.url), 'utf8');
     writeFile(root, '.ronten/state.json', v2);
     const s = stateOf(root);
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.seq.letter).toBe(0);
     expect(s.letters).toEqual({});
     expect(s.items['K-0001']).toMatchObject({ background: '', letter: null });
@@ -319,7 +342,11 @@ describe('状態の版とナレッジの書き出し', () => {
     // 版 2 の受信箱には変更の文が無い：移行で作る
     expect(s.inbox[0]?.change).toBe('K-0002 の確認先を「発注元」にした');
     await ok(applyHuman(root, hop({ op: 'set_item_status', item: 'K-0002', status: 'dropped' }), fixedClock()));
-    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 4, seq: { letter: 0, request: 0 } });
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({
+      version: 5,
+      seq: { letter: 0, request: 0, fact: 0 },
+      facts: {},
+    });
   });
 
   test('knowledge は指定の場所に目次と論点のファイルを書き、メモを入れない', async () => {
@@ -349,6 +376,81 @@ describe('状態の版とナレッジの書き出し', () => {
     const text = fs.readFileSync(path.join(out, 'I-001.md'), 'utf8');
     expect(text).toContain('請求は月末締めとする');
     expect(text).not.toContain('社内だけの覚え書き');
+  });
+});
+
+describe('決まり（store）', () => {
+  async function withFact() {
+    const { root, clock } = await seeded();
+    await ok(
+      applyAi(
+        root,
+        input([
+          {
+            op: 'propose_fact',
+            issue: 'I-001',
+            text: '請求は月末締めとする',
+            evidence: [{ path: 'docs/spec.md', quote: '請求は月末締め' }],
+          },
+        ]),
+        clock,
+      ),
+    );
+    return { root, clock };
+  }
+  const stateText = (root: string): string => fs.readFileSync(path.join(root, '.ronten', 'state.json'), 'utf8');
+
+  test('承認はすぐ書いて受信箱に積む。状態の違う承認・照合できない候補は、状態も往復の記録も書かない', async () => {
+    const { root, clock } = await withFact();
+    await ok(applyHuman(root, hop({ op: 'approve_facts', facts: ['D-0001'] }), clock));
+    expect(stateOf(root).facts['D-0001']).toMatchObject({ status: 'active', decidedAt: clock.now() });
+    expect(stateOf(root).inbox.at(-1)?.change).toBe('D-0001 を決まりにした：「請求は月末締めとする」');
+    const before = stateText(root);
+    const round = stateOf(root).seq.round;
+    expect((await applyHuman(root, hop({ op: 'approve_facts', facts: ['D-0001'] }), clock)).ok).toBe(false);
+    const bad = input([
+      {
+        op: 'propose_fact',
+        issue: null,
+        text: '根拠が無い',
+        evidence: [{ path: 'docs/spec.md', quote: '資料に無い文です' }],
+      },
+    ]);
+    expect((await applyAi(root, bad, clock)).ok).toBe(false);
+    expect(stateText(root)).toBe(before);
+    expect(readRounds(root, round)).toEqual({ ok: true, value: [] });
+  });
+
+  test('scan で資料が変わり引用が無くなったら、決まりの根拠は outdated になる', async () => {
+    const { root, clock } = await withFact();
+    writeFile(root, 'docs/spec.md', SPEC.replace('請求は月末締めで翌月払い。', '請求は 20 日締め。'));
+    const summary = await ok(scanProject(root, clock));
+    expect(summary.evidence.outdated).toContain('D-0001');
+    expect(stateOf(root).facts['D-0001']?.evidence[0]?.outdated).toBe(true);
+  });
+
+  test('check は決まりの論点・置き換える決まり・根拠の資料を確かめる', async () => {
+    const { root } = await withFact();
+    const s = stateOf(root);
+    const f = s.facts['D-0001'];
+    if (!f) throw new Error('D-0001 がありません');
+    s.facts['D-0001'] = {
+      ...f,
+      issue: issueIdOf('I-009'),
+      supersedes: [factIdOf('D-0007')],
+      evidence: f.evidence.map((e) => ({ ...e, path: 'docs/none.md' })),
+    };
+    writeFile(root, '.ronten/state.json', JSON.stringify(s));
+    const r = checkProject(root);
+    expect(r.ok).toBe(false);
+    if (!r.ok)
+      expect(r.errors).toEqual(
+        expect.arrayContaining([
+          'D-0001 の論点 I-009 がありません',
+          'D-0001 が置き換える決まり D-0007 がありません',
+          'D-0001 の根拠の資料 docs/none.md がありません',
+        ]),
+      );
   });
 });
 

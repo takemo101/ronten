@@ -31,7 +31,12 @@ export interface MemoryOptions {
 
 export function humanCtx(opts: MemoryOptions = {}): HumanApplyContext {
   const config = opts.config ?? testConfig();
-  return { now: opts.now ?? NOW, normalizeParty: partyNormalizer(config), internalParty: config.internalParty };
+  return {
+    now: opts.now ?? NOW,
+    normalizeParty: partyNormalizer(config),
+    internalParty: config.internalParty,
+    factKinds: config.factKinds,
+  };
 }
 
 /** 資料のパス → 行。ハッシュは `h:<path>` */
