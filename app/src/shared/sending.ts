@@ -50,7 +50,7 @@ export function unsentFor(state: State, party: string, internalParty: string): U
   if (!isOutside(party, internalParty)) return { items: [], letters: [] };
   return {
     items: Object.values(state.items)
-      .filter((i) => i.party === party && isUnsent(i) && sendable(state, i.issue))
+      .filter((i) => i.withdrawn === null && i.party === party && isUnsent(i) && sendable(state, i.issue))
       .sort(byId),
     letters: Object.values(state.letters)
       .filter((l) => l.party === party && l.state === 'approved' && sendable(state, l.issue))

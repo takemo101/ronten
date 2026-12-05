@@ -1,8 +1,9 @@
-// 確認事項の op：足す・直す・移す・質問の案・確認先・状態。
+// 確認事項の op：足す・直す・移す・質問の案・確認先・状態・AI の取り下げ。
 
 import { addItem, answersOf, latestAnswer } from '../answers';
 import { byId, itemId } from '../ids';
-import { STATUS_LABELS } from '../labels';
+import { clip, STATUS_LABELS } from '../labels';
+import type { Item, State } from '../model';
 import { fail, ok } from '../result';
 import { isNotSent, isOutside, isPending, unsentFor } from '../sending';
 import { answerPath, wholeTextEvidence } from '../virtual';
@@ -23,7 +24,24 @@ import {
   unmarkAsked,
 } from './run';
 
-export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item' | 'draft'> = {
+/**
+ * AI が取り下げてよいか：人がまだ手を付けていない、AI 自身が足した確認事項だけ。取り下げられない理由（取り下げてよければ null）。
+ * 人が承認・送信・編集したもの（送った・回答がある・質問の案を人が承認・直した・別案を頼んだ・文に入れた・削除した・状態を変えた）と、
+ * 人が足したもの（表の取り込み・追加で聞く）は人だけ
+ */
+function untouchedByHuman(s: State, item: Item): string | null {
+  if (item.origin.type !== 'extracted') return '人が足した確認事項（表から取り込んだ・追加で聞いた）';
+  if (item.askedAt !== null) return 'もう相手に送った';
+  if (Object.values(s.answers).some((a) => a.item === item.id)) return '回答がある';
+  if (item.letter !== null) return `相手に出す文 ${item.letter} に入っている`;
+  if (item.draft !== null && (item.draft.by === 'human' || item.draft.state !== 'proposed'))
+    return '質問の案を人が承認した・直した・別案を頼んだ';
+  if (item.hidden) return '人が削除した';
+  if (item.status !== 'open') return `人が状態を「${STATUS_LABELS[item.status]}」にした`;
+  return null;
+}
+
+export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item' | 'draft' | 'withdraw_item'> = {
   add_item: (run, op) => {
     const { s, ctx } = run;
     const issue = op.issue == null ? ok(null) : findIssue(s, op.issue, true, run.refs);
@@ -120,6 +138,33 @@ export const itemAiSteps: Pick<AiSteps, 'add_item' | 'update_item' | 'move_item'
     const change = `${item.id} の質問の案を書いた：${quoted(op.text, 40)}`;
     touchItem(run, item, change);
     return ok([change]);
+  },
+
+  // 人がまだ手を付けていない、自分の足した確認事項を取り下げる（重複・誤り）。1 つでも取り下げられなければ、どれも取り下げない
+  withdraw_item: (run, op) => {
+    const items: Item[] = [];
+    const errors: string[] = [];
+    for (const id of op.items) {
+      const found = findItem(run.s, id, run.refs);
+      if (!found.ok) {
+        errors.push(...found.errors);
+        continue;
+      }
+      const item = found.value;
+      if (items.includes(item)) continue;
+      const why = untouchedByHuman(run.s, item);
+      if (why === null) items.push(item);
+      else errors.push(`${item.id} は取り下げられません：${why}（人が手を付けたものは人だけ）`);
+    }
+    if (errors.length) return fail(...errors);
+    return ok(
+      items.map((item) => {
+        item.withdrawn = { at: run.ctx.now, reason: op.reason };
+        const change = `AI が確認事項 ${item.id}${quoted(item.text, 40)}を取り下げた：${clip(op.reason, 80)}`;
+        touchItem(run, item, change);
+        return change;
+      }),
+    );
   },
 };
 

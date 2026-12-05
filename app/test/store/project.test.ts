@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { applyInputSchema, emptyState, humanOpSchema, progressOf, type State, viewFacts } from '../../src/shared';
+import {
+  applyInputSchema,
+  emptyState,
+  humanOpSchema,
+  progressOf,
+  STATE_VERSION,
+  type State,
+  viewFacts,
+} from '../../src/shared';
 import { sourceReader } from '../../src/store/evidence';
 import { withLock } from '../../src/store/lock';
 import { nextSources } from '../../src/store/next';
@@ -254,7 +262,7 @@ describe('状態の版とナレッジの書き出し', () => {
       fs.readFileSync(new URL('../fixtures/state-v3.json', import.meta.url), 'utf8'),
     );
     const s = stateOf(root);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(STATE_VERSION);
     expect(s.issues['I-001']?.memos).toEqual([{ id: 'M-0001', at: '2026-03-02T09:00:00.000Z', text: '先方に確認中' }]);
     expect(s.requests).toEqual({
       'Q-0001': {
@@ -279,7 +287,7 @@ describe('状態の版とナレッジの書き出し', () => {
       fs.readFileSync(new URL('../fixtures/state-v4.json', import.meta.url), 'utf8'),
     );
     const s = stateOf(root);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(STATE_VERSION);
     expect(s.facts).toEqual({});
     expect(s.seq.fact).toBe(0);
     expect(s.inbox.map((e) => e.change)).toEqual([
@@ -291,7 +299,7 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(progressOf(s, issue, '社内')).toMatchObject({ phase: 'settled', turn: 'ai', next: '結論を決まりに分ける' });
     expect(checkProject(root).ok).toBe(true);
     await ok(applyHuman(root, hop({ op: 'memo', issue: 'I-002', text: '期限は来週' }), fixedClock()));
-    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: 7, seq: { fact: 0 }, facts: {} });
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: STATE_VERSION, seq: { fact: 0 }, facts: {} });
   });
 
   test('版 5 の state.json は今の版に上げる：取り込みは取り消していない。画面で書いた返事を取り消せ、戻せる', async () => {
@@ -302,7 +310,7 @@ describe('状態の版とナレッジの書き出し', () => {
       fs.readFileSync(new URL('../fixtures/state-v5.json', import.meta.url), 'utf8'),
     );
     const s = stateOf(root);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(STATE_VERSION);
     expect(Object.values(s.intakes).map((t) => t.withdrawn)).toEqual([null, null]);
     expect(s.facts['D-0001']?.status).toBe('active');
     expect(checkProject(root).ok).toBe(true);
@@ -314,7 +322,7 @@ describe('状態の版とナレッジの書き出し', () => {
     await ok(applyHuman(root, hop({ op: 'restore_reply', intake: 'T-0002' }), fixedClock()));
     expect(stateOf(root).items['K-0002']?.status).toBe('answered');
     expect(readJson(root, '.ronten/state.json')).toMatchObject({
-      version: 7,
+      version: STATE_VERSION,
       intakes: { 'T-0002': { withdrawn: null } },
     });
   });
@@ -327,7 +335,7 @@ describe('状態の版とナレッジの書き出し', () => {
       fs.readFileSync(new URL('../fixtures/state-v6.json', import.meta.url), 'utf8'),
     );
     const s = stateOf(root);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(STATE_VERSION);
     expect(Object.values(s.issues).map((i) => i.conflict)).toEqual([null, null]);
     expect(checkProject(root).ok).toBe(true);
     const clock = fixedClock('2026-03-06T09:00:00.000Z');
@@ -361,6 +369,41 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(raised.near).toBeUndefined();
     expect(stateOf(root).issues['I-003']?.conflict).toEqual({ facts: ['D-0001'], answer: 'A-0003', fact: null });
     expect(viewFacts(stateOf(root)).find((f) => f.id === 'D-0001')?.reviewIn).toBe('I-003');
+    expect(checkProject(root).ok).toBe(true);
+  });
+
+  test('版 7 の state.json は今の版に上げる：決まりは移していない。移す・取り下げる・わかっていることを移すができ、書くときは今の版', async () => {
+    const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
+    writeFile(
+      root,
+      '.ronten/state.json',
+      fs.readFileSync(new URL('../fixtures/state-v7.json', import.meta.url), 'utf8'),
+    );
+    const s = stateOf(root);
+    expect(s.version).toBe(STATE_VERSION);
+    expect(Object.values(s.facts).map((f) => [f.id, f.status, f.movedFrom])).toEqual([
+      ['D-0001', 'active', []],
+      ['D-0002', 'proposed', []],
+    ]);
+    expect(checkProject(root).ok).toBe(true);
+    const clock = fixedClock('2026-12-06T09:00:00.000Z');
+    await ok(
+      applyAi(
+        root,
+        input([
+          { op: 'add_issue', ref: 'pay', title: '支払いの時期', gist: '翌月払いかどうか' },
+          { op: 'move_fact', facts: ['D-0001'], issue: '@pay' },
+          { op: 'move_decided', from: 'I-001', to: '@pay', text: '支払いは翌月' },
+          { op: 'withdraw_fact', facts: ['D-0002'], reason: '出し直す' },
+        ]),
+        clock,
+      ),
+    );
+    const after = stateOf(root);
+    expect(after.facts['D-0001']).toMatchObject({ issue: 'I-003', movedFrom: [{ issue: 'I-001' }] });
+    expect(after.facts['D-0002']).toMatchObject({ status: 'withdrawn', reason: '出し直す' });
+    expect(after.issues['I-003']?.decided.map((d) => d.text)).toEqual(['支払いは翌月']);
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: STATE_VERSION });
     expect(checkProject(root).ok).toBe(true);
   });
 
@@ -398,7 +441,7 @@ describe('状態の版とナレッジの書き出し', () => {
     const v2 = fs.readFileSync(new URL('../fixtures/state-v2.json', import.meta.url), 'utf8');
     writeFile(root, '.ronten/state.json', v2);
     const s = stateOf(root);
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(STATE_VERSION);
     expect(s.seq.letter).toBe(0);
     expect(s.letters).toEqual({});
     expect(s.items['K-0001']).toMatchObject({ background: '', letter: null });
@@ -414,7 +457,7 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(s.inbox[0]?.change).toBe('K-0002 の確認先を「発注元」にした');
     await ok(applyHuman(root, hop({ op: 'set_item_status', item: 'K-0002', status: 'dropped' }), fixedClock()));
     expect(readJson(root, '.ronten/state.json')).toMatchObject({
-      version: 7,
+      version: STATE_VERSION,
       seq: { letter: 0, request: 0, fact: 0 },
       facts: {},
     });

@@ -1,7 +1,7 @@
 // 現状のまとめ（report）：決まったことと決まっていないことを、状態から機械的に組む 1 つの Markdown。
 // 読み手はチーム（社内）と、それを土台に何かを作る AI。メモ・notes・札・取り消した返事・却下した候補・置き換え済みの決まり・
 // AI への依頼は入れない（決まったことと、決まっていないことだけ）。空の節は出さない。順と中身は docs/design.md「現状のまとめ」。
-import { withdrawnRepliesIn, withdrawnReplyOf } from './answers';
+import { liveItems, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
 import { agreedLabel, liveFacts, reviewIndex } from './facts';
 import { byId, type IssueId } from './ids';
 import { clip, PHASE_LABELS, TURN_LABELS } from './labels';
@@ -64,7 +64,7 @@ const bullets = (label: string, lines: readonly string[]): string[] =>
 
 /** 待っている質問：未決で削除していない確認事項（やめた・答えあり・決着は出さない） */
 function waitingLines(state: State, issue: Issue, internalParty: string): string[] {
-  return Object.values(state.items)
+  return liveItems(state)
     .filter((i) => i.issue === issue.id && isPending(i.status) && !i.hidden)
     .sort(byId)
     .map((i) => {

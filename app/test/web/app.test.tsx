@@ -2152,11 +2152,46 @@ describe('決まったこと', () => {
       },
       { op: 'retire_fact', fact: 'D-0001', reason: '原本は 3 か月残すことになった' },
     ]);
-    // 置き換え済みの決まりは直せない（「…」が無い）
+    // 置き換え済みの決まりは直せない（「…」は別の論点へ移すだけ）
     await user.click(
       within(screen.getByRole('group', { name: '決まりの状態' })).getByRole('button', { name: /^置き換え済み/ }),
     );
-    expect(within(factRow('D-0003')).queryByRole('button', { name: 'D-0003 の操作' })).toBeNull();
+    await user.click(within(factRow('D-0003')).getByRole('button', { name: 'D-0003 の操作' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['別の論点へ移す']);
+  });
+
+  it('決まりの「…」の「別の論点へ移す」：質問と同じ欄で、論点なし（どの論点にも入れない）も選べる。論点なしの決まりは「論点へ移す」（move_fact）', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openKnowledge(user);
+    await user.click(within(factRow('D-0004')).getByRole('button', { name: 'D-0004 の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '別の論点へ移す' }));
+    const move = within(factRow('D-0004')).getByRole('form', { name: 'D-0004 を移す' });
+    const to = within(move).getByRole('combobox', { name: 'D-0004 を移す先' });
+    // いる論点（I-006）は選べない
+    expect(within(to).queryByRole('option', { name: /I-006/ })).toBeNull();
+    expect(within(move).getByRole('button', { name: '移す' })).toBeDisabled();
+    await user.selectOptions(to, 'どの論点にも入れない');
+    await user.click(within(move).getByRole('button', { name: '移す' }));
+    expect(within(factRow('D-0004')).queryByRole('form', { name: 'D-0004 を移す' })).toBeNull();
+    await user.click(within(factRow('D-0002')).getByRole('button', { name: 'D-0002 の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '論点へ移す' }));
+    const loose = within(factRow('D-0002')).getByRole('form', { name: 'D-0002 を移す' });
+    expect(within(loose).queryByRole('option', { name: 'どの論点にも入れない' })).toBeNull();
+    await user.selectOptions(within(loose).getByRole('combobox', { name: 'D-0002 を移す先' }), '出張の日当（I-008）');
+    await user.click(within(loose).getByRole('button', { name: '移す' }));
+    // 閉じる：何も送らない
+    await user.click(within(factRow('D-0001')).getByRole('button', { name: 'D-0001 の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '別の論点へ移す' }));
+    await user.click(
+      within(within(factRow('D-0001')).getByRole('form', { name: 'D-0001 を移す' })).getByRole('button', {
+        name: '閉じる',
+      }),
+    );
+    expect(server.ops).toEqual([
+      { op: 'move_fact', facts: ['D-0004'], issue: null },
+      { op: 'move_fact', facts: ['D-0002'], issue: 'I-008' },
+    ]);
   });
 
   it('札「候補」では、論点ごとに候補のまとまり（選んで決まりにする）', async () => {
@@ -2373,6 +2408,21 @@ describe('決まりの候補・関係する決まり（ルーム・いま・質�
       },
       { op: 'reject_fact', fact: 'D-0007', reason: '3 か月ではない' },
     ]);
+  });
+
+  it('候補の「…」の「別の論点へ移す」も同じ欄（move_fact）', async () => {
+    const user = userEvent.setup();
+    const { server } = live(withCandidates());
+    await openRoom(user, /領収書の電子保存/);
+    await user.click(within(candidates()).getByRole('button', { name: 'D-0008 の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '別の論点へ移す' }));
+    const move = within(candidates()).getByRole('form', { name: 'D-0008 を移す' });
+    await user.selectOptions(
+      within(move).getByRole('combobox', { name: 'D-0008 を移す先' }),
+      '紙の領収書の原本保管（I-007）',
+    );
+    await user.click(within(move).getByRole('button', { name: '移す' }));
+    expect(server.ops).toEqual([{ op: 'move_fact', facts: ['D-0008'], issue: 'I-007' }]);
   });
 
   it('いま：論点なしの決まりの候補はカードの中で選んで決まりにする（主ボタン 1 つ）。ほかのやることの行は、決まったことの候補へ', async () => {

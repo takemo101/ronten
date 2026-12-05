@@ -45,6 +45,7 @@ export const FACT_STATE_LABELS: Readonly<Record<FactState, string>> = {
   superseded: '置き換え済み',
   rejected: '却下',
   retired: '無効',
+  withdrawn: '取り下げ',
 };
 
 /** 文に引くときの短い引用 */

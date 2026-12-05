@@ -1,7 +1,7 @@
 // ナレッジの書き出し：段階が確定・見直しの論点を、1 論点 1 ファイル（I-003.md）と目次（index.md）に。
 // 読み手は人とほかの AI・ノートの道具。関連は [[I-003]] の形。メモは入れない（照合していない覚え書き）。論点の今効いている決まりも添える。
 
-import { answersOf, itemsOf } from '../answers';
+import { answersOf, itemsOf, liveItems } from '../answers';
 import { agreedLabel, liveFacts } from '../facts';
 import { byId } from '../ids';
 import { clip, LINK_LABELS, PHASE_LABELS, STATUS_LABELS, VIA_LABELS } from '../labels';
@@ -82,7 +82,7 @@ function issueFile(
       for (const a of answersOf(state, item.id)) {
         const who = [VIA_LABELS[a.via], a.from, a.at].filter(Boolean).join('・');
         out.push(`  - ${a.id}（${who}）：「${a.text.replace(/\s+/gu, ' ').trim()}」`);
-        for (const derived of Object.values(state.items)
+        for (const derived of liveItems(state)
           .filter((i) => i.from === a.id)
           .sort(byId))
           out.push(

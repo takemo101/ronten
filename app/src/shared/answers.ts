@@ -41,9 +41,12 @@ export const isWrittenReply = (state: State, intake: Intake): boolean =>
   intake.letter !== null ||
   Object.values(state.answers).some((a) => a.via === 'reply' && a.evidence?.path === intakePath(intake.id));
 
-/** 論点の確認事項（ID の順）。null は未分類 */
+/** AI が取り下げていない確認事項（取り下げたものは、一覧・数・書き出し・export・digest に出さない） */
+export const liveItems = (state: State): Item[] => Object.values(state.items).filter((i) => i.withdrawn === null);
+
+/** 論点の確認事項（ID の順。AI が取り下げたものは除く）。null は未分類 */
 export const itemsOf = (state: State, issue: string | null): Item[] =>
-  Object.values(state.items)
+  liveItems(state)
     .filter((i) => i.issue === issue)
     .sort(byId);
 
@@ -113,6 +116,7 @@ export function addItem(s: State, fields: NewItem, now: string): Item {
     askedAt: fields.askedAt ?? null,
     letter: null,
     hidden: false,
+    withdrawn: null,
     created: now,
     updated: now,
   };

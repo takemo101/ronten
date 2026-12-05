@@ -30,6 +30,7 @@ import {
   Flags,
   IssueJump,
   MoreRow,
+  MoveForm,
   RoundDays,
   StageMark,
   TagEditor,
@@ -433,9 +434,6 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
 /** 質問の状態・聞く相手・タグ・別の論点へ移す */
 function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: View }) {
   const store = useRontenStore();
-  const { busy, run } = useRun();
-  const [target, setTarget] = useState('');
-  const others = view.issues.filter((i) => i.id !== item.issue);
   return (
     <div className="edit-row">
       <label className="pick">
@@ -473,33 +471,12 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
         label={`${item.id} のタグ`}
         toOp={(tags) => ({ op: 'set_item_tags', item: item.id, tags })}
       />
-      <form
-        className="move-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!target) return;
-          // 選ぶ欄の値（文字）から、移す先の論点を引く
-          const to = target === 'none' ? null : view.issues.find((i) => i.id === target)?.id;
-          if (to === undefined) return;
-          if (await run({ op: 'move_item', id: item.id, issue: to })) setTarget('');
-        }}
-      >
-        <label className="pick">
-          <span className="pick-label">{item.issue === null ? '論点へ移す' : '別の論点へ移す'}</span>
-          <select aria-label={`${item.id} を移す先`} value={target} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">選ぶ…</option>
-            {item.issue !== null ? <option value="none">どの論点にも入れない</option> : null}
-            {others.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.title}（{i.id}）
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="btn second compact" disabled={!target || busy} aria-busy={busy}>
-          移す
-        </button>
-      </form>
+      <MoveForm
+        name={item.id}
+        current={item.issue}
+        view={view}
+        toOp={(issue) => ({ op: 'move_item', id: item.id, issue })}
+      />
     </div>
   );
 }

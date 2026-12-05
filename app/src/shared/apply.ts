@@ -56,6 +56,12 @@ const humanSteps: HumanSteps = {
 const aiStepOf = (op: AiOp) => aiSteps[op.op] as (run: AiRun, op: AiOp) => Step;
 const humanStepOf = (op: HumanOp) => humanSteps[op.op] as HumanStep<HumanOp>;
 
+/** 受信箱の 1 件の op が経緯を書く論点（null は除く） */
+function entryIssues(state: State, entry: State['inbox'][number]): string[] {
+  const r = humanStepOf(entry.op).issue(state, entry.op, entry.at);
+  return (typeof r === 'string' || r === null ? [r] : r).filter((id): id is string => id !== null);
+}
+
 // ---------- AI の op ----------
 
 /** AI の op の列を適用する。往復の番号（`seq.round`）を 1 進める */
@@ -105,7 +111,7 @@ export const inboxChanges = (state: State): string[] => state.inbox.map((e) => e
 
 /** 受信箱の op が触った論点（ID の順・重ねない）。未分類の質問だけの op は入らない */
 export function inboxIssues(state: State): IssueId[] {
-  const ids = new Set(state.inbox.map((e) => humanStepOf(e.op).issue(state, e.op)));
+  const ids = new Set(state.inbox.flatMap((e) => entryIssues(state, e)));
   return Object.values(state.issues)
     .filter((issue) => ids.has(issue.id))
     .sort(byId)
@@ -124,10 +130,9 @@ export function sendInbox(
   s.seq.round += 1;
   const n = s.seq.round;
   const changes = inboxChanges(s);
-  for (const entry of s.inbox) {
-    const id = humanStepOf(entry.op).issue(s, entry.op);
-    if (id !== null) mustIssue(s, id).log.push({ at: entry.at, by: 'human', text: entry.change, round: n });
-  }
+  for (const entry of s.inbox)
+    for (const id of entryIssues(s, entry))
+      mustIssue(s, id).log.push({ at: entry.at, by: 'human', text: entry.change, round: n });
   const round: RoundRecord = {
     n,
     by: 'human',

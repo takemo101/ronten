@@ -31,6 +31,9 @@ import {
 
 const tags = z.array(z.string().min(1));
 
+/** AI が取り下げた・外した印：時刻と理由（人がまだ手を付けていない、AI 自身が出したものだけ） */
+const withdrawalSchema = z.object({ at: z.string(), reason: z.string() });
+
 export const evidenceSchema = z.object({
   /** プロジェクトのファイルのパスか、`intake:T-0001`・`answer:A-0001` */
   path: z.string().min(1),
@@ -78,6 +81,11 @@ export const itemSchema = z.object({
   letter: letterIdSchema.nullable(),
   /** 人が「削除」した質問（一覧から隠す。記録は消さない＝設計原則 D） */
   hidden: z.boolean(),
+  /**
+   * AI が取り下げた確認事項（人がまだ手を付けていない、AI 自身が足したもの。記録は消さない）。null は取り下げていない。
+   * 取り下げたものは、一覧・数・書き出し・export・digest に出ず、op でも引けない（人の「削除」とは別の印。人の画面で戻す対象にしない）
+   */
+  withdrawn: withdrawalSchema.nullable(),
   created: z.string(),
   updated: z.string(),
 });
@@ -174,6 +182,9 @@ export const linkSchema = z.object({
 });
 export type Link = z.infer<typeof linkSchema>;
 
+/** わかっていること：根拠つきの文と、足した時刻（at） */
+const decidedSchema = z.object({ text: z.string().min(1), evidence: z.array(evidenceSchema), at: z.string() });
+
 /** 人の覚え書き（AI への頼みは「依頼」。`requestSchema`） */
 export const memoSchema = z.object({
   id: memoIdSchema,
@@ -219,12 +230,20 @@ export const issueSchema = z.object({
   /** 派生元の回答（深掘りで生まれた論点） */
   from: answerIdSchema.nullable(),
   /** at：わかっていることを足した時刻（論点のやり取りに時間順で出す） */
-  decided: z.array(z.object({ text: z.string().min(1), evidence: z.array(evidenceSchema), at: z.string() })),
+  decided: z.array(decidedSchema),
   conclusion: conclusionSchema.nullable(),
   /** 人が「結論を出して」と頼んだ時刻。AI が結論の案を出すと消える */
   wantConclusion: z.string().nullable(),
   /** この論点から出る関連（向きあり） */
   links: z.array(linkSchema),
+  /**
+   * AI が取り下げたわかっていること・外した関連（記録は消さない。withdrawn に時刻と理由）。表示・digest・report・knowledge・図・recall には出ない。
+   * 人が画面で外した関連（人の unlink）は、ここに残さない
+   */
+  withdrawn: z.object({
+    decided: z.array(decidedSchema.extend({ withdrawn: withdrawalSchema })),
+    links: z.array(linkSchema.extend({ withdrawn: withdrawalSchema })),
+  }),
   /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
   conflict: conflictSchema.nullable(),
   flags: z.array(z.object({ type: z.enum(AI_FLAGS), note: z.string(), items: z.array(itemIdSchema) })),
@@ -261,8 +280,13 @@ export const factSchema = z.object({
   agreedWith: z.string().nullable(),
   /** 合意した日（YYYY-MM-DD。根拠から分かれば） */
   agreedAt: z.string().nullable(),
-  /** 生まれた論点。null は論点なし（既存の一覧・資料から） */
+  /** いる論点。null は論点なし（既存の一覧・資料から）。生まれた論点は、移した記録（movedFrom）の最初の論点 */
   issue: issueIdSchema.nullable(),
+  /**
+   * 別の論点へ移した記録（古い順）：移す前にいた論点（null は論点なし）と移した時刻。生まれてから移していなければ空。
+   * いつどの論点にいたかを導く（確定のあとに決まりを移した論点に「結論を決まりに分ける」を出さない・置き換えの見直しを移しただけで変えない）
+   */
+  movedFrom: z.array(z.object({ issue: issueIdSchema.nullable(), at: z.string() })),
   tags,
   evidence: z.array(evidenceSchema).min(1),
   /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
@@ -270,9 +294,10 @@ export const factSchema = z.object({
   status: z.enum(FACT_STATUSES),
   /** human：人が書いた（`add_fact`）・直した */
   by: z.enum(['ai', 'human']),
-  /** 却下・取り消しの理由 */
+  /** 却下・取り消し・取り下げの理由（取り下げは必須） */
   reason: z.string().nullable(),
   created: z.string(),
+  /** 直した・移した・状態を変えた時刻（却下・取り下げの時刻もこれ） */
   updated: z.string(),
   /** 承認した時刻 */
   decidedAt: z.string().nullable(),
@@ -314,7 +339,7 @@ export type Story = z.infer<typeof storySchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

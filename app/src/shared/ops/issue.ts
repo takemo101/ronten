@@ -28,6 +28,7 @@ export function addIssue(
     conclusion: null,
     wantConclusion: null,
     links: [],
+    withdrawn: { decided: [], links: [] },
     flags: [],
     memos: [],
     log: [],
@@ -38,9 +39,32 @@ export function addIssue(
   return ok(issue);
 }
 
+/**
+ * わかっていることを文で引く（ID が無いので、論点の中で文が完全に一致する 1 件）。0 件なら今ある文を、2 件以上なら件数をエラーに出す
+ */
+function decidedByText(issue: Issue, text: string): Result<Issue['decided'][number], string> {
+  const hits = issue.decided.filter((d) => d.text === text);
+  const [hit] = hits;
+  if (hit !== undefined && hits.length === 1) return ok(hit);
+  if (hits.length > 1)
+    return fail(`${issue.id} のわかっていることに、文が同じものが ${hits.length} 件あり、1 件に決められません`);
+  const texts = issue.decided.map((d) => JSON.stringify(d.text)).join('・');
+  return fail(
+    `${issue.id} のわかっていることに、文が完全に一致するものがありません（${texts ? `今ある文：${texts}。text はこのまま写す` : 'わかっていることは、まだありません'}）`,
+  );
+}
+
 export const issueAiSteps: Pick<
   AiSteps,
-  'add_issue' | 'update_issue' | 'merge_issues' | 'flag' | 'unflag' | 'decide' | 'log'
+  | 'add_issue'
+  | 'update_issue'
+  | 'merge_issues'
+  | 'flag'
+  | 'unflag'
+  | 'decide'
+  | 'move_decided'
+  | 'withdraw_decided'
+  | 'log'
 > = {
   add_issue: (run, op) => {
     const from = op.from === undefined ? ok(null) : findAnswer(run.s, op.from, run.refs);
@@ -153,6 +177,8 @@ export const issueAiSteps: Pick<
       for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
       for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
       from.decided = [];
+      target.withdrawn.decided.push(...from.withdrawn.decided);
+      from.withdrawn.decided = [];
       from.flags = [];
       from.memos = [];
       from.links = [];
@@ -201,6 +227,38 @@ export const issueAiSteps: Pick<
     found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
     const change = `${issueLabel(found.value)}のわかっていることに足した：${quotedPlain(op.text, 40)}`;
     touch(run, found.value, change);
+    return ok([change]);
+  },
+
+  // 論点を分けたとき：わかっていることを出し直さずに移す（ID が無いので文で引く。完全に一致する 1 件だけ）。根拠と足した時刻はそのまま
+  move_decided: (run, op) => {
+    const from = findIssue(run.s, op.from, true, run.refs);
+    if (!from.ok) return from;
+    const to = findIssue(run.s, op.to, true, run.refs);
+    if (!to.ok) return to;
+    if (from.value === to.value) return fail(`from と to が同じ論点 ${to.value.id} です`);
+    const hit = decidedByText(from.value, op.text);
+    if (!hit.ok) return hit;
+    from.value.decided = from.value.decided.filter((d) => d !== hit.value);
+    // やり取りの時間順を保つ（足した時刻の順）
+    to.value.decided = [...to.value.decided, hit.value].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const change = `わかっていること${quotedPlain(op.text, 40)}を${issueLabel(from.value)}から${issueLabel(to.value)}へ移した`;
+    touch(run, from.value, change);
+    touch(run, to.value, change);
+    return ok([change]);
+  },
+
+  // 自分の書いたわかっていることを取り下げる（わかっていることを人が作る道は無いので、どれも取り下げてよい）。消さずに印を付けて脇へ
+  withdraw_decided: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    const issue = found.value;
+    const hit = decidedByText(issue, op.text);
+    if (!hit.ok) return hit;
+    issue.decided = issue.decided.filter((d) => d !== hit.value);
+    issue.withdrawn.decided.push({ ...hit.value, withdrawn: { at: run.ctx.now, reason: op.reason } });
+    const change = `AI が${issueLabel(issue)}のわかっていること${quotedPlain(op.text, 40)}を取り下げた：${clip(op.reason, 80)}`;
+    touch(run, issue, change);
     return ok([change]);
   },
 

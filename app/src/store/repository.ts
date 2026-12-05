@@ -144,6 +144,18 @@ function upgradeFrom6(s: JsonObject): JsonObject {
   return s;
 }
 
+/**
+ * 版 7 → 8：決まりに移した記録（movedFrom）、確認事項に AI の取り下げ（withdrawn）、論点に AI が取り下げたわかっていること・外した関連
+ * （withdrawn）を足す（今までのものは、移していない・取り下げていない）。決まりの取り下げ（withdrawn）は状態の語が増えただけ
+ */
+function upgradeFrom7(s: JsonObject): JsonObject {
+  for (const fact of objectsIn(s.facts)) fill(fact, { movedFrom: [] });
+  for (const item of objectsIn(s.items)) fill(item, { withdrawn: null });
+  for (const issue of objectsIn(s.issues)) fill(issue, { withdrawn: { decided: [], links: [] } });
+  s.version = 8;
+  return s;
+}
+
 /** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す */
 const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
   2: upgradeFrom2,
@@ -151,6 +163,7 @@ const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
   4: upgradeFrom4,
   5: upgradeFrom5,
   6: upgradeFrom6,
+  7: upgradeFrom7,
 };
 
 /**
