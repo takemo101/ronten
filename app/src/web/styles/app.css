@@ -636,8 +636,11 @@
   /* 頭：題の行の右端に「一覧｜図」（一覧でも図でも同じ場所・同じ大きさ）。説明は両方で同じ文 */
   .knowledge-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
   .knowledge-head > .knowledge-lead { grid-column: 1 / -1; }
-  /* 「決まりを書く」の欄：題の下・一覧の上に、頭の幅いっぱい（狭い幅でも同じ） */
-  .knowledge-head > .sub-form { grid-column: 1 / -1; margin-top: var(--s-2); }
+  /* 「決まりを書く」のシート：区分・合意の相手・合意した日は 1 行（狭い幅は縦） */
+  .dlg-body > .sub-form { margin-top: 0; }
+  .fact-write-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  .fact-write-picks > .pick { grid-template-columns: minmax(0, 1fr); max-width: none; }
+  .fact-write-picks input { min-width: 0; }
   /* 題と、横の「現状のまとめ」「決まりを書く」（文字の小さなボタン。狭い幅では題の下へ折り返す。「一覧｜図」は右のまま） */
   .knowledge-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-width: 0; }
   .knowledge-title > .copy-manual { flex-basis: 100%; }
@@ -876,6 +879,7 @@
     .room-next, .room-edit-label { display: none; }
     .room-title { font-size: var(--fs-body); }
     .dlg[data-variant="sheet"] { width: 100vw; }
+    .fact-write-picks { grid-template-columns: minmax(0, 1fr); }
     .line-title { max-width: 50%; }
   }
   @media (max-width: 420px) {

@@ -239,7 +239,8 @@ export function useField(server: string) {
 /**
  * その場で書く・直す欄の形（どこでも同じ）：欄はカードの幅いっぱいで、書くと伸びる。下に主ボタン（`submit`）と「閉じる」。
  * Cmd/Ctrl+Enter で主ボタン（押せるときだけ）、Esc で閉じる。`onCancel` があるのは押して開いた欄：
- * 「閉じる」と Esc があり、開いたら最初の欄に、文の終わりから書ける。無ければいつも出ている欄（閉じない）
+ * 「閉じる」と Esc があり、開いたら最初の欄に、文の終わりから書ける。無ければいつも出ている欄（閉じない）。
+ * `blocked` は、主ボタンを押せない間に、なぜ押せないかを主ボタンの横に小さく（「決まりと出どころを書くと押せます」）
  */
 export function WriteForm({
   name,
@@ -249,6 +250,7 @@ export function WriteForm({
   onSubmit,
   onCancel,
   className,
+  blocked,
   children,
 }: {
   /** 読み上げの名前 */
@@ -261,6 +263,7 @@ export function WriteForm({
   readonly onSubmit: () => unknown;
   readonly onCancel?: () => void;
   readonly className?: string;
+  readonly blocked?: string;
   readonly children: ReactNode;
 }) {
   const ref = useRef<HTMLFormElement>(null);
@@ -306,6 +309,7 @@ export function WriteForm({
             閉じる
           </button>
         ) : null}
+        {blocked && !ready ? <span className="small muted">{blocked}</span> : null}
       </div>
     </form>
   );
@@ -462,7 +466,8 @@ export function Dialog({
   readonly dismissOutside?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // 中の欄が開いたときに自分でフォーカスする（子の useEffect）より先に開く：開いたあとでないとフォーカスできない
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
