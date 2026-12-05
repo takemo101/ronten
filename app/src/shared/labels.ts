@@ -44,7 +44,7 @@ export const FACT_STATE_LABELS: Readonly<Record<FactState, string>> = {
   active: '有効',
   superseded: '置き換え済み',
   rejected: '却下',
-  retired: '取り消し',
+  retired: '無効',
 };
 
 /** 文に引くときの短い引用 */

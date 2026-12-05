@@ -1,7 +1,7 @@
 // AI の状態の印（ヘッダの右、1 か所だけ。live だけ）。状態が変わっても幅も画面の縦も変えない（帯を出さない）。
-//   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「伝えること n」）／
+//   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「AI に伝えること n」。狭い幅は「伝える n」）／
 //   画面のサーバーにつながらない：「画面のサーバー停止」（エージェントに『論点ボードを開いて』）。
-// 押すと、ページを押し下げない重ね表示に、伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
+// 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
 import type { View } from '../../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
@@ -54,7 +54,10 @@ export function AiStatus({ view }: { readonly view: View }) {
         <span className="ai-label">{SHORT[kind]}</span>
         {count > 0 && kind === 'off' ? (
           <span className="ai-count-wrap" aria-hidden="true">
-            <span className="ai-count-label">伝えること</span>
+            {/* 狭い幅は「伝える n」（ai-count-long を隠す） */}
+            <span className="ai-count-label">
+              <span className="ai-count-long">AI に</span>伝える<span className="ai-count-long">こと</span>
+            </span>
             <span className="ai-count num">{count}</span>
           </span>
         ) : null}
@@ -64,7 +67,8 @@ export function AiStatus({ view }: { readonly view: View }) {
       </span>
       {open ? (
         <section className="ai-pop" aria-label="AI の状態">
-          <p className="ai-pop-head">{text}</p>
+          <p className="ai-pop-head">{SHORT[kind]}</p>
+          <p>{text}</p>
           {kind === 'down' ? (
             <>
               <p>エージェントに『{SAY_OPEN}』と言うと、画面のサーバーが動き、ここに戻ります。</p>

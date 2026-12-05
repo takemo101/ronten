@@ -19,10 +19,10 @@ import {
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
 import { conclusionGist } from '../knowledge';
-import { itemFlags, logRounds, nextStep } from '../rooms';
+import { itemFlags, logRounds } from '../rooms';
 import { addTags } from '../tags';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
-import { FactMeta } from './Facts';
+import { FactLine } from './Facts';
 import {
   Dialog,
   EvidenceList,
@@ -34,7 +34,6 @@ import {
   StageMark,
   TagEditor,
   TagList,
-  TurnMark,
   useField,
   useRun,
 } from './parts';
@@ -80,18 +79,15 @@ export function RoomSheet({
 }
 
 /**
- * 詳しくの頭：ひとこと（ラベルなしのリード）と、状態の 1 行（段階・だれの番・次の一手・期限・タグ）。
- * やることなしの論点は、だれの番と次の一手を出さない（段階の言い直しなので）
+ * 詳しくの頭：ひとこと（ラベルなしのリード）と、状態の 1 行（段階・期限・タグ）。
+ * だれの番と次の一手はルームの頭にあるので、ここでは出さない（同じことを 2 回言わない）
  */
 function AboutHead({ issue }: { readonly issue: ViewIssue }) {
-  const next = nextStep(issue);
   return (
     <section className="about-head" aria-label="概要">
       {issue.gist ? <RichText text={issue.gist} className="about-gist" /> : null}
       <p className="about-state">
         <StageMark issue={issue} />
-        {issue.turn === 'none' ? null : <TurnMark turn={issue.turn} issue={issue.id} />}
-        {next ? <span className="about-next">次：{next}</span> : null}
         {issue.due ? <span className="about-due">期限：{issue.due}</span> : null}
         <TagList tags={issue.tags} />
       </p>
@@ -132,8 +128,7 @@ function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: Vi
         <ul className="about-facts" aria-label="決まり">
           {facts.map((f) => (
             <li key={f.id}>
-              <span>{f.text}</span>
-              <FactMeta fact={f} />
+              <FactLine fact={f} />
             </li>
           ))}
         </ul>
@@ -263,7 +258,7 @@ function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View 
                   <summary aria-label={`${item.id} を直す`}>
                     <span className="edit-q-title">{clip(item.text, 28)}</span>
                     <span className="edit-q-meta">
-                      {STATUS_LABELS[item.status]}・{item.party ?? '聞く相手は未定'}
+                      {item.hidden ? '削除した' : STATUS_LABELS[item.status]}・{item.party ?? '聞く相手は未定'}
                     </span>
                   </summary>
                   <QuestionEdit item={item} view={view} />
@@ -449,8 +444,8 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
   const others = view.issues.filter((i) => i.id !== item.issue);
   return (
     <div className="edit-row">
-      <label className="select-field">
-        <span>状態</span>
+      <label className="pick">
+        <span className="pick-label">状態</span>
         <select
           aria-label={`${item.id} の状態`}
           value={item.status}
@@ -467,8 +462,8 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
           ))}
         </select>
       </label>
-      <label className="select-field">
-        <span>聞く相手</span>
+      <label className="pick">
+        <span className="pick-label">聞く相手</span>
         <select
           aria-label={`${item.id} の聞く相手`}
           value={item.party ?? ''}
@@ -495,8 +490,8 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
           if (await run({ op: 'move_item', id: item.id, issue: to })) setTarget('');
         }}
       >
-        <label className="select-field">
-          <span>{item.issue === null ? '論点へ移す' : '別の論点へ移す'}</span>
+        <label className="pick">
+          <span className="pick-label">{item.issue === null ? '論点へ移す' : '別の論点へ移す'}</span>
           <select aria-label={`${item.id} を移す先`} value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">選ぶ…</option>
             {item.issue !== null ? <option value="none">どの論点にも入れない</option> : null}
@@ -507,7 +502,7 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
             ))}
           </select>
         </label>
-        <button type="submit" className="btn second" disabled={!target || busy} aria-busy={busy}>
+        <button type="submit" className="btn second compact" disabled={!target || busy} aria-busy={busy}>
           移す
         </button>
       </form>
@@ -526,7 +521,7 @@ export function Unassigned({ view }: { readonly view: View }) {
         </h2>
         <p className="muted">ふつうは AI が論点に入れます。自分で入れるときは、移す先を選びます。</p>
       </header>
-      {view.unassigned.length === 0 ? <p className="muted">ありません。</p> : null}
+      {view.unassigned.length === 0 ? <p className="muted">論点に入っていない質問は、もうありません。</p> : null}
       <ul className="plain-list unassigned">
         {view.unassigned.map((item) => (
           <li key={item.id} aria-label={`質問 ${item.id}`}>
@@ -534,8 +529,8 @@ export function Unassigned({ view }: { readonly view: View }) {
             <p className="small muted">
               <span>{item.party ? `${item.party}へ` : '聞く相手は未定'}</span>
               <span>・{STATUS_LABELS[item.status]}</span>
-              <span className="id"> {item.id}</span>
               <Flags types={itemFlags(item, true)} />
+              <span className="id"> {item.id}</span>
             </p>
             <TagList tags={item.tags} />
             {live && isPending(item.status) && item.party === view.internalParty ? (

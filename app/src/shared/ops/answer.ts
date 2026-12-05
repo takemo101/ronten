@@ -115,7 +115,7 @@ export const answerAiSteps: Pick<AiSteps, 'add_intake' | 'record_answer' | 'expl
     const answer = found.value;
     answer.explored = true;
     answer.exploredNote = op.note;
-    const change = `${answer.id} を深掘り済みにした：${quoted(op.note, 40)}`;
+    const change = `${answer.item} への返事（${answer.id}）を深掘り済みにした：${quoted(op.note, 40)}`;
     touchItem(run, mustItem(run.s, answer.item), change);
     return ok([change]);
   },

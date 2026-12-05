@@ -1,7 +1,7 @@
 // 論点の op：足す・直す・まとめる・札・わかっていること・経緯・期限・保留。
 import { issueId } from '../ids';
 import { clip, issueLabel } from '../labels';
-import type { Issue, Link } from '../model';
+import { FLAG_LABELS, type Issue, type Link } from '../model';
 import { fail, ok } from '../result';
 import { knownTags, mergeTags } from '../tags';
 import { issueText, quoted, quotedPlain } from './changes';
@@ -154,7 +154,7 @@ export const issueAiSteps: Pick<
       same.note = op.note;
       same.items = [...op.items];
     } else issue.flags.push({ type: op.type, note: op.note, items: [...op.items] });
-    const change = `${issueLabel(issue)}に札「${op.type}」を付けた${op.note ? `：${clip(op.note)}` : ''}`;
+    const change = `${issueLabel(issue)}に札「${FLAG_LABELS[op.type]}」を付けた${op.note ? `：${clip(op.note)}` : ''}`;
     touch(run, issue, change);
     return ok([change]);
   },
@@ -163,9 +163,10 @@ export const issueAiSteps: Pick<
     const found = findIssue(run.s, op.issue, false, run.refs);
     if (!found.ok) return found;
     const issue = found.value;
-    if (!issue.flags.some((f) => f.type === op.type)) return fail(`${issue.id} に札「${op.type}」はありません`);
+    if (!issue.flags.some((f) => f.type === op.type))
+      return fail(`${issue.id} に札「${FLAG_LABELS[op.type]}」はありません`);
     issue.flags = issue.flags.filter((f) => f.type !== op.type);
-    const change = `${issueLabel(issue)}の札「${op.type}」を外した`;
+    const change = `${issueLabel(issue)}の札「${FLAG_LABELS[op.type]}」を外した`;
     touch(run, issue, change);
     return ok([change]);
   },

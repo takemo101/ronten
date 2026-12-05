@@ -142,6 +142,10 @@ export interface AiPanel {
 const toggle = (tags: readonly string[], tag: string): string[] =>
   tags.some((t) => sameTag(t, tag)) ? tags.filter((t) => !sameTag(t, tag)) : [...tags, tag];
 
+/** ページを移ったら、AI に頼む欄の開き具合を閉じる（ほかのページで開いた全体の欄を、移った先に重ねたままにしない） */
+const leaving = (s: RontenState, page: Page): Partial<RontenState> =>
+  s.page === page ? {} : { ai: { ...s.ai, open: false } };
+
 /**
  * AI の応答を待っているかを、前と今の view から求める。
  * 受信箱が空になった（AI が pull した）ら待ち始め、AI の往復が届くか、AI がまた待ち始めた（ai.live）ら終わる。
@@ -292,10 +296,11 @@ export function createRontenStore(options: {
         if (project) resume?.rememberScroll(project, issue, top);
       },
 
-      go: (page) => set({ page, pane: 'list', fromMap: false, cameFrom: null }),
+      go: (page) => set((s) => ({ page, pane: 'list', fromMap: false, cameFrom: null, ...leaving(s, page) })),
       leaveMap: (to) =>
-        set(
-          to.kind === 'issue'
+        set((s) => ({
+          ...leaving(s, 'issues'),
+          ...(to.kind === 'issue'
             ? {
                 page: 'issues',
                 opened: { kind: 'issue', id: to.id },
@@ -311,10 +316,11 @@ export function createRontenStore(options: {
                 roomFilter: { ...NO_ROOM_FILTER, tags: [to.name] },
                 filterOpen: true,
                 fromMap: true,
-              },
-        ),
+              }),
+        })),
       backToMap: () => {
-        if (get().fromMap) set({ page: 'knowledge', pane: 'list', fromMap: false });
+        const s = get();
+        if (s.fromMap) set({ page: 'knowledge', pane: 'list', fromMap: false, ...leaving(s, 'knowledge') });
       },
       setKnowledgeView: (knowledgeView) => {
         knowledgeViewMemory?.remember(knowledgeView);
@@ -327,8 +333,11 @@ export function createRontenStore(options: {
           pane: 'detail',
           thread: item,
           cameFrom: s.page === 'issues' ? s.cameFrom : s.page,
-          // 別の論点を開いたら、AI に頼む欄の対象はその論点に戻す
-          ai: s.opened?.kind === 'issue' && s.opened.id === id ? s.ai : { ...s.ai, all: false, item: null },
+          // 別の論点を開いたら、AI に頼む欄の対象はその論点に戻す（ほかのページから来たら、開いていた欄は閉じる）
+          ai: {
+            ...(s.opened?.kind === 'issue' && s.opened.id === id ? s.ai : { ...s.ai, all: false, item: null }),
+            open: s.page === 'issues' && s.ai.open,
+          },
         })),
       openUnassigned: () =>
         set((s) => ({
@@ -337,19 +346,23 @@ export function createRontenStore(options: {
           pane: 'detail',
           thread: null,
           cameFrom: s.page === 'issues' ? s.cameFrom : s.page,
+          ...leaving(s, 'issues'),
         })),
       openFacts: () =>
-        set({
+        set((s) => ({
           page: 'knowledge',
           pane: 'list',
           fromMap: false,
           cameFrom: null,
           knowledgeView: 'list',
           knowledge: { ...NO_KNOWLEDGE_FILTER, show: 'proposed' },
-        }),
+          ...leaving(s, 'knowledge'),
+        })),
       back: () =>
         set((s) =>
-          s.cameFrom ? { page: s.cameFrom, pane: 'list', cameFrom: null } : { pane: 'list', cameFrom: null },
+          s.cameFrom
+            ? { page: s.cameFrom, pane: 'list', cameFrom: null, ...leaving(s, s.cameFrom) }
+            : { pane: 'list', cameFrom: null },
         ),
       setQuery: (query) => set({ query }),
       setRoomFilter: (patch) => set((s) => ({ roomFilter: { ...s.roomFilter, ...patch } })),

@@ -1,6 +1,6 @@
 // 決まったことの図：論点とタグを点に、関連・派生・タグの付き方を線に（SVG を React の要素で描く。文字は文字で描く）。
-// 点に当てると、その点と隣だけを明るく。ホイール・ピンチで拡大縮小、ドラッグで移動。論点の点を押すとダイアログに中身、「ルームを開く」で飛ぶ。
-import { Minus, Plus } from 'lucide-react';
+// 点に当てると、その点と隣だけを明るく。ホイール・ピンチで拡大縮小、ドラッグで移動。論点の点を押すと小窓に中身（外側を押しても閉じる）、「ルームで見る ›」で飛ぶ。
+import { ChevronRight, Minus, Plus } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { LINK_LABELS } from '../../shared/labels';
 import type { View, ViewIssue } from '../../shared/model';
@@ -390,7 +390,7 @@ function MapPoint({
   );
 }
 
-/** 選んだ論点の中身（ダイアログ）：ID・段階・ひとこと・結論・タグと「ルームを開く」 */
+/** 選んだ論点の中身（小窓。題の横に ID）：段階・ひとこと・結論・タグと「ルームで見る ›」 */
 function MapDetail({
   issue,
   onOpen,
@@ -403,17 +403,16 @@ function MapDetail({
   const c = issue.conclusion;
   const stage = stageOf(issue);
   return (
-    <Dialog title={issue.title} onClose={onClose}>
+    <Dialog title={issue.title} titleId={issue.id} dismissOutside onClose={onClose}>
       <div className="map-detail">
         <p className="small">
-          <span className="id">{issue.id}</span>
           <span className="legend-dot" data-stage={stage} />
           {stageText(issue)}
         </p>
         {issue.gist ? <RichText text={issue.gist} className="small muted" /> : null}
         {c && c.state !== 'rejected' ? (
           <div className="map-detail-conclusion">
-            <p className="small muted">{c.state === 'approved' ? '結論' : '結論の案'}</p>
+            <p className="tcard-over">{c.state === 'approved' ? '結論' : '結論の案'}</p>
             <RichText text={c.text} className="conclusion-text" />
           </div>
         ) : null}
@@ -426,11 +425,10 @@ function MapDetail({
             ))}
           </p>
         ) : null}
-        <div className="actions">
-          <button type="button" className="btn primary" onClick={() => onOpen(issue.id)}>
-            ルームで見る
-          </button>
-        </div>
+        <button type="button" className="jump" onClick={() => onOpen(issue.id)}>
+          ルームで見る
+          <ChevronRight className="ic-s" aria-hidden="true" />
+        </button>
       </div>
     </Dialog>
   );

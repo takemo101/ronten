@@ -21,7 +21,7 @@ import {
   pickCard,
 } from '../home';
 import { leftoverDrafts, letterText, type QuestionMessage, sendNote } from '../timeline';
-import { formatAt, formatDay } from '../when';
+import { formatDay, formatWhen } from '../when';
 import { DraftsChooser, SendFlow } from './Decide';
 import { FactsChooser } from './Facts';
 import { HelpDialog } from './Help';
@@ -35,10 +35,11 @@ export function HomePage({ view }: { readonly view: View }) {
   const [focus, setFocus] = useState<string | null>(null);
   const focused = focus ? view.outbox.find((o) => o.party === focus) : undefined;
   const card: HomeCard = focused ? { kind: 'send', out: focused } : pickCard(view, thinking !== null);
+  const counts = homeCounts(view, (issue) => aiWorkingOn(view, thinking, issue));
   return (
     <div className="page home">
       {intro ? <Intro /> : null}
-      <p className="home-counts">{homeCounts(view, (issue) => aiWorkingOn(view, thinking, issue))}</p>
+      {counts ? <p className="home-counts">{counts}</p> : null}
       <NowCard key={cardKey(card)} view={view} card={card} />
       <Others view={view} card={card} onSend={setFocus} />
       <Awaiting view={view} />
@@ -103,7 +104,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
   const open = (issue: ViewIssue, primary: boolean, item: string | null = null) => (
     <button
       type="button"
-      className={primary ? 'btn primary' : 'btn quiet'}
+      className={primary ? 'btn primary' : 'jump'}
       onClick={() => store.getState().openIssue(issue.id, item)}
     >
       ルームで見る
@@ -262,7 +263,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
             />
             <button
               type="button"
-              className="btn quiet"
+              className="jump"
               onClick={() =>
                 first?.issue
                   ? store.getState().openIssue(first.issue.id, first.items[0]?.id ?? null)
@@ -335,12 +336,18 @@ function Others({
                     : store.getState().openUnassigned()
               }
             >
-              <span className="line-title">{OTHER_TODO[t.kind]}</span>
-              <span className="line-note">
-                {t.kind === 'facts'
-                  ? `決まりの候補を確かめる（${view.facts.filter((f) => f.issue === null && f.state === 'proposed').length} 件）`
-                  : t.text}
+              <span className="line-title">
+                {t.kind === 'rule'
+                  ? `ルールの案（${view.rules.filter((r) => r.status === 'proposed').length} 件）`
+                  : OTHER_TODO[t.kind]}
               </span>
+              {t.kind === 'rule' ? null : (
+                <span className="line-note">
+                  {t.kind === 'facts'
+                    ? `決まりの候補を確かめる（${view.facts.filter((f) => f.issue === null && f.state === 'proposed').length} 件）`
+                    : t.text}
+                </span>
+              )}
               <ChevronRight className="ic-s" aria-hidden="true" />
             </button>
           </li>
@@ -419,7 +426,7 @@ function Story({ view }: { readonly view: View }) {
       </h2>
       <Clamp className="story-text" text={old ? `（古い）${text}` : text} />
       <p className="story-at num">
-        {formatAt(view.story.at)} に AI が書いた
+        {formatWhen(view.story.at, new Date())} に AI が書いた
         {old ? `・このあと ${view.storyBehind} 件の変化` : ''}
       </p>
     </section>

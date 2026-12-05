@@ -145,7 +145,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await question.getByRole('button', { name: 'K-0001 の返事を貼る' }).click();
   const replyForm = question.getByRole('form', { name: 'K-0001 の返事を貼る' });
   await replyForm.getByRole('textbox').fill(REPLY);
-  await replyForm.getByRole('button', { name: '返事を残す' }).click();
+  await replyForm.getByRole('button', { name: '返事を貼る' }).click();
   await expect(question.getByRole('listitem', { name: '返事 A-0001' })).toContainText('課長代理も不在なら');
   await expect(question).toContainText('答えあり');
 
@@ -215,12 +215,13 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await expect(conclusion).toContainText('決まり（1）');
   await expect(candidates).toHaveCount(0);
 
-  // ダイアログは画面の中央に出る（左上に貼りつかない）
+  // 使い方は右から出るシート（ベル・詳しくと同じ。右の端に付き、左上に貼りつかない）
   await page.getByRole('button', { name: '使い方' }).click();
   const help = page.getByRole('dialog');
   const box = await help.boundingBox();
   const width = page.viewportSize()?.width ?? 0;
-  expect(Math.abs((box?.x ?? 0) * 2 + (box?.width ?? 0) - width)).toBeLessThan(4);
+  expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) - width)).toBeLessThan(4);
+  expect(box?.x ?? 0).toBeGreaterThan(0);
   await help.getByRole('button', { name: '閉じる' }).click();
 
   // 決まったことに出る（画面と書き出しの両方）

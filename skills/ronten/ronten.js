@@ -21908,7 +21908,7 @@ var FACT_STATE_LABELS = {
   active: "\u6709\u52B9",
   superseded: "\u7F6E\u304D\u63DB\u3048\u6E08\u307F",
   rejected: "\u5374\u4E0B",
-  retired: "\u53D6\u308A\u6D88\u3057"
+  retired: "\u7121\u52B9"
 };
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
@@ -23820,7 +23820,7 @@ var answerAiSteps = {
     const answer = found.value;
     answer.explored = true;
     answer.exploredNote = op.note;
-    const change = `${answer.id} \u3092\u6DF1\u6398\u308A\u6E08\u307F\u306B\u3057\u305F\uFF1A${quoted(op.note, 40)}`;
+    const change = `${answer.item} \u3078\u306E\u8FD4\u4E8B\uFF08${answer.id}\uFF09\u3092\u6DF1\u6398\u308A\u6E08\u307F\u306B\u3057\u305F\uFF1A${quoted(op.note, 40)}`;
     touchItem(run, mustItem(run.s, answer.item), change);
     return ok([change]);
   }
@@ -24324,10 +24324,10 @@ var factHumanSteps = {
     describe: (s, op) => `\u6C7A\u307E\u308A\u306E\u5019\u88DC ${op.fact} \u3092\u5374\u4E0B\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
     issue: (s, op) => factIssue(s, op.fact)
   },
-  // 有効だったものが間違っていた：取り消す（置き換えていた古い決まりは、また有効になる）
+  // 有効だったものが間違っていた：無効にする（置き換えていた古い決まりは、また有効になる）
   retire_fact: {
     apply: moveOne,
-    describe: (s, op) => `\u6C7A\u307E\u308A ${op.fact} \u3092\u53D6\u308A\u6D88\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
+    describe: (s, op) => `\u6C7A\u307E\u308A ${op.fact} \u3092\u7121\u52B9\u306B\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
     issue: (s, op) => factIssue(s, op.fact)
   }
 };
@@ -24468,7 +24468,7 @@ var issueAiSteps = {
       same.note = op.note;
       same.items = [...op.items];
     } else issue2.flags.push({ type: op.type, note: op.note, items: [...op.items] });
-    const change = `${issueLabel(issue2)}\u306B\u672D\u300C${op.type}\u300D\u3092\u4ED8\u3051\u305F${op.note ? `\uFF1A${clip(op.note)}` : ""}`;
+    const change = `${issueLabel(issue2)}\u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u4ED8\u3051\u305F${op.note ? `\uFF1A${clip(op.note)}` : ""}`;
     touch(run, issue2, change);
     return ok([change]);
   },
@@ -24476,9 +24476,10 @@ var issueAiSteps = {
     const found = findIssue(run.s, op.issue, false, run.refs);
     if (!found.ok) return found;
     const issue2 = found.value;
-    if (!issue2.flags.some((f) => f.type === op.type)) return fail(`${issue2.id} \u306B\u672D\u300C${op.type}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
+    if (!issue2.flags.some((f) => f.type === op.type))
+      return fail(`${issue2.id} \u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
     issue2.flags = issue2.flags.filter((f) => f.type !== op.type);
-    const change = `${issueLabel(issue2)}\u306E\u672D\u300C${op.type}\u300D\u3092\u5916\u3057\u305F`;
+    const change = `${issueLabel(issue2)}\u306E\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u5916\u3057\u305F`;
     touch(run, issue2, change);
     return ok([change]);
   },
@@ -30708,7 +30709,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.12" : "0.0.0-dev";
+var VERSION = true ? "0.1.13" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
