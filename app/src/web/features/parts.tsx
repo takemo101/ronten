@@ -1,8 +1,9 @@
 // 画面のあちこちで使う小さな部品（だれの番の印・札・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
-// 入力中の文字を守る欄・op を送るボタンの処理中）。
+// 入力中の文字を守る欄・その場で書く欄の形・op を送るボタンの処理中）。
 import { Bot, Check, Copy, User, X } from 'lucide-react';
 import {
   createContext,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
   useContext,
@@ -235,7 +236,166 @@ export function useField(server: string) {
   return { value, dirty: local !== null && local !== server, set: setLocal, reset: () => setLocal(null) };
 }
 
+/**
+ * その場で書く・直す欄の形（どこでも同じ）：欄はカードの幅いっぱいで、書くと伸びる。下に主ボタン（`submit`）と「閉じる」。
+ * Cmd/Ctrl+Enter で主ボタン（押せるときだけ）、Esc で閉じる。`onCancel` があるのは押して開いた欄：
+ * 「閉じる」と Esc があり、開いたら最初の欄に、文の終わりから書ける。無ければいつも出ている欄（閉じない）
+ */
+export function WriteForm({
+  name,
+  submit,
+  ready,
+  busy,
+  onSubmit,
+  onCancel,
+  className,
+  children,
+}: {
+  /** 読み上げの名前 */
+  readonly name: string;
+  /** 主ボタンの言葉（開いたボタンと同じ動詞） */
+  readonly submit: string;
+  /** 主ボタンを押せるか（必須の欄が空・直す欄が変わっていない間は押せない） */
+  readonly ready: boolean;
+  readonly busy: boolean;
+  readonly onSubmit: () => unknown;
+  readonly onCancel?: () => void;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const ref = useRef<HTMLFormElement>(null);
+  const opened = onCancel !== undefined;
+  useEffect(() => {
+    if (!opened) return;
+    const first = ref.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('textarea, input[type="text"]');
+    if (!first) return;
+    first.focus();
+    first.setSelectionRange(first.value.length, first.value.length);
+  }, [opened]);
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLFormElement>) => {
+    // 日本語の変換中の Enter・Esc は、変換の操作
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      if (ready && !busy) e.currentTarget.requestSubmit();
+    } else if (e.key === 'Escape' && onCancel) {
+      // 欄だけを閉じる（中にあるダイアログ・シートは閉じない）
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  };
+  return (
+    <form
+      ref={ref}
+      className={className ? `sub-form ${className}` : 'sub-form'}
+      aria-label={name}
+      onKeyDown={onKeyDown}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSubmit();
+      }}
+    >
+      {children}
+      <div className="actions">
+        <button type="submit" className="btn primary compact" disabled={busy || !ready} aria-busy={busy}>
+          {submit}
+        </button>
+        {onCancel ? (
+          <button type="button" className="btn quiet compact" onClick={onCancel}>
+            閉じる
+          </button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * `WriteForm` の中の 1 つの欄：ラベル（`hint` は横に小さく。Markdown として描く欄の書き方など）と、書くと伸びる欄
+ * （`oneLine` は 1 行の値：題・名前・期限）
+ */
+export function WriteField({
+  label,
+  hint,
+  value,
+  onChange,
+  placeholder,
+  oneLine = false,
+}: {
+  readonly label: string;
+  readonly hint?: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly oneLine?: boolean;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const props = {
+    id,
+    value,
+    placeholder,
+    'aria-describedby': hint ? hintId : undefined,
+  };
+  return (
+    <div className="field">
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {hint ? (
+          <span id={hintId} className="field-hint">
+            {hint}
+          </span>
+        ) : null}
+      </div>
+      {oneLine ? (
+        <input type="text" {...props} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <textarea {...props} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </div>
+  );
+}
+
 type CopyState = 'idle' | 'done' | 'manual';
+
+/**
+ * 文をクリップボードへ写す（コピーのボタン・現状のまとめで同じ）。`copied` は写せた直後 2 秒、
+ * 写せないブラウザ（http の制限・権限）では `manual`（文を選べる形で出す）。
+ */
+export function useCopy() {
+  const [state, setState] = useState<CopyState>('idle');
+  const [text, setText] = useState('');
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === 'manual') area.current?.select();
+    if (state !== 'done') return;
+    const timer = setTimeout(() => setState('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = async (next: string) => {
+    setText(next);
+    if (!navigator.clipboard?.writeText) {
+      setState('manual');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(next);
+      setState('done');
+    } catch {
+      // 権限が無い・フォーカスが外れた：文を選べる形で出す
+      setState('manual');
+    }
+  };
+  const manual =
+    state === 'manual' ? (
+      <label className="copy-manual">
+        <span className="small muted">コピーできませんでした。下の文を選んでコピーしてください。</span>
+        <textarea ref={area} readOnly rows={Math.min(8, text.split('\n').length + 1)} value={text} />
+      </label>
+    ) : null;
+  return { copied: state === 'done', copy, manual };
+}
 
 /**
  * 文をクリップボードへ写す。写せないブラウザ（http の制限・権限）では、文を選べる形で出す。
@@ -259,51 +419,23 @@ export function CopyButton({
   /** 写せたとき（写せずに文を選ぶ形を出したときも、写す操作をしたので呼ぶ） */
   readonly onCopied?: () => void;
 }) {
-  const [state, setState] = useState<CopyState>('idle');
-  const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (state === 'manual') area.current?.select();
-    if (state !== 'done') return;
-    const timer = setTimeout(() => setState('idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [state]);
-  const copy = async () => {
-    if (!navigator.clipboard?.writeText) {
-      setState('manual');
-      onCopied?.();
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setState('done');
-    } catch {
-      // 権限が無い・フォーカスが外れた：文を選べる形で出す
-      setState('manual');
-    }
-    onCopied?.();
-  };
+  const { copied, copy, manual } = useCopy();
   return (
     <>
       <button
         type="button"
         className={className}
         aria-label={name ?? (iconOnly ? label : undefined)}
-        title={iconOnly ? (state === 'done' ? 'コピーしました' : label) : undefined}
-        onClick={() => void copy()}
+        title={iconOnly ? (copied ? 'コピーしました' : label) : undefined}
+        onClick={async () => {
+          await copy(text);
+          onCopied?.();
+        }}
       >
-        {state === 'done' ? (
-          <Check className="ic-s" aria-hidden="true" />
-        ) : (
-          <Copy className="ic-s" aria-hidden="true" />
-        )}
-        {iconOnly ? null : state === 'done' ? 'コピーしました' : label}
+        {copied ? <Check className="ic-s" aria-hidden="true" /> : <Copy className="ic-s" aria-hidden="true" />}
+        {iconOnly ? null : copied ? 'コピーしました' : label}
       </button>
-      {state === 'manual' ? (
-        <label className="copy-manual">
-          <span className="small muted">コピーできませんでした。下の文を選んでコピーしてください。</span>
-          <textarea ref={area} readOnly rows={Math.min(8, text.split('\n').length + 1)} value={text} />
-        </label>
-      ) : null}
+      {manual}
     </>
   );
 }
@@ -480,6 +612,7 @@ export function Menu({
   className,
   choices,
   up = false,
+  disabled = false,
 }: {
   /** 読み上げの名前（ボタンとメニュー） */
   readonly label: string;
@@ -487,6 +620,7 @@ export function Menu({
   readonly className: string;
   readonly choices: readonly MenuChoice[];
   readonly up?: boolean;
+  readonly disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -500,6 +634,7 @@ export function Menu({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen(!open)}
       >
         {button}

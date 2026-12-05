@@ -17,6 +17,7 @@ export const COMMAND_NAMES = [
   'export',
   'knowledge',
   'facts',
+  'report',
 ] as const;
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
@@ -54,6 +55,7 @@ export const HELP = `ronten — 資料と相手との質疑から論点を洗い
   facts [--format md|csv|brief] [--all] [-o FILE]
                                        決まりの書き出し（チーム向け）：既定は有効な決まり、--all で置き換え済みも
                                        md は要件の一覧の表、csv は同じ列（BOM つき）、brief はエージェント向けの要約
+  report [-o FILE]                     現状のまとめ（チーム向け・1 つの Markdown）：決まったこと・決まっていないこと・見直し中
 
   -h, --help                           この説明
   -v, --version                        版

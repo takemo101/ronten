@@ -141,6 +141,7 @@ flowchart LR
 | F29 | `recall` で、問い（文字・タグ・論点）から近い論点と、その結論・わかっていること・関連の 1 歩先を、AI が読む短い形で返す。外へ通信しない | [判断 9](docs/decisions.md#9-recall--外へ通信しない検索で近い結論を引く) | 実装済み |
 | F30 | AI は新しい論点を足す前・結論を出す前に `recall` し、既存の結論で答えられれば、引いた結論を前提にした結論の案を出す | 同上（手順は SKILL.md・`references/conclude.md`） | 実装済み（実際のエージェント未確認） |
 | F31 | 確定した論点を、1 論点 1 ファイルの Markdown（目次・タグ・関連のリンクつき。メモは入れない）にして、指定の場所へ書き出せる（`knowledge --out`） | [判断 10](docs/decisions.md#10-ナレッジの書き出し--1-論点-1-ファイルの-markdown) | 実装済み |
+| F57 | `report` で「現状のまとめ」（決まったこと・決まっていないこと・見直し中）を 1 つの Markdown にして出せる（`-o` で指定の場所へ）。状態から機械的に組み、チームで共有し、AI に渡して何かを作らせる土台にする。チーム向けで、理由・根拠の引用・社内だけの決まりも入る。メモ・`notes`・取り消した返事・却下した候補・置き換え済みの決まり・AI への依頼は入れない。画面は `GET /api/report` で取れる（ボタンはまだ） | [現状のまとめ](docs/design.md#現状のまとめreport)・[判断 20](docs/decisions.md#20-現状のまとめreport--状態から機械的に組む-1-つの文書) | 一部（CLI・HTTP。画面のボタンはまだ） |
 
 ### 思い出す
 
@@ -207,6 +208,7 @@ flowchart LR
 
 確かめたこと：
 
+- 2026-12-05（現状のまとめ・その場で書く欄の統一）：`pnpm test`（23 ファイル・319 件）・`pnpm typecheck`（エラー 0）・`pnpm lint`・`pnpm build`・`pnpm test:e2e`（2 件）が通った。作り物の案件の複製で、ビルドした CLI の `report` と `-o`、画面の「現状のまとめ」のコピー・保存（中身が `/api/report` と同じ）、その場で書く欄（結論の直して確定・却下・確定を取り消す・質問の案・決まり）を実際の Chrome（1440 ライト・390 ダーク）で見た。実際のエージェントで report を土台に何かを作らせることは、まだ流していない。
 - 2026-12-05（決まりの食い違いの自動検出・状態の版 7）：`cd app && node_modules/.bin/vitest run test/shared test/store test/server test/cli test/architecture.test.ts test/plugin.test.ts test/web/fixture.test.ts`（16 ファイル・160 件）・`tsc --noEmit`（エラー 0）・`biome check`（web 以外）が通った。`test/web` も 7 ファイル・146 件が通った（画面の食い違いの表示は、まだ作っていない）。一時の案件で、ビルドした CLI を通した：決まりを承認（HTTP）→ ぶつかる回答を `record_answer`（返り値に `near`）→ `references/facts.md`・`apply.md` の `raise_conflict` の例（知らない決まりでは失敗し、`state.json` は変わらない）→ digest・`facts --format brief`・view（`/api/state`）に見直し中 → 画面で書いた返事のあとの `pull` の digest に「食い違いの確認」→ 結論の確定（HTTP）で見直し中が外れ「結論を決まりに分ける（食い違い：…）」→ `supersedes` の候補を承認して古い決まりが置き換え済み → `check`。e2e・実際の Chrome・実際のエージェントは流していない。
 - 2026-12-05（返事の取り消し・決まりの合意した日）：`cd app && node_modules/.bin/vitest run test/shared test/store test/server test/cli test/architecture.test.ts test/plugin.test.ts`（14 ファイル・144 件）と `test/web/fixture.test.ts`（3 件。`view-sample.json` に取り消した返事を足した）・`tsc --noEmit`・`biome check`（web 以外）が通った。画面（取り消す・戻す）は画面の担当が作っている途中。e2e・実際の Chrome は流していない。
 - 2026-12-05（決まり・issue #17 の核）：`cd app && node_modules/.bin/vitest run test/shared test/store test/server test/cli test/architecture.test.ts test/plugin.test.ts`（13 ファイル・137 件）・`tsc --noEmit`・`biome check`（web 以外）が通った。画面（`test/web`）は、view の形と `view-sample.json` の新しい欄に合わせて直す前なので、まだ落ちる（画面の担当が直す）。一時の案件で、ビルドした CLI を通した：結論の確定（HTTP の人の op）→ digest の「結論を決まりに分ける」→ `references/facts.md`・`apply.md` の `propose_fact` の例 → 承認・却下・直す（HTTP）→ 置き換え → `facts`（md・csv・brief・`--all`）・`recall`・`knowledge`・`check`。
@@ -249,3 +251,4 @@ flowchart LR
 | 2026-12-05 | **決まり（facts）を持つ**（issue #17 の版 1）。別の画面にしない（タブは いま・論点・決まったこと の 3 つのまま。決まったことの一覧を、論点ごとに結論の要点＋決まりの行にする）。①「わかっていること」は論点の中の材料のままで、決まりとは別 ②番号は `D-0001`（4 桁）と既存の番号（`ext`。`REQ-0006` など）。再利用しない ③区分の既定は 確定・進める前提・今回対応・次期・拒否（案件ごとに設定で変えられる） ④版 1 は、決まりの記録・結論から決まりを作る・書き出し・既存の要件の一覧の取り込み（AI が資料として読んで候補を出す）・質問の横に関係する決まり。食い違いの自動検出・会議録からの振り分け・社内だけの前提の催促・時点指定・外部の一覧との照合は版 2 以降 | [判断 19](docs/decisions.md#19-決まりfactsを持つ--結論から-1-行の決まりに分け論点の外でも引ける) |
 | 2026-12-05 | **画面で書いた返事を取り消せるようにする**（押し間違えた返事が回答として残り、結論の根拠に使われて誤りが広がるため）。消さずに印を付けて戻せる。取り消すのは人だけ。決まりの書き出しの日付は、合意した日だけにする（承認した日を合意の日に見せない） | [判断 18 のその後](docs/decisions.md#18-頼むを常設する--質問はスレッド削除は隠す) |
 | 2026-12-05 | **決まりの食い違いの自動検出を入れる**（issue #17 の版 2 の 1 つめ）。社内だけの前提の催促は今回は入れない。CLI は近い有効な決まりを並べるだけで、ぶつかるかは AI が判断し、どちらを採るかは人が決める（決まりは書き換えない） | [判断 19 のその後](docs/decisions.md#19-決まりfactsを持つ--結論から-1-行の決まりに分け論点の外でも引ける) |
+| 2026-12-05 | **「現状のまとめ」を出せるようにする**（決まったことと決まっていないことを Markdown の要件定義書のようにし、ほかの人と共有し、それを土台に AI に色々なものを作らせる）。**社内（チーム）向け**（理由・根拠の引用・社内だけの決まりも入れる。メモ・`notes` は入れない）。**決まったことは区分ごと**（設定の `factKinds` の順）。CLI と画面の両方から出す | [判断 20](docs/decisions.md#20-現状のまとめreport--状態から機械的に組む-1-つの文書) |

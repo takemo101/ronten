@@ -11,7 +11,7 @@ import { useAiWorking, useRontenStore } from '../context';
 import { type LetterMessage, sendNote } from '../timeline';
 import { formatDay } from '../when';
 import { RedraftForm, redraftAsked, redraftOf, SendFlow } from './Decide';
-import { AiNote, CopyButton, ThreadTag, useField, useRun, useWriting } from './parts';
+import { AiNote, CopyButton, ThreadTag, useField, useRun, useWriting, WriteField, WriteForm } from './parts';
 import { addedIntake, ReplyWithdraw } from './Withdraw';
 
 /** 点の札（押すと、その点の質問のカードを開く）。解決した点は ✓、まだの点は ○ */
@@ -153,37 +153,24 @@ function LetterEdit({ m, onDone }: { readonly m: LetterMessage; readonly onDone:
   const { busy, run } = useRun();
   const text = useField(m.text);
   return (
-    <form
-      className="sub-form"
-      aria-label={`${m.letter} の文を直す`}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={`${m.letter} の文を直す`}
+      submit="直して OK"
+      ready={text.dirty && text.value.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         if (await run({ op: 'edit_letter', letter: m.letter, text: text.value.trim() })) {
           text.reset();
           onDone();
         }
       }}
+      onCancel={() => {
+        text.reset();
+        onDone();
+      }}
     >
-      <label className="field">
-        <span>相手に出す文を直す</span>
-        <textarea rows={5} value={text.value} onChange={(e) => text.set(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.value.trim()} aria-busy={busy}>
-          直して OK
-        </button>
-        <button
-          type="button"
-          className="btn quiet compact"
-          onClick={() => {
-            text.reset();
-            onDone();
-          }}
-        >
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField label="相手に出す文を直す" value={text.value} onChange={text.set} />
+    </WriteForm>
   );
 }
 
@@ -193,35 +180,28 @@ function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone
   const { busy, run } = useRun();
   const [text, setText] = useState('');
   return (
-    <form
-      className="sub-form"
-      aria-label={`${m.letter} への返事を貼る`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
+    <WriteForm
+      name={`${m.letter} への返事を貼る`}
+      submit="返事を貼る"
+      ready={text.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         const before = store.getState().view?.intakes ?? [];
-        if (body && (await run({ op: 'reply_letter', letter: m.letter, text: body }))) {
+        if (await run({ op: 'reply_letter', letter: m.letter, text: text.trim() })) {
           setText('');
           const intake = addedIntake(before, store.getState().view?.intakes ?? []);
           if (intake) store.getState().offerUndo('返事を貼りました', [{ op: 'withdraw_reply', intake }]);
           onDone();
         }
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>{m.party}からの返事（貼る・書く。どの点の答えかは AI が振り分けます）</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 「この文への返事を貼る」を押して開いた欄なので、そのまま貼れる */}
-        <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
-          返事を貼る
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField
+        label={`${m.party}からの返事（貼る・書く。どの点の答えかは AI が振り分けます）`}
+        value={text}
+        onChange={setText}
+      />
+    </WriteForm>
   );
 }
 

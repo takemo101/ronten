@@ -36,6 +36,8 @@ import {
   TagList,
   useField,
   useRun,
+  WriteField,
+  WriteForm,
 } from './parts';
 import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
@@ -293,11 +295,13 @@ function IssueForm({ issue }: { readonly issue: ViewIssue }) {
     (title.dirty && title.value.trim() !== '') || due.dirty || (tags !== null && !sameList(tags, issue.tags));
   return (
     <>
-      <form
-        className="sub-form issue-form"
-        aria-label="題・タグ・期限"
-        onSubmit={async (e) => {
-          e.preventDefault();
+      <WriteForm
+        name="題・タグ・期限"
+        submit="保存"
+        ready={changed}
+        busy={busy}
+        className="issue-form"
+        onSubmit={async () => {
           const name = title.value.trim();
           const ops: HumanOp[] = [];
           if (title.dirty && name && name !== issue.title)
@@ -312,21 +316,10 @@ function IssueForm({ issue }: { readonly issue: ViewIssue }) {
           }
         }}
       >
-        <label className="field">
-          <span>題</span>
-          <input type="text" value={title.value} onChange={(e) => title.set(e.target.value)} />
-        </label>
+        <WriteField label="題" oneLine value={title.value} onChange={title.set} />
         <TagField tags={shownTags} onChange={setTags} />
-        <label className="field">
-          <span>期限（日付か、「12月上旬」などの文字）</span>
-          <input type="text" value={due.value} onChange={(e) => due.set(e.target.value)} />
-        </label>
-        <div className="actions">
-          <button type="submit" className="btn primary" disabled={busy || !changed} aria-busy={busy}>
-            保存
-          </button>
-        </div>
-      </form>
+        <WriteField label="期限（日付か、「12月上旬」などの文字）" oneLine value={due.value} onChange={due.set} />
+      </WriteForm>
       <div className="actions">
         <button
           type="button"
@@ -408,7 +401,7 @@ function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
     return (
       <ConclusionForm
         issue={issue}
-        submit={c === null ? 'この結論で確定' : '直して確定'}
+        submit={c === null ? '書いて確定' : '直して確定'}
         onCancel={() => setMode('menu')}
       />
     );

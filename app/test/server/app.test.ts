@@ -84,6 +84,18 @@ describe('画面のサーバー', () => {
     expect((await req('/api/op', post({ op: 'add_issue', title: 'AI の op' }))).status).toBe(400);
   });
 
+  test('GET /api/report は現状のまとめ。合言葉が無ければ 401、Host がよそなら 403', async () => {
+    const { req } = await setup();
+    const r = await req('/api/report', { headers: { cookie: COOKIE } });
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { ok: boolean; text: string };
+    expect(body.ok).toBe(true);
+    expect(body.text).toContain('# 見本 <案件> 現状のまとめ');
+    expect(body.text).toContain('#### I-001 締め日');
+    expect((await req('/api/report')).status).toBe(401);
+    expect((await req('/api/report', { headers: { host: 'evil.example:80', cookie: COOKIE } })).status).toBe(403);
+  });
+
   test('「AI に送る」は無い（受信箱はエージェントの pull が受け取る）。pull --wait の間だけ ai.live', async () => {
     const { root, req } = await setup();
     expect((await req('/api/send', post({}))).status).toBe(404);

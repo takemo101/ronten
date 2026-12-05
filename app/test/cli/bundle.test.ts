@@ -118,6 +118,16 @@ describe('ronten.js（bundle）', () => {
     expect(fs.readFileSync(csv, 'utf8')).toBe('\uFEFF番号,外部の番号,決まり,区分,合意,合意した日,論点\r\n');
     expect(ronten(['facts', '--root', project, '--format', 'xml']).code).toBe(1);
 
+    // 現状のまとめ：-o を省くと text、書けばそのファイル（書くのは指定した場所だけ）
+    const report = ronten(['report', '--root', project]);
+    expect(report.out.ok).toBe(true);
+    expect(report.out.text).toContain('# 見本プロジェクト 現状のまとめ');
+    expect(report.out.text).toContain('#### I-001 請求の締め日');
+    expect(report.out.text).not.toContain('請求は月末締めとする');
+    const md = path.join(work, 'out', 'report.md');
+    expect(ronten(['report', '--root', project, '-o', md]).out).toEqual({ ok: true, file: md });
+    expect(fs.readFileSync(md, 'utf8')).toContain('## 決まっていないこと');
+
     const out = path.join(work, 'board.html');
     expect(ronten(['build', '--root', project, '-o', out]).out).toMatchObject({ ok: true, file: out });
     const html = fs.readFileSync(out, 'utf8');

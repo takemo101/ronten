@@ -808,9 +808,9 @@ describe('論点のルーム', () => {
     await user.click(within(tcard('K-0009')).getByRole('checkbox', { name: 'K-0009 を入れる' }));
     await user.click(within(band).getByRole('button', { name: '別案を頼む' }));
     const form = within(band).getByRole('form', { name: '別案を頼む' });
-    expect(within(form).getByRole('button', { name: '頼む' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: '別案を頼む' })).toBeDisabled();
     await user.type(within(form).getByRole('textbox', { name: /どうしてほしいか/ }), 'もっと短く');
-    await user.click(within(form).getByRole('button', { name: '頼む' }));
+    await user.click(within(form).getByRole('button', { name: '別案を頼む' }));
     expect(server.ops).toEqual([{ op: 'ask_ai', issue: 'I-005', item: null, text: 'K-0008 の別案を：もっと短く' }]);
   });
 
@@ -840,9 +840,9 @@ describe('論点のルーム', () => {
     await user.click(within(edit).getByRole('button', { name: '直して OK' }));
     await user.click(within(letter()).getByRole('button', { name: '別案を頼む' }));
     const form = within(letter()).getByRole('form', { name: '別案を頼む' });
-    expect(within(form).getByRole('button', { name: '頼む' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: '別案を頼む' })).toBeDisabled();
     await user.type(within(form).getByRole('textbox', { name: /どうしてほしいか/ }), 'もっと短く');
-    await user.click(within(form).getByRole('button', { name: '頼む' }));
+    await user.click(within(form).getByRole('button', { name: '別案を頼む' }));
     expect(server.ops).toEqual([
       { op: 'approve_letter', letter: 'L-0001' },
       { op: 'edit_letter', letter: 'L-0001', text: '利用料と定期区間について教えてください。' },
@@ -1025,9 +1025,9 @@ describe('論点のルーム', () => {
     await openRoom(user, /交通費の自動計算/);
     await cardMenu(user, 'K-0003', '別案を頼む');
     const form = within(tcard('K-0003')).getByRole('form', { name: '別案を頼む' });
-    expect(within(form).getByRole('button', { name: '頼む' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: '別案を頼む' })).toBeDisabled();
     await user.type(within(form).getByRole('textbox', { name: /どうしてほしいか/ }), '選択肢をつけて');
-    await user.click(within(form).getByRole('button', { name: '頼む' }));
+    await user.click(within(form).getByRole('button', { name: '別案を頼む' }));
     await cardMenu(user, 'K-0003', '聞かない');
     expect(server.ops).toEqual([
       { op: 'ask_ai', issue: null, item: 'K-0003', text: '別案を：選択肢をつけて' },
@@ -1937,6 +1937,25 @@ describe('決まったこと', () => {
   const factRow = (id: string) => within(settled()).getByRole('listitem', { name: `決まり ${id}` });
   const openKnowledge = (user: UserEvent) => user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
 
+  it('頭の「現状のまとめ」：前もって取らず、押したときに /api/report を取ってコピーする', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openKnowledge(user);
+    expect(server.api.report).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '現状のまとめ' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Markdown をコピー' }));
+    expect(server.api.report).toHaveBeenCalledTimes(1);
+    expect(await copied()).toBe(server.report);
+    expect(screen.getByRole('button', { name: 'コピーしました' })).toBeVisible();
+  });
+
+  it('static では「現状のまとめ」を出さない', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    await openKnowledge(user);
+    expect(screen.queryByRole('button', { name: '現状のまとめ' })).toBeNull();
+  });
+
   it('論点ごとに、題・結論の要点 1 行・決まりの行（文の下に区分・合意・外部の番号・ID）。決まりがまだの確定した論点は結論。最後に論点なし', async () => {
     const user = userEvent.setup();
     // 領収書の電子保存（I-004）の決まり（D-0001）が無ければ、結論をそのまま出す
@@ -2126,7 +2145,7 @@ describe('決まったこと', () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
-    const head = () => screen.getByRole('heading', { name: '決まったこと' }).parentElement as HTMLElement;
+    const head = () => screen.getByRole('heading', { name: '決まったこと' }).closest('header') as HTMLElement;
     const shape = () => [...head().children].map((el) => `${el.tagName}.${el.className}|${el.textContent}`);
     const views = screen.getByRole('group', { name: '見せ方' });
     const listShape = shape();
@@ -2487,6 +2506,31 @@ describe('決める操作を戻せる', () => {
     await user.click(within(conclusion()).getByRole('button', { name: '直して確定' }));
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
     expect(server.ops.map((o) => o.op)).toEqual(['edit_conclusion', 'undo_conclusion']);
+  });
+
+  it('「直して確定」の欄：開くと結論の終わりから書ける（Markdown の案内つき）。Esc は何も送らずに閉じ、Cmd/Ctrl+Enter は直した中身で edit_conclusion', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openRoom(user, /申請の承認経路/);
+    const open = async () => {
+      await user.click(within(conclusion()).getByRole('button', { name: '直して確定' }));
+      return within(conclusion()).getByRole('form', { name: '結論を直す' });
+    };
+    let form = await open();
+    const first = within(form).getByRole('textbox', { name: '結論' });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAccessibleDescription(/Markdown で書けます/);
+    await user.keyboard('{Escape}');
+    expect(within(conclusion()).queryByRole('form', { name: '結論を直す' })).toBeNull();
+    expect(server.ops).toEqual([]);
+
+    form = await open();
+    const text = within(form).getByRole('textbox', { name: '結論' });
+    if (!(text instanceof HTMLTextAreaElement)) throw new Error('結論の欄がありません');
+    const before = text.value;
+    await user.keyboard('（紙は除く）');
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(server.ops).toEqual([expect.objectContaining({ op: 'edit_conclusion', text: `${before}（紙は除く）` })]);
   });
 
   it('確定した結論には、いつでも控えめな「確定を取り消す」（理由は任意）', async () => {

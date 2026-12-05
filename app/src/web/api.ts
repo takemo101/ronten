@@ -1,21 +1,34 @@
-// live の画面とサーバーの通信（`/api/state`・`/api/op`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
+// live の画面とサーバーの通信（`/api/state`・`/api/op`・`/api/report`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
 import type { HumanOp, View } from '../shared/model';
 import { isView } from './boot';
 
-/** どの呼び出しも、成功すれば新しい view を返す。`offline` はサーバーにつながらない（画面のサーバーが止まっている） */
-export type Reply =
-  | { readonly ok: true; readonly view: View }
-  | { readonly ok: false; readonly error: string; readonly offline?: boolean };
+/** 失敗：`offline` はサーバーにつながらない（画面のサーバーが止まっている） */
+export type Failed = { readonly ok: false; readonly error: string; readonly offline?: boolean };
+
+/** view を返す呼び出し（state・op）は、成功すれば新しい view を返す */
+export type Reply = { readonly ok: true; readonly view: View } | Failed;
+
+/** 現状のまとめ（Markdown） */
+export type ReportReply = { readonly ok: true; readonly text: string } | Failed;
 
 export interface RontenApi {
   state(): Promise<Reply>;
   op(op: HumanOp): Promise<Reply>;
+  report(): Promise<ReportReply>;
 }
 
 export function createHttpApi(base = ''): RontenApi {
   return {
-    state: () => call(`${base}/api/state`, null, (body) => body),
-    op: (op) => call(`${base}/api/op`, op, viewOf),
+    state: () => withView(call(`${base}/api/state`, null), (body) => body),
+    op: (op) => withView(call(`${base}/api/op`, op), viewOf),
+    report: async () => {
+      const reply = await call(`${base}/api/report`, null);
+      if (!reply.ok) return reply;
+      const { body } = reply;
+      return typeof body === 'object' && body !== null && 'text' in body && typeof body.text === 'string'
+        ? { ok: true, text: body.text }
+        : { ok: false, error: 'サーバーの応答の形が違います' };
+    },
   };
 }
 
@@ -23,7 +36,17 @@ function viewOf(body: unknown): unknown {
   return typeof body === 'object' && body !== null && 'view' in body ? body.view : undefined;
 }
 
-async function call(url: string, payload: unknown, pick: (body: unknown) => unknown): Promise<Reply> {
+async function withView(reply: Promise<Called>, pick: (body: unknown) => unknown): Promise<Reply> {
+  const r = await reply;
+  if (!r.ok) return r;
+  const view = pick(r.body);
+  if (!isView(view)) return { ok: false, error: 'サーバーの応答の形が違います' };
+  return { ok: true, view };
+}
+
+type Called = { readonly ok: true; readonly body: unknown } | Failed;
+
+async function call(url: string, payload: unknown): Promise<Called> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -47,9 +70,7 @@ async function call(url: string, payload: unknown, pick: (body: unknown) => unkn
   }
   if (res.status === 403) return { ok: false, error: '合言葉が合いません。画面を開き直してください' };
   if (!res.ok) return { ok: false, error: describeErrors(body) ?? `失敗しました（${res.status}）` };
-  const view = pick(body);
-  if (!isView(view)) return { ok: false, error: 'サーバーの応答の形が違います' };
-  return { ok: true, view };
+  return { ok: true, body };
 }
 
 /** `{ok: false, errors: [...]}` の errors を 1 行に（文字列か、message を持つもの） */

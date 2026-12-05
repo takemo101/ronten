@@ -117,6 +117,8 @@ export interface RontenState {
   run(op: HumanOp): Promise<boolean>;
   /** op を順に送る（失敗したら、そこで止める）。全部できたら true */
   runAll(ops: readonly HumanOp[]): Promise<boolean>;
+  /** 現状のまとめ（Markdown）を、いまサーバーから取る。失敗はほかの失敗と同じに出し、null */
+  report(): Promise<string | null>;
   /** 「元に戻す」を出す（text は何をしたか、ops は戻す op） */
   offerUndo(text: string, ops: readonly HumanOp[]): void;
   /** 「元に戻す」を押した：戻す op を送る */
@@ -424,6 +426,13 @@ export function createRontenStore(options: {
       runAll: async (ops) => {
         for (const op of ops) if (!(await get().run(op))) return false;
         return true;
+      },
+      report: async () => {
+        if (!api) return null;
+        const reply = await api.report();
+        if (reply.ok) return reply.text;
+        set({ error: { text: reply.error, from: 'op' }, offline: reply.offline === true });
+        return null;
       },
     };
   });

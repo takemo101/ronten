@@ -153,14 +153,20 @@
 
   /* ---------- 入力 ---------- */
   .field { display: grid; gap: var(--s-1); min-width: 0; margin: 0; padding: 0; border: 0; }
-  .field > span:not(.sr-only), .field > legend { padding: 0; font-size: var(--fs-note); color: var(--ink-2); }
+  .field > span:not(.sr-only), .field > legend, .field-head { padding: 0; font-size: var(--fs-note); color: var(--ink-2); }
+  /* 欄のラベルと、横に小さく書き方の案内（Markdown で書けます など） */
+  .field-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+  .field-hint { font-size: var(--fs-cap); color: var(--ink-3); }
   .field input, .field textarea, .copy-manual textarea, .search input { width: 100%; min-height: var(--control-h); padding: var(--s-2) var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); line-height: 1.6; }
-  .field textarea { resize: vertical; }
+  /* 書く欄は中身に合わせて伸びる（開いたときに全部見える。AI に頼むの入力と同じ仕組み）。伸びないブラウザでは引いて広げる */
+  .field textarea { field-sizing: content; min-height: calc(2lh + 2 * var(--s-2) + 2px); resize: none; }
+  @supports not (field-sizing: content) { .field textarea { min-height: calc(4lh + 2 * var(--s-2) + 2px); resize: vertical; } }
   .field input:hover, .field textarea:hover, select:hover { border-color: var(--ink-3); }
   .field input:disabled, .field textarea:disabled, select:disabled { opacity: 0.5; }
   .field [aria-invalid="true"] { border-color: var(--warn); }
   select { min-height: 36px; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
-  .sub-form { display: grid; gap: var(--s-3); margin-top: var(--s-4); }
+  /* その場で書く・直す欄（WriteForm）：どこでもカードの幅いっぱい */
+  .sub-form { display: grid; gap: var(--s-3); width: 100%; justify-self: stretch; margin-top: var(--s-4); }
   .sub-form .actions { margin-top: 0; }
   .copy-manual { display: grid; gap: var(--s-1); width: 100%; margin-top: var(--s-2); }
   .copy-manual textarea { font-size: var(--fs-note); }
@@ -628,6 +634,12 @@
   /* 頭：題の行の右端に「一覧｜図」（一覧でも図でも同じ場所・同じ大きさ）。説明は両方で同じ文 */
   .knowledge-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
   .knowledge-head > .knowledge-lead { grid-column: 1 / -1; }
+  /* 題と、横の「現状のまとめ」（文字の小さなボタン。狭い幅では題の下へ折り返す。「一覧｜図」は右のまま） */
+  .knowledge-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-width: 0; }
+  .knowledge-title > .copy-manual { flex-basis: 100%; }
+  .btn.quiet.report-btn { text-decoration: none; }
+  /* メニューは題の側（左）から開く（狭い幅で画面の左へはみ出さない） */
+  .knowledge-title .menu { left: 0; right: auto; }
   .view-switch { flex: none; }
   .view-switch .segment { min-width: 4.5em; }
   /* 決まり：札（有効・候補・社内だけ・置き換え済み）と区分・相手の選ぶ欄の 1 行。論点ごとに、結論の要点 1 行と決まりの行 */

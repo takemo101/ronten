@@ -9,6 +9,7 @@ import {
   buildExport,
   buildFactsExport,
   buildRecall,
+  buildReport,
   buildView,
   countSources,
   isFactsFormat,
@@ -260,4 +261,16 @@ export function facts(root: string, args: Args, ctx: CliContext): Output {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, r.text);
   return { ok: true, format, count: r.count, file };
+}
+
+/** `report`：現状のまとめ（チーム向け）。-o で書けばファイル、省けば text に入れて返す */
+export function report(root: string, args: Args, ctx: CliContext): Output {
+  const data = readProject(root);
+  if (!data.ok) return failure(data.errors);
+  const text = buildReport(data.value.state, data.value.config, { now: ctx.clock.now() });
+  if (!args.flags.out) return { ok: true, text };
+  const file = path.resolve(ctx.cwd, args.flags.out);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  return { ok: true, file };
 }

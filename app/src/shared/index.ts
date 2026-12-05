@@ -17,6 +17,7 @@ export * from './notice';
 export * from './ops/context';
 export * from './party';
 export * from './progress';
+export * from './report';
 export * from './requests';
 export * from './result';
 export * from './sending';

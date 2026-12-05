@@ -6,6 +6,7 @@ import { agreedLabel, liveFacts } from '../facts';
 import { byId } from '../ids';
 import { clip, LINK_LABELS, PHASE_LABELS, STATUS_LABELS, VIA_LABELS } from '../labels';
 import { linkIndex } from '../links';
+import { nestHeadings } from '../markdown';
 import type { Config, Evidence, Fact, Issue, Phase, State, ViewLink } from '../model';
 import { isKnowledgePhase, progressOf } from '../progress';
 import { tagKey } from '../tags';
@@ -17,22 +18,6 @@ export interface KnowledgeFile {
 }
 
 const wiki = (id: string): string => `[[${id}]]`;
-
-/**
- * Markdown の見出し（`# …`）を、置く節（深さ depth）より深くする（コードの囲みの中は触らない）。
- * 結論の文の中の見出しが、ファイルの `#` の題や `## 結論` とぶつからないように
- */
-function nestHeadings(markdown: string, depth: number): string {
-  let fenced = false;
-  return markdown
-    .split('\n')
-    .map((line) => {
-      if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
-      const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
-      return m?.[1] ? `${'#'.repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
-    })
-    .join('\n');
-}
 
 /** 根拠の 1 行：資料のパスと行・引用 */
 function evidenceLine(e: Evidence): string {

@@ -55,6 +55,8 @@ export interface FakeServer {
   view: View;
   /** 次の op を失敗させる */
   failNext: string | null;
+  /** `/api/report` が返す現状のまとめ */
+  report: string;
 }
 
 /** op を受けると、受信箱に積む（中身は変えない。画面がどの op を送ったかを確かめる） */
@@ -63,8 +65,10 @@ export function fakeServer(initial: View): FakeServer {
     ops: [],
     view: initial,
     failNext: null,
+    report: '# 見本 現状のまとめ\n\n## 決まったこと\n',
     api: {
       state: vi.fn(async (): Promise<Reply> => ({ ok: true, view: server.view })),
+      report: vi.fn(async () => ({ ok: true as const, text: server.report })),
       op: vi.fn(async (op: HumanOp): Promise<Reply> => {
         if (server.failNext) {
           const error = server.failNext;
