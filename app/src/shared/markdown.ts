@@ -55,3 +55,19 @@ function plainParts(tokens: readonly Token[]): string[] {
 /** Markdown の記号を外した 1 行の平文（一覧の 2 行目・カードの切り詰めに使う） */
 export const plainOf = (markdown: string): string =>
   plainParts(lexMarkdown(markdown)).join('').replace(/\s+/gu, ' ').trim();
+
+/**
+ * Markdown の見出し（`# …`）を、置く節（深さ depth）より深くする（コードの囲みの中は触らない）。
+ * 結論の文の中の見出しが、書き出しの題や節の見出しとぶつからないように（ナレッジ・現状のまとめ）
+ */
+export function nestHeadings(markdown: string, depth: number): string {
+  let fenced = false;
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
+      const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
+      return m?.[1] ? `${'#'.repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
+    })
+    .join('\n');
+}

@@ -3,6 +3,7 @@
 //   GET  /?t=<token>   合言葉を Cookie（HttpOnly・SameSite=Strict）に移して / へ 302
 //   GET  /             画面（mode: "live"）
 //   GET  /api/state    View
+//   GET  /api/report   現状のまとめ {ok, text}（画面のコピー・ダウンロード）
 //   POST /api/op       HumanOp → {ok, view}（受信箱に積む。エージェントの次の `pull` が受け取る）
 //   GET  /api/ping     CLI の疎通の確認
 //
@@ -10,7 +11,7 @@
 // 合言葉は Cookie か、CLI 用のヘッダ `x-ronten-token`。
 import crypto from 'node:crypto';
 import { type Context, Hono } from 'hono';
-import { type Clock, humanOpSchema } from '../shared';
+import { buildReport, type Clock, humanOpSchema } from '../shared';
 import { parseJsonWith } from '../store/parse';
 import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
 import { loadTemplate, renderPage } from './html';
@@ -109,6 +110,12 @@ export function createApp(opts: AppOptions): Hono {
     if (!data.ok) return failure(c, data.errors);
     const view = viewOf(data.value);
     return view.ok ? c.json(view.value) : failure(c, view.errors);
+  });
+
+  app.get('/api/report', (c) => {
+    const data = readProject(root);
+    if (!data.ok) return failure(c, data.errors);
+    return c.json({ ok: true, text: buildReport(data.value.state, data.value.config, { now: clock.now() }) });
   });
 
   app.post('/api/op', async (c) => {

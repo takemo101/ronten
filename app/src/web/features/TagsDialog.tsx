@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { tagGroups } from '../tags';
-import { Dialog, useRun } from './parts';
+import { Dialog, useRun, WriteField, WriteForm } from './parts';
 
 export function TagsDialog({ view, onClose }: { readonly view: View; readonly onClose: () => void }) {
   return (
@@ -43,25 +43,18 @@ function TagRow({ name, issues, items }: { readonly name: string; readonly issue
         </button>
       ) : null}
       {live && editing ? (
-        <form
-          className="inline-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const next = to.trim();
-            if (next && next !== name && (await run({ op: 'rename_tag', from: name, to: next }))) setEditing(false);
+        <WriteForm
+          name={`${name} の名前を変える`}
+          submit="名前を変える"
+          ready={to.trim() !== '' && to.trim() !== name}
+          busy={busy}
+          onSubmit={async () => {
+            if (await run({ op: 'rename_tag', from: name, to: to.trim() })) setEditing(false);
           }}
+          onCancel={() => setEditing(false)}
         >
-          <label className="field">
-            <span className="sr-only">{name} の新しい名前</span>
-            <input type="text" value={to} onChange={(e) => setTo(e.target.value)} />
-          </label>
-          <button type="submit" className="btn primary" disabled={busy || !to.trim() || to.trim() === name}>
-            変える
-          </button>
-          <button type="button" className="btn quiet" onClick={() => setEditing(false)}>
-            閉じる
-          </button>
-        </form>
+          <WriteField label="新しい名前" oneLine value={to} onChange={setTo} />
+        </WriteForm>
       ) : null}
     </li>
   );

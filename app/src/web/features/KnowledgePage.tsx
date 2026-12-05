@@ -4,7 +4,8 @@
 // 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る ›」。有効な行の「…」に 直す・無効にする。
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。
-import { ChevronRight, MoreHorizontal, Search } from 'lucide-react';
+// 題の横の「現状のまとめ」（live だけ）：押したときにサーバーから取り、Markdown をコピー・ファイルに保存。
+import { Check, ChevronDown, ChevronRight, FileText, MoreHorizontal, Search } from 'lucide-react';
 import { useState } from 'react';
 import { FACT_STATE_LABELS } from '../../shared/labels';
 import type { View, ViewFact } from '../../shared/model';
@@ -25,7 +26,7 @@ import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
 import { FactEdit, FactLine, FactReasonForm, FactsChooser, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
-import { AiText, type Condition, Conditions, EvidenceFold, Menu } from './parts';
+import { AiText, type Condition, Conditions, EvidenceFold, Menu, useCopy } from './parts';
 
 const VIEWS: readonly { readonly value: KnowledgeView; readonly label: string }[] = [
   { value: 'list', label: '一覧' },
@@ -67,7 +68,10 @@ export function KnowledgePage({ view }: { readonly view: View }) {
   return (
     <div className="page knowledge" data-view={mode}>
       <header className="page-head knowledge-head">
-        <h2 className="page-title">決まったこと</h2>
+        <div className="knowledge-title">
+          <h2 className="page-title">決まったこと</h2>
+          <ReportMenu />
+        </div>
         <fieldset className="segments view-switch">
           <legend className="sr-only">見せ方</legend>
           {VIEWS.map((v) => (
@@ -203,6 +207,66 @@ export function KnowledgePage({ view }: { readonly view: View }) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * 現状のまとめ（`GET /api/report`）：文字の小さなボタンのメニューで「Markdown をコピー」「ファイルに保存（.md）」。
+ * 取るのは押したとき。static（サーバーが無い）では出さず、サーバーにつながらない間は押せない
+ */
+function ReportMenu() {
+  const store = useRontenStore();
+  const live = useLive();
+  const offline = useRonten((s) => s.offline);
+  const [busy, setBusy] = useState(false);
+  const { copied, copy, manual } = useCopy();
+  if (!live) return null;
+  const fetched = async (use: (text: string) => unknown) => {
+    setBusy(true);
+    try {
+      const text = await store.getState().report();
+      if (text !== null) await use(text);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = (text: string) => {
+    const d = new Date();
+    const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `現状のまとめ-${day}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+  return (
+    <>
+      <Menu
+        label={copied ? 'コピーしました' : '現状のまとめ'}
+        className="btn quiet compact report-btn"
+        disabled={busy || offline}
+        button={
+          copied ? (
+            <>
+              <Check className="ic-s" aria-hidden="true" />
+              コピーしました
+            </>
+          ) : (
+            <>
+              <FileText className="ic-s" aria-hidden="true" />
+              現状のまとめ
+              <ChevronDown className="ic-s" aria-hidden="true" />
+            </>
+          )
+        }
+        choices={[
+          { key: 'copy', label: 'Markdown をコピー', onSelect: () => void fetched(copy) },
+          { key: 'save', label: 'ファイルに保存（.md）', onSelect: () => void fetched(save) },
+        ]}
+      />
+      {manual}
+    </>
   );
 }
 

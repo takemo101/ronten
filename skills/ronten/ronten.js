@@ -21944,6 +21944,12 @@ var PHASE_LABELS = {
   settled: "\u78BA\u5B9A",
   review: "\u898B\u76F4\u3057"
 };
+var TURN_LABELS = {
+  you: "\u3042\u306A\u305F\u306E\u756A",
+  ai: "AI \u306E\u756A",
+  them: "\u8FD4\u4E8B\u5F85\u3061",
+  none: "\u3084\u308B\u3053\u3068\u306A\u3057"
+};
 var LINK_LABELS = {
   relates: "\u95A2\u9023",
   conflicts: "\u98DF\u3044\u9055\u3044",
@@ -23603,6 +23609,14 @@ function plainParts(tokens) {
   });
 }
 var plainOf = (markdown) => plainParts(lexMarkdown(markdown)).join("").replace(/\s+/gu, " ").trim();
+function nestHeadings(markdown, depth) {
+  let fenced = false;
+  return markdown.split("\n").map((line) => {
+    if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
+    const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
+    return m?.[1] ? `${"#".repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
+  }).join("\n");
+}
 
 // src/shared/ops/refs.ts
 var NO_REFS = /* @__PURE__ */ new Map();
@@ -25738,7 +25752,7 @@ function buildRecall(state, config2, opts) {
   const nearFacts2 = recallFacts(state, opts);
   if (!nearFacts2.ok) return nearFacts2;
   const live = liveFacts(state);
-  const factLine = (f) => `- \u6C7A\u307E\u308A ${f.id}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09\uFF1A${f.text}`;
+  const factLine2 = (f) => `- \u6C7A\u307E\u308A ${f.id}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09\uFF1A${f.text}`;
   const asked = [
     opts.query?.trim() ? `\u554F\u3044\u300C${opts.query.trim()}\u300D` : "",
     opts.tags?.length ? `\u30BF\u30B0 ${opts.tags.map((t) => `\u300C${t}\u300D`).join("\u30FB")}` : "",
@@ -25771,7 +25785,7 @@ function buildRecall(state, config2, opts) {
       for (const r of c.risks) out.push(`  - \u6B8B\u308B\u30EA\u30B9\u30AF\uFF1A${r}`);
     }
     for (const d of issue2.decided) out.push(`- \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\uFF1A${d.text}`);
-    for (const f of live) if (f.issue === issue2.id) out.push(factLine(f));
+    for (const f of live) if (f.issue === issue2.id) out.push(factLine2(f));
     for (const item of itemsOf(state, issue2.id))
       for (const a of answersOf(state, item.id))
         out.push(
@@ -25792,7 +25806,7 @@ function buildRecall(state, config2, opts) {
   if (others.length) {
     out.push("## \u8FD1\u3044\u6C7A\u307E\u308A", "");
     for (const { f, score } of others)
-      out.push(`${factLine(f)}\uFF08${f.issue ? `${f.issue}\u30FB` : "\u8AD6\u70B9\u306A\u3057\u30FB"}\u70B9\u6570 ${score}\uFF09`);
+      out.push(`${factLine2(f)}\uFF08${f.issue ? `${f.issue}\u30FB` : "\u8AD6\u70B9\u306A\u3057\u30FB"}\u70B9\u6570 ${score}\uFF09`);
     out.push("");
   }
   return ok({ hits, facts: facts2, digest: out.join("\n") });
@@ -26226,14 +26240,6 @@ function buildExport(state, config2, party, format) {
 
 // src/shared/knowledge/book.ts
 var wiki = (id) => `[[${id}]]`;
-function nestHeadings(markdown, depth) {
-  let fenced = false;
-  return markdown.split("\n").map((line) => {
-    if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
-    const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
-    return m?.[1] ? `${"#".repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
-  }).join("\n");
-}
 function evidenceLine(e) {
   const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : e.path;
   return `- \`${where}\`\uFF1A\u300C${clip(e.quote, 200)}\u300D${e.verified ? "" : "\uFF08\u7167\u5408\u3057\u3066\u3044\u306A\u3044\uFF09"}${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
@@ -26370,6 +26376,172 @@ function partyNormalizer(config2) {
     if (config2.parties.length === 0) return ok(trimmed);
     return fail(`\u77E5\u3089\u306A\u3044\u78BA\u8A8D\u5148\u3067\u3059\uFF1A\u300C${trimmed}\u300D\uFF08\u4F7F\u3048\u308B\u540D\u524D\uFF1A${known.join("\u30FB")}\uFF09`);
   };
+}
+
+// src/shared/report.ts
+function stamp(iso) {
+  const d = new Date(iso);
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+var oneLine2 = (s) => s.replace(/\s+/gu, " ").trim();
+function evidenceLine2(state, e) {
+  if (withdrawnReplyOf(state, e.path)) return void 0;
+  const quote = `\u300C${clip(e.quote, 60)}\u300D${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
+  const virtual = parseVirtualPath(e.path);
+  if (virtual?.kind === "answer") {
+    const answer = state.answers[virtual.id];
+    const who = answer?.from ?? (answer ? state.items[answer.item]?.party : null) ?? null;
+    return `- ${virtual.id}\uFF08${who ? `${who}\u306E\u56DE\u7B54` : "\u56DE\u7B54"}\uFF09\uFF1A${quote}`;
+  }
+  if (virtual?.kind === "intake") {
+    const label = state.intakes[virtual.id]?.label;
+    return `- ${virtual.id}${label ? `\uFF08${oneLine2(label)}\uFF09` : ""}\uFF1A${quote}`;
+  }
+  const lines = e.lines ? ` L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : "";
+  return `- \`${e.path}\`${lines}\uFF1A${quote}`;
+}
+function factLine(fact, withKind = false) {
+  const notes = [
+    ...withKind ? [fact.kind] : [],
+    `\u5408\u610F\uFF1A${agreedLabel(fact)}${fact.agreedAt ? ` ${fact.agreedAt}` : ""}`,
+    ...fact.ext ? [fact.ext] : [],
+    ...fact.issue ? [fact.issue] : []
+  ];
+  return `- ${fact.id} ${oneLine2(fact.text)}\uFF08${notes.join("\u30FB")}\uFF09`;
+}
+var block = (label, markdown, depth) => markdown.trim() ? [`**${label}**`, "", nestHeadings(markdown.trim(), depth), ""] : [];
+var bullets = (label, lines) => lines.length ? [`**${label}**`, "", ...lines, ""] : [];
+function waitingLines(state, issue2, internalParty) {
+  return Object.values(state.items).filter((i2) => i2.issue === issue2.id && isPending(i2.status) && !i2.hidden).sort(byId).map((i2) => {
+    const sent = i2.party === internalParty ? "\u793E\u5185\u3067\u6C7A\u3081\u308B" : i2.askedAt ? `\u9001\u3063\u305F ${i2.askedAt.slice(0, 10)}` : "\u672A\u9001";
+    return `- ${i2.id} ${oneLine2(i2.text)}\uFF08${i2.party ?? "\u78BA\u8A8D\u5148\u306A\u3057"}\u30FB${sent}\uFF09`;
+  });
+}
+function settledIssue(state, issue2, facts2, internalParty) {
+  const c = issue2.conclusion;
+  if (c === null) return [];
+  const premises = c.premises.map((id) => {
+    const p = state.issues[id];
+    return `- ${id}${p ? ` ${oneLine2(p.title)}` : ""}`;
+  });
+  const evidence = c.evidence.flatMap((e) => evidenceLine2(state, e) ?? []);
+  return [
+    `#### ${issue2.id} ${oneLine2(issue2.title)}`,
+    "",
+    nestHeadings(c.text.trim(), 4),
+    "",
+    ...block("\u7406\u7531", c.why, 4),
+    ...bullets("\u524D\u63D0", premises),
+    ...bullets(
+      "\u6B8B\u308B\u30EA\u30B9\u30AF",
+      c.risks.map((r) => `- ${oneLine2(r)}`)
+    ),
+    ...bullets("\u78BA\u5B9A\u306E\u3042\u3068\u306B\u805E\u3044\u3066\u3044\u308B\u3053\u3068", waitingLines(state, issue2, internalParty)),
+    ...facts2.length ? [`**\u6C7A\u307E\u308A**\uFF1A${facts2.join("\u30FB")}`, ""] : [],
+    ...bullets("\u6839\u62E0", evidence)
+  ];
+}
+function openIssue(state, issue2, progress, internalParty) {
+  const known = issue2.decided.filter((d) => withdrawnRepliesIn(state, d.evidence).length === 0).map((d) => `- ${oneLine2(d.text)}`);
+  const draft = issue2.conclusion?.state === "proposed" ? issue2.conclusion : null;
+  const waiting = waitingLines(state, issue2, internalParty);
+  return [
+    `#### ${issue2.id} ${oneLine2(issue2.title)}`,
+    "",
+    ...issue2.gist ? [`\u554F\u3044\uFF1A${oneLine2(issue2.gist)}`, ""] : [],
+    // 画面と同じ言葉（段階・だれの番・次の一手）。保留は「保留中」だけ
+    `\u4ECA\uFF1A${issue2.status === "parked" ? "\u4FDD\u7559\u4E2D" : `${PHASE_LABELS[progress.phase]}\u3002${TURN_LABELS[progress.turn]}\uFF1A${progress.next}`}`,
+    "",
+    ...bullets("\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", known),
+    ...draft ? block("\u6848\uFF08\u672A\u78BA\u5B9A\uFF09", draft.text, 4) : [],
+    ...bullets("\u5F85\u3063\u3066\u3044\u308B\u8CEA\u554F", waiting),
+    ...bullets(
+      "\u6B8B\u308B\u30EA\u30B9\u30AF",
+      (draft?.risks ?? []).map((r) => `- ${oneLine2(r)}`)
+    )
+  ];
+}
+function reviewFactLine(state, fact, at2) {
+  const issue2 = state.issues[at2];
+  const conflict = issue2?.conflict;
+  const by = conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
+  const why = issue2?.gist ? `${oneLine2(issue2.gist)}\uFF08${by}\uFF09` : by;
+  return `${factLine(fact, true)} \u2192 ${at2}${issue2 ? ` ${oneLine2(issue2.title)}` : ""} \u3067\u6C7A\u3081\u308B\uFF1A${why}`;
+}
+function buildReport(state, config2, opts) {
+  const review = reviewIndex(state);
+  const live = liveFacts(state);
+  const facts2 = live.filter((f) => !review.has(f.id));
+  const reviewFacts = live.flatMap((f) => {
+    const at2 = review.get(f.id);
+    return at2 ? [{ fact: f, at: at2 }] : [];
+  });
+  const issues = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId).map((issue2) => ({ issue: issue2, progress: progressOf(state, issue2, config2.internalParty) }));
+  const settled = issues.filter((x2) => x2.progress.phase === "settled");
+  const reviewing = issues.filter((x2) => x2.progress.phase === "review");
+  const undecided = issues.filter((x2) => x2.progress.phase !== "settled" && x2.progress.phase !== "review");
+  const moving = undecided.filter((x2) => x2.issue.status === "open");
+  const parked = undecided.filter((x2) => x2.issue.status === "parked");
+  const factsOfIssue = (id) => live.flatMap((f) => f.issue === id ? [review.has(f.id) ? `${f.id}\uFF08\u898B\u76F4\u3057\u4E2D\uFF09` : f.id] : []);
+  const out = [
+    `# ${config2.name ? `${config2.name} ` : ""}\u73FE\u72B6\u306E\u307E\u3068\u3081`,
+    "",
+    `> ronten \u306E\u72B6\u614B\u304B\u3089\u4F5C\u3063\u305F\u3002${DATA_NOTICE}`,
+    "",
+    `\u4F5C\u6210\uFF1A${stamp(opts.now)}`,
+    "",
+    [
+      `\u6709\u52B9\u306A\u6C7A\u307E\u308A ${facts2.length}`,
+      `\u78BA\u5B9A\u3057\u305F\u8AD6\u70B9 ${settled.length}`,
+      `\u672A\u6C7A\u306E\u8AD6\u70B9 ${undecided.length}${parked.length ? `\uFF08\u4FDD\u7559 ${parked.length} \u3092\u542B\u3080\uFF09` : ""}`,
+      `\u898B\u76F4\u3057\u4E2D ${reviewFacts.length + reviewing.length}`
+    ].join("\u30FB"),
+    ""
+  ];
+  if (state.story) out.push("## \u3042\u3089\u3059\u3058", "", nestHeadings(state.story.text.trim(), 2), "");
+  if (facts2.length || settled.length) {
+    out.push("## \u6C7A\u307E\u3063\u305F\u3053\u3068", "");
+    for (const kind of [.../* @__PURE__ */ new Set([...config2.factKinds, ...facts2.map((f) => f.kind)])]) {
+      const mine = facts2.filter((f) => f.kind === kind);
+      if (mine.length) out.push(`### ${kind}`, "", ...mine.map((f) => factLine(f)), "");
+    }
+    if (settled.length) {
+      out.push("### \u78BA\u5B9A\u3057\u305F\u8AD6\u70B9", "");
+      for (const { issue: issue2 } of settled)
+        out.push(...settledIssue(state, issue2, factsOfIssue(issue2.id), config2.internalParty));
+    }
+  }
+  if (undecided.length) {
+    out.push("## \u6C7A\u307E\u3063\u3066\u3044\u306A\u3044\u3053\u3068", "");
+    for (const [label, list2] of [
+      ["\u9032\u3081\u3066\u3044\u308B\u8AD6\u70B9", moving],
+      ["\u4FDD\u7559", parked]
+    ]) {
+      if (list2.length === 0) continue;
+      out.push(`### ${label}`, "");
+      for (const { issue: issue2, progress } of list2) out.push(...openIssue(state, issue2, progress, config2.internalParty));
+    }
+  }
+  if (reviewFacts.length || reviewing.length) {
+    out.push("## \u898B\u76F4\u3057\u4E2D", "");
+    if (reviewFacts.length)
+      out.push("### \u6C7A\u307E\u308A", "", ...reviewFacts.map(({ fact, at: at2 }) => reviewFactLine(state, fact, at2)), "");
+    if (reviewing.length) {
+      out.push("### \u8AD6\u70B9", "");
+      for (const { issue: issue2, progress } of reviewing) {
+        const ids = factsOfIssue(issue2.id);
+        const conclusion = issue2.conclusion ? clip(plainOf(issue2.conclusion.text), 80) : "";
+        out.push(
+          `- ${issue2.id} ${oneLine2(issue2.title)}\uFF1A${progress.reviewReasons.join("\u30FB")}`,
+          ...conclusion ? [`  - \u4ECA\u306E\u7D50\u8AD6\uFF1A${conclusion}`] : [],
+          ...ids.length ? [`  - \u6C7A\u307E\u308A\uFF1A${ids.join("\u30FB")}`] : []
+        );
+      }
+      out.push("");
+    }
+  }
+  return out.join("\n");
 }
 
 // src/shared/tables.ts
@@ -30469,6 +30641,11 @@ function createApp(opts) {
     const view = viewOf(data.value);
     return view.ok ? c.json(view.value) : failure3(c, view.errors);
   });
+  app.get("/api/report", (c) => {
+    const data = readProject(root);
+    if (!data.ok) return failure3(c, data.errors);
+    return c.json({ ok: true, text: buildReport(data.value.state, data.value.config, { now: clock.now() }) });
+  });
   app.post("/api/op", async (c) => {
     const body = await readBody(c);
     if (!body.ok) return body.res;
@@ -31104,6 +31281,16 @@ function facts(root, args, ctx) {
   import_node_fs10.default.writeFileSync(file2, r.text);
   return { ok: true, format, count: r.count, file: file2 };
 }
+function report(root, args, ctx) {
+  const data = readProject(root);
+  if (!data.ok) return failure2(data.errors);
+  const text2 = buildReport(data.value.state, data.value.config, { now: ctx.clock.now() });
+  if (!args.flags.out) return { ok: true, text: text2 };
+  const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
+  import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
+  import_node_fs10.default.writeFileSync(file2, text2);
+  return { ok: true, file: file2 };
+}
 
 // src/cli/help.ts
 var COMMAND_NAMES = [
@@ -31123,7 +31310,8 @@ var COMMAND_NAMES = [
   "serve",
   "export",
   "knowledge",
-  "facts"
+  "facts",
+  "report"
 ];
 var names = COMMAND_NAMES;
 var isCommandName = (s) => names.includes(s);
@@ -31158,13 +31346,14 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
   facts [--format md|csv|brief] [--all] [-o FILE]
                                        \u6C7A\u307E\u308A\u306E\u66F8\u304D\u51FA\u3057\uFF08\u30C1\u30FC\u30E0\u5411\u3051\uFF09\uFF1A\u65E2\u5B9A\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3001--all \u3067\u7F6E\u304D\u63DB\u3048\u6E08\u307F\u3082
                                        md \u306F\u8981\u4EF6\u306E\u4E00\u89A7\u306E\u8868\u3001csv \u306F\u540C\u3058\u5217\uFF08BOM \u3064\u304D\uFF09\u3001brief \u306F\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u5411\u3051\u306E\u8981\u7D04
+  report [-o FILE]                     \u73FE\u72B6\u306E\u307E\u3068\u3081\uFF08\u30C1\u30FC\u30E0\u5411\u3051\u30FB1 \u3064\u306E Markdown\uFF09\uFF1A\u6C7A\u307E\u3063\u305F\u3053\u3068\u30FB\u6C7A\u307E\u3063\u3066\u3044\u306A\u3044\u3053\u3068\u30FB\u898B\u76F4\u3057\u4E2D
 
   -h, --help                           \u3053\u306E\u8AAC\u660E
   -v, --version                        \u7248
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.16" : "0.0.0-dev";
+var VERSION = true ? "0.1.17" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
@@ -31207,6 +31396,8 @@ async function dispatch(name, root, args, ctx) {
       return json3(exportCommand(root, args));
     case "facts":
       return json3(facts(root, args, ctx));
+    case "report":
+      return json3(report(root, args, ctx));
     case "serve":
       await ctx.serve(root);
       return { code: 0, stdout: "", stderr: "" };

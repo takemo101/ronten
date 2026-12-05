@@ -49,7 +49,18 @@ import {
 } from './Decide';
 import { FactMini } from './Facts';
 import { LetterActions, LetterReplyNote, LetterText, letterLate } from './Letter';
-import { AiNote, CopyButton, Flags, Menu, type MenuChoice, useRun, useWriting, WritingProvider } from './parts';
+import {
+  AiNote,
+  CopyButton,
+  Flags,
+  Menu,
+  type MenuChoice,
+  useRun,
+  useWriting,
+  WriteField,
+  WriteForm,
+  WritingProvider,
+} from './parts';
 import { ReplyWithdraw } from './Withdraw';
 
 export function ThreadList({
@@ -737,13 +748,13 @@ function FollowupForm({
   const outside = outsideParties(view);
   const [party, setParty] = useState(outside.length === 1 ? (outside[0] ?? '') : '');
   return (
-    <form
-      className="sub-form"
-      aria-label={about ? `${about} に追加で聞く` : '質問を足す'}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={about ? `${about} に追加で聞く` : '質問を足す'}
+      submit={about ? '追加で聞く' : '質問を足す'}
+      ready={text.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         const body = text.trim();
-        if (!body) return;
         const op: HumanOp = about
           ? { op: 'ask_followup', issue: issue.id, text: body, item: about }
           : { op: 'ask_followup', issue: issue.id, text: body, ...(party ? { party } : {}) };
@@ -752,12 +763,9 @@ function FollowupForm({
           onDone();
         }
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>{about ? '追加で聞くこと' : '聞くこと'}</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 押して開いた欄なので、そのまま書ける */}
-        <textarea rows={3} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
+      <WriteField label={about ? '追加で聞くこと' : '聞くこと'} value={text} onChange={setText} />
       {about ? null : (
         <label className="pick">
           <span className="pick-label">聞く相手</span>
@@ -766,15 +774,7 @@ function FollowupForm({
           </select>
         </label>
       )}
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
-          {about ? '追加で聞く' : '質問を足す'}
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
+    </WriteForm>
   );
 }
 

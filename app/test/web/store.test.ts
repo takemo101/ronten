@@ -21,6 +21,7 @@ describe('live の同期', () => {
     const api: RontenApi = {
       state: vi.fn(() => poll.promise),
       op: vi.fn(async () => ({ ok: true as const, view: titled(base, 'op のあと') })),
+      report: vi.fn(),
     };
     const store = createRontenStore({ mode: 'live', view: base, api });
 
@@ -36,7 +37,7 @@ describe('live の同期', () => {
     const base = sampleView('live');
     const state = vi.fn<RontenApi['state']>().mockResolvedValueOnce({ ok: false, error: 'つながりません' });
     state.mockResolvedValue({ ok: true, view: base });
-    const api: RontenApi = { state, op: vi.fn(async () => ({ ok: false as const, error: 'だめ' })) };
+    const api: RontenApi = { state, op: vi.fn(async () => ({ ok: false as const, error: 'だめ' })), report: vi.fn() };
     const store = createRontenStore({ mode: 'live', view: base, api });
 
     await store.getState().refresh();
@@ -52,7 +53,7 @@ describe('live の同期', () => {
     vi.useFakeTimers();
     const base = sampleView('live');
     const state = vi.fn(async () => ({ ok: true as const, view: base }));
-    const store = createRontenStore({ mode: 'live', view: base, api: { state, op: vi.fn() } });
+    const store = createRontenStore({ mode: 'live', view: base, api: { state, op: vi.fn(), report: vi.fn() } });
     const stop = startPolling(store);
     await vi.advanceTimersByTimeAsync(9000);
     expect(state).toHaveBeenCalledTimes(3);
@@ -94,6 +95,7 @@ describe('前に開いた往復', () => {
     const api: RontenApi = {
       state: vi.fn(async () => ({ ok: true as const, view: newer })),
       op: vi.fn(),
+      report: vi.fn(),
     };
     const store = createRontenStore({ mode: 'live', view: base, api, seen });
     expect(store.getState().since).toBe(4);
@@ -110,6 +112,7 @@ describe('前に開いた往復', () => {
     const api: RontenApi = {
       state: vi.fn(async () => ({ ok: true as const, view: base })),
       op: vi.fn(),
+      report: vi.fn(),
     };
     const store = createRontenStore({ mode: 'live', view: null, api, seen });
     await store.getState().refresh();

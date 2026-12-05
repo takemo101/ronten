@@ -49,6 +49,8 @@ async function dispatch(name: CommandName, root: string, args: Args, ctx: CliCon
       return json(cmd.exportCommand(root, args));
     case 'facts':
       return json(cmd.facts(root, args, ctx));
+    case 'report':
+      return json(cmd.report(root, args, ctx));
     case 'serve':
       await ctx.serve(root);
       return { code: 0, stdout: '', stderr: '' };

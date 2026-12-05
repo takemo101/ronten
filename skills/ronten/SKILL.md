@@ -42,7 +42,7 @@ description: 資料（会議録・要件・QA 表・設計書・Excel・Word・P
 | `apply` の入力を書く | `references/apply.md`（全 op の例） |
 | 会話に貼られた返事・ファイルを取り込んで深掘りする | `references/deepen.md` |
 | 結論の案を出す・ナレッジを書き出す | `references/conclude.md` |
-| 確定した結論を決まりに分ける・既存の要件の一覧を取り込む・決まりとの食い違いを立てる（`apply` の `near`・digest の「食い違いの確認」）・決まりを書き出す | `references/facts.md` |
+| 確定した結論を決まりに分ける・既存の要件の一覧を取り込む・決まりとの食い違いを立てる（`apply` の `near`・digest の「食い違いの確認」）・決まりを書き出す・現状のまとめを出す（それを土台に何かを作る） | `references/facts.md` |
 | 画面を開く・画面で決めたことを受け取る | `references/loop.md` |
 
 ## 守ること
@@ -54,7 +54,7 @@ description: 資料（会議録・要件・QA 表・設計書・Excel・Word・P
 - **あらすじとひとことを常に保つ。** 論点を足すときは `gist` を書く。作業の終わりに必ず `write_story`（下の「締め」）。
 - 効いているルール（`digest`・`next` の rules）は必ず守る。変えたいときは `propose_rule` で提案するだけ。
 - 相手に出す文（質問の案）は、設定の `notes` とルールの書き方に従う。社内の評価・内部の事情・メモの中身を入れない。
-- 資料は読むだけ。書き込むのは `.ronten/` と、利用者が指定した出力先（`build`・`knowledge`）だけ。外へ送らない。
+- 資料は読むだけ。書き込むのは `.ronten/` と、利用者が指定した出力先（`build`・`knowledge`・`facts -o`・`report -o`）だけ。外へ送らない。
 - 画面の URL の `?t=` の後ろは合言葉。ほかの人に見せない。リンクで共有できる場所に、画面や書き出しを置かない。
 
 ## コマンド
@@ -83,6 +83,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 | `export --party NAME [--format md\|csv]` | 相手に出す質問の下書き（承認済みでまだ送っていない質問と、OK 済みの相手に出す文だけ。画面の「コピー」と同じ中身。社内の確認先は何も出さない） |
 | `knowledge --out DIR` | 確定・見直しの結論を Markdown のナレッジに書き出す（`DIR` は利用者が指定した場所） |
 | `facts [--format md\|csv\|brief] [--all] [-o FILE]` | 決まりの書き出し（チーム向け。今効いている決まり、`--all` で置き換え済みも）。出す前に `--format brief` で今ある決まりを確かめる（`references/facts.md`） |
+| `report [-o FILE]` | 現状のまとめ（チーム向け・1 つの Markdown）：決まったこと（区分ごと・確定した論点）・決まっていないこと・見直し中。「現状をもとに〇〇を作って」と頼まれたら、まずこれを読んで土台にする（`references/facts.md`） |
 | `check` / `status` | 整合の検査／件数（段階ごと・AI の番・あなたの番）と、動いているサーバー |
 
 ## 手順
@@ -99,6 +100,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 | 「続けて」 | `pull` の digest と `digest` の **AI の番をすべて**やる（未読の資料 → 2、未読の取り込み・文への返事 → 3、深掘りしていない回答 → 3、人が取り消した返事 → 3（`deepen.md` の「4. 取り消された返事」）、書き直しを頼まれた質問の案・相手に出す文を書く → 2（`reading.md`）、結論待ち・頼まれた結論 → 4、結論を決まりに分ける・食い違いの確認・食い違いを確かめる → 4（`facts.md`）。**人からの依頼は最優先**：頼まれたことを行って `answer_request`（`references/loop.md`）） |
 | 「画面で続けよう」 | AI の番を済ませてから、`ronten pull --wait 1800` を裏で動かす（5 と `references/loop.md`）。画面のヘッダの印が「AI 待機中」になり、決めるたびに届く |
 | 「前に決めたことを探して」 | `ronten recall --query …`（`--tag`）で引き、結論と論点の ID を短く答える |
+| 「現状をまとめて」「いまの状況をもとに〇〇を作って」 | `ronten report` を読み、それを土台にする（`references/facts.md` の「現状のまとめ」）。ファイルに出すのは、利用者が場所を言ったときだけ（`-o`） |
 
 ### 1. 準備
 

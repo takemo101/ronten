@@ -9,7 +9,7 @@ import type { HumanOp, View, ViewIssue } from '../../shared/model';
 import { useLive, useRontenStore } from '../context';
 import { partyChoices } from '../parties';
 import type { RontenStore } from '../store';
-import { CopyButton, useField, useRun, useWriting } from './parts';
+import { CopyButton, useField, useRun, useWriting, WriteField, WriteForm } from './parts';
 import { addedIntake } from './Withdraw';
 
 /** 質問の文を直す（`edit_draft`。直した質問は承認済みになる） */
@@ -27,37 +27,24 @@ export function DraftEdit({
   const { busy, run } = useRun();
   const text = useField(draft);
   return (
-    <form
-      className="sub-form"
-      aria-label={`${item} の質問を直す`}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={`${item} の質問を直す`}
+      submit={submit}
+      ready={text.dirty && text.value.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         if (await run({ op: 'edit_draft', item, text: text.value.trim() })) {
           text.reset();
           onDone();
         }
       }}
+      onCancel={() => {
+        text.reset();
+        onDone();
+      }}
     >
-      <label className="field">
-        <span>質問の文を直す</span>
-        <textarea rows={3} value={text.value} onChange={(e) => text.set(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.value.trim()} aria-busy={busy}>
-          {submit}
-        </button>
-        <button
-          type="button"
-          className="btn quiet compact"
-          onClick={() => {
-            text.reset();
-            onDone();
-          }}
-        >
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField label="質問の文を直す" value={text.value} onChange={text.set} />
+    </WriteForm>
   );
 }
 
@@ -118,37 +105,26 @@ export function RedraftForm({
   const { busy, run } = useRun();
   const [note, setNote] = useState('');
   return (
-    <form
-      className="sub-form"
-      aria-label="別案を頼む"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const why = note.trim();
-        if (why && (await run(toOp(why)))) {
+    <WriteForm
+      name="別案を頼む"
+      submit="別案を頼む"
+      ready={note.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
+        if (await run(toOp(note.trim()))) {
           setNote('');
           onDone();
         }
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>どうしてほしいか{count > 1 ? `（${count} 件）` : ''}</span>
-        <input
-          type="text"
-          placeholder="もっと短く／選択肢をつけて／丁寧すぎない言い方で"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !note.trim()} aria-busy={busy}>
-          頼む
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-        {note.trim() ? null : <span className="small muted">書くと押せます。</span>}
-      </div>
-    </form>
+      <WriteField
+        label={`どうしてほしいか${count > 1 ? `（${count} 件）` : ''}`}
+        placeholder="もっと短く／選択肢をつけて／丁寧すぎない言い方で"
+        value={note}
+        onChange={setNote}
+      />
+    </WriteForm>
   );
 }
 
@@ -302,28 +278,19 @@ export function RejectConclusionForm({
   const { busy, run } = useRun();
   const [reason, setReason] = useState('');
   return (
-    <form
-      className="sub-form"
-      aria-label={submit}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={submit}
+      submit={submit}
+      ready
+      busy={busy}
+      onSubmit={async () => {
         const why = reason.trim();
         if (await run({ op: 'reject_conclusion', issue: issue.id, ...(why ? { reason: why } : {}) })) onDone();
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>{label}</span>
-        <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy} aria-busy={busy}>
-          {submit}
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField label={label} value={reason} onChange={setReason} />
+    </WriteForm>
   );
 }
 
@@ -395,7 +362,10 @@ export function CancelConclusion({ issue }: { readonly issue: ViewIssue }) {
   );
 }
 
-/** 結論を書いて（直して）確定する（`edit_conclusion`）。案から確定したときは 5 秒「元に戻す」 */
+/**
+ * 結論を書いて（直して）確定する（`edit_conclusion`）。案から確定したときは 5 秒「元に戻す」。
+ * 直さずに押しても確定できる（案はそのまま確定、確定した結論は確定し直す）ので、結論が空でなければ押せる
+ */
 export function ConclusionForm({
   issue,
   submit,
@@ -412,46 +382,34 @@ export function ConclusionForm({
   const [why, setWhy] = useState(c?.why ?? '');
   const [risks, setRisks] = useState(c?.risks.join('\n') ?? '');
   return (
-    <form
-      className="sub-form"
-      aria-label="結論を直す"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
-        if (!body) return;
+    <WriteForm
+      name="結論を直す"
+      submit={submit}
+      ready={text.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         const list = risks
           .split('\n')
           .map((r) => r.trim())
           .filter(Boolean);
         const wasSettled = c?.state === 'approved';
-        if (await run({ op: 'edit_conclusion', issue: issue.id, text: body, why: why.trim(), risks: list })) {
+        if (await run({ op: 'edit_conclusion', issue: issue.id, text: text.trim(), why: why.trim(), risks: list })) {
           // もう確定していた結論を直したときは、案に戻す「元に戻す」は出さない（直す前の確定には戻せない）
           if (!wasSettled) offerUnconfirm(store, issue.id);
           onCancel();
         }
       }}
+      onCancel={onCancel}
     >
-      <label className="field">
-        <span>結論（1〜2 文）</span>
-        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>理由</span>
-        <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>残るリスク（1 行に 1 つ）</span>
-        <textarea rows={2} value={risks} onChange={(e) => setRisks(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
-          {submit}
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onCancel}>
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField
+        label="結論"
+        hint="**要点** 1 文＋「- 」の箇条。Markdown で書けます"
+        value={text}
+        onChange={setText}
+      />
+      <WriteField label="理由" hint="Markdown で書けます" value={why} onChange={setWhy} />
+      <WriteField label="まだ確かでないこと（1 行に 1 つ）" value={risks} onChange={setRisks} />
+    </WriteForm>
   );
 }
 
@@ -541,14 +499,14 @@ export function ReplyForm({
   // 欄の名前と送るボタン：押して開いた欄は、押したボタンと同じ（返事を貼る・答えを書く）。いつも出ている欄は、すること（答えを残す）
   const name = !internal ? '返事を貼る' : onDone ? '答えを書く' : '答えを残す';
   return (
-    <form
-      className="sub-form"
-      aria-label={`${item} の${name}`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
+    <WriteForm
+      name={`${item} の${name}`}
+      submit={name}
+      ready={text.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
         const before = store.getState().view?.intakes ?? [];
-        if (body && (await run({ op: 'write_reply', item, text: body }))) {
+        if (await run({ op: 'write_reply', item, text: text.trim() })) {
           setText('');
           const intake = addedIntake(before, store.getState().view?.intakes ?? []);
           if (intake)
@@ -558,28 +516,14 @@ export function ReplyForm({
           onDone?.();
         }
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>{internal ? '社内で決めた答え' : `${party ?? '相手'}からの返事（貼る・書く）`}</span>
-        <textarea
-          rows={onDone ? 4 : 2}
-          // biome-ignore lint/a11y/noAutofocus: 「返事を貼る」「答えを書く」を押して開いた欄なので、そのまま書ける
-          autoFocus={onDone !== undefined}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
-          {name}
-        </button>
-        {onDone ? (
-          <button type="button" className="btn quiet compact" onClick={onDone}>
-            閉じる
-          </button>
-        ) : null}
-      </div>
-    </form>
+      <WriteField
+        label={internal ? '社内で決めた答え' : `${party ?? '相手'}からの返事（貼る・書く）`}
+        value={text}
+        onChange={setText}
+      />
+    </WriteForm>
   );
 }
 

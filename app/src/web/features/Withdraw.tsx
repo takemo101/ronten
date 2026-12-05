@@ -6,7 +6,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { IntakeId } from '../../shared/ids';
 import { useRonten, useRontenStore } from '../context';
-import { Menu, useRun } from './parts';
+import { Menu, useRun, WriteField, WriteForm } from './parts';
 
 /** op の前と後の view の差から、新しく増えた取り込み（いま貼った返事）。無ければ null */
 export function addedIntake(
@@ -53,11 +53,12 @@ export function ReplyWithdraw({ intake }: { readonly intake: IntakeId }) {
     );
   }
   return (
-    <form
-      className="sub-form"
-      aria-label={`${intake} の返事を取り消す`}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={`${intake} の返事を取り消す`}
+      submit="取り消す"
+      ready
+      busy={busy}
+      onSubmit={async () => {
         const why = reason.trim();
         if (await run({ op: 'withdraw_reply', intake, ...(why ? { reason: why } : {}) })) {
           setOpen(false);
@@ -65,20 +66,10 @@ export function ReplyWithdraw({ intake }: { readonly intake: IntakeId }) {
           store.getState().offerUndo('返事を取り消しました', [{ op: 'restore_reply', intake }]);
         }
       }}
+      onCancel={() => setOpen(false)}
     >
       <p className="small warn-text">この返事からの答えと、それを根拠にした結論は見直しになります</p>
-      <label className="field">
-        <span>理由（任意）</span>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy} aria-busy={busy}>
-          取り消す
-        </button>
-        <button type="button" className="btn quiet compact" onClick={() => setOpen(false)}>
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField label="理由（任意）" value={reason} onChange={setReason} />
+    </WriteForm>
   );
 }

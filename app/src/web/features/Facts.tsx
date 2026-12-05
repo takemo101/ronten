@@ -11,7 +11,7 @@ import type { View, ViewFact } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { INTERNAL_ONLY } from '../knowledge';
 import { outsideParties } from '../parties';
-import { Menu, useRun } from './parts';
+import { Menu, useRun, WriteField, WriteForm } from './parts';
 
 /** 決まりの添え書き（文の下の小さい 1 行）：区分・合意（社内だけ）・外部の番号・ID（行の終わり） */
 export function FactMeta({ fact }: { readonly fact: ViewFact }) {
@@ -113,23 +113,19 @@ export function FactEdit({
   const outside = outsideParties(view);
   const parties =
     fact.agreedWith === null || outside.includes(fact.agreedWith) ? outside : [...outside, fact.agreedWith];
+  const changed = text !== fact.text || kind !== fact.kind || party !== (fact.agreedWith ?? '');
   return (
-    <form
-      className="sub-form"
-      aria-label={`${fact.id} を直す`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const body = text.trim();
-        if (body && (await run({ op: 'edit_fact', fact: fact.id, text: body, kind, agreedWith: party || null }))) {
-          onDone();
-        }
+    <WriteForm
+      name={`${fact.id} を直す`}
+      submit="直す"
+      ready={changed && text.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
+        if (await run({ op: 'edit_fact', fact: fact.id, text: text.trim(), kind, agreedWith: party || null })) onDone();
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>決まりの文</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 「直す」を押して開いた欄なので、そのまま書ける */}
-        <textarea rows={2} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
+      <WriteField label="決まりの文" value={text} onChange={setText} />
       <div className="state-line">
         <label className="pick">
           <span className="pick-label">区分</span>
@@ -153,15 +149,7 @@ export function FactEdit({
           </select>
         </label>
       </div>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
-          直す
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
+    </WriteForm>
   );
 }
 
@@ -179,29 +167,23 @@ export function FactReasonForm({
   const [reason, setReason] = useState('');
   const submit = op === 'reject_fact' ? '却下する' : '無効にする';
   return (
-    <form
-      className="sub-form"
-      aria-label={`${fact} を${submit}`}
-      onSubmit={async (e) => {
-        e.preventDefault();
+    <WriteForm
+      name={`${fact} を${submit}`}
+      submit={submit}
+      ready
+      busy={busy}
+      onSubmit={async () => {
         const why = reason.trim();
         if (await run({ op, fact, ...(why ? { reason: why } : {}) })) onDone();
       }}
+      onCancel={onDone}
     >
-      <label className="field">
-        <span>{op === 'reject_fact' ? '却下の理由' : '無効にする理由'}（任意。AI が読みます）</span>
-        {/* biome-ignore lint/a11y/noAutofocus: 押して開いた欄なので、そのまま書ける */}
-        <input type="text" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary compact" disabled={busy} aria-busy={busy}>
-          {submit}
-        </button>
-        <button type="button" className="btn quiet compact" onClick={onDone}>
-          閉じる
-        </button>
-      </div>
-    </form>
+      <WriteField
+        label={`${op === 'reject_fact' ? '却下の理由' : '無効にする理由'}（任意。AI が読みます）`}
+        value={reason}
+        onChange={setReason}
+      />
+    </WriteForm>
   );
 }
 
