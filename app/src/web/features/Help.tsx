@@ -36,7 +36,7 @@ const WORDS: readonly { readonly term: string; readonly means: string }[] = [
   {
     term: '決まり',
     means:
-      '論点から独立した 1 行の決まったこと（D-0001。根拠の引用つき）。区分（確定・進める前提 など）と、合意した相手を添える。AI が結論や資料から候補を出し、あなたが承認すると有効になる。間違っていたら「取り消す」',
+      '論点から独立した 1 行の決まったこと（D-0001。根拠の引用つき）。区分（確定・進める前提 など）と、合意した相手を添える。AI が結論や資料から候補を出し、あなたが承認すると有効になる。間違っていたら「…」の「無効にする」',
   },
   {
     term: '候補',
@@ -45,7 +45,7 @@ const WORDS: readonly { readonly term: string; readonly means: string }[] = [
   },
   {
     term: '社内だけ',
-    means: '相手と合意していない（社内で決めただけの）決まり。注意の色で出す。相手に確かめる必要がないか、気にかける',
+    means: '相手と合意していない（社内で決めただけの）決まり。相手に確かめる必要がないか、気にかける',
   },
   {
     term: '置き換え済み',
@@ -61,20 +61,26 @@ const WORDS: readonly { readonly term: string; readonly means: string }[] = [
     means: '案・未送・返事待ち・答えあり・やめた（と、社内で決める）。文に入れた質問は、文の状態を添え書きで出す',
   },
   {
+    term: '聞かない・削除',
+    means:
+      '聞く必要がなくなった質問は「聞かない」（札は「やめた」。一覧に残る）。作り間違い・重複などの要らない質問は「削除」（一覧から外す。記録は残り、「削除した質問」の「一覧に戻す」で戻せる）',
+  },
+  {
     term: 'AI に頼む',
     means:
       '質問の言い回しや、足りない確認事項・別案などを AI に頼む欄。ルームでは右（狭い幅では下の 1 行）に、ほかの画面ではヘッダから開く。答えは同じ欄に出る',
   },
   {
     term: 'メモ',
-    means: '覚え書き。「AI に頼む」欄で「メモとして残す」にして書く。頼みごとにはならない。相手には出ない',
+    means:
+      '覚え書き。「AI に頼む」欄で「メモとして残す」にして書く。頼みごとにはならない。相手には出ない（AI の文の「補足」とは別）',
   },
 ];
 
 export function HelpDialog({ onClose }: { readonly onClose: () => void }) {
   const store = useRontenStore();
   return (
-    <Dialog title="使い方" onClose={onClose}>
+    <Dialog title="使い方" variant="sheet" dismissOutside onClose={onClose}>
       <section className="help-part" aria-labelledby="help-you">
         <h3 id="help-you">あなたがすること</h3>
         <p>
@@ -90,8 +96,10 @@ export function HelpDialog({ onClose }: { readonly onClose: () => void }) {
         <ul className="say-list">
           {SAY.map((s) => (
             <li key={s.words}>
-              <span className="say">『{s.words}』</span>
-              <span className="small muted">{s.when}</span>
+              <span className="say-text">
+                <span className="say">『{s.words}』</span>
+                <span className="small muted">{s.when}</span>
+              </span>
               <CopyButton
                 text={s.words}
                 label="コピー"
@@ -122,7 +130,7 @@ export function HelpDialog({ onClose }: { readonly onClose: () => void }) {
             onClose();
           }}
         >
-          ルール（AI が守る決まり）を見る
+          ルール（AI が守る、この案件の作業の約束）を見る
         </button>
       </p>
     </Dialog>

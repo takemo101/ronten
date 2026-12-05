@@ -3,7 +3,7 @@
 
 import { questionLine } from '../shared/export';
 import type { ItemId } from '../shared/ids';
-import type { HumanOp, Turn, View, ViewFact, ViewIssue, ViewItem, ViewTodo } from '../shared/model';
+import type { HumanOp, View, ViewFact, ViewIssue, ViewItem, ViewTodo } from '../shared/model';
 import { isAwaiting, isPending } from '../shared/sending';
 import { AI_GO, SAY_CONTINUE } from './aiTurn';
 import { groupTimeline, type LetterMessage, type QuestionMessage } from './timeline';
@@ -175,16 +175,22 @@ export function homeStep(view: View, thinking: boolean): HomeStep {
 }
 
 /**
- * 「あなたの番 2・返事待ち 5 件・AI の番 2」。あなたの番・AI の番は論点の数（ルールの案・論点なしの決まりの候補もあなたの番に数える）、
- * 返事待ちは質問の数（件）。AI がどれかの論点を作業しているときは「AI の番 2（作業中 1）」
+ * 「論点：あなたの番 2・AI の番 2／返事待ちの質問 5 件」。だれの番は論点の数（論点の一覧の数と同じ）、返事待ちは質問の数（件）。
+ * 0 の数は出さない（全部 0 なら空）。AI がどれかの論点を作業しているときは「AI の番 2（作業中 1）」
  */
 export function homeCounts(view: View, working: (issue: string) => boolean): string {
   const awaiting = awaitingByParty(view).reduce((n, g) => n + g.items.length, 0);
-  const turn = (t: Turn) => view.issues.filter((i) => i.turn === t);
-  const loose = view.todo.filter((t) => t.kind === 'rule' || (t.kind === 'facts' && t.issue === null)).length;
-  const ai = turn('ai');
+  const you = view.issues.filter((i) => i.turn === 'you').length;
+  const ai = view.issues.filter((i) => i.turn === 'ai');
   const busy = ai.filter((i) => working(i.id)).length;
-  return `あなたの番 ${turn('you').length + loose}・返事待ち ${awaiting} 件・AI の番 ${ai.length}${busy > 0 ? `（作業中 ${busy}）` : ''}`;
+  const turns = [
+    ...(you > 0 ? [`あなたの番 ${you}`] : []),
+    ...(ai.length > 0 ? [`AI の番 ${ai.length}${busy > 0 ? `（作業中 ${busy}）` : ''}`] : []),
+  ];
+  return [
+    ...(turns.length > 0 ? [`論点：${turns.join('・')}`] : []),
+    ...(awaiting > 0 ? [`返事待ちの質問 ${awaiting} 件`] : []),
+  ].join('／');
 }
 
 /** いまやること 1 つ（いまのカード） */
@@ -291,7 +297,7 @@ export function pickCard(view: View, thinking: boolean): HomeCard {
 
 /** ほかのやることに出す、論点に入らないやること（この種類だけ。題） */
 export const OTHER_TODO: Partial<Record<ViewTodo['kind'], string>> = {
-  rule: 'ルールの案を確かめる',
+  rule: 'ルールの案',
   facts: '論点なし',
   internal: '社内で決めることがある',
   assign: '聞く相手を決める',

@@ -62,6 +62,24 @@ describe('live の同期', () => {
   });
 });
 
+describe('AI に頼む欄', () => {
+  it('ほかのページで開いた全体の欄は、ページを移ると閉じる（同じページの中では開いたまま）', () => {
+    const store = createRontenStore({ mode: 'live', view: sampleView('live'), api: null });
+    store.getState().go('knowledge');
+    store.getState().openAi({ all: true });
+    store.getState().go('knowledge');
+    expect(store.getState().ai.open).toBe(true);
+    store.getState().go('home');
+    expect(store.getState().ai.open).toBe(false);
+    store.getState().openAi({ all: true });
+    store.getState().openIssue('I-001');
+    expect(store.getState().ai.open).toBe(false);
+    store.getState().openAi({ all: false });
+    store.getState().openIssue('I-002');
+    expect(store.getState().ai.open).toBe(true);
+  });
+});
+
 describe('前に開いた往復', () => {
   it('最初の view で前の番号を思い出し、今の最後の往復を覚える（読み直しでは、思い出した番号を変えない）', async () => {
     const base = sampleView('live');

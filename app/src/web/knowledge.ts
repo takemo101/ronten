@@ -8,13 +8,12 @@ import { tagKey } from '../shared/tags';
 import { type Stage, stageOf } from './rooms';
 import { fold, hasAllTags, matchesQuery } from './search';
 
-/** 決まりの札（1 つ選ぶ）：有効・候補・社内だけ（有効で合意の相手が無い）・置き換え済み */
-export type FactShow = 'active' | 'proposed' | 'internal' | 'superseded';
+/** 決まりの状態（1 つ選ぶ）：有効・候補・置き換え済み。社内だけは、合意の相手の選ぶ欄の 1 項目（同じ軸を 2 か所に置かない） */
+export type FactShow = 'active' | 'proposed' | 'superseded';
 
 export const FACT_SHOWS: readonly { readonly value: FactShow; readonly label: string }[] = [
   { value: 'active', label: '有効' },
   { value: 'proposed', label: '候補' },
-  { value: 'internal', label: '社内だけ' },
   { value: 'superseded', label: '置き換え済み' },
 ];
 
@@ -24,7 +23,7 @@ export interface KnowledgeFilter {
   readonly show: FactShow;
   /** 区分（null はすべて） */
   readonly kind: string | null;
-  /** 合意の相手（null はすべて） */
+  /** 合意の相手（null はすべて。`INTERNAL_ONLY` は社内だけ＝合意の相手が無い） */
   readonly party: string | null;
 }
 
@@ -33,16 +32,13 @@ export const NO_KNOWLEDGE_FILTER: KnowledgeFilter = { text: '', tags: [], show: 
 /** 確定した論点（見直し中も、確定した結論を持つ）：ナレッジに入る段階 */
 const inKnowledge = (issue: ViewIssue): boolean => isKnowledgePhase(issue.phase);
 
-/** 合意の表示（null は社内だけ） */
+/** 合意の表示（null は社内だけ）。合意の相手で絞るときの「社内だけ」も、この語 */
 export const INTERNAL_ONLY = '社内だけ';
-
-const inShow = (f: ViewFact, show: FactShow): boolean =>
-  show === 'internal' ? f.state === 'active' && f.agreedWith === null : f.state === show;
 
 /** 決まりが札以外の条件（文字・タグ・区分・相手）に合う。文字・タグは生まれた論点の題・タグも見る */
 function factMatches(f: ViewFact, issue: ViewIssue | null, filter: KnowledgeFilter): boolean {
   if (filter.kind !== null && f.kind !== filter.kind) return false;
-  if (filter.party !== null && f.agreedWith !== filter.party) return false;
+  if (filter.party !== null && (f.agreedWith ?? INTERNAL_ONLY) !== filter.party) return false;
   if (filter.tags.length > 0) {
     const keys = new Set([...f.tags, ...(issue?.tags ?? [])].map(tagKey));
     if (!filter.tags.every((t) => keys.has(tagKey(t)))) return false;
@@ -70,7 +66,7 @@ export function knowledgeGroups(view: View, filter: KnowledgeFilter): KnowledgeG
   const byIssue = new Map<string | null, ViewFact[]>();
   for (const f of view.facts) {
     const issue = f.issue === null ? null : (issues.get(f.issue) ?? null);
-    if (!inShow(f, filter.show) || !factMatches(f, issue, filter)) continue;
+    if (f.state !== filter.show || !factMatches(f, issue, filter)) continue;
     const key = issue?.id ?? null;
     const list = byIssue.get(key);
     if (list) list.push(f);
@@ -95,18 +91,19 @@ export function knowledgeGroups(view: View, filter: KnowledgeFilter): KnowledgeG
 /** 札ごとの決まりの数（ほかの条件はそのまま） */
 export function factShowCounts(view: View, filter: KnowledgeFilter): Record<FactShow, number> {
   const issues = new Map(view.issues.map((i) => [i.id as string, i]));
-  const counts: Record<FactShow, number> = { active: 0, proposed: 0, internal: 0, superseded: 0 };
+  const counts: Record<FactShow, number> = { active: 0, proposed: 0, superseded: 0 };
   for (const f of view.facts) {
-    if (!factMatches(f, f.issue === null ? null : (issues.get(f.issue) ?? null), filter)) continue;
-    for (const s of FACT_SHOWS) if (inShow(f, s.value)) counts[s.value] += 1;
+    if (f.state === 'rejected' || f.state === 'retired') continue;
+    if (factMatches(f, f.issue === null ? null : (issues.get(f.issue) ?? null), filter)) counts[f.state] += 1;
   }
   return counts;
 }
 
-/** 合意の相手の選ぶ欄の中身：決まりに出てくる相手（出てきた順） */
-export const factParties = (view: View): string[] => [
-  ...new Set(view.facts.flatMap((f) => (f.agreedWith === null ? [] : [f.agreedWith]))),
-];
+/** 合意の相手の選ぶ欄の中身：決まりに出てくる相手（出てきた順）。合意の相手が無い決まりがあれば、最後に「社内だけ」 */
+export const factParties = (view: View): string[] => {
+  const parties = new Set(view.facts.flatMap((f) => (f.agreedWith === null ? [] : [f.agreedWith])));
+  return view.facts.some((f) => f.agreedWith === null) ? [...parties, INTERNAL_ONLY] : [...parties];
+};
 
 /** 置き換えの履歴（新しい → 古い）：いちばん新しい決まりまで上り、置き換えた古い決まりを順にたどる。履歴が無ければ空 */
 export function factHistory(view: View, fact: ViewFact): ViewFact[] {

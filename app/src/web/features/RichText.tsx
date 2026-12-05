@@ -17,9 +17,9 @@ function safeHref(href: string): string | null {
   return URL.canParse(href) ? new URL(href).href : null;
 }
 
-/** 注意書きの題 */
+/** 注意書きの題（note は「補足」：人の覚え書きの「メモ」と分ける） */
 const ALERT_TITLES: Readonly<Record<Alert, string>> = {
-  note: 'メモ',
+  note: '補足',
   tip: 'ヒント',
   important: '重要',
   warning: '警告',

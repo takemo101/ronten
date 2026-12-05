@@ -1,10 +1,10 @@
 // 論点の一覧（チャットの一覧のように。1 論点 2 行）：1 行目に題と日付、2 行目にだれの番の印・札（手当てが要ること。2 つ＋「ほか n」）・
 // 最後のやり取りの短い文。
 // ひとことはルームの上で見る。並びは「あなたの番」→ 最近動いた順。まだ論点に入っていない質問があれば先頭に。
-// 上に：文字で探す・だれの番の切り替え（件数つき。常に出す）・「絞り込み」（段階・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
+// 上に：文字で探す・「絞り込み」・「一覧を畳む」（広い画面）・だれの番の切り替え（件数つき。いつも同じ 5 つ・同じ順。0 件は薄く）・「絞り込み」（段階・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
 // 条件は覚えない（開き直したら全部）。ルームを開いて一覧に戻っても残す（store）。
-// 空のとき：論点がまだ無ければ次にすること（『資料から論点を洗い出して』のコピー）、絞り込みで 0 件なら「条件を外す」。
-import { ListFilter, Search } from 'lucide-react';
+// 空のとき：論点がまだ無ければ探す欄・切り替えは出さず、次にすること（『資料から論点を洗い出して』のコピー）、絞り込みで 0 件なら「条件を外す」。
+import { ListFilter, PanelLeftClose, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { Turn, View } from '../../shared/model';
 import { turnText } from '../aiTurn';
@@ -35,10 +35,11 @@ const TURN_TABS: readonly { readonly turn: Turn | 'all'; readonly label: string;
   { turn: 'none', label: 'なし', name: 'やることなし' },
 ];
 
-/** 保留の札：除く・だけ（どちらか 1 つ。もう一度押すと外れる。何も選んでいない＝含める） */
-const PARKED: readonly { readonly value: 'exclude' | 'only'; readonly label: string }[] = [
-  { value: 'exclude', label: '保留を除く' },
-  { value: 'only', label: '保留だけ' },
+/** 保留：含める・除く・だけ（1 つだけ選ぶ） */
+const PARKED: readonly { readonly value: RoomFilter['parked']; readonly label: string; readonly name: string }[] = [
+  { value: 'include', label: '含める', name: '保留を含める' },
+  { value: 'exclude', label: '除く', name: '保留を除く' },
+  { value: 'only', label: 'だけ', name: '保留だけ' },
 ];
 
 export function RoomList({ view }: { readonly view: View }) {
@@ -51,58 +52,74 @@ export function RoomList({ view }: { readonly view: View }) {
   const counts = turnCounts(view, query, filter);
   const used = roomFilterCount(filter);
   const { setRoomFilter, setFilterOpen } = store.getState();
+  // 論点がまだ無い案件では、探す・絞る欄を出さない（0 の数を並べない）
+  const blank = view.issues.length === 0;
 
   return (
     <aside id="room-list" className="side" aria-label="論点の一覧">
-      <search className="filters">
-        <div className="filter-top">
-          <label className="search">
-            <Search className="ic-s" aria-hidden="true" />
-            <span className="sr-only">文字で探す</span>
-            <input
-              type="search"
-              placeholder="文字で探す"
-              value={query}
-              onChange={(e) => store.getState().setQuery(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="icon-btn filter-btn"
-            aria-label={used > 0 ? `絞り込み（条件 ${used}）` : '絞り込み'}
-            title="絞り込み"
-            aria-expanded={open}
-            aria-controls="room-filter"
-            onClick={() => setFilterOpen(!open)}
-          >
-            <ListFilter className="ic" aria-hidden="true" />
-            {used > 0 ? (
-              <span className="bell-count num" aria-hidden="true">
-                {used}
-              </span>
-            ) : null}
-          </button>
-        </div>
-        <fieldset className="segments turn-tabs">
-          <legend className="sr-only">だれの番</legend>
-          {TURN_TABS.map((t) => (
+      {blank ? null : (
+        <search className="filters">
+          <div className="filter-top">
+            <label className="search">
+              <Search className="ic-s" aria-hidden="true" />
+              <span className="sr-only">文字で探す</span>
+              <input
+                type="search"
+                placeholder="文字で探す"
+                value={query}
+                onChange={(e) => store.getState().setQuery(e.target.value)}
+              />
+            </label>
             <button
-              key={t.turn}
               type="button"
-              className="segment"
-              aria-pressed={filter.turn === t.turn}
-              aria-label={`${t.name} ${counts[t.turn]}`}
-              title={t.name}
-              onClick={() => setRoomFilter({ turn: t.turn })}
+              className="icon-btn filter-btn"
+              aria-label={used > 0 ? `絞り込み（条件 ${used}）` : '絞り込み'}
+              title="絞り込み"
+              aria-expanded={open}
+              aria-controls="room-filter"
+              onClick={() => setFilterOpen(!open)}
             >
-              {t.label}
-              <span className="num seg-count">{counts[t.turn]}</span>
+              <ListFilter className="ic" aria-hidden="true" />
+              {used > 0 ? (
+                <span className="bell-count num" aria-hidden="true">
+                  {used}
+                </span>
+              ) : null}
             </button>
-          ))}
-        </fieldset>
-        {open ? <FilterPanel view={view} filter={filter} /> : null}
-        <Conditions conds={roomConditions(filter, store)} onClear={store.getState().clearRoomFilter} />
-      </search>
+            <button
+              type="button"
+              className="icon-btn side-hide"
+              aria-label="一覧を畳む"
+              title="一覧を畳む"
+              aria-expanded={true}
+              aria-controls="room-list"
+              onClick={() => store.getState().toggleSide()}
+            >
+              <PanelLeftClose className="ic" aria-hidden="true" />
+            </button>
+          </div>
+          <fieldset className="segments turn-tabs">
+            <legend className="sr-only">だれの番</legend>
+            {TURN_TABS.map((t) => (
+              <button
+                key={t.turn}
+                type="button"
+                className="segment"
+                aria-pressed={filter.turn === t.turn}
+                data-empty={counts[t.turn] === 0 ? '' : undefined}
+                aria-label={`${t.name} ${counts[t.turn]}`}
+                title={t.name}
+                onClick={() => setRoomFilter({ turn: t.turn })}
+              >
+                {t.label}
+                <span className="num seg-count">{counts[t.turn]}</span>
+              </button>
+            ))}
+          </fieldset>
+          {open ? <FilterPanel view={view} filter={filter} /> : null}
+          <Conditions conds={roomConditions(filter, store)} onClear={store.getState().clearRoomFilter} />
+        </search>
+      )}
 
       <ul className="rows">
         {view.unassigned.length > 0 && !query && used === 0 ? (
@@ -198,20 +215,20 @@ function FilterPanel({ view, filter }: { readonly view: View; readonly filter: R
       </fieldset>
       <fieldset className="filter-row">
         <legend>保留</legend>
-        {PARKED.map((p) => {
-          const on = filter.parked === p.value;
-          return (
+        <div className="segments">
+          {PARKED.map((p) => (
             <button
               key={p.value}
               type="button"
-              className="chip"
-              aria-pressed={on}
-              onClick={() => setRoomFilter({ parked: on ? 'include' : p.value })}
+              className="segment"
+              aria-pressed={filter.parked === p.value}
+              aria-label={p.name}
+              onClick={() => setRoomFilter({ parked: p.value })}
             >
               {p.label}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </fieldset>
       {view.tags.length > 0 ? (
         <fieldset className="filter-row">

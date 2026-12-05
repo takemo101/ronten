@@ -2,7 +2,8 @@
 // 対象は「この論点」か「全体」。質問のカードの「AI に直してもらう」で、対象がその質問（札。× で外す）になる。
 // 頼みと答えを、古い順に下へ積む（人の頼みは右、AI の答えは左。答えで変わった論点・質問は札で、押すとそこへ）。
 // 答え待ちは「AI の番」（AI が動いているときだけ「AI が作業中」）。入力は 1 本（Enter は改行、Cmd/Ctrl+Enter で送る）。
-// 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」。
+// 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」を 1 つの並びに。
+// 画面のサーバーにつながらない間は、送る・定型・結論の案を頼むを押せない形にする。
 import { Bot, User, X } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
@@ -240,15 +241,15 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
               {asMemo ? 'メモする' : '頼む'}
             </button>
           </div>
-          {/* 定型の頼み：この論点・全体のどちらでも同じ場所に（結論の案を頼むは、論点のときだけ） */}
+          {/* 定型の頼み：この論点・全体のどちらでも同じ場所に。結論の案を頼む（論点のときだけ）も同じ並びに */}
           <div className="ai-presets">
             {(all ? PRESETS_ALL : PRESETS).map((p) => (
-              <button key={p} type="button" className="chip" onClick={() => setText(p)}>
+              <button key={p} type="button" className="btn quiet compact" disabled={busy} onClick={() => setText(p)}>
                 {p}
               </button>
             ))}
+            {all || !issue ? null : <ConclusionAsk issue={issue} />}
           </div>
-          {all || !issue ? null : <ConclusionAsk issue={issue} />}
         </form>
       ) : null}
     </aside>

@@ -1,5 +1,5 @@
 // ヘッダ：案件名・画面（いま・論点・決まったこと）・AI に頼む（どのページでも。対象は全体）・AI の状態の印・使い方・色のモード・
-// ベル（AI のメッセージと最近の変化）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
+// ベル（お知らせ：AI のメッセージと変化の記録）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
 import { Bell, Bot, ChevronRight, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
@@ -57,7 +57,7 @@ export function Header({ view }: { readonly view: View }) {
         ) : (
           <span className="hd-note" title="この画面は見るだけです（書き出したときの内容）">
             <Eye className="ic-s" aria-hidden="true" />
-            <span className="hd-note-text">見るだけ（{formatAt(view.generatedAt)}）</span>
+            <span className="hd-note-text">見るだけ（{formatWhen(view.generatedAt, new Date())}）</span>
           </span>
         )}
         <HelpButton />
@@ -112,7 +112,7 @@ const ROUND_STEP = 5;
 type BellTab = 'messages' | 'changes';
 
 /**
- * ベル：右から出るシート（600px 以下は全画面。Esc・外側・× で閉じる）。頭の切り替えで「メッセージ」と「変化の記録」
+ * ベル（題は「お知らせ」）：右から出るシート（600px 以下は全画面。Esc・外側・× で閉じる）。頭の切り替えで「メッセージ」と「変化の記録」
  * （既定はメッセージ。新しいものがあれば数の札）。開くと未読を既読にする（この回は「新しい」のまま見せる）
  */
 function MessageBell({ view }: { readonly view: View }) {
@@ -141,8 +141,12 @@ function MessageBell({ view }: { readonly view: View }) {
       <button
         type="button"
         className="icon-btn bell"
-        aria-label={unread.length > 0 ? `AI のメッセージ（未読 ${unread.length} 件）` : 'AI のメッセージ'}
-        title={unread.length > 0 ? `AI のメッセージ（未読 ${unread.length} 件）` : 'AI のメッセージと変化の記録'}
+        aria-label={unread.length > 0 ? `お知らせ（未読 ${unread.length} 件）` : 'お知らせ'}
+        title={
+          unread.length > 0
+            ? `お知らせ（未読のメッセージ ${unread.length} 件）`
+            : 'お知らせ（AI のメッセージと変化の記録）'
+        }
         onClick={() => {
           setFresh(new Set(unread));
           setTab('messages');
@@ -158,7 +162,7 @@ function MessageBell({ view }: { readonly view: View }) {
         ) : null}
       </button>
       {open ? (
-        <Dialog title="AI のメッセージ" variant="sheet" dismissOutside onClose={close}>
+        <Dialog title="お知らせ" variant="sheet" dismissOutside onClose={close}>
           <fieldset className="segments bell-switch">
             <legend className="sr-only">見るもの</legend>
             {tabs.map((t) => (
@@ -243,7 +247,6 @@ function MessageTab({
             <h3 id="msg-past-h" className="part-h">
               これまでのメッセージ
             </h3>
-            {news.length === 0 ? <span className="small muted">新しいメッセージはありません</span> : null}
           </div>
           {byDay(past.slice(0, count), (e) => e.m.at, now).map((d) => (
             <div key={d.day} className="day-group">
@@ -264,7 +267,7 @@ function MessageTab({
 
 /**
  * メッセージ 1 件：頭（どの論点の話かの札・時刻）を押すと開閉。新しいものは開いて、これまでのものは閉じて始める
- * （閉じている間は本文の頭 2 行）。対象の論点があれば「ルームで見る」でそこへ（ダイアログを閉じる）
+ * （閉じている間は本文の頭 2 行）。対象の論点があれば「ルームで見る ›」でそこへ（ダイアログを閉じる）
  */
 function MessageItem({
   view,
@@ -299,13 +302,14 @@ function MessageItem({
           {issue ? (
             <button
               type="button"
-              className="btn second compact"
+              className="jump"
               onClick={() => {
                 store.getState().openIssue(issue.id, m.item);
                 onLeave();
               }}
             >
               ルームで見る
+              <ChevronRight className="ic-s" aria-hidden="true" />
             </button>
           ) : null}
         </div>

@@ -186,10 +186,10 @@ export const factHumanSteps: Pick<
     describe: (s, op) => `決まりの候補 ${op.fact} を却下した：${factText(s, op.fact)}${reasonText(op.reason)}`,
     issue: (s, op) => factIssue(s, op.fact),
   },
-  // 有効だったものが間違っていた：取り消す（置き換えていた古い決まりは、また有効になる）
+  // 有効だったものが間違っていた：無効にする（置き換えていた古い決まりは、また有効になる）
   retire_fact: {
     apply: moveOne,
-    describe: (s, op) => `決まり ${op.fact} を取り消した：${factText(s, op.fact)}${reasonText(op.reason)}`,
+    describe: (s, op) => `決まり ${op.fact} を無効にした：${factText(s, op.fact)}${reasonText(op.reason)}`,
     issue: (s, op) => factIssue(s, op.fact),
   },
 };

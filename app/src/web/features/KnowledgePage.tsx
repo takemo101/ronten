@@ -1,6 +1,7 @@
 // 決まったこと（ナレッジ）：論点ごとに、題（押すとルーム）・結論の要点 1 行・決まりの行。決まりのまだ無い確定した論点は結論を出す。
-// 最後に「論点なし」（既存の一覧・資料から）。絞り込み：文字・タグ・札（有効・候補・社内だけ・置き換え済み。1 つ選ぶ）・区分・相手。
-// 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る」。有効な行の「…」に 直す・取り消す。
+// 最後に「論点なし」（既存の一覧・資料から）。絞り込み：文字・状態（有効・候補・置き換え済み。1 つ選ぶ。0 件は出さない）・区分・
+// 合意の相手（社内だけも、ここの 1 項目）・タグ。何も無いときは 1 文だけ。
+// 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る ›」。有効な行の「…」に 直す・無効にする。
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。
 import { ChevronRight, MoreHorizontal, Search } from 'lucide-react';
@@ -21,8 +22,8 @@ import {
 } from '../knowledge';
 import type { KnowledgeView } from '../layout';
 import { sameTag, tagGroups } from '../tags';
-import { formatAt } from '../when';
-import { FactEdit, FactMeta, FactReasonForm, FactsChooser } from './Facts';
+import { formatWhen } from '../when';
+import { FactEdit, FactLine, FactReasonForm, FactsChooser } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
 import { AiText, type Condition, Conditions, EvidenceFold, Menu } from './parts';
 
@@ -39,6 +40,8 @@ export function KnowledgePage({ view }: { readonly view: View }) {
   const counts = factShowCounts(view, filter);
   const parties = factParties(view);
   const { setKnowledge } = store.getState();
+  // 何も無い（決まりも、確定した論点も無い）：絞り込みを出さず 1 文だけ
+  const empty = view.facts.length === 0 && knowledgeGroups(view, NO_KNOWLEDGE_FILTER).length === 0;
   // タグは、論点・質問のタグに、決まりにだけ付いたタグを足したもの。今の札で出るもののあるものだけ（件数つき。押しても行き止まりにならない）
   const known = new Set(view.tags.map((t) => tagKey(t.name)));
   const factOnly = [...new Set(view.facts.flatMap((f) => f.tags))].flatMap((name) => {
@@ -88,7 +91,13 @@ export function KnowledgePage({ view }: { readonly view: View }) {
         </fieldset>
       </header>
       {mode === 'map' ? (
-        <KnowledgeMap view={view} />
+        view.issues.length === 0 ? (
+          <p className="muted">まだ論点はありません。論点ができると、論点とタグのつながりの図がここに出ます。</p>
+        ) : (
+          <KnowledgeMap view={view} />
+        )
+      ) : empty ? (
+        <p className="muted">まだ決まったことはありません。ルームで結論を確定すると、ここに出ます。</p>
       ) : (
         <>
           <search className="filters knowledge-filters">
@@ -103,18 +112,18 @@ export function KnowledgePage({ view }: { readonly view: View }) {
               />
             </label>
             <div className="fact-filter">
-              <fieldset className="tag-row">
+              <fieldset className="segments fact-shows">
                 <legend className="sr-only">決まりの状態</legend>
-                {FACT_SHOWS.map((s) => (
+                {FACT_SHOWS.filter((s) => counts[s.value] > 0 || filter.show === s.value).map((s) => (
                   <button
                     key={s.value}
                     type="button"
-                    className="chip"
+                    className="segment"
                     aria-pressed={filter.show === s.value}
                     onClick={() => setKnowledge({ show: s.value })}
                   >
                     {s.label}
-                    <span className="num chip-count">{counts[s.value]}</span>
+                    <span className="num seg-count">{counts[s.value]}</span>
                   </button>
                 ))}
               </fieldset>
@@ -153,10 +162,10 @@ export function KnowledgePage({ view }: { readonly view: View }) {
             </div>
             {tags.length > 0 ? (
               <fieldset className="tag-groups">
-                <legend className="sr-only">タグ</legend>
+                <legend className="pick-label">タグ</legend>
                 {tagGroups(tags).map((g) => (
                   <div key={g.category ?? ''} className="tag-row">
-                    <span className="tag-cat">{g.category ?? 'タグ'}</span>
+                    {g.category ? <span className="tag-cat">{g.category}</span> : null}
                     {g.tags.map((t) => (
                       <button
                         key={t.name}
@@ -178,16 +187,12 @@ export function KnowledgePage({ view }: { readonly view: View }) {
           <Conditions conds={conds} onClear={() => setKnowledge(NO_KNOWLEDGE_FILTER)} />
 
           {groups.length === 0 ? (
-            knowledgeGroups(view, NO_KNOWLEDGE_FILTER).length === 0 && view.facts.length === 0 ? (
-              <p className="muted">まだ決まったことはありません。ルームで結論を確定すると、ここに出ます。</p>
-            ) : (
-              <div className="empty-line">
-                <p className="muted">合う決まりがありません。</p>
-                <button type="button" className="btn quiet compact" onClick={() => setKnowledge(NO_KNOWLEDGE_FILTER)}>
-                  条件を外す
-                </button>
-              </div>
-            )
+            <div className="empty-line">
+              <p className="muted">合う決まりがありません。</p>
+              <button type="button" className="btn quiet compact" onClick={() => setKnowledge(NO_KNOWLEDGE_FILTER)}>
+                条件を外す
+              </button>
+            </div>
           ) : null}
           <ul className="settled-list" aria-label="決まったことの一覧">
             {groups.map((g, i) => (
@@ -240,7 +245,7 @@ function SettledEntry({
           <AiText view={view} text={c.text} className="settled-text" />
           {c.why ? (
             <div className="small muted conclusion-why">
-              <p>理由</p>
+              <p className="tcard-over">理由</p>
               <AiText view={view} text={c.why} />
             </div>
           ) : null}
@@ -249,7 +254,9 @@ function SettledEntry({
         <p className="settled-gist">{conclusionGist(shown.text)}</p>
       ) : null}
       {issue?.phase === 'review' && review ? <p className="small warn-text pre">見直し：{review.note}</p> : null}
-      {facts.length === 0 && c?.decidedAt ? <p className="small muted num">{formatAt(c.decidedAt)} に確定</p> : null}
+      {facts.length === 0 && c?.decidedAt ? (
+        <p className="small muted num">{formatWhen(c.decidedAt, new Date())} に確定</p>
+      ) : null}
       {facts.length === 0 ? null : choose ? (
         <FactsChooser facts={facts} view={view} lead={lead} />
       ) : (
@@ -263,7 +270,7 @@ function SettledEntry({
   );
 }
 
-/** 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る）。有効な行の「…」に 直す・取り消す */
+/** 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る ›）。有効な行の「…」に 直す・無効にする */
 function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View }) {
   const store = useRontenStore();
   const live = useLive();
@@ -275,8 +282,7 @@ function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View 
     <li className="fact-row" data-state={fact.state} data-open={open ? '' : undefined} aria-label={`決まり ${fact.id}`}>
       <div className="fact-line">
         <button type="button" className="fact-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="pre fact-text">{fact.text}</span>
-          <FactMeta fact={fact} />
+          <FactLine fact={fact} />
         </button>
         {live && fact.state === 'active' ? (
           <Menu
@@ -285,7 +291,7 @@ function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View 
             button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
             choices={[
               { key: 'edit', label: '直す', onSelect: () => setMode('edit') },
-              { key: 'retire', label: '取り消す', onSelect: () => setMode('retire') },
+              { key: 'retire', label: '無効にする', onSelect: () => setMode('retire') },
             ]}
           />
         ) : null}
@@ -297,19 +303,19 @@ function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View 
           <EvidenceFold evidence={fact.evidence} />
           {history.length > 0 ? (
             <div className="small fact-history">
-              <p className="muted">置き換えの履歴（新しい順）</p>
+              <p className="tcard-over">置き換えの履歴（新しい順）</p>
               <ol aria-label={`${fact.id} の置き換えの履歴`}>
                 {history.map((h) => (
                   <li key={h.id} data-state={h.state} aria-current={h.id === fact.id ? 'true' : undefined}>
-                    <span className="id">{h.id}</span> {h.text}
-                    <span className="muted">（{FACT_STATE_LABELS[h.state]}）</span>
+                    {h.text}
+                    <span className="muted">（{FACT_STATE_LABELS[h.state]}）</span> <span className="id">{h.id}</span>
                   </li>
                 ))}
               </ol>
             </div>
           ) : null}
           {issue ? (
-            <button type="button" className="btn quiet compact" onClick={() => store.getState().openIssue(issue)}>
+            <button type="button" className="jump" onClick={() => store.getState().openIssue(issue)}>
               ルームで見る
               <ChevronRight className="ic-s" aria-hidden="true" />
             </button>

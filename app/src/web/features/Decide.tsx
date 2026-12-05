@@ -42,12 +42,12 @@ export function DraftEdit({
         <textarea rows={3} value={text.value} onChange={(e) => text.set(e.target.value)} />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !text.value.trim()} aria-busy={busy}>
+        <button type="submit" className="btn primary compact" disabled={busy || !text.value.trim()} aria-busy={busy}>
           {submit}
         </button>
         <button
           type="button"
-          className="btn quiet"
+          className="btn quiet compact"
           onClick={() => {
             text.reset();
             onDone();
@@ -139,10 +139,10 @@ export function RedraftForm({
         />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !note.trim()} aria-busy={busy}>
+        <button type="submit" className="btn primary compact" disabled={busy || !note.trim()} aria-busy={busy}>
           頼む
         </button>
-        <button type="button" className="btn quiet" onClick={onDone}>
+        <button type="button" className="btn quiet compact" onClick={onDone}>
           閉じる
         </button>
         {note.trim() ? null : <span className="small muted">書くと押せます。</span>}
@@ -240,7 +240,6 @@ export function ChooseDraftsBar({
   items,
   chosen,
   lead,
-  compact = false,
 }: {
   readonly issue: IssueId;
   readonly party: string | null;
@@ -250,12 +249,10 @@ export function ChooseDraftsBar({
   readonly chosen: readonly ItemId[];
   /** 画面の主ボタンをここに置くか（そうでなければ枠のボタン） */
   readonly lead: boolean;
-  readonly compact?: boolean;
 }) {
   const { busy, run } = useRun();
   const [redraft, setRedraft] = useState(false);
   useWriting(`group:${items.join(',')}`, redraft);
-  const size = compact ? ' compact' : '';
   const asked = chosen.length > 0 ? chosen : items;
   if (redraft) {
     return (
@@ -270,14 +267,14 @@ export function ChooseDraftsBar({
     <div className="actions">
       <button
         type="button"
-        className={`${lead ? 'btn primary' : 'btn second'}${size}`}
+        className={lead ? 'btn primary compact' : 'btn second compact'}
         disabled={busy || chosen.length === 0}
         aria-busy={busy}
         onClick={() => void run({ op: 'choose_drafts', issue, party, chosen: [...chosen] })}
       >
         選んだ {chosen.length} 件で文を作ってもらう
       </button>
-      <button type="button" className={`btn second${size}`} disabled={busy} onClick={() => setRedraft(true)}>
+      <button type="button" className="btn second compact" disabled={busy} onClick={() => setRedraft(true)}>
         別案を頼む
       </button>
       {chosen.length === 0 ? (
@@ -318,10 +315,10 @@ export function RejectConclusionForm({
         <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy} aria-busy={busy}>
+        <button type="submit" className="btn primary compact" disabled={busy} aria-busy={busy}>
           {submit}
         </button>
-        <button type="button" className="btn quiet" onClick={onDone}>
+        <button type="button" className="btn quiet compact" onClick={onDone}>
           閉じる
         </button>
       </div>
@@ -354,7 +351,7 @@ export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
     <div className="actions">
       <button
         type="button"
-        className="btn primary"
+        className="btn primary compact"
         disabled={busy}
         aria-busy={busy}
         onClick={async () => {
@@ -363,10 +360,10 @@ export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
       >
         確定する
       </button>
-      <button type="button" className="btn second" disabled={busy} onClick={() => setMode('edit')}>
+      <button type="button" className="btn second compact" disabled={busy} onClick={() => setMode('edit')}>
         直して確定
       </button>
-      <button type="button" className="btn quiet" disabled={busy} onClick={() => setMode('reject')}>
+      <button type="button" className="btn quiet compact" disabled={busy} onClick={() => setMode('reject')}>
         却下
       </button>
     </div>
@@ -446,10 +443,10 @@ export function ConclusionForm({
         <textarea rows={2} value={risks} onChange={(e) => setRisks(e.target.value)} />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
+        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
           {submit}
         </button>
-        <button type="button" className="btn quiet" onClick={onCancel}>
+        <button type="button" className="btn quiet compact" onClick={onCancel}>
           閉じる
         </button>
       </div>
@@ -533,13 +530,13 @@ export function ReplyForm({
 }: {
   readonly item: ItemId;
   readonly party: string | null;
-  /** 社内の質問（「答えを書く → 答えを残す」） */
+  /** 社内の質問（「答えを書く」。いつも出ている欄は「答えを残す」） */
   readonly internal: boolean;
   readonly onDone?: () => void;
 }) {
   const { busy, run } = useRun();
   const [text, setText] = useState('');
-  // 欄の名前：押して開いた欄は、押したボタンと同じ（返事を貼る・答えを書く）。いつも出ている欄は、すること（答えを残す）
+  // 欄の名前と送るボタン：押して開いた欄は、押したボタンと同じ（返事を貼る・答えを書く）。いつも出ている欄は、すること（答えを残す）
   const name = !internal ? '返事を貼る' : onDone ? '答えを書く' : '答えを残す';
   return (
     <form
@@ -565,11 +562,11 @@ export function ReplyForm({
         />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
-          {internal ? '答えを残す' : '返事を残す'}
+        <button type="submit" className="btn primary compact" disabled={busy || !text.trim()} aria-busy={busy}>
+          {name}
         </button>
         {onDone ? (
-          <button type="button" className="btn quiet" onClick={onDone}>
+          <button type="button" className="btn quiet compact" onClick={onDone}>
             閉じる
           </button>
         ) : null}

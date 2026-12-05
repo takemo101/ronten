@@ -63,10 +63,10 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
           <ConclusionCard issue={issue} view={view} />
           {candidates.length > 0 ? (
             <section className="fact-cands" aria-label="決まりの候補">
-              <p className="tgroup-head">
-                <strong>決まりの候補（{candidates.length} 件）</strong>
-                <span className="muted">：チェックした候補を、決まりにする</span>
-              </p>
+              <div>
+                <h3 className="part-h">決まりの候補（{candidates.length}）</h3>
+                <p className="small muted">チェックした候補を、決まりにする</p>
+              </div>
               <FactsChooser facts={candidates} view={view} lead={!conclusionLeads} />
             </section>
           ) : null}
@@ -195,13 +195,13 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
           <AiText view={view} text={shown.text} className="conclusion-text" />
           {shown.why ? (
             <div className="small conclusion-why">
-              <p className="muted">理由</p>
+              <p className="tcard-over">理由</p>
               <AiText view={view} text={shown.why} />
             </div>
           ) : null}
           {shown.risks.length > 0 ? (
             <div className="small conclusion-why">
-              <p className="muted">まだ確かでないこと</p>
+              <p className="tcard-over">まだ確かでないこと</p>
               <ul className="risk-list">
                 {shown.risks.map((r) => (
                   <li key={r}>
@@ -231,12 +231,12 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
   );
 }
 
-/** やり取りの履歴（時間順。見るだけ）。畳んで置く */
+/** やり取りの履歴（時間順。見るだけ）。畳んで置く（やり取りが無ければ出さない） */
 function History({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
+  if (issue.timeline.length === 0) return null;
   return (
     <details className="fold history">
       <summary>やり取りの履歴（{issue.timeline.length}）</summary>
-      {issue.timeline.length === 0 ? <p className="muted small">まだやり取りはありません。</p> : null}
       <ol className="bubbles" aria-label="やり取り">
         {issue.timeline.map((m, i) => {
           const prev = issue.timeline[i - 1];
@@ -364,7 +364,7 @@ function Bubble({
           <AiText view={view} text={m.text} className="bubble-text conclusion-text" />
           {m.why ? (
             <div className="small conclusion-why">
-              <p className="muted">理由</p>
+              <p className="tcard-over">理由</p>
               <AiText view={view} text={m.why} />
             </div>
           ) : null}
