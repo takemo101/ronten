@@ -41,6 +41,22 @@ export function formatWhen(iso: string, now: Date): string {
   return `${dayLabel(iso, now)} ${formatClock(iso)}`;
 }
 
+/** 新しい順の並びを、日ごとに分ける（見出しは今日・昨日・12/3） */
+export function byDay<T>(
+  list: readonly T[],
+  at: (t: T) => string,
+  now: Date,
+): { readonly day: string; readonly list: T[] }[] {
+  const days: { day: string; list: T[] }[] = [];
+  for (const t of list) {
+    const day = dayLabel(at(t), now);
+    const last = days.at(-1);
+    if (last?.day === day) last.list.push(t);
+    else days.push({ day, list: [t] });
+  }
+  return days;
+}
+
 /** `12/3`（短い日付。やり取りの一覧・「送った」の印） */
 export function formatDay(iso: string): string {
   const d = new Date(iso);

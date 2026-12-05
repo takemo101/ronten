@@ -1,9 +1,10 @@
-// ルームの「詳しく」と「直す」：右から出るシート（狭い幅では全画面）に、タブで まとめる（判断 16：押すまで出さない）。
-//   概要（ひとこと・進み具合・タグ・期限）／経緯／根拠／関係する論点（直せるときは外せる）／直す。
+// ルームの「詳しく」と「直す」：右から出るシート（狭い幅では全画面）（判断 16：押すまで出さない）。
+//   詳しく：頭（題の横に ID・ひとこと・状態の 1 行・タグ）の下に、同じ形の節を並べる（空の節は出さない）：
+//   結論と決まり（結論の要点 1 行・有効な決まり・候補の数）／関係する論点（直せるときは外せる）／根拠（畳む）／経緯（ベルの変化の記録と同じ形）。
 //   直す：題・タグ・期限は 1 つのフォームで保存は 1 つ。保留。結論を書く・取り消す。質問は 1 行ずつ（題・状態・相手）、押すと開いて直す。
 // まだ論点に入っていない質問（未分類）の画面も、ここ。
-import { Tags, X } from 'lucide-react';
-import { type KeyboardEvent, useId, useState } from 'react';
+import { ChevronRight, Tags, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { clip, LINK_LABELS, STATUS_LABELS } from '../../shared/labels';
 import {
   type HumanOp,
@@ -17,16 +18,20 @@ import {
 } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { itemFlags, roomProgress } from '../rooms';
+import { conclusionGist } from '../knowledge';
+import { itemFlags, logRounds, nextStep } from '../rooms';
 import { addTags } from '../tags';
-import { formatAt } from '../when';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
+import { FactMeta } from './Facts';
 import {
   Dialog,
-  EvidenceFold,
+  EvidenceList,
+  EvidenceWarn,
   Flags,
   IssueJump,
-  PlainText,
+  MoreRow,
+  RoundDays,
+  StageMark,
   TagEditor,
   TagList,
   TurnMark,
@@ -36,8 +41,11 @@ import {
 import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
 
-/** 右のシート：詳しく（概要・経緯・根拠・関係をまとめて 1 つ）か、直す */
+/** 右のシート：詳しく（頭と、結論と決まり・関係・根拠・経緯をまとめて 1 つ）か、直す */
 export type SheetTab = 'about' | 'edit';
+
+/** 経緯を一度に見せる数（最後の「さらに n 件」で、次の分を足す） */
+const LOG_STEP = 8;
 
 /** 論点の詳しく・直すシート */
 export function RoomSheet({
@@ -51,11 +59,6 @@ export function RoomSheet({
   readonly tab: SheetTab;
   readonly onClose: () => void;
 }) {
-  const evidence = [
-    ...(issue.conclusion?.evidence ?? []),
-    ...issue.decided.flatMap((d) => d.evidence),
-    ...issue.items.flatMap((i) => i.evidence),
-  ];
   if (tab === 'edit') {
     return (
       <Dialog title={`${issue.title}（直す）`} variant="sheet" onClose={onClose}>
@@ -64,134 +67,181 @@ export function RoomSheet({
     );
   }
   return (
-    <Dialog title={issue.title} variant="sheet" onClose={onClose}>
+    <Dialog title={issue.title} titleId={issue.id} variant="sheet" dismissOutside onClose={onClose}>
+      <AboutHead issue={issue} />
       <div className="sheet-parts">
-        <section aria-label="概要">
-          <h3 className="part-h">概要</h3>
-          <About issue={issue} />
-        </section>
-        <section aria-label="経緯">
-          <h3 className="part-h">経緯（{issue.log.length}）</h3>
-          <History issue={issue} view={view} />
-        </section>
-        <section aria-label="根拠">
-          <h3 className="part-h">根拠（{evidence.length}）</h3>
-          {evidence.length > 0 ? <EvidenceFold evidence={evidence} /> : <p className="muted">根拠はまだありません。</p>}
-        </section>
-        <section aria-label="関係">
-          <h3 className="part-h">関係（{issue.links.length}）</h3>
-          <Links issue={issue} />
-        </section>
+        <Settled issue={issue} view={view} />
+        <Links issue={issue} />
+        <EvidencePart issue={issue} />
+        <History issue={issue} view={view} onLeave={onClose} />
       </div>
     </Dialog>
   );
 }
 
-function About({ issue }: { readonly issue: ViewIssue }) {
+/**
+ * 詳しくの頭：ひとこと（ラベルなしのリード）と、状態の 1 行（段階・だれの番・次の一手・期限・タグ）。
+ * やることなしの論点は、だれの番と次の一手を出さない（段階の言い直しなので）
+ */
+function AboutHead({ issue }: { readonly issue: ViewIssue }) {
+  const next = nextStep(issue);
   return (
-    <dl className="facts">
-      <div>
-        <dt>だれの番</dt>
-        <dd>
-          <TurnMark turn={issue.turn} issue={issue.id} />
-        </dd>
-      </div>
-      <div>
-        <dt>次</dt>
-        <dd>{issue.next}</dd>
-      </div>
-      <div>
-        <dt>進み具合</dt>
-        <dd>{roomProgress(issue)}</dd>
-      </div>
-      {issue.gist ? (
-        <div>
-          <dt>ひとこと</dt>
-          <dd>
-            <RichText text={issue.gist} />
-          </dd>
-        </div>
-      ) : null}
-      {issue.conclusion?.state === 'approved' ? (
-        <div>
-          <dt>結論（確定）</dt>
-          <dd>
-            <RichText text={issue.conclusion.text} />
-          </dd>
-        </div>
-      ) : null}
-      {issue.due ? (
-        <div>
-          <dt>期限</dt>
-          <dd>{issue.due}</dd>
-        </div>
-      ) : null}
-      {issue.tags.length > 0 ? (
-        <div>
-          <dt>タグ</dt>
-          <dd>
-            <TagList tags={issue.tags} />
-          </dd>
-        </div>
-      ) : null}
-    </dl>
+    <section className="about-head" aria-label="概要">
+      {issue.gist ? <RichText text={issue.gist} className="about-gist" /> : null}
+      <p className="about-state">
+        <StageMark issue={issue} />
+        {issue.turn === 'none' ? null : <TurnMark turn={issue.turn} issue={issue.id} />}
+        {next ? <span className="about-next">次：{next}</span> : null}
+        {issue.due ? <span className="about-due">期限：{issue.due}</span> : null}
+        <TagList tags={issue.tags} />
+      </p>
+    </section>
   );
 }
 
-function History({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
-  if (issue.log.length === 0) return <p className="muted">経緯はまだありません。</p>;
+/** 詳しくの節：見出しは同じ形（節の間は細い線） */
+function Part({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <ol className="plain-list history">
-      {[...issue.log].reverse().map((l, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 経緯は追記だけ
-        <li key={i}>
-          <p className="small muted num">
-            {formatAt(l.at)}・{l.by === 'ai' ? 'AI' : 'あなた'}
-          </p>
-          <p className="pre">
-            <PlainText view={view} text={l.text} />
-          </p>
-        </li>
-      ))}
-    </ol>
+    <section className="sheet-part" aria-label={label}>
+      <h3 className="part-h">{label}</h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * 結論と決まり：有効な決まりの箇条・決まりの候補の数。結論は要点（最初の段落を 1 行。全文はルームの結論のカード）を、
+ * 案のときと、確定でも決まりにまだ分けていないときだけ（分けたあとは決まりが同じことを言うので出さない）。
+ * 結論（却下は除く）も決まりも候補も無ければ出さない
+ */
+function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
+  const facts = view.facts.filter((f) => f.issue === issue.id && f.state === 'active');
+  const candidates = view.facts.filter((f) => f.issue === issue.id && f.state === 'proposed').length;
+  const c = issue.conclusion;
+  const gist = c && (c.state === 'proposed' || (c.state === 'approved' && facts.length === 0)) ? c : null;
+  if (!gist && facts.length === 0 && candidates === 0) return null;
+  return (
+    <Part label="結論と決まり">
+      {gist ? (
+        <p className="about-conclusion" title={conclusionGist(gist.text)}>
+          {gist.state === 'proposed' ? <span className="muted">案：</span> : null}
+          {conclusionGist(gist.text)}
+        </p>
+      ) : null}
+      {facts.length > 0 ? (
+        <ul className="about-facts" aria-label="決まり">
+          {facts.map((f) => (
+            <li key={f.id}>
+              <span>{f.text}</span>
+              <FactMeta fact={f} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {candidates > 0 ? <p className="small muted">決まりの候補 {candidates} 件（ルームで確かめる）</p> : null}
+    </Part>
   );
 }
 
 const isStored = (type: ViewLink['type']): type is LinkType => (LINK_TYPES as readonly string[]).includes(type);
 
-/** 関係する論点（直せるときは外せる） */
+/** 関係する論点（あるときだけ。直せるときは外せる） */
 function Links({ issue }: { readonly issue: ViewIssue }) {
   const { live, run } = useRun();
-  if (issue.links.length === 0) return <p className="muted">関係する論点はありません。</p>;
+  if (issue.links.length === 0) return null;
   return (
-    <ul className="plain-list">
-      {issue.links.map((l) => {
-        const type = l.type;
-        return (
-          <li key={`${l.dir}:${l.type}:${l.issue}`}>
-            <p className="small muted">{LINK_LABELS[l.type]}</p>
-            <IssueJump id={l.issue} title={l.title} />
-            {l.note ? <p className="small muted pre">{l.note}</p> : null}
-            {live && isStored(type) ? (
-              <button
-                type="button"
-                className="btn quiet compact"
-                aria-label={`${l.title} との関係を外す`}
-                onClick={() =>
-                  void run(
-                    l.dir === 'out'
-                      ? { op: 'unlink', issue: issue.id, to: l.issue, type }
-                      : { op: 'unlink', issue: l.issue, to: issue.id, type },
-                  )
-                }
-              >
-                外す
-              </button>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
+    <Part label="関係する論点">
+      <ul className="about-links">
+        {issue.links.map((l) => {
+          const type = l.type;
+          return (
+            <li key={`${l.dir}:${l.type}:${l.issue}`}>
+              <p className="about-link">
+                <span className="about-link-type">{LINK_LABELS[l.type]}</span>
+                <IssueJump id={l.issue} title={l.title} />
+                {live && isStored(type) ? (
+                  <button
+                    type="button"
+                    className="btn quiet compact"
+                    aria-label={`${l.title} との関係を外す`}
+                    onClick={() =>
+                      void run(
+                        l.dir === 'out'
+                          ? { op: 'unlink', issue: issue.id, to: l.issue, type }
+                          : { op: 'unlink', issue: l.issue, to: issue.id, type },
+                      )
+                    }
+                  >
+                    外す
+                  </button>
+                ) : null}
+              </p>
+              {l.note ? <p className="small muted pre">{l.note}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Part>
+  );
+}
+
+/** 根拠（あるときだけ）：見出しを押すと開く（畳んだままでも、照合していない・古い引用は見出しに出る） */
+function EvidencePart({ issue }: { readonly issue: ViewIssue }) {
+  const evidence = [
+    ...(issue.conclusion?.evidence ?? []),
+    ...issue.decided.flatMap((d) => d.evidence),
+    ...issue.items.flatMap((i) => i.evidence),
+  ];
+  if (evidence.length === 0) return null;
+  return (
+    <section className="sheet-part" aria-label="根拠">
+      <details className="part-fold">
+        <summary className="part-h">
+          <ChevronRight className="ic-s part-chev" aria-hidden="true" />
+          根拠（{evidence.length}）
+          <EvidenceWarn evidence={evidence} />
+        </summary>
+        <EvidenceList evidence={evidence} />
+      </details>
+    </section>
+  );
+}
+
+/**
+ * 経緯（あるときだけ。いちばん下）：ベルの変化の記録と同じ形（日ごとの見出し・だれの印と時刻・文は 2 行まで）。新しい順に 8 件ずつ。
+ * 文の頭の、この論点自身の ID と題は外す（ほかの論点は題のリンク。押すとそのルームへ）
+ */
+function History({
+  issue,
+  view,
+  onLeave,
+}: {
+  readonly issue: ViewIssue;
+  readonly view: View;
+  readonly onLeave: () => void;
+}) {
+  const [count, setCount] = useState(LOG_STEP);
+  if (issue.log.length === 0) return null;
+  return (
+    <Part label="経緯">
+      <div className="about-history">
+        <RoundDays
+          view={view}
+          now={new Date()}
+          level={4}
+          onOpen={onLeave}
+          rounds={logRounds(issue, count).map((r) => ({
+            key: r.key,
+            label: `往復 ${r.round}`,
+            by: r.by,
+            at: r.at,
+            fresh: false,
+            changes: r.texts,
+          }))}
+        />
+        <MoreRow rest={issue.log.length - count} step={LOG_STEP} onMore={() => setCount(count + LOG_STEP)} />
+      </div>
+    </Part>
   );
 }
 

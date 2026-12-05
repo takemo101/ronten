@@ -60,3 +60,33 @@ export function idParts(view: View, text: string): TitledPart[] {
     return { kind: 'id', id: part.id, title: titled ? null : idTitle(view, part.id) };
   });
 }
+
+/**
+ * 記録の文の「I-005「題」」から、ID のすぐ後の「題」を外す。IdLinks が今の題に読み替えて「題」のリンクにし、ID を小さく後ろに出す
+ * （開く先の無い ID は、書いてある題を残す）
+ */
+export function linkable(view: View, text: string): string {
+  const parts = splitIds(text);
+  return parts
+    .map((p, i) => {
+      if (p.kind === 'id') return p.id;
+      const prev = parts[i - 1];
+      return prev?.kind === 'id' && issueOfId(view, prev.id) ? p.text.replace(/^「[^」]*」/u, '') : p.text;
+    })
+    .join('');
+}
+
+/**
+ * 経緯の文の頭の、その論点自身（「I-002「題」」）を外す（論点の中で見るので、毎行の同じ題は要らない）。
+ * 残りの頭の「の」「に」も外し（「の結論を確定した」→「結論を確定した」）、「を」は「論点を」にする（「を足した」→「論点を足した」）
+ */
+export function withoutSelf(issue: string, text: string): string {
+  if (!text.startsWith(issue) || /^\d/u.test(text.slice(issue.length))) return text;
+  const rest = text
+    .slice(issue.length)
+    .replace(/^「[^」]*」/u, '')
+    .trimStart();
+  if (rest === '') return text;
+  if (rest.startsWith('の') || rest.startsWith('に')) return rest.slice(1);
+  return rest.startsWith('を') ? `論点${rest}` : rest;
+}

@@ -1,18 +1,17 @@
 // ヘッダ：案件名・画面（いま・論点・決まったこと）・AI に頼む（どのページでも。対象は全体）・AI の状態の印・使い方・色のモード・
 // ベル（AI のメッセージと最近の変化）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
-import { Bell, Bot, ChevronRight, CircleQuestionMark, Eye, SunMoon, User } from 'lucide-react';
+import { Bell, Bot, ChevronRight, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import { plainOf } from '../../shared/markdown';
 import type { Message, View } from '../../shared/model';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { issueOfId, splitIds } from '../idText';
 import type { Page } from '../store';
 import { THEME_LABELS, THEMES } from '../theme';
-import { dayLabel, formatAt, formatClock, formatWhen } from '../when';
+import { byDay, formatAt, formatClock, formatWhen } from '../when';
 import { AiStatus } from './AiStatus';
 import { HelpDialog } from './Help';
-import { AiText, Dialog, IdLinks, Menu } from './parts';
+import { AiText, Dialog, Menu, MoreRow, RoundDays } from './parts';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'いま' },
@@ -112,18 +111,6 @@ const ROUND_STEP = 5;
 
 type BellTab = 'messages' | 'changes';
 
-/** 新しい順の並びを、日ごとに分ける（見出しは今日・昨日・12/3） */
-function byDay<T>(list: readonly T[], at: (t: T) => string, now: Date): { readonly day: string; readonly list: T[] }[] {
-  const days: { day: string; list: T[] }[] = [];
-  for (const t of list) {
-    const day = dayLabel(at(t), now);
-    const last = days.at(-1);
-    if (last?.day === day) last.list.push(t);
-    else days.push({ day, list: [t] });
-  }
-  return days;
-}
-
 /**
  * ベル：右から出るシート（600px 以下は全画面。Esc・外側・× で閉じる）。頭の切り替えで「メッセージ」と「変化の記録」
  * （既定はメッセージ。新しいものがあれば数の札）。開くと未読を既読にする（この回は「新しい」のまま見せる）
@@ -202,24 +189,6 @@ function MessageBell({ view }: { readonly view: View }) {
         </Dialog>
       ) : null}
     </>
-  );
-}
-
-/** 一覧の最後の行：「さらに n 件」で次の分を足す（少なくする操作は持たない。上へ戻ればよい） */
-function MoreRow({
-  rest,
-  step,
-  onMore,
-}: {
-  readonly rest: number;
-  readonly step: number;
-  readonly onMore: () => void;
-}) {
-  if (rest <= 0) return null;
-  return (
-    <button type="button" className="more-row" onClick={onMore}>
-      さらに {Math.min(step, rest)} 件
-    </button>
   );
 }
 
@@ -346,21 +315,6 @@ function MessageItem({
 }
 
 /**
- * 記録の文の「I-005「題」」から、ID のすぐ後の「題」を外す。IdLinks が今の題に読み替えて「題」のリンクにし、ID を小さく後ろに出す
- * （開く先の無い ID は、書いてある題を残す）
- */
-function linkable(view: View, text: string): string {
-  const parts = splitIds(text);
-  return parts
-    .map((p, i) => {
-      if (p.kind === 'id') return p.id;
-      const prev = parts[i - 1];
-      return prev?.kind === 'id' && issueOfId(view, prev.id) ? p.text.replace(/^「[^」]*」/u, '') : p.text;
-    })
-    .join('');
-}
-
-/**
  * 変化の記録（往復ごと。新しい順）：日ごとの見出しの下に、だれ（AI・あなた）と時刻、変化は箇条で 2 行まで。
  * 論点は題のリンク。前に開いたあとの往復には「新しい」の印
  */
@@ -379,39 +333,20 @@ function ChangeTab({
   if (view.recent.length === 0) return <p className="muted">変化の記録は、まだありません。</p>;
   return (
     <section className="msg-group" aria-label="変化の記録">
-      {byDay(view.recent.slice(0, count), (r) => r.at, now).map((d) => (
-        <div key={d.day} className="day-group">
-          <h3 className="day-h">{d.day}</h3>
-          <ol className="round-list">
-            {d.list.map((r) => (
-              <li key={r.n} className="round" aria-label={`往復 ${r.n}`}>
-                <p className="round-head">
-                  {r.by === 'ai' ? (
-                    <Bot className="ic-s" aria-hidden="true" />
-                  ) : (
-                    <User className="ic-s" aria-hidden="true" />
-                  )}
-                  <span className="round-by">{r.by === 'ai' ? 'AI' : 'あなた'}</span>
-                  <time className="num" dateTime={r.at} title={formatAt(r.at)}>
-                    {formatClock(r.at)}
-                  </time>
-                  {since !== null && r.n > since ? <span className="new-mark">新しい</span> : null}
-                </p>
-                <ul className="change-list">
-                  {r.changes.map((c, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: 往復の記録は追記だけ（並びは変わらない）
-                    <li key={i}>
-                      <span className="change-text">
-                        <IdLinks view={view} text={linkable(view, c)} onOpen={onLeave} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
+      <RoundDays
+        view={view}
+        now={now}
+        level={3}
+        onOpen={onLeave}
+        rounds={view.recent.slice(0, count).map((r) => ({
+          key: String(r.n),
+          label: `往復 ${r.n}`,
+          by: r.by,
+          at: r.at,
+          fresh: since !== null && r.n > since,
+          changes: r.changes,
+        }))}
+      />
       <MoreRow rest={view.recent.length - count} step={ROUND_STEP} onMore={() => setCount(count + ROUND_STEP)} />
     </section>
   );
