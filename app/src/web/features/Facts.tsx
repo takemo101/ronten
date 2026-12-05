@@ -180,6 +180,7 @@ export function FactWrite({
       name="決まりを書く"
       submit="決まりを書く"
       ready={text.trim() !== '' && source.trim() !== ''}
+      blocked="決まりと出どころを書くと押せます"
       busy={busy}
       onSubmit={async () => {
         const before = new Set(store.getState().view?.facts.map((f) => f.id));
@@ -195,15 +196,16 @@ export function FactWrite({
       }}
       onCancel={onCancel}
     >
-      <WriteField label="決まり" value={text} onChange={setText} />
+      <WriteField label="決まり" value={text} onChange={setText} placeholder="例：予約できるのは 1 人 10 冊まで" />
       <WriteField
         label="出どころ"
+        hint="必須"
         oneLine
         value={source}
         onChange={setSource}
         placeholder="例：12/02 の会議で口頭／メールで合意"
       />
-      <div className="state-line">
+      <div className="fact-write-picks">
         <label className="pick">
           <span className="pick-label">区分</span>
           <select aria-label="区分" value={kind} onChange={(e) => setKind(e.target.value)}>

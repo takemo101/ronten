@@ -5,7 +5,8 @@
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。
 // 題の横の「現状のまとめ」（live だけ）：押したときにサーバーから取り、Markdown をコピー・ファイルに保存。
-// その横の「決まりを書く」（live だけ）：題の下に書く欄を開く。書いたら欄を閉じ、一覧の書いた決まりの行へ移って短く光らせる。
+// その横の「決まりを書く」（live だけ）：右から出るシート（狭い幅では全画面）で書く。一覧はシートの横に見えたまま。
+// 書いたらシートを閉じ、一覧の書いた決まりの行へ移って短く光らせる。
 import { Check, ChevronDown, ChevronRight, FileText, MoreHorizontal, PenLine, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FactId } from '../../shared/ids';
@@ -28,7 +29,7 @@ import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
 import { FactEdit, FactLine, FactReasonForm, FactsChooser, FactWrite, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
-import { AiText, type Condition, Conditions, EvidenceFold, Menu, useCopy } from './parts';
+import { AiText, type Condition, Conditions, Dialog, EvidenceFold, Menu, useCopy } from './parts';
 
 const VIEWS: readonly { readonly value: KnowledgeView; readonly label: string }[] = [
   { value: 'list', label: '一覧' },
@@ -120,14 +121,17 @@ export function KnowledgePage({ view }: { readonly view: View }) {
         </fieldset>
         <p className="muted knowledge-lead">論点ごとの結論と決まり。図では、論点とタグのつながりが見えます。</p>
         {writing ? (
-          <FactWrite
-            view={view}
-            onCancel={() => setWriting(false)}
-            onDone={(id) => {
-              setWriting(false);
-              if (id) reveal(id);
-            }}
-          />
+          <Dialog title="決まりを書く" variant="sheet" onClose={() => setWriting(false)}>
+            <p className="muted small">書いた決まりはすぐ有効になります。出どころは根拠として残ります。</p>
+            <FactWrite
+              view={view}
+              onCancel={() => setWriting(false)}
+              onDone={(id) => {
+                setWriting(false);
+                if (id) reveal(id);
+              }}
+            />
+          </Dialog>
         ) : null}
       </header>
       {mode === 'map' ? (
