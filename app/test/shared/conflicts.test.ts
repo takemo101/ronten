@@ -303,6 +303,34 @@ describe('見直し中（導く）と、決着してから決まりに分ける'
     expect(viewFacts(s).find((f) => f.id === 'D-0001')).toMatchObject({ state: 'superseded', supersededBy: 'D-0003' });
   });
 
+  test('確定すると札「食い違い」は手当てが要るものから外れ（記録は残る）、確定を取り消すと戻る', () => {
+    let s = ai(withAnswer(), [
+      raise(),
+      {
+        op: 'propose_conclusion',
+        issue: 'I-003',
+        text: '締め日は 20 日に変える。',
+        why: '発注元の新しい答え',
+        evidence: [{ path: 'answer:A-0001', quote: '締め日は 20 日に変わりました。' }],
+      },
+    ]);
+    const shown = (st: State) => {
+      const issue = buildView(st, config, { mode: 'static', now: NOW }).issues.find((i) => i.id === 'I-003');
+      const digest = buildDigest(st, config, { now: NOW });
+      return {
+        flags: issue?.flags.map((f) => f.type),
+        needs: digest.includes('- I-003「締め日は月末か 20 日か」：食い違い（'),
+        count: digest.includes('食い違い 1'),
+      };
+    };
+    expect(shown(s)).toEqual({ flags: ['conflict'], needs: true, count: true });
+    s = person(s, { op: 'approve_conclusion', issue: 'I-003' });
+    expect(shown(s)).toEqual({ flags: [], needs: false, count: false });
+    expect(s.issues['I-003']?.flags.map((f) => f.type)).toEqual(['conflict']);
+    s = person(s, { op: 'undo_conclusion', issue: 'I-003' });
+    expect(shown(s)).toEqual({ flags: ['conflict'], needs: true, count: true });
+  });
+
   test('まとめると、まとめた先が食い違いを引き継ぐ', () => {
     let s = ai(withAnswer(), [raise()]);
     s = ai(s, [{ op: 'merge_issues', from: ['I-003'], into: 'I-002' }]);
