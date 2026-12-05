@@ -31414,7 +31414,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.19" : "0.0.0-dev";
+var VERSION = true ? "0.1.20" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

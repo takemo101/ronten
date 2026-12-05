@@ -2274,6 +2274,24 @@ describe('決まったこと', () => {
     expect(rowIds()).toEqual(['I-002', 'I-008']);
     expect(within(list()).getByRole('button', { name: '条件「交通費」を外す' })).toBeInTheDocument();
   });
+
+  it('拡大しても丸の大きさは変わらず、点の間だけが開く（図全体を拡大しない）', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    const map = await mapView(user);
+    const disc = (name: string) => {
+      const c = within(map).getByRole('button', { name }).querySelector('.map-disc');
+      return { x: Number(c?.getAttribute('cx')), y: Number(c?.getAttribute('cy')), r: c?.getAttribute('r') };
+    };
+    const a = 'I-004 領収書の電子保存（確定）';
+    const b = 'I-006 経費の上限額（見直し）';
+    const span = () => Math.hypot(disc(a).x - disc(b).x, disc(a).y - disc(b).y);
+    const before = { r: [disc(a).r, disc(b).r], span: span() };
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: '拡大' }));
+    expect([disc(a).r, disc(b).r]).toEqual(before.r);
+    expect(span()).toBeCloseTo(before.span * 1.25 ** 3, 0);
+    expect(map.querySelector('[transform]')).toBeNull();
+  });
 });
 
 describe('決まりの候補・関係する決まり（ルーム・いま・質問）', () => {

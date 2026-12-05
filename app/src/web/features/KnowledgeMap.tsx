@@ -1,5 +1,6 @@
 // 決まったことの図：論点とタグを点に、関連・派生・タグの付き方を線に（SVG を React の要素で描く。文字は文字で描く）。
-// 点に当てると、その点と隣だけを明るく。ホイール・ピンチで拡大縮小、ドラッグで移動。論点の点を押すと小窓に中身（外側を押しても閉じる）、「ルームで見る ›」で飛ぶ。
+// 拡大・縮小は「意味の拡大」：変わるのは点どうしの距離だけで、丸・文字・線・札は画面の px のまま（拡大するほど間が開き、隠れていた題が出る）。
+// 点に当てる・選ぶと、その点と隣だけを明るく。ホイール・ピンチで拡大縮小、ドラッグで移動。論点の点を押すと小窓に中身（外側を押しても閉じる）、「ルームで見る ›」で飛ぶ。
 import { ChevronRight, Minus, Plus } from 'lucide-react';
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { LINK_LABELS } from '../../shared/labels';
@@ -7,44 +8,59 @@ import type { View, ViewIssue } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { layoutGraph, type Point } from '../graphLayout';
 import { knowledgeMap, type MapEdge, type MapNode } from '../knowledge';
+import { type Box, type LabelCandidate, pickLabels, type Transform, toScreen } from '../mapView';
 import { STAGE_LABELS, STAGES, stageOf, stageText } from '../rooms';
 import type { MapTarget } from '../store';
 import { Dialog } from './parts';
 import { RichText } from './RichText';
 
-/** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、文字を画面の px で描く） */
+/** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、1 単位を画面の 1 px にする） */
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;
 const ZOOM_MIN = 0.4;
-const ZOOM_MAX = 4;
+const ZOOM_MAX = 6;
 /** 線の曲げ具合（線の長さに対する、横へのずれ） */
 const BEND = 0.12;
-const TAG_H = 22;
+/** タグの札の高さ・字の大きさ・字間（em） */
+const TAG_H = 20;
+const TAG_FONT = 11;
+const TAG_TRACK = 0.08;
+/** 論点の題の字の大きさ・行の高さ・丸から離す幅・出す字数 */
+const LABEL_FONT = 12;
+const LABEL_H = 15;
+const LABEL_GAP = 4;
+const LABEL_CHARS = 12;
+/** 線の種類の文字の大きさ */
+const EDGE_FONT = 11;
+/** 図の上の操作の帯の高さ（点をその下に並べる） */
+const TOOLS_H = 32;
+/** 背景の点の格子の間隔（拡大に合わせて動き、この幅の 1〜2 倍に収める） */
+const GRID = 20;
 
 /** 線の形で種類を示す（色だけに頼らない）。向きのある関係には矢印 */
 const EDGE_DASH: Readonly<Record<MapEdge['type'], string | undefined>> = {
   relates: undefined,
   conflicts: '2 4',
-  supersedes: '10 4',
+  supersedes: '8 4',
   derived: undefined,
   premise: '1 3',
   tag: undefined,
 };
 const DIRECTED: ReadonlySet<MapEdge['type']> = new Set(['derived', 'premise', 'supersedes']);
 
-interface Transform {
-  readonly k: number;
-  readonly x: number;
-  readonly y: number;
-}
 const WHOLE: Transform = { k: 1, x: 0, y: 0 };
 
-const issueRadius = (weight: number): number => 12 + Math.min(10, Math.sqrt(weight) * 3);
-/** 文字の幅のおおよそ（全角は 1 字、半角は 0.6 字） */
-const textWidth = (text: string, size: number): number =>
-  [...text].reduce((w, ch) => w + ((ch.codePointAt(0) ?? 0) > 0xff ? size : size * 0.6), 0);
-const tagWidth = (label: string): number => textWidth(label, 12) + 18;
+/** 丸の半径：決まり・確認事項の数で少しだけ大きく（上限あり） */
+const issueRadius = (weight: number): number => 7 + Math.min(5, Math.sqrt(weight) * 1.5);
+/** 文字の幅のおおよそ（全角は 1 字、半角は 0.6 字。字間 track は em） */
+const textWidth = (text: string, size: number, track = 0): number =>
+  [...text].reduce((w, ch) => w + ((ch.codePointAt(0) ?? 0) > 0xff ? size : size * 0.6) + size * track, 0);
+const tagWidth = (label: string): number => textWidth(label, TAG_FONT, TAG_TRACK) + 16;
 /** 線を止める点の縁（タグは札の縦の半分より少し外） */
 const edgeRadius = (n: MapNode): number => (n.kind === 'issue' ? issueRadius(n.weight) : TAG_H / 2 + 2);
+/** タグの色（1〜TAG_TONES。app.css の --tag-1…）：名前から決める（並びが変わっても同じタグは同じ色） */
+const TAG_TONES = 6;
+const toneOf = (name: string): number =>
+  ([...name].reduce((h, ch) => (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0, 7) % TAG_TONES) + 1;
 const short = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /** 少し曲げた線：始まりと終わりは点の縁で止める。文字の位置（曲線の真ん中）も返す */
@@ -80,18 +96,73 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
   // 配置は、点と線の形と図の大きさが変わったときだけ求め直す（3 秒ごとの読み直しでは動かさない）
   const shape = `${size.width}x${size.height}|${nodes.map((n) => n.id).join(',')}|${edges.map((e) => `${e.from}>${e.to}`).join(',')}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: 形（shape）が同じなら、同じ配置
-  const points = useMemo(() => layoutGraph(nodes.length, edges, { ...size, margin: 64 }), [shape]);
+  const points = useMemo(
+    () =>
+      // 上の操作の帯（TOOLS_H）の下に並べる
+      layoutGraph(nodes.length, edges, { width: size.width, height: size.height - TOOLS_H, margin: 48 }).map((p) => ({
+        x: p.x,
+        y: p.y + TOOLS_H,
+      })),
+    [shape],
+  );
+  const at = points.map((p) => toScreen(p, t));
   // 明るくする点：マウス・フォーカスを当てた点。無ければ選んだ点（その点と隣の点・線だけ明るく、ほかは薄く）
   const selectedIndex = nodes.findIndex((n) => n.id === selected);
   const focus = hot ?? (selectedIndex >= 0 ? selectedIndex : null);
+  const degree = nodes.map(() => 0);
   let neighbors: Set<number> | null = null;
-  if (focus !== null) {
-    neighbors = new Set([focus]);
-    for (const e of edges) {
-      if (e.from === focus) neighbors.add(e.to);
-      if (e.to === focus) neighbors.add(e.from);
-    }
+  if (focus !== null) neighbors = new Set([focus]);
+  for (const e of edges) {
+    degree[e.from] = (degree[e.from] ?? 0) + 1;
+    degree[e.to] = (degree[e.to] ?? 0) + 1;
+    if (e.from === focus) neighbors?.add(e.to);
+    if (e.to === focus) neighbors?.add(e.from);
   }
+
+  // 出す題：当てた・選んだ点とその隣 ＞ つながりの多い点 ＞ ほか。題どうし・ほかの丸や札に重なる題は出さない
+  const shapes: Box[] = [];
+  const labelX: number[] = [];
+  const candidates = nodes.map((n, i): LabelCandidate | null => {
+    const p = at[i];
+    if (!p) return null;
+    if (n.kind === 'tag') {
+      const w = tagWidth(n.label);
+      shapes.push({ left: p.x - w / 2, top: p.y - TAG_H / 2, right: p.x + w / 2, bottom: p.y + TAG_H / 2 });
+      return null;
+    }
+    const r = issueRadius(n.weight);
+    shapes.push({ left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r });
+    const w = textWidth(short(n.label, LABEL_CHARS), LABEL_FONT) + 4;
+    const top = p.y + r + LABEL_GAP;
+    // 枠の縁の点の題は、枠の内へずらす（切れないように）
+    const x = p.x < 0 || p.x > size.width ? p.x : Math.min(size.width - w / 2 - 4, Math.max(w / 2 + 4, p.x));
+    labelX[i] = x;
+    return {
+      box: { left: x - w / 2, top, right: x + w / 2, bottom: top + LABEL_H },
+      rank: (neighbors?.has(i) ? 1000 : 0) + (degree[i] ?? 0),
+      pinned: i === focus || i === selectedIndex,
+    };
+  });
+  const labeled = pickLabels(candidates, shapes);
+
+  // 線：点の縁で止めた弧。種類の文字は明るい線だけに出し、点・札・出した題に重なるものは出さない
+  const curves = edges.map((e) => {
+    const a = at[e.from];
+    const b = at[e.to];
+    const na = nodes[e.from];
+    const nb = nodes[e.to];
+    if (!a || !b || !na || !nb) return null;
+    return curve(a, b, edgeRadius(na) + 2, edgeRadius(nb) + (DIRECTED.has(e.type) ? 4 : 2));
+  });
+  const edgeLabeled = pickLabels(
+    edges.map((e, i): LabelCandidate | null => {
+      const mid = curves[i]?.mid;
+      if (!mid || e.type === 'tag' || focus === null || (e.from !== focus && e.to !== focus)) return null;
+      const w = textWidth(LINK_LABELS[e.type], EDGE_FONT) + 4;
+      return { box: { left: mid.x - w / 2, top: mid.y - 4 - EDGE_FONT, right: mid.x + w / 2, bottom: mid.y }, rank: 0 };
+    }),
+    [...shapes, ...[...labeled].flatMap((i) => candidates[i]?.box ?? [])],
+  );
 
   // 図の大きさを、枠に合わせる（文字が画面の px のまま読めるように）
   useEffect(() => {
@@ -180,6 +251,10 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
     if (n.kind === 'tag') leave({ kind: 'tag', name: n.label });
     else setSelected(n.id);
   };
+  // 背景の点の格子：拡大に合わせて間隔を変え、細かくなりすぎたら半分の数に（いつも GRID の 1〜2 倍）
+  let grid = GRID * t.k;
+  while (grid < GRID) grid *= 2;
+  while (grid >= GRID * 2) grid /= 2;
 
   return (
     <div className="map-wrap">
@@ -197,53 +272,72 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
           onPointerCancel={onPointerUp}
         >
           <defs>
-            <pattern id="map-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="1" className="map-dot" />
+            <pattern
+              id="map-dots"
+              x={t.x.toFixed(1)}
+              y={t.y.toFixed(1)}
+              width={grid.toFixed(2)}
+              height={grid.toFixed(2)}
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="1" cy="1" r="0.9" className="map-dot" />
             </pattern>
-            <marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M0,1 L10,5 L0,9 z" className="map-arrow" />
+            <marker
+              id="map-arrow"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
+            >
+              <path d="M0,1.5 L9,5 L0,8.5 z" className="map-arrow" />
             </marker>
           </defs>
           <rect width="100%" height="100%" fill="url(#map-dots)" />
-          <g transform={`translate(${t.x.toFixed(1)} ${t.y.toFixed(1)}) scale(${t.k.toFixed(3)})`}>
-            {edges.map((e) => {
-              const a = points[e.from];
-              const b = points[e.to];
+          {/* 絞り込みを変えたら描き直す（点がふわっと入る） */}
+          <g key={settledOnly ? 'settled' : 'all'} className="map-scene">
+            {edges.map((e, i) => {
+              const c = curves[i];
               const na = nodes[e.from];
               const nb = nodes[e.to];
-              if (!a || !b || !na || !nb) return null;
-              const arrow = DIRECTED.has(e.type);
-              const { d, mid } = curve(a, b, edgeRadius(na) + 2, edgeRadius(nb) + (arrow ? 5 : 2));
+              if (!c || !na || !nb) return null;
               const lit = neighbors ? e.from === focus || e.to === focus : null;
               return (
                 <g
                   key={`${e.from}>${e.to}`}
                   className="map-edge"
                   data-type={e.type}
+                  data-tone={e.type === 'tag' ? toneOf(na.label) : undefined}
                   data-lit={lit === true ? '' : undefined}
                   data-dim={lit === false ? '' : undefined}
                 >
                   {e.type === 'tag' ? null : (
                     <title>{`${na.id} → ${nb.id}：${LINK_LABELS[e.type]}${e.note ? `（${e.note}）` : ''}`}</title>
                   )}
-                  <path d={d} strokeDasharray={EDGE_DASH[e.type]} markerEnd={arrow ? 'url(#map-arrow)' : undefined} />
-                  {/* 種類の文字は、明るくした線だけに出す（いつも出すと、文字が重なって読めない） */}
-                  {e.type === 'tag' || lit !== true ? null : (
-                    <text x={mid.x} y={mid.y - 4} textAnchor="middle" className="map-edge-label">
+                  <path
+                    d={c.d}
+                    strokeDasharray={EDGE_DASH[e.type]}
+                    markerEnd={DIRECTED.has(e.type) ? 'url(#map-arrow)' : undefined}
+                  />
+                  {edgeLabeled.has(i) && e.type !== 'tag' ? (
+                    <text x={c.mid.x} y={c.mid.y - 4} textAnchor="middle" className="map-edge-label">
                       {LINK_LABELS[e.type]}
                     </text>
-                  )}
+                  ) : null}
                 </g>
               );
             })}
             {nodes.map((n, i) => {
-              const p = points[i];
+              const p = at[i];
               if (!p) return null;
               return (
                 <MapPoint
                   key={n.id}
                   node={n}
                   at={p}
+                  labelX={labeled.has(i) ? (labelX[i] ?? p.x) : null}
                   selected={n.id === selected}
                   dim={neighbors ? !neighbors.has(i) : false}
                   onHot={(on) => setHot(on ? i : (h) => (h === i ? null : h))}
@@ -316,7 +410,6 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
         <span className="legend-item">
           <span className="legend-tag">タグ</span>
         </span>
-        <span className="legend-item">線は関連（前提・関連・置き換え・食い違い）と派生（矢印）</span>
       </p>
     </div>
   );
@@ -325,6 +418,7 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
 function MapPoint({
   node,
   at,
+  labelX,
   selected,
   dim,
   onHot,
@@ -332,6 +426,8 @@ function MapPoint({
 }: {
   readonly node: MapNode;
   readonly at: Point;
+  /** 題を出す位置（出さない題は null） */
+  readonly labelX: number | null;
   readonly selected: boolean;
   readonly dim: boolean;
   readonly onHot: (on: boolean) => void;
@@ -353,6 +449,7 @@ function MapPoint({
       aria-pressed={node.kind === 'issue' ? selected : undefined}
       data-id={node.id}
       data-kind={node.kind}
+      data-tone={node.kind === 'tag' ? toneOf(node.label) : undefined}
       data-stage={node.kind === 'issue' ? node.stage : undefined}
       data-settled={node.kind === 'issue' && node.settled ? '' : undefined}
       data-parked={node.kind === 'issue' && node.parked ? '' : undefined}
@@ -379,11 +476,17 @@ function MapPoint({
         </>
       ) : (
         <>
-          <circle className="map-halo" cx={at.x} cy={at.y} r={r + 5} />
+          <title>{`${node.id} ${node.label}`}</title>
+          {/* 押せる広さ（見えない）と、当てた・選んだときの柔らかい光 */}
+          <circle className="map-hit" cx={at.x} cy={at.y} r={r + 10} />
+          <circle className="map-halo" cx={at.x} cy={at.y} r={r + 6} />
           <circle className="map-disc" cx={at.x} cy={at.y} r={r} />
-          <text x={at.x} y={at.y + r + 16} textAnchor="middle" className="map-label">
-            {short(node.label, 10)}
-          </text>
+          {node.stage === 'decide' ? <circle className="map-core" cx={at.x} cy={at.y} r={r * 0.4} /> : null}
+          {labelX !== null ? (
+            <text x={labelX} y={at.y + r + LABEL_GAP + LABEL_FONT} textAnchor="middle" className="map-label">
+              {short(node.label, LABEL_CHARS)}
+            </text>
+          ) : null}
         </>
       )}
     </g>
