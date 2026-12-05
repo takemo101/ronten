@@ -8,7 +8,7 @@ JSON
 
 - 1 回の `ops` は、**全部が検査に通ったときだけ**書かれる。1 つでも誤りがあれば何も書かれず、`errors` にどの op の何が悪いかが出る。直して、もう一度全部を送る。
 - 成功すると `{"ok": true, "round": 7, "changes": ["I-004「…」を足した", …]}`。
-- `add_issue`・`add_item`・`add_intake`・`record_answer` に `ref` を付けると、同じ列の後ろの op で `@ref` と書いて指せる。
+- `add_issue`・`add_item`・`add_intake`・`record_answer`・`propose_fact` に `ref` を付けると、同じ列の後ろの op で `@ref` と書いて指せる。
 - 確認先は設定の `parties` の名前か別名、または `internalParty`。知らない名前はエラー。
 - タグは今あるものを使う（大小・全角半角の違いは同じタグにまとまる）。`update_issue`・`update_item` の `tags` は置き換え。
 - 根拠の `path` は資料のパスか、`intake:T-0003`（取り込みの文）・`answer:A-0007`（回答の原文）。同じ列で `add_intake` した取り込みは `intake:@ref`、`record_answer` した回答は `answer:@ref` で引ける。
@@ -105,6 +105,21 @@ JSON
 
 `premises` は結論が確定（`approved`）した論点だけ。確定済みの結論は置き換えられない（見直しの論点なら置き換えてよい）。`link` の `type`：`relates`（同じ事柄）・`conflicts`（結論がぶつかる）・`supersedes`（`issue` が `to` を置き換える）。
 
+## 決まり
+
+確定した結論を決まりの候補に分ける・既存の要件の一覧を候補にする（書き方は `facts.md`）。`kind` は設定の `factKinds` のどれか（省くと先頭）。`agreedWith` は確認先の名前・別名か `null`（社内だけ）。省くと、根拠の回答の確認先。`supersedes` は今効いている決まりだけ。
+
+```json
+{"ops": [
+  {"op": "propose_fact", "issue": "I-001", "kind": "確定", "tags": ["請求"],
+   "text": "口座振替が 3 回続けて失敗した会員は、不能が確定した月の末日に利用を止める。",
+   "evidence": [{"path": "answer:A-0001", "quote": "停止日は不能が確定した月の末日とします"}]},
+  {"op": "propose_fact", "issue": null, "ext": "REQ-0006", "kind": "確定", "agreedWith": "発注元", "agreedAt": "2026-10-01",
+   "text": "解約は 30 日前までに書面で申し出る。",
+   "evidence": [{"path": "docs/要件一覧.csv", "quote": "REQ-0006,解約は 30 日前までに書面で申し出る"}]}
+]}
+```
+
 ## 札
 
 ```json
@@ -147,6 +162,6 @@ AI が付ける札は `duplicate`・`conflict` だけ。`unflag` の `issue` は
 
 ## AI ができないこと
 
-結論の確定・却下、確認事項の決着・「聞かない」・状態の変更、論点の保留、ルールの承認、関連を外すことは、人の操作（画面）だけ。AI は案・札・メッセージ・ルールの提案で知らせる。
+結論の確定・却下、確認事項の決着・「聞かない」・状態の変更、論点の保留、ルールの承認、決まりの承認・却下・取り消し、関連を外すことは、人の操作（画面）だけ。AI は案・札・メッセージ・ルールの提案・決まりの候補で知らせる。
 
 画面で人ができるのは、見る・決める（質問の案・相手に出す文・結論・保留・ルール）・論点のルームのカードで書く（返事を貼る `write_reply`・文への返事を貼る `reply_letter`・追加で聞く／質問を足す `ask_followup`・質問の削除 `hide_item`）・「AI に頼む」（依頼 `ask_ai`・メモとして残す `memo`・結論の案を頼む `request_conclusion`）・送り済みにする（`mark_sent`・`mark_sent_item`・`mark_letter_sent`）と、「直す」から開く直す操作（題・タグ・期限・保留・確認先・状態・移す・関連を外す・結論を取り消す）だけ。長い相手の文の取り込みは、会話で頼まれて AI が `add_intake` でする。`message` には、対象の論点があれば `issue` を付ける（画面のベルから飛べ、その論点のやり取りの履歴にも出る）。ある質問への注意（送る前に確かめてほしいこと・答えになっていない返事など）は `item` を付ける（その質問のカードに「送る前に（AI）」として出る）。
