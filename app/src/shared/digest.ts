@@ -2,7 +2,7 @@
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
 import { answerIndex, itemsOf, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
 import { nearFacts, writtenReplies } from './conflicts';
-import { factsOf, needsFacts, viewFacts } from './facts';
+import { needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
 import {
@@ -194,7 +194,7 @@ const REJECTED_FACTS = 20;
 function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
   // 食い違いの論点は、採った方を決まりにする（置き換えるなら supersedes。古い方を保つなら、同じ内容で置き換える候補＝確かめ直し）
   const toSplit = issues.flatMap(({ issue, progress }) =>
-    issue.status === 'open' && progress.phase === 'settled' && needsFacts(issue, factsOf(state, issue.id))
+    issue.status === 'open' && progress.phase === 'settled' && needsFacts(state, issue)
       ? [
           `- ${issueLabel(issue)}：結論を決まりに分ける${issue.conflict ? `（食い違い：${issue.conflict.facts.join('・')}。採った方を決まりにし、supersedes で古い方を置き換える）` : ''}。結論「${clip(issue.conclusion?.text ?? '', 300)}」`,
         ]

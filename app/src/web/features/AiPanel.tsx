@@ -2,9 +2,12 @@
 // 対象は「この論点」か「全体」。質問のカードの「AI に直してもらう」で、対象がその質問（札。× で外す）になる。
 // 頼みと答えを、古い順に下へ積む（人の頼みは右、AI の答えは左。答えで変わった論点・質問は札で、押すとそこへ）。
 // 答え待ちは「AI の番」（AI が動いているときだけ「AI が作業中」）。入力は 1 本（Enter は改行、Cmd/Ctrl+Enter で送る）。
-// 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」を 1 つの並びに。
+// 入力は線で囲んだ 1 つの箱：書く欄（書くと伸びる）と、下の縁の道具（左に「メモ」の切り替え＝論点のときだけ、右に送る印）。
+// 「メモ」をオンにすると、AI に送らず覚え書き（memo）にする（箱の線が点線になる）。
+// 定型の頼み（押すと入力に入る）と「結論の案を頼む」（押すとすぐ頼む）は提案：頼みと答えがまだ無いときは空の文の下に大きめに、
+// あるときは箱のすぐ上に 1 行の小さな札で（書きかけの間は定型の頼みを隠す）。
 // 画面のサーバーにつながらない間は、送る・定型・結論の案を頼むを押せない形にする。
-import { Bot, User, X } from 'lucide-react';
+import { ArrowUp, Bot, NotebookPen, User, X } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
 import { aiDoing } from '../aiTurn';
@@ -90,6 +93,8 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
     store.getState().setDraft(key, next);
   };
   const asMemo = memo && !all;
+  const presets = all ? PRESETS_ALL : PRESETS;
+  const conclusion = all || !issue ? null : issue;
   const send = async () => {
     const body = text.trim();
     if (!body) return;
@@ -104,6 +109,11 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
       e.preventDefault();
       void send();
     }
+  };
+  /** 定型の頼み：入力に入れて、続きを書けるように欄へ */
+  const pick = (p: string) => {
+    setText(p);
+    area.current?.focus();
   };
   /** 答えで変わった論点・質問へ（この論点の質問ならスレッドを開く） */
   const jump = (id: string) => {
@@ -176,6 +186,16 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
           <li className="small muted ai-empty">
             {all ? '案件の全体について、AI に頼めます。' : 'この論点について、AI に頼めます。'}
             答えはここに出ます。
+            {live ? (
+              <div className="ai-suggest">
+                {presets.map((p) => (
+                  <button key={p} type="button" className="ai-chip" disabled={busy} onClick={() => pick(p)}>
+                    {p}
+                  </button>
+                ))}
+                {conclusion ? <ConclusionAsk issue={conclusion} /> : null}
+              </div>
+            ) : null}
           </li>
         ) : null}
         {entries.map((e) =>
@@ -231,36 +251,54 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
             void send();
           }}
         >
-          <label className="field ai-field">
-            <span className="sr-only">{asMemo ? 'メモ' : 'AI に頼むこと'}</span>
+          {entries.length > 0 && (!text.trim() || conclusion) ? (
+            // 札の行：書きかけの間は定型の頼みを隠す（結論の案を頼むは、すぐ頼むので残す）
+            <div className="ai-chips">
+              {text.trim()
+                ? null
+                : presets.map((p) => (
+                    <button key={p} type="button" className="ai-chip" disabled={busy} onClick={() => pick(p)}>
+                      {p}
+                    </button>
+                  ))}
+              {conclusion ? <ConclusionAsk issue={conclusion} /> : null}
+            </div>
+          ) : null}
+          <div className="ai-box" data-memo={asMemo ? '' : undefined}>
             <textarea
               ref={area}
-              rows={3}
-              placeholder={asMemo ? 'メモを書く（頼みごとにはしない）' : `頼むことを書く${sendKeyHint()}`}
+              rows={1}
+              aria-label={asMemo ? 'メモ' : 'AI に頼むこと'}
+              placeholder={asMemo ? `メモを書く${sendKeyHint('残す')}` : `頼むことを書く${sendKeyHint('送る')}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
             />
-          </label>
-          <div className="ai-foot">
-            {all ? null : (
-              <label className="ai-memo">
-                <input type="checkbox" checked={memo} onChange={(e) => setMemo(e.target.checked)} />
-                メモとして残す
-              </label>
-            )}
-            <button type="submit" className="btn second compact" disabled={busy || !text.trim()} aria-busy={busy}>
-              {asMemo ? 'メモする' : '頼む'}
-            </button>
-          </div>
-          {/* 定型の頼み：この論点・全体のどちらでも同じ場所に。結論の案を頼む（論点のときだけ）も同じ並びに */}
-          <div className="ai-presets">
-            {(all ? PRESETS_ALL : PRESETS).map((p) => (
-              <button key={p} type="button" className="btn quiet compact" disabled={busy} onClick={() => setText(p)}>
-                {p}
+            <div className="ai-tools">
+              {all ? null : (
+                <button
+                  type="button"
+                  className="ai-memo"
+                  aria-pressed={memo}
+                  aria-label="メモとして残す"
+                  title="オンにすると、AI に送らずメモにする"
+                  onClick={() => setMemo(!memo)}
+                >
+                  <NotebookPen className="ic-s" aria-hidden="true" />
+                  メモ
+                </button>
+              )}
+              <button
+                type="submit"
+                className="ai-send"
+                aria-label={asMemo ? 'メモする' : '頼む'}
+                title={asMemo ? 'メモする' : '頼む'}
+                disabled={busy || !text.trim()}
+                aria-busy={busy}
+              >
+                <ArrowUp className="ic-s" aria-hidden="true" />
               </button>
-            ))}
-            {all || !issue ? null : <ConclusionAsk issue={issue} />}
+            </div>
           </div>
         </form>
       ) : null}
@@ -269,27 +307,30 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
 }
 
 /** 送るキーの案内（Mac は ⌘Enter・ほかは Ctrl+Enter。キーボードの無い指の画面では出さない） */
-function sendKeyHint(): string {
+function sendKeyHint(verb: '送る' | '残す'): string {
   if (window.matchMedia('(pointer: coarse)').matches) return '';
-  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '（⌘Enter で送る）' : '（Ctrl+Enter で送る）';
+  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? `（⌘Enter で${verb}）` : `（Ctrl+Enter で${verb}）`;
 }
 
-/** 定型の頼み「結論の案を頼む」（`request_conclusion`。案が出ている・確定・頼んだあとは出さない）。押すとすぐ頼むので、入力に入るだけの定型の頼みとは別の形のボタン */
+/** 提案「結論の案を頼む」（`request_conclusion`。案が出ている・確定・頼んだあとは出さない）。押すとすぐ頼むので、入力に入るだけの定型の頼みと同じ札に送る印をつける */
 function ConclusionAsk({ issue }: { readonly issue: ViewIssue }) {
   const { busy, run } = useRun();
   const c = issue.conclusion;
   if (c && c.state !== 'rejected') return null;
   if (issue.wantConclusion)
-    return <span className="small muted">結論の案を頼みました（{formatDay(issue.wantConclusion)}）</span>;
+    return <span className="small muted ai-asked">結論の案を頼みました（{formatDay(issue.wantConclusion)}）</span>;
   return (
     <button
       type="button"
-      className="btn second compact"
+      className="ai-chip"
+      data-now=""
+      title="押すとすぐ頼む"
       disabled={busy}
       aria-busy={busy}
       onClick={() => void run({ op: 'request_conclusion', issue: issue.id })}
     >
       結論の案を頼む
+      <ArrowUp className="ic-s" aria-hidden="true" />
     </button>
   );
 }

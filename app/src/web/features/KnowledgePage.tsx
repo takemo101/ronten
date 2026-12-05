@@ -67,14 +67,7 @@ export function KnowledgePage({ view }: { readonly view: View }) {
   return (
     <div className="page knowledge" data-view={mode}>
       <header className="page-head knowledge-head">
-        <div>
-          <h2 className="page-title">決まったこと</h2>
-          <p className="muted">
-            {mode === 'map'
-              ? '論点とタグのつながり。点を押すと中身が出ます（タグの札は、その札の論点の一覧へ）。'
-              : '論点ごとの結論と決まり。決まりを押すと、根拠と置き換えの履歴が出ます。'}
-          </p>
-        </div>
+        <h2 className="page-title">決まったこと</h2>
         <fieldset className="segments view-switch">
           <legend className="sr-only">見せ方</legend>
           {VIEWS.map((v) => (
@@ -89,6 +82,7 @@ export function KnowledgePage({ view }: { readonly view: View }) {
             </button>
           ))}
         </fieldset>
+        <p className="muted knowledge-lead">論点ごとの結論と決まり。図では、論点とタグのつながりが見えます。</p>
       </header>
       {mode === 'map' ? (
         view.issues.length === 0 ? (
@@ -112,19 +106,19 @@ export function KnowledgePage({ view }: { readonly view: View }) {
               />
             </label>
             <div className="fact-filter">
-              <fieldset className="segments fact-shows">
+              <fieldset className="fact-shows">
                 <legend className="sr-only">決まりの状態</legend>
                 {FACT_SHOWS.filter((s) => s.main || counts[s.value] > 0 || filter.show === s.value).map((s) => (
                   <button
                     key={s.value}
                     type="button"
-                    className="segment"
+                    className="chip"
                     aria-pressed={filter.show === s.value}
                     data-empty={counts[s.value] === 0 ? '' : undefined}
                     onClick={() => setKnowledge({ show: s.value })}
                   >
                     {s.label}
-                    <span className="num seg-count">{counts[s.value]}</span>
+                    <span className="num chip-count">{counts[s.value]}</span>
                   </button>
                 ))}
               </fieldset>

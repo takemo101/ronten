@@ -24004,11 +24004,21 @@ function liveFacts(state) {
   return Object.values(state.facts).filter((f) => factStateOf(f, superseded) === "active").sort(byId);
 }
 var factsOf = (state, issue2) => Object.values(state.facts).filter((f) => f.issue === issue2).sort(byId);
-function needsFacts(issue2, facts2) {
+function replacedElsewhere(state, issue2) {
+  const superseded = supersededIndex(state);
+  return factsOf(state, issue2).flatMap((fact) => {
+    const by = fact.status === "active" ? state.facts[superseded.get(fact.id) ?? ""] : void 0;
+    return by && by.issue !== issue2 ? [{ fact, by }] : [];
+  });
+}
+function needsFacts(state, issue2) {
   const c = issue2.conclusion;
   if (c?.state !== "approved" || c.decidedAt === null) return false;
   const at2 = Date.parse(c.decidedAt);
-  return !facts2.some((f) => f.issue === issue2.id && Date.parse(f.created) >= at2);
+  const facts2 = factsOf(state, issue2.id);
+  if (facts2.some((f) => Date.parse(f.created) >= at2)) return false;
+  const last = Math.max(...facts2.map((f) => Date.parse(f.created)));
+  return !replacedElsewhere(state, issue2.id).some(({ by }) => by.decidedAt !== null && Date.parse(by.decidedAt) > last);
 }
 var agreedLabel = (fact) => fact.agreedWith ?? "\u793E\u5185\u3060\u3051";
 var FACTS_FORMATS = ["md", "csv", "brief"];
@@ -24126,6 +24136,9 @@ function reviewReasonsOf(state, issue2, parts) {
   if (withdrawn.length) reasons.push(`\u6839\u62E0\u306E\u8FD4\u4E8B\u304C\u53D6\u308A\u6D88\u3055\u308C\u305F\uFF08${withdrawn.join("\u30FB")}\uFF09`);
   const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
   if (newAnswers.length) reasons.push(`\u78BA\u5B9A\u306E\u3042\u3068\u306B\u56DE\u7B54\u304C\u5165\u3063\u305F\uFF08${newAnswers.join("\u30FB")}\uFF09`);
+  for (const { fact, by } of replacedElsewhere(state, issue2.id))
+    if (by.decidedAt !== null && isAfter(by.decidedAt, decidedAt))
+      reasons.push(`${fact.id} \u3092 ${by.id}\uFF08${by.issue ?? "\u8AD6\u70B9\u306A\u3057"}\uFF09\u3067\u7F6E\u304D\u63DB\u3048\u305F`);
   for (const id of c.premises) {
     const premise = liveIssue(state, id)?.conclusion;
     if (premise?.state !== "approved" || premise.decidedAt === null)
@@ -24161,7 +24174,7 @@ function progressOf(state, issue2, internalParty) {
   const proposedFacts = facts2.filter((f) => f.status === "proposed").length;
   if (proposedFacts) return at2("you", `\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${proposedFacts} \u4EF6\uFF09`);
   if (phase === "review") return at2("ai", "\u7D50\u8AD6\u3092\u898B\u76F4\u3059");
-  if (phase === "settled" && needsFacts(issue2, facts2)) return at2("ai", "\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B");
+  if (phase === "settled" && needsFacts(state, issue2)) return at2("ai", "\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B");
   if (issue2.wantConclusion !== null) return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF08\u983C\u307E\u308C\u305F\uFF09");
   const pending = parts.items.filter((i2) => isPending(i2.status));
   const drafts = pending.filter((i2) => i2.draft?.state === "proposed").length;
@@ -25972,7 +25985,7 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
 var REJECTED_FACTS = 20;
 function factsLines(state, issues) {
   const toSplit = issues.flatMap(
-    ({ issue: issue2, progress }) => issue2.status === "open" && progress.phase === "settled" && needsFacts(issue2, factsOf(state, issue2.id)) ? [
+    ({ issue: issue2, progress }) => issue2.status === "open" && progress.phase === "settled" && needsFacts(state, issue2) ? [
       `- ${issueLabel(issue2)}\uFF1A\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B${issue2.conflict ? `\uFF08\u98DF\u3044\u9055\u3044\uFF1A${issue2.conflict.facts.join("\u30FB")}\u3002\u63A1\u3063\u305F\u65B9\u3092\u6C7A\u307E\u308A\u306B\u3057\u3001supersedes \u3067\u53E4\u3044\u65B9\u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF09` : ""}\u3002\u7D50\u8AD6\u300C${clip(issue2.conclusion?.text ?? "", 300)}\u300D`
     ] : []
   );
@@ -31151,7 +31164,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.15" : "0.0.0-dev";
+var VERSION = true ? "0.1.16" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
