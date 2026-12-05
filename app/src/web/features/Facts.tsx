@@ -1,7 +1,7 @@
 // 決まり（D-0001）の部品：決まりの 1 行（`FactLine`：文と、その下に小さく 区分・合意・外部の番号・ID。ルーム・決まったこと・候補で同じ形）・
 // 候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・決まりを書く（文・出どころ・区分・合意・合意した日）・
-// 直す（文・区分・合意）・却下／無効にする（理由）・短い箇条（結論のカード・質問のスレッド）。
-// 候補のまとまりは質問の案を選ぶまとまりと同じ形：チェック（既定はすべて）・「…」に直す・却下・主ボタン 1 つ
+// 直す（文・区分・合意）・却下／無効にする（理由）・別の論点へ移す（質問と同じ部品）・短い箇条（結論のカード・質問のスレッド）。
+// 候補のまとまりは質問の案を選ぶまとまりと同じ形：チェック（既定はすべて）・「…」に直す・却下・別の論点へ移す・主ボタン 1 つ
 // 「選んだ n 件を決まりにする」（承認のあと 5 秒「元に戻す」）。
 import { MoreHorizontal } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -11,7 +11,7 @@ import type { View, ViewFact } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { INTERNAL_ONLY } from '../knowledge';
 import { outsideParties } from '../parties';
-import { Menu, useRun, WriteField, WriteForm } from './parts';
+import { Menu, MoveForm, useRun, WriteField, WriteForm } from './parts';
 
 /** 決まりの添え書き（文の下の小さい 1 行）：区分・合意（社内だけ）・外部の番号・ID（行の終わり） */
 export function FactMeta({ fact }: { readonly fact: ViewFact }) {
@@ -270,9 +270,31 @@ export function FactReasonForm({
   );
 }
 
+/** 決まりを別の論点へ移す（`move_fact`。質問を移すのと同じ部品・同じ言葉。論点なしも選べる）。「…」から開く */
+export function FactMove({
+  fact,
+  view,
+  onDone,
+}: {
+  readonly fact: ViewFact;
+  readonly view: View;
+  readonly onDone: () => void;
+}) {
+  return (
+    <MoveForm
+      name={fact.id}
+      current={fact.issue}
+      view={view}
+      toOp={(issue) => ({ op: 'move_fact', facts: [fact.id], issue })}
+      onDone={onDone}
+      onCancel={onDone}
+    />
+  );
+}
+
 /**
  * 決まりの候補のまとまり：チェックした候補を決まりにする（`approve_facts`。選ばなかった候補は候補のまま残る）。
- * 承認のあと 5 秒「元に戻す」（`undo_facts`）。行の操作（直す・却下）は「…」に。直す・却下の欄を開いている間は、主ボタンを枠にする
+ * 承認のあと 5 秒「元に戻す」（`undo_facts`）。行の操作（直す・却下・別の論点へ移す）は「…」に。欄を開いている間は、主ボタンを枠にする
  */
 export function FactsChooser({
   facts,
@@ -287,7 +309,7 @@ export function FactsChooser({
   const store = useRontenStore();
   const { live, busy, run } = useRun();
   const [off, setOff] = useState<ReadonlySet<FactId>>(new Set());
-  const [open, setOpen] = useState<{ readonly id: FactId; readonly mode: 'edit' | 'reject' } | null>(null);
+  const [open, setOpen] = useState<{ readonly id: FactId; readonly mode: 'edit' | 'reject' | 'move' } | null>(null);
   const chosen = facts.filter((f) => !off.has(f.id)).map((f) => f.id);
   const toggle = (id: FactId) => {
     const next = new Set(off);
@@ -304,6 +326,8 @@ export function FactsChooser({
             <li key={f.id} className="draft-point">
               {open.mode === 'edit' ? (
                 <FactEdit fact={f} view={view} onDone={() => setOpen(null)} />
+              ) : open.mode === 'move' ? (
+                <FactMove fact={f} view={view} onDone={() => setOpen(null)} />
               ) : (
                 <FactReasonForm fact={f.id} op="reject_fact" onDone={() => setOpen(null)} />
               )}
@@ -333,6 +357,11 @@ export function FactsChooser({
                   choices={[
                     { key: 'edit', label: '直す', onSelect: () => setOpen({ id: f.id, mode: 'edit' }) },
                     { key: 'reject', label: '却下', onSelect: () => setOpen({ id: f.id, mode: 'reject' }) },
+                    {
+                      key: 'move',
+                      label: f.issue === null ? '論点へ移す' : '別の論点へ移す',
+                      onSelect: () => setOpen({ id: f.id, mode: 'move' }),
+                    },
                   ]}
                 />
               ) : null}

@@ -59,28 +59,70 @@ export const factsOf = (state: State, issue: string | null): Fact[] =>
     .filter((f) => f.issue === issue)
     .sort(byId);
 
-/** 論点の有効だった決まりのうち、別の論点（か論点なし）から出た有効な決まりに置き換えられたもの（ID の順） */
-export function replacedElsewhere(state: State, issue: string): { readonly fact: Fact; readonly by: Fact }[] {
-  const superseded = supersededIndex(state);
-  return factsOf(state, issue).flatMap((fact) => {
-    const by = fact.status === 'active' ? state.facts[superseded.get(fact.id) ?? ''] : undefined;
-    return by && by.issue !== issue ? [{ fact, by }] : [];
+/** 決まりがいた論点と、そこに入った時刻（作った・移した。古い順）。最後が今いる論点 */
+function staysOf(fact: Fact): { readonly issue: IssueId | null; readonly since: string }[] {
+  const since = [fact.created, ...fact.movedFrom.map((m) => m.at)];
+  return [...fact.movedFrom.map((m) => m.issue), fact.issue].map((issue, i) => ({ issue, since: since[i] ?? '' }));
+}
+
+/** 時刻 `at` に決まりがいた論点（作る前なら生まれた論点） */
+function issueAt(fact: Fact, at: string): IssueId | null {
+  const t = Date.parse(at);
+  const stays = staysOf(fact);
+  return (stays.findLast((s) => Date.parse(s.since) <= t) ?? stays[0])?.issue ?? fact.issue;
+}
+
+/**
+ * 論点で決まりに起きたことの時刻：その論点で作った・その論点へ移した・その論点からよそへ移した（取り下げた候補は数えない。
+ * AI が出し直すまで、分けていない）
+ */
+function factEventsIn(state: State, issue: string): number[] {
+  return Object.values(state.facts).flatMap((f) => {
+    if (f.status === 'withdrawn') return [];
+    const stays = staysOf(f);
+    return stays.flatMap((s, i) => {
+      if (s.issue !== issue) return [];
+      const left = stays[i + 1]?.since;
+      return left === undefined ? [Date.parse(s.since)] : [Date.parse(s.since), Date.parse(left)];
+    });
   });
 }
 
 /**
- * 確定した結論を、まだ決まりに分けていない：結論を確定した時刻から、その論点の決まり（候補・有効・却下・取り消しのどれでも）が 1 つも作られていない。
+ * 論点の有効だった決まりのうち、別の論点（か論点なし）にいた有効な決まりに置き換えられたもの（ID の順）。byIssue は、そのとき置き換えた
+ * 決まりがいた論点。どちらがどの論点にいたかは、置き換えた決まりを承認した時刻で見る（あとで移しても、見直しは起きない・消えない）
+ */
+export function replacedElsewhere(
+  state: State,
+  issue: string,
+): { readonly fact: Fact; readonly by: Fact; readonly byIssue: IssueId | null }[] {
+  const superseded = supersededIndex(state);
+  return Object.values(state.facts)
+    .sort(byId)
+    .flatMap((fact) => {
+      const by = fact.status === 'active' ? state.facts[superseded.get(fact.id) ?? ''] : undefined;
+      if (!by) return [];
+      const at = by.decidedAt ?? by.updated;
+      const byIssue = issueAt(by, at);
+      return issueAt(fact, at) === issue && byIssue !== issue ? [{ fact, by, byIssue }] : [];
+    });
+}
+
+/**
+ * 確定した結論を、まだ決まりに分けていない：結論を確定した時刻から、その論点で決まりに何も起きていない
+ * （候補・有効・却下・取り消しのどれでも、作った・移してきた・よそへ移したものが無い。AI が取り下げた候補は数えない）。
  * 人が候補を全部却下したら、この結論から決まりは要らないとみなす（AI の番に戻さない。出し直してほしければ人が AI に頼む）。
- * 確定し直す（見直し・直して確定）と、また分ける（置き換える決まりの候補を出す）。ただし、この論点の最後の決まりのあとに
+ * 確定のあとに決まりを別の論点へ移した（論点を分けた）なら、分け直しは求めない（移した決まりを出し直させない）。
+ * 確定し直す（見直し・直して確定）と、また分ける（置き換える決まりの候補を出す）。ただし、この論点で最後に決まりに何か起きたあとに
  * 別の論点の決まりがこの論点の決まりを置き換えた（その見直しで確定し直した）なら、もう分けてある（置き換えた先が決まり）
  */
 export function needsFacts(state: State, issue: Issue): boolean {
   const c = issue.conclusion;
   if (c?.state !== 'approved' || c.decidedAt === null) return false;
   const at = Date.parse(c.decidedAt);
-  const facts = factsOf(state, issue.id);
-  if (facts.some((f) => Date.parse(f.created) >= at)) return false;
-  const last = Math.max(...facts.map((f) => Date.parse(f.created)));
+  const events = factEventsIn(state, issue.id);
+  if (events.some((t) => t >= at)) return false;
+  const last = Math.max(...events);
   return !replacedElsewhere(state, issue.id).some(({ by }) => by.decidedAt !== null && Date.parse(by.decidedAt) > last);
 }
 

@@ -1,7 +1,7 @@
 // 画面に渡す形（View）。閉じた論点は含めない（保留は含める）。
 // 段階・だれの番・次の一手・機械の札は progress.ts、送る状態は sending.ts の規則を当てる。関連・あなたの番・タグの件数もここで集める。
 
-import { answerIndex, isWithdrawnAnswer, unexplored } from './answers';
+import { answerIndex, isWithdrawnAnswer, liveItems, unexplored } from './answers';
 import { inboxChanges, inboxIssues } from './apply';
 import { buildExport } from './export';
 import { viewFacts } from './facts';
@@ -52,7 +52,7 @@ function toViewItem(
   autoFlags: ViewItem['autoFlags'],
   related: RelatedFacts,
 ): ViewItem {
-  const { created: _created, ...rest } = item;
+  const { created: _created, withdrawn: _withdrawn, ...rest } = item;
   return {
     ...rest,
     autoFlags,
@@ -104,7 +104,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
   const answersByItem = answerIndex(state);
   // 論点 → 確認事項とその回答（ID の順。null は未分類）
   const partsByIssue = new Map<string | null, { item: Item; answers: Answer[] }[]>();
-  for (const item of Object.values(state.items).sort(byId)) {
+  for (const item of liveItems(state).sort(byId)) {
     const list = partsByIssue.get(item.issue) ?? [];
     list.push({ item, answers: answersByItem.get(item.id) ?? [] });
     partsByIssue.set(item.issue, list);
@@ -122,7 +122,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .filter((issue) => issue.status !== 'closed')
     .sort(byId)
     .map((issue) => {
-      const { created: _created, flags: _flags, links: _links, conflict, ...rest } = issue;
+      const { created: _created, flags: _flags, links: _links, conflict, withdrawn: _withdrawn, ...rest } = issue;
       const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
       const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now);

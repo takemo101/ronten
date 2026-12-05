@@ -902,6 +902,70 @@ export function useRun() {
   return { live, busy: busy || offline, run };
 }
 
+/**
+ * 別の論点へ移す（質問・決まりで同じ部品）：移す先を選ぶ欄（いる論点のほか、論点にいるなら「どの論点にも入れない」も）と「移す」。
+ * `toOp` は選んだ先（null は論点なし）で送る op。移せたら `onDone`。`onCancel` があるのは「…」から開いた欄（「閉じる」がある）
+ */
+export function MoveForm({
+  name,
+  current,
+  view,
+  toOp,
+  onDone,
+  onCancel,
+}: {
+  /** 移すもの（「K-0001」「D-0001」。読み上げの名前に使う） */
+  readonly name: string;
+  /** いる論点（null は論点なし・未分類） */
+  readonly current: string | null;
+  readonly view: View;
+  readonly toOp: (issue: ViewIssue['id'] | null) => HumanOp;
+  readonly onDone?: () => void;
+  readonly onCancel?: () => void;
+}) {
+  const { busy, run } = useRun();
+  const [target, setTarget] = useState('');
+  const others = view.issues.filter((i) => i.id !== current);
+  return (
+    <form
+      className="move-form"
+      aria-label={`${name} を移す`}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!target) return;
+        // 選ぶ欄の値（文字）から、移す先の論点を引く
+        const to = target === 'none' ? null : view.issues.find((i) => i.id === target)?.id;
+        if (to === undefined) return;
+        if (await run(toOp(to))) {
+          setTarget('');
+          onDone?.();
+        }
+      }}
+    >
+      <label className="pick">
+        <span className="pick-label">{current === null ? '論点へ移す' : '別の論点へ移す'}</span>
+        <select aria-label={`${name} を移す先`} value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">選ぶ…</option>
+          {current !== null ? <option value="none">どの論点にも入れない</option> : null}
+          {others.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.title}（{i.id}）
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="btn second compact" disabled={!target || busy} aria-busy={busy}>
+        移す
+      </button>
+      {onCancel ? (
+        <button type="button" className="btn quiet compact" onClick={onCancel}>
+          閉じる
+        </button>
+      ) : null}
+    </form>
+  );
+}
+
 /** 付いている絞り込みの条件 1 つ（× で外す） */
 export interface Condition {
   readonly key: string;

@@ -71,9 +71,9 @@ function reviewReasonsOf(state: State, issue: Issue, parts: Parts): string[] {
   const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
   if (newAnswers.length) reasons.push(`確定のあとに回答が入った（${newAnswers.join('・')}）`);
   // 確定のあとに、この論点の決まりを別の論点の決まりが置き換えた（承認した）：結論が古い。確定し直せば外れる
-  for (const { fact, by } of replacedElsewhere(state, issue.id))
+  for (const { fact, by, byIssue } of replacedElsewhere(state, issue.id))
     if (by.decidedAt !== null && isAfter(by.decidedAt, decidedAt))
-      reasons.push(`${fact.id} を ${by.id}（${by.issue ?? '論点なし'}）で置き換えた`);
+      reasons.push(`${fact.id} を ${by.id}（${byIssue ?? '論点なし'}）で置き換えた`);
   for (const id of c.premises) {
     const premise = liveIssue(state, id)?.conclusion;
     if (premise?.state !== 'approved' || premise.decidedAt === null)

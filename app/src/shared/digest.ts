@@ -1,6 +1,6 @@
 // AI が読む要約（Markdown）。順は docs/design.md「digest」の 9 節どおり（節ごとに 1 つの関数）。
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
-import { answerIndex, itemsOf, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
+import { answerIndex, itemsOf, liveItems, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
 import { nearFacts, writtenFacts, writtenReplies } from './conflicts';
 import { needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
@@ -378,7 +378,7 @@ function withdrawnLines(state: State): string[] {
       const cites = (evidence: readonly Evidence[]): boolean =>
         withdrawnRepliesIn(state, evidence).some((w) => w.id === t.id);
       const born = [
-        ...Object.values(state.items)
+        ...liveItems(state)
           .filter((i) => i.from !== null && from.has(i.from) && !i.hidden && i.status !== 'dropped')
           .map((i) => `${i.id}「${clip(i.text, 40)}」`),
         ...Object.values(state.issues)

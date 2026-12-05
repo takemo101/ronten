@@ -52,7 +52,7 @@ export function countTags(state: State): TagCount[] {
   for (const issue of Object.values(state.issues).sort(byId))
     if (issue.status !== 'closed') for (const t of issue.tags) add(t, 'issues');
   for (const item of Object.values(state.items).sort(byId))
-    if (item.issue === null || state.issues[item.issue]?.status !== 'closed')
+    if (item.withdrawn === null && (item.issue === null || state.issues[item.issue]?.status !== 'closed'))
       for (const t of item.tags) add(t, 'items');
   return [...counts.entries()]
     .sort(([ka, a], [kb, b]) => b.issues + b.items - (a.issues + a.items) || (ka < kb ? -1 : ka > kb ? 1 : 0))

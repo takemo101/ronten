@@ -105,6 +105,7 @@ export function fakeServer(initial: View): FakeServer {
                   agreedWith: op.agreedWith ?? null,
                   agreedAt: op.agreedAt ?? null,
                   issue: null,
+                  movedFrom: [],
                   tags: [],
                   evidence: [],
                   supersedes: [],

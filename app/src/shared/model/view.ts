@@ -27,7 +27,7 @@ export interface ViewAnswer extends Answer {
   readonly withdrawn: boolean;
 }
 
-export interface ViewItem extends Omit<Item, 'created'> {
+export interface ViewItem extends Omit<Item, 'created' | 'withdrawn'> {
   readonly autoFlags: readonly ViewFlag[];
   /** この確認事項の回答（古い順。取り消した返事の回答も印つきで入る） */
   readonly answers: readonly ViewAnswer[];
@@ -74,7 +74,7 @@ export interface ViewLink {
   readonly note: string;
 }
 
-export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflict'> {
+export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflict' | 'withdrawn'> {
   readonly flags: readonly ViewFlag[];
   readonly autoFlags: readonly ViewFlag[];
   readonly items: readonly ViewItem[];

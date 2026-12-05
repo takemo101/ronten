@@ -94,6 +94,11 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   }),
   z.object({ op: z.literal('unflag'), issue: issueIdSchema, type: z.enum(AI_FLAGS) }),
   z.object({ op: z.literal('decide'), issue: issueRef, text, evidence: z.array(evidenceInputSchema).min(1) }),
+  /**
+   * わかっていることを別の論点へ移す（論点を分けたとき。出し直さない）。わかっていることには ID が無いので、from の論点の中で
+   * 文（text）が完全に一致する 1 件を、根拠と足した時刻ごと移す。0 件・2 件以上なら失敗
+   */
+  z.object({ op: z.literal('move_decided'), from: issueIdSchema, to: issueRef, text }),
   z.object({ op: z.literal('draft'), item: itemRef, text }),
   /** 利用者が会話に貼った、相手の道具の文（Backlog・メールなど）を原文のまま残す。`intake:@ref` で同じ列から引用できる */
   z.object({ op: z.literal('add_intake'), ref: ref.optional(), label: z.string().default(''), text }),
@@ -176,6 +181,34 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     with: z.object({ answer: answerRef.optional(), fact: factRef.optional() }).optional(),
     evidence: z.array(evidenceInputSchema).min(1),
     tags: tagList.optional(),
+  }),
+  /**
+   * 決まり（候補・有効・置き換え済み）を別の論点へ移す（論点を分けたとき。出し直さない）。issue の null は論点なし。
+   * 区分・合意・根拠・状態・supersedes は変えない
+   */
+  z.object({ op: z.literal('move_fact'), facts: z.array(factRef).min(1), issue: issueRef.nullable() }),
+  /**
+   * 自分の出した候補を、人の承認の前に取り下げる（重複・出し直し・誤り）。reason は必須（人が変化の記録で読む）。
+   * 人が却下した候補・有効な決まりは取り下げない。消さずに印を付け、番号は再利用しない
+   */
+  z.object({ op: z.literal('withdraw_fact'), facts: z.array(factRef).min(1), reason: text }),
+  /**
+   * 自分の足した確認事項を、人が手を付ける前に取り下げる（重複・誤り）。reason は必須。まだ送っていない・回答が無い・質問の案を人が
+   * 承認も直しもしていない・相手に出す文に入っていない・人が削除していない・未決（open）の、AI が足した（extracted）ものだけ
+   */
+  z.object({ op: z.literal('withdraw_item'), items: z.array(itemRef).min(1), reason: text }),
+  /** 自分の書いたわかっていることを取り下げる（文が完全に一致する 1 件。move_decided と同じ指し方）。reason は必須 */
+  z.object({ op: z.literal('withdraw_decided'), issue: issueRef, text, reason: text }),
+  /**
+   * 自分の付けた関連（link）を外す。reason は必須。同じ向きに種類が 2 つ以上あれば type で選ぶ。
+   * 食い違いの論点が立てた関連（raise_conflict の「食い違い」）は外さない
+   */
+  z.object({
+    op: z.literal('unlink'),
+    issue: issueRef,
+    to: issueRef,
+    type: z.enum(LINK_TYPES).optional(),
+    reason: text,
   }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
@@ -301,6 +334,8 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('reject_fact'), fact: factIdSchema, reason: z.string().optional() }),
   /** 有効な決まりを取り消す（間違っていた） */
   z.object({ op: z.literal('retire_fact'), fact: factIdSchema, reason: z.string().optional() }),
+  /** 決まり（候補・有効・置き換え済み）を別の論点へ移す。issue の null は論点なし */
+  z.object({ op: z.literal('move_fact'), facts: z.array(factIdSchema).min(1), issue: issueIdSchema.nullable() }),
   /**
    * 決まりを書く（画面の「決まりを書く」）：人が書いた決まりは、そのまま有効（候補にしない）。論点なし。
    * source は出どころ（「12/02 の会議で口頭」など。必須）。出どころと文を取り込み（`T-…`）に残し、その全文を根拠にする。

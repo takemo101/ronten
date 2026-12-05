@@ -2400,6 +2400,7 @@
       "agreedWith": "発注元",
       "agreedAt": null,
       "issue": "I-004",
+      "movedFrom": [],
       "tags": [
         "法令:電子帳簿保存法"
       ],
@@ -2435,6 +2436,7 @@
       "agreedWith": null,
       "agreedAt": null,
       "issue": null,
+      "movedFrom": [],
       "tags": [
         "交通費"
       ],
@@ -2470,6 +2472,7 @@
       "agreedWith": "発注元",
       "agreedAt": "2026-11-20",
       "issue": "I-006",
+      "movedFrom": [],
       "tags": [
         "金額"
       ],
@@ -2505,6 +2508,7 @@
       "agreedWith": "発注元",
       "agreedAt": "2026-11-28",
       "issue": "I-006",
+      "movedFrom": [],
       "tags": [
         "金額"
       ],
@@ -2542,6 +2546,7 @@
       "agreedWith": null,
       "agreedAt": null,
       "issue": null,
+      "movedFrom": [],
       "tags": [
         "振込"
       ],
@@ -2577,6 +2582,7 @@
       "agreedWith": null,
       "agreedAt": null,
       "issue": "I-004",
+      "movedFrom": [],
       "tags": [],
       "evidence": [
         {

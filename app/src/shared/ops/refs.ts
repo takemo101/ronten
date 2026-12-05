@@ -35,11 +35,13 @@ export function findIssue(
   return ok(issue);
 }
 
+/** 確認事項を引く。AI が取り下げた確認事項は引けない（記録だけが残る） */
 export function findItem(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Item, string> {
   const real = realId(id, refs, ITEM_ID, '確認事項');
   if (!real.ok) return real;
   const item = s.items[real.value];
-  return item ? ok(item) : fail(`確認事項 ${real.value} がありません`);
+  if (!item) return fail(`確認事項 ${real.value} がありません`);
+  return item.withdrawn === null ? ok(item) : fail(`確認事項 ${item.id} は AI が取り下げました（引けない）`);
 }
 
 /** 回答を引く（AI の op：深掘り・派生元）。人が取り消した返事の回答は引けない */

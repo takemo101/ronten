@@ -14,6 +14,7 @@ import {
   countSources,
   isFactsFormat,
   isPending,
+  liveItems,
   PHASES,
   partyNormalizer,
   type Result,
@@ -165,7 +166,7 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
   if (!data.ok) return failure(data.errors);
   const { config, state } = data.value;
   const view = buildView(state, config, { mode: 'static', now: ctx.clock.now() });
-  const items = Object.values(state.items);
+  const items = liveItems(state);
   const server = await runningServer(root);
   const byPhase = Object.fromEntries(PHASES.map((p) => [p, view.issues.filter((i) => i.phase === p).length]));
   const byTurn = Object.fromEntries(TURNS.map((t) => [t, view.issues.filter((i) => i.turn === t).length]));

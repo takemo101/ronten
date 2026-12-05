@@ -64,11 +64,14 @@ export const FLAG_LABELS: Readonly<Record<FlagType, string>> = {
 export const RULE_STATUSES = ['proposed', 'active', 'rejected', 'retired'] as const;
 export type RuleStatus = (typeof RULE_STATUSES)[number];
 
-/** 決まりの状態（保存する）。proposed：AI の候補。active：人が承認した。rejected：候補を却下。retired：有効だったものを取り消した */
-export const FACT_STATUSES = ['proposed', 'active', 'rejected', 'retired'] as const;
+/**
+ * 決まりの状態（保存する）。proposed：AI の候補。active：人が承認した。rejected：候補を人が却下。retired：有効だったものを取り消した。
+ * withdrawn：承認の前に、AI が自分の候補を取り下げた（重複・出し直し・誤り。理由つき）
+ */
+export const FACT_STATUSES = ['proposed', 'active', 'rejected', 'retired', 'withdrawn'] as const;
 export type FactStatus = (typeof FACT_STATUSES)[number];
 /** 画面・書き出しの決まりの状態：保存する状態に、置き換え済み（ほかの有効な決まりの supersedes に入っている。導く）を足す */
-export const FACT_STATES = ['proposed', 'active', 'superseded', 'rejected', 'retired'] as const;
+export const FACT_STATES = ['proposed', 'active', 'superseded', 'rejected', 'retired', 'withdrawn'] as const;
 export type FactState = (typeof FACT_STATES)[number];
 
 export type Actor = 'ai' | 'human';

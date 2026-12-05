@@ -352,13 +352,15 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
     if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} の論点 ${r.issue} がありません`);
     if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} の質問 ${r.item} がありません`);
   }
-  // 決まり：論点（閉じていない）・置き換える決まりがある。区分が設定に無いのは注意だけ（設定はあとで変えられる）
+  // 決まり：論点（閉じていない）・移した記録の論点・置き換える決まりがある。区分が設定に無いのは注意だけ（設定はあとで変えられる）
   for (const f of Object.values(state.facts)) {
     if (f.issue !== null) {
       const issue = state.issues[f.issue];
       if (!issue) errors.push(`${f.id} の論点 ${f.issue} がありません`);
       else if (issue.status === 'closed') errors.push(`${f.id} が閉じた論点 ${f.issue} に残っています`);
     }
+    for (const m of f.movedFrom)
+      if (m.issue !== null && !state.issues[m.issue]) errors.push(`${f.id} を移す前の論点 ${m.issue} がありません`);
     for (const id of f.supersedes)
       if (id === f.id || !state.facts[id]) errors.push(`${f.id} が置き換える決まり ${id} がありません`);
     checkEvidence(f.id, f.evidence);

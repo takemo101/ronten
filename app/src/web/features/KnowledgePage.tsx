@@ -27,7 +27,7 @@ import {
 import type { KnowledgeView } from '../layout';
 import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
-import { FactEdit, FactLine, FactReasonForm, FactsChooser, FactWrite, ReviewMark } from './Facts';
+import { FactEdit, FactLine, FactMove, FactReasonForm, FactsChooser, FactWrite, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
 import { AiText, type Condition, Conditions, Dialog, EvidenceFold, Menu, useCopy } from './parts';
 
@@ -379,12 +379,15 @@ function SettledEntry({
   );
 }
 
-/** 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る ›）。有効な行の「…」に 直す・無効にする。`lit` は今書いた行（そこへ移って光らせる） */
+/**
+ * 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る ›）。有効な行の「…」に 直す・無効にする・別の論点へ移す、
+ * 置き換え済みの行の「…」に 別の論点へ移す。`lit` は今書いた行（そこへ移って光らせる）
+ */
 function FactRow({ fact, view, lit }: { readonly fact: ViewFact; readonly view: View; readonly lit: boolean }) {
   const store = useRontenStore();
   const live = useLive();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'none' | 'edit' | 'retire'>('none');
+  const [mode, setMode] = useState<'none' | 'edit' | 'retire' | 'move'>('none');
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (lit) ref.current?.scrollIntoView({ block: 'center' });
@@ -405,20 +408,30 @@ function FactRow({ fact, view, lit }: { readonly fact: ViewFact; readonly view: 
           <FactLine fact={fact} />
         </button>
         <ReviewMark fact={fact} />
-        {live && fact.state === 'active' ? (
+        {live && (fact.state === 'active' || fact.state === 'superseded') ? (
           <Menu
             label={`${fact.id} の操作`}
             className="icon-btn"
             button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
             choices={[
-              { key: 'edit', label: '直す', onSelect: () => setMode('edit') },
-              { key: 'retire', label: '無効にする', onSelect: () => setMode('retire') },
+              ...(fact.state === 'active'
+                ? [
+                    { key: 'edit', label: '直す', onSelect: () => setMode('edit') },
+                    { key: 'retire', label: '無効にする', onSelect: () => setMode('retire') },
+                  ]
+                : []),
+              {
+                key: 'move',
+                label: fact.issue === null ? '論点へ移す' : '別の論点へ移す',
+                onSelect: () => setMode('move'),
+              },
             ]}
           />
         ) : null}
       </div>
       {mode === 'edit' ? <FactEdit fact={fact} view={view} onDone={() => setMode('none')} /> : null}
       {mode === 'retire' ? <FactReasonForm fact={fact.id} op="retire_fact" onDone={() => setMode('none')} /> : null}
+      {mode === 'move' ? <FactMove fact={fact} view={view} onDone={() => setMode('none')} /> : null}
       {open ? (
         <div className="fact-open">
           <EvidenceFold evidence={fact.evidence} />

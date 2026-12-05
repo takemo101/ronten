@@ -31,11 +31,14 @@ export type AiSteps = {
   readonly [K in AiOp['op']]: (run: AiRun, op: Extract<AiOp, { op: K }>) => Step;
 };
 
-/** 人の op 1 種類の扱い：適用・変更の文（適用したあとの状態で作る）・経緯を書く論点 */
+/**
+ * 人の op 1 種類の扱い：適用・変更の文（適用したあとの状態で作る）・経緯を書く論点（null は書かない。移すときは移す前と先の両方）。
+ * `at` は適用した時刻
+ */
 export interface HumanStep<O extends HumanOp> {
   readonly apply: (run: HumanRun, op: O) => Result<null, string>;
   readonly describe: (state: State, op: O, at: string) => string;
-  readonly issue: (state: State, op: O) => string | null;
+  readonly issue: (state: State, op: O, at: string) => string | null | readonly (string | null)[];
 }
 
 export type HumanSteps = {

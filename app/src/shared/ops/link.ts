@@ -1,11 +1,11 @@
-// 関連の op：AI が付け（同じ向き・種類なら理由を直す）、人が外す。
-import { issueLabel, LINK_LABELS } from '../labels';
+// 関連の op：AI が付け（同じ向き・種類なら理由を直す）、自分の付けたものを理由つきで外す（記録は残す）。人も外せる（記録は残さない）。
+import { clip, issueLabel, LINK_LABELS } from '../labels';
 import { fail, ok } from '../result';
 import { issueText, quoted } from './changes';
 import { findIssue } from './refs';
 import { type AiSteps, type HumanSteps, touch } from './run';
 
-export const linkAiSteps: Pick<AiSteps, 'link'> = {
+export const linkAiSteps: Pick<AiSteps, 'link' | 'unlink'> = {
   link: (run, op) => {
     const from = findIssue(run.s, op.issue, true, run.refs);
     if (!from.ok) return from;
@@ -17,6 +17,31 @@ export const linkAiSteps: Pick<AiSteps, 'link'> = {
     else from.value.links.push({ to: to.value.id, type: op.type, note: op.note });
     const change = `${issueLabel(from.value)} → ${issueLabel(to.value)}に${LINK_LABELS[op.type]}を${same ? '付け直した' : '付けた'}：${quoted(op.note, 40)}`;
     touch(run, from.value, change);
+    touch(run, to.value, change);
+    return ok([change]);
+  },
+
+  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いの論点が立てた「食い違い」の関連は外さない
+  unlink: (run, op) => {
+    const from = findIssue(run.s, op.issue, true, run.refs);
+    if (!from.ok) return from;
+    const to = findIssue(run.s, op.to, false, run.refs);
+    if (!to.ok) return to;
+    const issue = from.value;
+    const hits = issue.links.filter((l) => l.to === to.value.id && (op.type === undefined || l.type === op.type));
+    const [link] = hits;
+    if (link === undefined)
+      return fail(`${issue.id} から ${to.value.id} への${op.type ? LINK_LABELS[op.type] : '関連'}はありません`);
+    if (hits.length > 1)
+      return fail(
+        `${issue.id} から ${to.value.id} への関連が ${hits.length} つあります（type で選ぶ：${hits.map((l) => l.type).join('・')}）`,
+      );
+    if (issue.conflict !== null && link.type === 'conflicts')
+      return fail(`${issue.id} の「${LINK_LABELS.conflicts}」は食い違いの論点が立てた関連です（外さない）`);
+    issue.links = issue.links.filter((l) => l !== link);
+    issue.withdrawn.links.push({ ...link, withdrawn: { at: run.ctx.now, reason: op.reason } });
+    const change = `AI が${issueLabel(issue)} → ${issueLabel(to.value)}の${LINK_LABELS[link.type]}を外した：${clip(op.reason, 80)}`;
+    touch(run, issue, change);
     touch(run, to.value, change);
     return ok([change]);
   },
