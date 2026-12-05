@@ -86,6 +86,7 @@
 
 @keyframes appear { from { opacity: 0; transform: translateY(4px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes lit { from { background: var(--accent-soft); } }
 
 @layer base {
   html, body { height: 100%; overflow: hidden; }
@@ -509,6 +510,7 @@
   .pick { display: inline-grid; gap: 0; flex: 1 1 160px; min-width: 0; max-width: 320px; }
   .pick-label { font-size: var(--fs-cap); line-height: 1.5; color: var(--ink-2); }
   .pick select { width: 100%; }
+  .pick input { width: 100%; min-height: 36px; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
 
   /* AI に頼む：ルームの右に常設（1100px 以上）。それより狭い幅・ほかのページでは、開いたときだけのシート */
   /* 背景・線・幅は、ルームの右に常設のときも、開いたシートのときも同じ（対象を全体に替えても色が変わらない） */
@@ -634,7 +636,9 @@
   /* 頭：題の行の右端に「一覧｜図」（一覧でも図でも同じ場所・同じ大きさ）。説明は両方で同じ文 */
   .knowledge-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
   .knowledge-head > .knowledge-lead { grid-column: 1 / -1; }
-  /* 題と、横の「現状のまとめ」（文字の小さなボタン。狭い幅では題の下へ折り返す。「一覧｜図」は右のまま） */
+  /* 「決まりを書く」の欄：題の下・一覧の上に、頭の幅いっぱい（狭い幅でも同じ） */
+  .knowledge-head > .sub-form { grid-column: 1 / -1; margin-top: var(--s-2); }
+  /* 題と、横の「現状のまとめ」「決まりを書く」（文字の小さなボタン。狭い幅では題の下へ折り返す。「一覧｜図」は右のまま） */
   .knowledge-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-width: 0; }
   .knowledge-title > .copy-manual { flex-basis: 100%; }
   .btn.quiet.report-btn { text-decoration: none; }
@@ -650,6 +654,8 @@
   .settled-gist { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.65; }
   .fact-rows { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
   .fact-row { border-bottom: 1px solid var(--line); }
+  /* 今書いた決まり：短く光らせる */
+  .fact-row[data-lit] { animation: lit 2s var(--ease); }
   .fact-row > .sub-form { margin: 0 0 var(--s-3); }
   .fact-line { display: flex; align-items: flex-start; gap: var(--s-1); }
   .fact-toggle { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; padding: var(--s-2) var(--s-1); border: 0; border-radius: var(--r-s); background: none; color: var(--ink); font-size: var(--fs-body); line-height: 1.65; text-align: left; }

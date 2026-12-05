@@ -87,6 +87,10 @@ export function needsFacts(state: State, issue: Issue): boolean {
 /** 合意の表示（null は社内だけ） */
 export const agreedLabel = (fact: Pick<Fact, 'agreedWith'>): string => fact.agreedWith ?? '社内だけ';
 
+/** 人が書いた決まり（`add_fact`）の取り込みの文：出どころと決まりの文を、書いたとおりに（その全文が決まりの根拠） */
+export const writtenFactSource = (op: { readonly text: string; readonly source: string }): string =>
+  `出どころ：${op.source}\n${op.text}`;
+
 // ---------- 書き出し（facts コマンド） ----------
 
 export const FACTS_FORMATS = ['md', 'csv', 'brief'] as const;

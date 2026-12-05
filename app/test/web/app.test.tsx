@@ -1949,11 +1949,60 @@ describe('決まったこと', () => {
     expect(screen.getByRole('button', { name: 'コピーしました' })).toBeVisible();
   });
 
-  it('static では「現状のまとめ」を出さない', async () => {
+  it('static では「現状のまとめ」「決まりを書く」を出さない', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await openKnowledge(user);
     expect(screen.queryByRole('button', { name: '現状のまとめ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '決まりを書く' })).toBeNull();
+  });
+
+  it('頭の「決まりを書く」：題の下に欄。文と出どころが要る。書くと add_fact、欄を閉じて書いた行へ移り光らせる', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openKnowledge(user);
+    await user.click(screen.getByRole('button', { name: '決まりを書く' }));
+    const form = screen.getByRole('form', { name: '決まりを書く' });
+    const submit = within(form).getByRole('button', { name: '決まりを書く' });
+    // 確認先が 3 つなので、合意の相手の既定は社内だけ。区分の既定は先頭
+    expect(within(form).getByRole('combobox', { name: '合意の相手' })).toHaveValue('');
+    expect(within(form).getByRole('combobox', { name: '区分' })).toHaveValue('確定');
+    await user.type(within(form).getByRole('textbox', { name: '決まり' }), '出張の日当は 1 日 3,000 円とする。');
+    expect(submit).toBeDisabled();
+    await user.type(within(form).getByRole('textbox', { name: '出どころ' }), '12/02 の会議で口頭');
+    await user.selectOptions(within(form).getByRole('combobox', { name: '合意の相手' }), '発注元');
+    fireEvent.change(within(form).getByLabelText('合意した日'), { target: { value: '2026-12-02' } });
+    await user.click(submit);
+    expect(server.ops).toEqual([
+      {
+        op: 'add_fact',
+        text: '出張の日当は 1 日 3,000 円とする。',
+        source: '12/02 の会議で口頭',
+        kind: '確定',
+        agreedWith: '発注元',
+        agreedAt: '2026-12-02',
+      },
+    ]);
+    expect(screen.queryByRole('form', { name: '決まりを書く' })).toBeNull();
+    const row = factRow('D-0007');
+    expect(row).toHaveAttribute('data-lit');
+    expect(row.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('「決まりを書く」の欄は Esc・閉じるで閉じ、何も送らない', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openKnowledge(user);
+    await user.click(screen.getByRole('button', { name: '決まりを書く' }));
+    await user.type(screen.getByRole('textbox', { name: '決まり' }), '書きかけ');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: '決まりを書く' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '決まりを書く' }));
+    await user.click(
+      within(screen.getByRole('form', { name: '決まりを書く' })).getByRole('button', { name: '閉じる' }),
+    );
+    expect(screen.queryByRole('form', { name: '決まりを書く' })).toBeNull();
+    expect(server.ops).toEqual([]);
   });
 
   it('論点ごとに、題・結論の要点 1 行・決まりの行（文の下に区分・合意・外部の番号・ID）。決まりがまだの確定した論点は結論。最後に論点なし', async () => {

@@ -102,6 +102,26 @@ describe('propose_fact（AI は候補を出すだけ）', () => {
     expect(s.facts['D-0003']).toMatchObject({ agreedWith: null, kind: '進める前提' });
   });
 
+  test('issue を省くと論点なし：会話で言われた決まりを、同じ列の取り込みを根拠に候補にする', () => {
+    const s = ai(settled(), [
+      {
+        op: 'add_intake',
+        ref: 't',
+        label: '利用者の話（12/02 の定例で口頭）',
+        text: '解約は 30 日前までに書面で、に決まった',
+      },
+      {
+        op: 'propose_fact',
+        text: '解約は 30 日前までに書面で申し出る',
+        agreedWith: '発注元',
+        agreedAt: '2026-12-02',
+        evidence: [{ path: 'intake:@t', quote: '解約は 30 日前までに書面で' }],
+      },
+    ]);
+    expect(s.facts['D-0001']).toMatchObject({ issue: null, status: 'proposed', agreedWith: '発注元' });
+    expect(s.facts['D-0001']?.evidence[0]).toMatchObject({ path: 'intake:T-0002', verified: true });
+  });
+
   test('知らない区分・知らない相手・照合できない引用・閉じた論点は失敗し、状態を変えない', () => {
     const before = settled();
     const snapshot = structuredClone(before);
@@ -144,6 +164,61 @@ describe('propose_fact（AI は候補を出すだけ）', () => {
       ['D-0001', 'active'],
       ['D-0002', 'retired'],
     ]);
+  });
+});
+
+describe('add_fact（人が決まりを書く）', () => {
+  const written = {
+    op: 'add_fact',
+    text: '解約は 30 日前までに書面で申し出る',
+    source: '12/02 の会議で口頭',
+    agreedWith: '先方',
+    agreedAt: '2026-12-02',
+  };
+
+  test('そのまま有効な決まりになり、出どころと文を書いたとおりに残した取り込みを根拠にする。論点なし', () => {
+    const s = person(settled(), written);
+    expect(s.facts['D-0001']).toMatchObject({
+      text: '解約は 30 日前までに書面で申し出る',
+      kind: '確定',
+      agreedWith: '発注元',
+      agreedAt: '2026-12-02',
+      issue: null,
+      status: 'active',
+      by: 'human',
+      decidedAt: NOW,
+      supersedes: [],
+    });
+    const intake = s.intakes['T-0002'];
+    expect(intake?.text).toBe('出どころ：12/02 の会議で口頭\n解約は 30 日前までに書面で申し出る');
+    expect(intake?.read).toBe(true);
+    expect(s.facts['D-0001']?.evidence).toEqual([
+      expect.objectContaining({ path: 'intake:T-0002', quote: intake?.text, verified: true }),
+    ]);
+    expect(viewFacts(s).find((f) => f.id === 'D-0001')?.state).toBe('active');
+    // 受信箱（往復の記録）の文
+    expect(s.inbox.at(-1)?.change).toBe(
+      '人が決まり D-0001 を書いた：「解約は 30 日前までに書面で申し出る」（出どころ：12/02 の会議で口頭）',
+    );
+    // 取り消しは今の「無効にする」
+    expect(person(s, { op: 'retire_fact', fact: 'D-0001' }).facts['D-0001']?.status).toBe('retired');
+  });
+
+  test('合意の相手を省くと社内だけ、区分を省くと先頭。知らない区分・相手は失敗し、何も書かない', () => {
+    const s = person(settled(), { op: 'add_fact', text: '振込手数料は当社が持つ', source: 'メールで合意' });
+    expect(s.facts['D-0001']).toMatchObject({ agreedWith: null, kind: '確定', agreedAt: null });
+    const before = settled();
+    const snapshot = structuredClone(before);
+    expect(errorsOf(tryHuman(before, { ...written, kind: '未定' }))).toContain('factKinds');
+    expect(tryHuman(before, { ...written, agreedWith: '知らない会社' }).ok).toBe(false);
+    expect(before).toEqual(snapshot);
+  });
+
+  test('出どころ・文が空なら受け取らない。AI の op としては使えない（人だけ）', () => {
+    expect(humanOpSchema.safeParse({ ...written, source: '  ' }).success).toBe(false);
+    expect(humanOpSchema.safeParse({ ...written, text: '' }).success).toBe(false);
+    expect(humanOpSchema.safeParse({ op: 'add_fact', text: '決まり' }).success).toBe(false);
+    expect(applyInputSchema.safeParse({ ops: [written] }).success).toBe(false);
   });
 });
 

@@ -1,11 +1,13 @@
 // 決まりの op：AI は候補を出すだけ（propose_fact）。人が承認すると有効になり、直す・却下・取り消し・承認を元に戻すのも人。
+// 人が画面で書いた決まり（add_fact）は、そのまま有効（出どころと文を取り込みに残し、その全文を根拠にする）。
 
-import { factStateOf, supersededIndex } from '../facts';
+import { factStateOf, supersededIndex, writtenFactSource } from '../facts';
 import { factId } from '../ids';
 import { clip, FACT_STATE_LABELS, issueLabel } from '../labels';
 import type { Evidence, Fact, FactStatus, HumanOp, State } from '../model';
 import { fail, ok, type Result } from '../result';
-import { parseVirtualPath } from '../virtual';
+import { intakePath, parseVirtualPath, wholeTextEvidence } from '../virtual';
+import { addIntake } from './answer';
 import { quoted } from './changes';
 import type { HumanApplyContext } from './context';
 import { defineRef, findFact, findIssue } from './refs';
@@ -40,7 +42,7 @@ function agreedFromEvidence(s: State, evidence: readonly Evidence[], ctx: HumanA
 export const factAiSteps: Pick<AiSteps, 'propose_fact'> = {
   propose_fact: (run, op) => {
     const { s, ctx } = run;
-    const issue = op.issue === null ? ok(null) : findIssue(s, op.issue, true, run.refs);
+    const issue = op.issue ? findIssue(s, op.issue, true, run.refs) : ok(null);
     if (!issue.ok) return issue;
     const kind = kindOf(op.kind, ctx);
     if (!kind.ok) return kind;
@@ -142,8 +144,49 @@ const factIssue = (s: State, id: string | undefined): string | null =>
 
 export const factHumanSteps: Pick<
   HumanSteps,
-  'approve_facts' | 'undo_facts' | 'edit_fact' | 'reject_fact' | 'retire_fact'
+  'add_fact' | 'approve_facts' | 'undo_facts' | 'edit_fact' | 'reject_fact' | 'retire_fact'
 > = {
+  add_fact: {
+    apply: ({ s, ctx }, op) => {
+      const kind = kindOf(op.kind, ctx);
+      if (!kind.ok) return kind;
+      const agreed = agreedOf(op.agreedWith ?? null, ctx);
+      if (!agreed.ok) return agreed;
+      const id = factId(s.seq.fact + 1);
+      // 出どころと文を、書いたとおりに取り込みに残す（だれが・いつ・どこで、をたどれる）。AI が振り分けるものではないので読み終えた扱い
+      const source = writtenFactSource(op);
+      const intake = addIntake(s, {
+        label: `決まり ${id} の出どころ（人が画面で書いた）`,
+        text: source,
+        at: ctx.now,
+        read: true,
+        letter: null,
+      });
+      s.seq.fact += 1;
+      s.facts[id] = {
+        id,
+        text: op.text,
+        ext: null,
+        kind: kind.value,
+        agreedWith: agreed.value,
+        agreedAt: op.agreedAt ?? null,
+        issue: null,
+        tags: [],
+        evidence: [wholeTextEvidence(intakePath(intake.id), source)],
+        supersedes: [],
+        status: 'active',
+        by: 'human',
+        reason: null,
+        created: ctx.now,
+        updated: ctx.now,
+        decidedAt: ctx.now,
+      };
+      return ok(null);
+    },
+    describe: (s, op) =>
+      `人が決まり ${factId(s.seq.fact)} を書いた：${factText(s, factId(s.seq.fact))}（出どころ：${clip(op.source, 60)}）`,
+    issue: () => null,
+  },
   approve_facts: {
     apply: moveBatch,
     describe: (s, op) => {

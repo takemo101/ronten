@@ -1,7 +1,7 @@
 // AI が読む要約（Markdown）。順は docs/design.md「digest」の 9 節どおり（節ごとに 1 つの関数）。
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
 import { answerIndex, itemsOf, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
-import { nearFacts, writtenReplies } from './conflicts';
+import { nearFacts, writtenFacts, writtenReplies } from './conflicts';
 import { needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
@@ -216,19 +216,23 @@ function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
   ];
 }
 
-/** 食い違いの確認（`pull` で、人が画面で書いた返事の回答に近い、今効いている決まり。近いものがあるときだけ） */
+/**
+ * 食い違いの確認（`pull` で、人が画面で書いた返事の回答・人が書いた決まりに近い、今効いている決まり。近いものがあるときだけ）。
+ * 人が書いた決まりは有効なので、ぶつかるなら両方を facts に入れる
+ */
 function conflictCheckPart(state: State, rounds: readonly RoundRecord[]): string[] {
-  const near = nearFacts(state, writtenReplies(state, rounds), []);
+  const near = nearFacts(state, writtenReplies(state, rounds), writtenFacts(state, rounds));
   if (near.length === 0) return [];
   return [
     '### 食い違いの確認（ぶつかるなら raise_conflict。ぶつからなければ何もしない）',
     '',
     ...near.flatMap(({ target, facts }) => {
       const answer = state.answers[target];
-      const about = answer ? `（${answer.item} への回答）` : '';
-      return facts.map(
-        (f) => `- ${target}「${clip(answer?.text ?? '', 80)}」${about} ↔ ${f.id}「${clip(f.text, 80)}」`,
-      );
+      const about = answer
+        ? `（${answer.item} への回答）`
+        : '（人が書いた有効な決まり。ぶつかるなら両方を facts に入れ、with は省く）';
+      const text = answer?.text ?? state.facts[target]?.text ?? '';
+      return facts.map((f) => `- ${target}「${clip(text, 80)}」${about} ↔ ${f.id}「${clip(f.text, 80)}」`);
     }),
     '',
   ];
