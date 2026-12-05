@@ -168,6 +168,17 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   return at('ai', '確認事項を洗い出す');
 }
 
+// ---------- AI の札（保存したもの。手当てが要るものだけを出す） ----------
+
+/**
+ * 手当てが要る AI の札：食い違いの論点（`conflict` あり）は、結論を確定した・閉じた（まとめられた）ら「食い違い」を出さない（決着した）。
+ * 確定を取り消せば戻る。保存した札（記録）は消さない
+ */
+export function aiFlagsOf(issue: Issue): Issue['flags'] {
+  const settled = issue.conflict !== null && (issue.status === 'closed' || issue.conclusion?.state === 'approved');
+  return settled ? issue.flags.filter((f) => f.type !== 'conflict') : issue.flags;
+}
+
 // ---------- 機械の札（保存しない） ----------
 
 export const DAY_MS = 86_400_000;

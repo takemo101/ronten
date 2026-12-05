@@ -24201,6 +24201,10 @@ function progressOf(state, issue2, internalParty) {
   if (issue2.conflict !== null) return at2("ai", "\u98DF\u3044\u9055\u3044\u3092\u78BA\u304B\u3081\u308B\uFF08\u805E\u304F\u3053\u3068\u304B\u3001\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u306E\u7D50\u8AD6\u306E\u6848\uFF09");
   return at2("ai", "\u78BA\u8A8D\u4E8B\u9805\u3092\u6D17\u3044\u51FA\u3059");
 }
+function aiFlagsOf(issue2) {
+  const settled = issue2.conflict !== null && (issue2.status === "closed" || issue2.conclusion?.state === "approved");
+  return settled ? issue2.flags.filter((f) => f.type !== "conflict") : issue2.flags;
+}
 var DAY_MS = 864e5;
 var OUTDATED_NOTE = "\u6839\u62E0\u306E\u5F15\u7528\u304C\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u3042\u308A\u307E\u305B\u3093";
 var WITHDRAWN_NOTE = "\u6839\u62E0\u306E\u8FD4\u4E8B\u304C\u53D6\u308A\u6D88\u3055\u308C\u307E\u3057\u305F";
@@ -25858,7 +25862,7 @@ function issueDigests(state, config2, now) {
     const progress = progressOf(state, issue2, config2.internalParty);
     const parts = items.map((item) => ({ item, answers: answersByItem.get(item.id) ?? [] }));
     const autoFlags = issueFlags(state, issue2, parts, progress, config2.staleDays, now).issue;
-    return { issue: issue2, items, progress, autoFlags };
+    return { issue: issue2, items, progress, flags: aiFlagsOf(issue2), autoFlags };
   });
 }
 function buildDigest(state, config2, opts) {
@@ -25948,8 +25952,8 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
   const facts2 = viewFacts(state);
   const factCount = (s) => facts2.filter((f) => f.state === s).length;
   const flagCounts = /* @__PURE__ */ new Map();
-  for (const { issue: issue2, autoFlags } of issues)
-    for (const f of [...issue2.flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
+  for (const { flags, autoFlags } of issues)
+    for (const f of [...flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
   const sources = countSources(state);
   return [
     "## \u4EF6\u6570",
@@ -26128,13 +26132,13 @@ function withdrawnLines(state) {
   }).slice(-WITHDRAWN_REPLIES);
 }
 function needsPart({ issues, unassigned }) {
-  const needs = issues.filter((d) => d.issue.flags.length > 0 || d.autoFlags.length > 0);
+  const needs = issues.filter((d) => d.flags.length > 0 || d.autoFlags.length > 0);
   return [
     "## \u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9",
     "",
     ...needs.length === 0 && unassigned.length === 0 ? ["\uFF08\u306A\u3057\uFF09"] : [],
-    ...needs.map(({ issue: issue2, autoFlags }) => {
-      const marks = [...issue2.flags, ...autoFlags].map(
+    ...needs.map(({ issue: issue2, flags, autoFlags }) => {
+      const marks = [...flags, ...autoFlags].map(
         (f) => `${FLAG_LABELS[f.type]}${f.note ? `\uFF08${clip(f.note, 30)}\uFF09` : ""}`
       );
       return `- ${issueLabel(issue2)}\uFF1A${marks.join("\u30FB")}`;
@@ -26622,7 +26626,7 @@ function buildView(state, config2, opts) {
   for (const f of facts2) if (f.state === "proposed") proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
   const links = linkIndex(state);
   const issues = Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
-    const { created: _created, flags, links: _links, conflict, ...rest } = issue2;
+    const { created: _created, flags: _flags, links: _links, conflict, ...rest } = issue2;
     const parts = partsByIssue.get(issue2.id) ?? [];
     const progress = progressOf(state, issue2, config2.internalParty);
     const autoFlags = issueFlags(state, issue2, parts, progress, config2.staleDays, now);
@@ -26631,7 +26635,7 @@ function buildView(state, config2, opts) {
     );
     return {
       ...rest,
-      flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
+      flags: aiFlagsOf(issue2).map((f) => ({ type: f.type, note: f.note, items: f.items })),
       autoFlags: autoFlags.issue,
       items,
       phase: progress.phase,
@@ -31147,7 +31151,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.14" : "0.0.0-dev";
+var VERSION = true ? "0.1.15" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

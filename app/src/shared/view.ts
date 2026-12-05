@@ -24,7 +24,7 @@ import type {
   ViewTodo,
 } from './model';
 import { partyNames } from './party';
-import { DAY_MS, issueFlags, itemAutoFlags, progressOf } from './progress';
+import { aiFlagsOf, DAY_MS, issueFlags, itemAutoFlags, progressOf } from './progress';
 import { isNotSent, isPending, unsentFor } from './sending';
 import { countSources } from './sources';
 import { countTags } from './tags';
@@ -122,7 +122,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .filter((issue) => issue.status !== 'closed')
     .sort(byId)
     .map((issue) => {
-      const { created: _created, flags, links: _links, conflict, ...rest } = issue;
+      const { created: _created, flags: _flags, links: _links, conflict, ...rest } = issue;
       const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
       const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now);
@@ -131,7 +131,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       );
       return {
         ...rest,
-        flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
+        flags: aiFlagsOf(issue).map((f) => ({ type: f.type, note: f.note, items: f.items })),
         autoFlags: autoFlags.issue,
         items,
         phase: progress.phase,

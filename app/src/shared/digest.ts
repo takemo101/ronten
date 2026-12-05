@@ -23,7 +23,7 @@ import {
   type ViewFlag,
 } from './model';
 import { DATA_NOTICE } from './notice';
-import { issueFlags, type Progress, progressOf } from './progress';
+import { aiFlagsOf, issueFlags, type Progress, progressOf } from './progress';
 import { openRequests } from './requests';
 import { isPending } from './sending';
 import { countSources } from './sources';
@@ -38,11 +38,12 @@ export interface DigestOptions {
 
 const list = (lines: readonly string[]): string[] => (lines.length ? [...lines] : ['（なし）']);
 
-/** 閉じていない論点の、確認事項・段階・機械の札 */
+/** 閉じていない論点の、確認事項・段階・手当てが要る AI の札・機械の札 */
 interface IssueDigest {
   readonly issue: Issue;
   readonly items: readonly Item[];
   readonly progress: Progress;
+  readonly flags: Issue['flags'];
   readonly autoFlags: readonly ViewFlag[];
 }
 
@@ -56,7 +57,7 @@ function issueDigests(state: State, config: Config, now: number): IssueDigest[] 
       const progress = progressOf(state, issue, config.internalParty);
       const parts = items.map((item) => ({ item, answers: answersByItem.get(item.id) ?? [] }));
       const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now).issue;
-      return { issue, items, progress, autoFlags };
+      return { issue, items, progress, flags: aiFlagsOf(issue), autoFlags };
     });
 }
 
@@ -168,8 +169,8 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
   const facts = viewFacts(state);
   const factCount = (s: FactState): number => facts.filter((f) => f.state === s).length;
   const flagCounts = new Map<FlagType, number>();
-  for (const { issue, autoFlags } of issues)
-    for (const f of [...issue.flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
+  for (const { flags, autoFlags } of issues)
+    for (const f of [...flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
   const sources = countSources(state);
   return [
     '## 件数',
@@ -411,13 +412,13 @@ function withdrawnLines(state: State): string[] {
 
 /** 8. 手当てが要る論点（札）と未分類の確認事項 */
 function needsPart({ issues, unassigned }: DigestInput): string[] {
-  const needs = issues.filter((d) => d.issue.flags.length > 0 || d.autoFlags.length > 0);
+  const needs = issues.filter((d) => d.flags.length > 0 || d.autoFlags.length > 0);
   return [
     '## 手当てが要る論点',
     '',
     ...(needs.length === 0 && unassigned.length === 0 ? ['（なし）'] : []),
-    ...needs.map(({ issue, autoFlags }) => {
-      const marks = [...issue.flags, ...autoFlags].map(
+    ...needs.map(({ issue, flags, autoFlags }) => {
+      const marks = [...flags, ...autoFlags].map(
         (f) => `${FLAG_LABELS[f.type]}${f.note ? `（${clip(f.note, 30)}）` : ''}`,
       );
       return `- ${issueLabel(issue)}：${marks.join('・')}`;
