@@ -1,5 +1,5 @@
-// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（すべてと、カードの札と同じ語。0 件の札は出さない。
-// 種類が 1 つだけなら絞り込みは出さない。質問が 0 件なら見出しも出さず「＋ 質問を足す」だけ）。
+// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（すべてと、カードの札と同じ語。主な札＝すべて・案・返事待ち・答えありはいつも同じ並びで出し 0 件は薄く、
+// まれな札＝未送・社内で決める・やめたはあるときだけ。質問が 0 件なら見出しも出さず「＋ 質問を足す」だけ）。
 // カードの頭：質問の文（2 行。下にその質問の札）・状態の札・コピー（下に送るボタンがあるときは出さない）・主ボタン 1 つ
 // （案：この質問で OK／未送：コピー → 送り済みにする／返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・
 // 聞かない／やっぱり聞く・削除）。
@@ -30,6 +30,7 @@ import {
   redrafting,
   THREAD_FILTERS,
   THREAD_LABELS,
+  THREAD_MAIN,
   type Thread,
   type ThreadFilter,
   type ThreadRow,
@@ -49,6 +50,7 @@ import {
 import { FactMini } from './Facts';
 import { LetterActions, LetterReplyNote, LetterText, letterLate } from './Letter';
 import { AiNote, CopyButton, Flags, Menu, type MenuChoice, useRun, useWriting, WritingProvider } from './parts';
+import { ReplyWithdraw } from './Withdraw';
 
 export function ThreadList({
   issue,
@@ -82,8 +84,11 @@ export function ThreadList({
   const layout = layoutThreads(issue, view.internalParty, { filter: picked, opened, aiItem });
   const { hidden, filter, counts, bands, grouped, doing, done } = layout;
   // 絞り込みは、札の種類が 2 つ以上あるときだけ（0 件の札は出さない）
-  const kinds = THREAD_FILTERS.filter((f) => counts[f] > 0);
-  const filters: readonly ThreadFilter[] = kinds.length > 1 ? ['all', ...kinds] : [];
+  // 主な札はいつも同じ並び（0 件は薄く）、まれな札はあるときだけ
+  const filters: readonly ThreadFilter[] = [
+    'all',
+    ...THREAD_FILTERS.filter((f) => THREAD_MAIN.has(f) || counts[f] > 0),
+  ];
   const lead = !leadFree || !live || writing.size > 0 ? null : layout.lead;
   const toggle = (item: string) => {
     const next = new Set(off);
@@ -130,7 +135,7 @@ export function ThreadList({
             <h3 id="threads-h" className="part-h">
               聞くこと（{counts.all}）
             </h3>
-            {filters.length > 0 ? (
+            {counts.all > 0 ? (
               <fieldset className="segments thread-filter">
                 <legend className="sr-only">絞り込み</legend>
                 {filters.map((f) => (
@@ -139,6 +144,7 @@ export function ThreadList({
                     type="button"
                     className="segment"
                     aria-pressed={filter === f}
+                    data-empty={counts[f] === 0 ? '' : undefined}
                     onClick={() => setFilter(f)}
                   >
                     {f === 'all' ? 'すべて' : THREAD_LABELS[f]}
@@ -656,13 +662,24 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
             // 出どころ：画面で書いた返事はそう言い、取り込み・表は、その名前（相手の名前は頭にあるので繰り返さない）
             const source = a.via === 'reply' ? '画面で書いた' : (reply?.source ?? null);
             return (
-              <li key={a.id} className="tlog-reply" aria-label={`返事 ${a.id}`}>
-                <p className="small muted">
-                  {a.from ?? '相手'}・<span className="num">{formatDay(reply?.at ?? a.recorded)}</span>
-                  {source ? `（${source}）` : ''}
-                </p>
-                <p className="pre">{a.text}</p>
-                {unsettled ? <p className="small warn-text">答えになっていない（返事待ちのまま）</p> : null}
+              <li
+                key={a.id}
+                className="tlog-reply"
+                aria-label={`返事 ${a.id}`}
+                data-withdrawn={a.withdrawn ? '' : undefined}
+              >
+                <div className="reply-head">
+                  <p className="small muted">
+                    {a.from ?? '相手'}・<span className="num">{formatDay(reply?.at ?? a.recorded)}</span>
+                    {source ? `（${source}）` : ''}
+                  </p>
+                  {/* 取り消せるのは画面で書いた返事（取り込みを持つもの）。文への返事から振り分けた回答は、文への返事の側で取り消す */}
+                  {a.via === 'reply' && reply?.intake ? <ReplyWithdraw intake={reply.intake} /> : null}
+                </div>
+                <p className="pre reply-text">{a.text}</p>
+                {unsettled && !a.withdrawn ? (
+                  <p className="small warn-text">答えになっていない（返事待ちのまま）</p>
+                ) : null}
               </li>
             );
           })}

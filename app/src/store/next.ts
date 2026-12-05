@@ -268,7 +268,8 @@ export function nextSources(
   const budget = config.maxChunkChars;
   const pieces: Piece[] = [];
   const intakes = Object.values(state.intakes)
-    .filter((t) => !t.read)
+    // 人が取り消した返事は、読んで振り分けない
+    .filter((t) => !t.read && t.withdrawn === null)
     .sort(byId)
     .map((t) => intakePath(t.id));
   const sources = Object.entries(state.sources)

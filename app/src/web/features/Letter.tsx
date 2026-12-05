@@ -7,11 +7,12 @@ import { useState } from 'react';
 import type { View, ViewIssue, ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { aiDoing } from '../aiTurn';
-import { useAiWorking } from '../context';
+import { useAiWorking, useRontenStore } from '../context';
 import { type LetterMessage, sendNote } from '../timeline';
 import { formatDay } from '../when';
 import { RedraftForm, redraftAsked, redraftOf, SendFlow } from './Decide';
 import { AiNote, CopyButton, ThreadTag, useField, useRun, useWriting } from './parts';
+import { addedIntake, ReplyWithdraw } from './Withdraw';
 
 /** 点の札（押すと、その点の質問のカードを開く）。解決した点は ✓、まだの点は ○ */
 export function LetterPoints({ m }: { readonly m: LetterMessage }) {
@@ -188,6 +189,7 @@ function LetterEdit({ m, onDone }: { readonly m: LetterMessage; readonly onDone:
 
 /** 送った文への返事を貼る（`reply_letter`）。どの点の答えかは選ばない（AI が振り分ける） */
 function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone: () => void }) {
+  const store = useRontenStore();
   const { busy, run } = useRun();
   const [text, setText] = useState('');
   return (
@@ -197,8 +199,11 @@ function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone
       onSubmit={async (e) => {
         e.preventDefault();
         const body = text.trim();
+        const before = store.getState().view?.intakes ?? [];
         if (body && (await run({ op: 'reply_letter', letter: m.letter, text: body }))) {
           setText('');
+          const intake = addedIntake(before, store.getState().view?.intakes ?? []);
+          if (intake) store.getState().offerUndo('返事を貼りました', [{ op: 'withdraw_reply', intake }]);
           onDone();
         }
       }}
@@ -236,12 +241,15 @@ export function LetterReplyNote({
   const solved = new Set(r.resolved.map((x) => x.item));
   const rest = m.points.filter((p) => !p.answered && !solved.has(p.item));
   return (
-    <section className="tlog-reply" aria-label={`文への返事 ${r.intake}`}>
-      <p className="small muted">
-        {r.from}・<span className="num">{formatDay(r.at)}</span>
-      </p>
-      <p className="pre">{r.text}</p>
-      {!r.read ? (
+    <section className="tlog-reply" aria-label={`文への返事 ${r.intake}`} data-withdrawn={r.withdrawn ? '' : undefined}>
+      <div className="reply-head">
+        <p className="small muted">
+          {r.from}・<span className="num">{formatDay(r.at)}</span>
+        </p>
+        <ReplyWithdraw intake={r.intake} />
+      </div>
+      <p className="pre reply-text">{r.text}</p>
+      {r.withdrawn ? null : !r.read ? (
         <p className="small muted">{aiDoing(active, 'AI が振り分け中', 'どの点の答えかを振り分ける')}</p>
       ) : points ? (
         <>

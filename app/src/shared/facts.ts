@@ -1,6 +1,6 @@
-// 決まり（facts）：置き換え済みの導き方（保存しない）・論点の決まり・結論を決まりに分けたか・書き出し（facts コマンド）。
+// 決まり（facts）：置き換え済み・見直し中の導き方（保存しない）・論点の決まり・結論を決まりに分けたか・書き出し（facts コマンド）。
 // 書き出しはチーム（社内）向け：メモ・notes は入れない。相手に渡す export には決まりを入れない（設計原則 F）。
-import { byId, type FactId } from './ids';
+import { byId, type FactId, type IssueId } from './ids';
 import type { Config, Fact, FactState, Issue, State, ViewFact } from './model';
 import { DATA_NOTICE } from './notice';
 
@@ -16,14 +16,32 @@ export function supersededIndex(state: State): Map<FactId, FactId> {
 export const factStateOf = (fact: Fact, superseded: ReadonlyMap<FactId, FactId>): FactState =>
   fact.status === 'active' && superseded.has(fact.id) ? 'superseded' : fact.status;
 
-/** 画面に渡す決まり（全件。ID の順）。置き換え済みと置き換えた先を導いて添える */
+/** 未決の食い違いの論点：raise_conflict が立て、まだ確定していない・閉じていない・保留でない */
+export const isOpenConflict = (issue: Issue): boolean =>
+  issue.conflict !== null && issue.status === 'open' && issue.conclusion?.state !== 'approved';
+
+/** 見直し中の決まり → その食い違いの論点（未決の食い違いの論点の決まり。複数なら ID の若い論点）。有効かどうかは見ない */
+export function reviewIndex(state: State): Map<FactId, IssueId> {
+  const out = new Map<FactId, IssueId>();
+  for (const issue of Object.values(state.issues).sort(byId))
+    if (isOpenConflict(issue)) for (const id of issue.conflict?.facts ?? []) if (!out.has(id)) out.set(id, issue.id);
+  return out;
+}
+
+/** 画面に渡す決まり（全件。ID の順）。置き換え済みと置き換えた先・見直し中（有効なものだけ）を導いて添える */
 export function viewFacts(state: State): ViewFact[] {
   const superseded = supersededIndex(state);
+  const review = reviewIndex(state);
   return Object.values(state.facts)
     .sort(byId)
     .map((fact) => {
       const state = factStateOf(fact, superseded);
-      return { ...fact, state, supersededBy: state === 'superseded' ? (superseded.get(fact.id) ?? null) : null };
+      return {
+        ...fact,
+        state,
+        supersededBy: state === 'superseded' ? (superseded.get(fact.id) ?? null) : null,
+        reviewIn: state === 'active' ? (review.get(fact.id) ?? null) : null,
+      };
     });
 }
 
@@ -74,21 +92,21 @@ interface Row {
   readonly issue: string;
 }
 
-const HEADERS = ['番号', '外部の番号', '決まり', '区分', '合意', '日付', '論点'] as const;
+const HEADERS = ['番号', '外部の番号', '決まり', '区分', '合意', '合意した日', '論点'] as const;
 
 /** 1 行にする（表の升目・CSV の欄に改行を入れない） */
 const oneLine = (s: string): string => s.replace(/\s+/gu, ' ').trim();
 const mdCell = (s: string): string => oneLine(s).replace(/\|/gu, '\\|');
 const csvCell = (s: string): string => (/[",\r\n]/u.test(s) ? `"${s.replace(/"/gu, '""')}"` : s);
 
-/** 表の 1 行の升目。日付は合意した日、分からなければ承認した日 */
+/** 表の 1 行の升目。合意した日は根拠から分かったときだけ（承認した日は合意の日ではないので出さない） */
 const cells = ({ fact, supersededBy, issue }: Row): string[] => [
   fact.id,
   fact.ext ?? '',
   supersededBy ? `${oneLine(fact.text)}（置き換え済み → ${supersededBy}）` : oneLine(fact.text),
   fact.kind,
   agreedLabel(fact),
-  fact.agreedAt ?? fact.decidedAt?.slice(0, 10) ?? '',
+  fact.agreedAt ?? '',
   issue,
 ];
 
@@ -129,8 +147,9 @@ export function buildFactsExport(state: State, config: Config, format: FactsForm
       );
     return { count: rows.length, text: out.join('\n') };
   }
-  // brief：区分は設定の順。設定に無くなった区分は、そのあとに出てきた順
+  // brief：区分は設定の順。設定に無くなった区分は、そのあとに出てきた順。見直し中（食い違いの論点が未決）は印を付ける
   const kinds = [...new Set([...config.factKinds, ...rows.map((r) => r.fact.kind)])];
+  const review = reviewIndex(state);
   const out = [`# ${title}`, '', `> ${DATA_NOTICE}`, ''];
   if (rows.length === 0) out.push('（有効な決まりはありません）', '');
   for (const kind of kinds) {
@@ -140,10 +159,12 @@ export function buildFactsExport(state: State, config: Config, format: FactsForm
       `## ${kind}`,
       '',
       ...mine.map((r) => {
+        const reviewIn = r.supersededBy ? undefined : review.get(r.fact.id);
         const notes = [
           `${kind}・${agreedLabel(r.fact)}`,
           ...(r.fact.ext ? [r.fact.ext] : []),
           ...(r.supersededBy ? [`置き換え済み → ${r.supersededBy}`] : []),
+          ...(reviewIn ? [`見直し中 → ${reviewIn}`] : []),
         ];
         return `- ${r.fact.id} ${oneLine(r.fact.text)}（${notes.join('。')}）`;
       }),

@@ -1,6 +1,7 @@
 // AI が読む要約（Markdown）。順は docs/design.md「digest」の 9 節どおり（節ごとに 1 つの関数）。
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
-import { answerIndex, itemsOf, unexploredAnswers } from './answers';
+import { answerIndex, itemsOf, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
+import { nearFacts, writtenReplies } from './conflicts';
 import { factsOf, needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
@@ -54,7 +55,7 @@ function issueDigests(state: State, config: Config, now: number): IssueDigest[] 
       const items = itemsOf(state, issue.id);
       const progress = progressOf(state, issue, config.internalParty);
       const parts = items.map((item) => ({ item, answers: answersByItem.get(item.id) ?? [] }));
-      const autoFlags = issueFlags(issue, parts, progress, config.staleDays, now).issue;
+      const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now).issue;
       return { issue, items, progress, autoFlags };
     });
 }
@@ -68,6 +69,8 @@ interface DigestInput {
   readonly intakes: readonly Intake[];
   readonly unreadIntakes: readonly Intake[];
   readonly unexplored: readonly Answer[];
+  /** `pull` で受け取る、人の新しい往復（無ければ空） */
+  readonly rounds: readonly RoundRecord[];
 }
 
 export function buildDigest(state: State, config: Config, opts: DigestOptions): string {
@@ -77,8 +80,10 @@ export function buildDigest(state: State, config: Config, opts: DigestOptions): 
     issues: issueDigests(state, config, Date.parse(opts.now)),
     unassigned: itemsOf(state, null),
     intakes,
-    unreadIntakes: intakes.filter((i) => !i.read),
+    // 人が取り消した返事は、もう振り分けない
+    unreadIntakes: intakes.filter((i) => !i.read && i.withdrawn === null),
     unexplored: unexploredAnswers(state),
+    rounds: opts.rounds ?? [],
   };
   return [
     `# ronten digest${config.name ? `：${config.name}` : ''}`,
@@ -170,11 +175,11 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
     '## 件数',
     '',
     `- 資料：全 ${sources.total}（未読 ${sources.unread}・変わった ${sources.changed}・消えた ${sources.missing}）`,
-    `- 取り込み：全 ${intakes.length}（未読 ${unreadIntakes.length}）`,
+    `- 取り込み：全 ${intakes.length}（未読 ${unreadIntakes.length}・人が取り消した返事 ${intakes.filter((i) => i.withdrawn !== null).length}）`,
     `- 論点：${issues.length}（${PHASES.map((p) => `${PHASE_LABELS[p]} ${issues.filter((d) => d.progress.phase === p).length}`).join('・')}。保留 ${issues.filter((d) => d.issue.status === 'parked').length}）`,
     `- 深掘りしていない回答：${unexplored.length}`,
     `- 未分類の確認事項：${unassigned.length}`,
-    `- 決まり：有効 ${factCount('active')}（候補 ${factCount('proposed')}・置き換え済み ${factCount('superseded')}）`,
+    `- 決まり：有効 ${factCount('active')}（候補 ${factCount('proposed')}・置き換え済み ${factCount('superseded')}・見直し中 ${facts.filter((f) => f.reviewIn !== null).length}）`,
     `- 札：${[...AI_FLAGS, ...AUTO_FLAGS].map((t) => `${FLAG_LABELS[t]} ${flagCounts.get(t) ?? 0}`).join('・')}`,
     `- 照合していない根拠：${evidence.filter((e) => !e.verified).length}`,
     '',
@@ -186,9 +191,12 @@ const REJECTED_FACTS = 20;
 
 /** 決まり：結論を決まりに分ける論点（結論の文を引く）・承認待ちの候補の数・却下された候補（理由） */
 function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
+  // 食い違いの論点は、採った方を決まりにする（置き換えるなら supersedes。古い方を保つなら、同じ内容で置き換える候補＝確かめ直し）
   const toSplit = issues.flatMap(({ issue, progress }) =>
     issue.status === 'open' && progress.phase === 'settled' && needsFacts(issue, factsOf(state, issue.id))
-      ? [`- ${issueLabel(issue)}：結論を決まりに分ける。結論「${clip(issue.conclusion?.text ?? '', 300)}」`]
+      ? [
+          `- ${issueLabel(issue)}：結論を決まりに分ける${issue.conflict ? `（食い違い：${issue.conflict.facts.join('・')}。採った方を決まりにし、supersedes で古い方を置き換える）` : ''}。結論「${clip(issue.conclusion?.text ?? '', 300)}」`,
+        ]
       : [],
   );
   const facts = Object.values(state.facts).sort(byId);
@@ -207,8 +215,26 @@ function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
   ];
 }
 
+/** 食い違いの確認（`pull` で、人が画面で書いた返事の回答に近い、今効いている決まり。近いものがあるときだけ） */
+function conflictCheckPart(state: State, rounds: readonly RoundRecord[]): string[] {
+  const near = nearFacts(state, writtenReplies(state, rounds), []);
+  if (near.length === 0) return [];
+  return [
+    '### 食い違いの確認（ぶつかるなら raise_conflict。ぶつからなければ何もしない）',
+    '',
+    ...near.flatMap(({ target, facts }) => {
+      const answer = state.answers[target];
+      const about = answer ? `（${answer.item} への回答）` : '';
+      return facts.map(
+        (f) => `- ${target}「${clip(answer?.text ?? '', 80)}」${about} ↔ ${f.id}「${clip(f.text, 80)}」`,
+      );
+    }),
+    '',
+  ];
+}
+
 /** 7. AI の番 */
-function aiTurnPart({ state, issues, unreadIntakes, unexplored }: DigestInput): string[] {
+function aiTurnPart({ state, issues, unreadIntakes, unexplored, rounds }: DigestInput): string[] {
   return [
     '## AI の番',
     '',
@@ -230,6 +256,7 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored }: DigestInput): 
     '',
     ...list(factsLines(state, issues)),
     '',
+    ...conflictCheckPart(state, rounds),
     '### 未読の取り込み（next --path intake:T-… で読み、record_answer で振り分ける）',
     '',
     ...list(
@@ -252,6 +279,10 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored }: DigestInput): 
         return `- ${a.id}（${a.item}「${clip(item?.text ?? '', 40)}」への回答${where}${a.from ? `・${a.from}` : ''}）：「${clip(a.text, 200)}」`;
       }),
     ),
+    '',
+    '### 人が取り消した返事（押し間違い。答えとして扱わず、引用しない。そこから生まれた・それを引いているものを確かめ、要らなければ人に「やめる」を勧める）',
+    '',
+    ...list(withdrawnLines(state)),
     '',
     '### 見直し・結論待ちの論点',
     '',
@@ -321,6 +352,61 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored }: DigestInput): 
     ...list(issues.filter((d) => d.progress.turn === 'ai').map((d) => `- ${issueLabel(d.issue)}：${d.progress.next}`)),
     '',
   ];
+}
+
+/** 取り消した返事を、digest に出す数（新しいものから） */
+const WITHDRAWN_REPLIES = 20;
+
+/**
+ * 人が取り消した返事のうち、まだ確かめるものが残るもの：その返事の回答から生まれた質問（やめた・削除したものを除く）・論点（閉じたものを除く）と、
+ * それを根拠に引いている結論（却下を除く）・わかっていること・決まり（候補・有効）
+ */
+function withdrawnLines(state: State): string[] {
+  return Object.values(state.intakes)
+    .filter((t) => t.withdrawn !== null)
+    .sort(byId)
+    .flatMap((t) => {
+      const answers = Object.values(state.answers)
+        .filter((a) => a.evidence !== null && withdrawnReplyOf(state, a.evidence.path)?.id === t.id)
+        .sort(byId);
+      const from = new Set<string>(answers.map((a) => a.id));
+      const cites = (evidence: readonly Evidence[]): boolean =>
+        withdrawnRepliesIn(state, evidence).some((w) => w.id === t.id);
+      const born = [
+        ...Object.values(state.items)
+          .filter((i) => i.from !== null && from.has(i.from) && !i.hidden && i.status !== 'dropped')
+          .map((i) => `${i.id}「${clip(i.text, 40)}」`),
+        ...Object.values(state.issues)
+          .filter((i) => i.from !== null && from.has(i.from) && i.status !== 'closed')
+          .map(issueLabel),
+      ].sort();
+      const citing = [
+        ...Object.values(state.issues)
+          .filter((i) => i.status !== 'closed')
+          .flatMap((i) => [
+            ...(i.conclusion && i.conclusion.state !== 'rejected' && cites(i.conclusion.evidence)
+              ? [`${i.id} の結論`]
+              : []),
+            ...(i.decided.some((d) => cites(d.evidence)) ? [`${i.id} のわかっていること`] : []),
+          ]),
+        ...Object.values(state.facts)
+          .filter((f) => (f.status === 'proposed' || f.status === 'active') && cites(f.evidence))
+          .map((f) => `${f.id}「${clip(f.text, 40)}」`),
+      ].sort();
+      if (born.length === 0 && citing.length === 0) return [];
+      const w = t.withdrawn;
+      return [
+        [
+          `- ${t.id}${t.label ? `「${t.label}」` : ''}（取り消し ${w?.at ?? ''}${w?.reason ? `・理由：${clip(w.reason, 80)}` : ''}）`,
+          ...(answers.length
+            ? [`答えとして数えない回答：${answers.map((a) => `${a.id}（${a.item}）`).join('・')}`]
+            : []),
+          ...(born.length ? [`そこから生まれた：${born.join('・')}`] : []),
+          ...(citing.length ? [`根拠に引いている：${citing.join('・')}`] : []),
+        ].join('。'),
+      ];
+    })
+    .slice(-WITHDRAWN_REPLIES);
 }
 
 /** 8. 手当てが要る論点（札）と未分類の確認事項 */

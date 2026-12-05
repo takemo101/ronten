@@ -115,6 +115,11 @@ export const intakeSchema = z.object({
   read: z.boolean(),
   /** 相手に出した文（L-…）への返事。AI がどの質問の答えかを振り分ける */
   letter: letterIdSchema.nullable(),
+  /**
+   * 人が取り消した返事（押し間違い。記録は消さない＝設計原則 D）。この取り込みを引用した回答は答えとして数えず、AI も引用できない。
+   * reopened は、取り消しで答えありから未決に戻した質問（取り消しを戻すときに、これだけを答えありに戻す）
+   */
+  withdrawn: z.object({ at: z.string(), reason: z.string().nullable(), reopened: z.array(itemIdSchema) }).nullable(),
 });
 export type Intake = z.infer<typeof intakeSchema>;
 
@@ -191,6 +196,17 @@ export const requestSchema = z.object({
 });
 export type AiRequest = z.infer<typeof requestSchema>;
 
+/**
+ * 食い違い（raise_conflict が立てた論点だけ）：ぶつかっている有効な決まり（facts）と、ぶつけた新しい回答（answer）か
+ * 決まりの候補（fact）。どちらも無いのは資料とぶつかったとき。論点が未決（確定・閉じる・保留でない）の間、facts は「見直し中」（導く）
+ */
+export const conflictSchema = z.object({
+  facts: z.array(factIdSchema).min(1),
+  answer: answerIdSchema.nullable(),
+  fact: factIdSchema.nullable(),
+});
+export type Conflict = z.infer<typeof conflictSchema>;
+
 export const issueSchema = z.object({
   id: issueIdSchema,
   title: z.string().min(1),
@@ -209,6 +225,8 @@ export const issueSchema = z.object({
   wantConclusion: z.string().nullable(),
   /** この論点から出る関連（向きあり） */
   links: z.array(linkSchema),
+  /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
+  conflict: conflictSchema.nullable(),
   flags: z.array(z.object({ type: z.enum(AI_FLAGS), note: z.string(), items: z.array(itemIdSchema) })),
   memos: z.array(memoSchema),
   log: z.array(z.object({ at: z.string(), by: z.enum(['ai', 'human']), text: z.string(), round: z.number().int() })),
@@ -296,7 +314,7 @@ export type Story = z.infer<typeof storySchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 7;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

@@ -48,7 +48,7 @@ describe('view-sample.json', () => {
       for (const f of issue.autoFlags) expect(AUTO_FLAGS).toContain(f.type);
       for (const m of issue.memos) expect(memoSchema.parse(m)).toEqual(m);
       expect(issue.counts).toEqual({
-        unexplored: issue.items.flatMap((i) => i.answers).filter((a) => !a.explored).length,
+        unexplored: issue.items.flatMap((i) => i.answers).filter((a) => !a.explored && !a.withdrawn).length,
         facts: view.facts.filter((f) => f.issue === issue.id && f.state === 'active').length,
       });
     }
@@ -59,14 +59,14 @@ describe('view-sample.json', () => {
       for (const f of item.autoFlags) expect(AUTO_FLAGS).toContain(f.type);
       for (const a of item.answers) expect(a.item).toBe(item.id);
     }
-    for (const a of answers) {
+    for (const { withdrawn: _withdrawn, ...a } of answers) {
       expect(answerSchema.parse(a)).toEqual(a);
       expect(ANSWER_VIAS).toContain(a.via);
     }
     for (const t of view.intakes) expect(intakeSchema.parse(t)).toEqual(t);
     for (const r of view.rules) expect(ruleSchema.parse(r)).toEqual(r);
     for (const m of view.messages) expect(messageSchema.parse(m)).toEqual(m);
-    for (const { state, supersededBy, ...fact } of view.facts) {
+    for (const { state, supersededBy, reviewIn: _reviewIn, ...fact } of view.facts) {
       expect(factSchema.parse(fact)).toEqual(fact);
       expect(FACT_STATES).toContain(state);
       expect(view.factKinds).toContain(fact.kind);
@@ -89,6 +89,10 @@ describe('view-sample.json', () => {
     const intakeIds = new Set(view.intakes.map((t) => `intake:${t.id}`));
     for (const a of answers) if (a.evidence?.path.startsWith('intake:')) expect(intakeIds).toContain(a.evidence.path);
     for (const o of view.outbox) expect(view.parties).toContain(o.party);
+    // 取り消した返事：取り込みに印があり、その回答は withdrawnPaths にある
+    const withdrawn = new Set(view.withdrawnPaths);
+    for (const t of view.intakes) expect(withdrawn.has(`intake:${t.id}`)).toBe(t.withdrawn !== null);
+    for (const a of answers) expect(withdrawn.has(`answer:${a.id}`)).toBe(a.withdrawn);
     // 決まりの論点・置き換え・関係する決まりは、見本の中にある
     const factIds = new Set(view.facts.map((f) => f.id));
     for (const f of view.facts) {
@@ -96,6 +100,16 @@ describe('view-sample.json', () => {
       for (const id of [...f.supersedes, ...(f.supersededBy ? [f.supersededBy] : [])]) expect(factIds).toContain(id);
     }
     for (const item of items) for (const id of item.relatedFacts) expect(factIds).toContain(id);
+    // 食い違い：ぶつかっている決まり・候補・回答は見本の中にあり、見直し中の決まりは、その食い違いの論点が持つ
+    const answerById = new Map(answers.map((a) => [a.id, a]));
+    for (const issue of view.issues) {
+      const c = issue.conflict;
+      if (!c) continue;
+      for (const id of [...c.facts, ...(c.fact ? [c.fact] : [])]) expect(factIds).toContain(id);
+      if (c.answer) expect(answerById.get(c.answer.id)).toMatchObject({ item: c.answer.item, text: c.answer.text });
+    }
+    for (const f of view.facts)
+      if (f.reviewIn) expect(view.issues.find((i) => i.id === f.reviewIn)?.conflict?.facts).toContain(f.id);
   });
 
   it('画面で確かめたいもの（全段階・全だれの番・回答と派生・結論の 3 状態・メモと AI への依頼・関連・取り込み・todo・相手に出す質問・recent）を含む', () => {
@@ -129,10 +143,16 @@ describe('view-sample.json', () => {
     expect(view.facts.some((f) => f.state === 'active' && f.agreedWith === null)).toBe(true);
     expect(view.facts.some((f) => f.issue === null)).toBe(true);
     expect(items.some((i) => i.relatedFacts.length > 0)).toBe(true);
+    // 食い違いの論点（ぶつけた回答つき）と、見直し中の決まり
+    expect(view.issues.some((i) => i.conflict?.answer)).toBe(true);
+    expect(view.facts.some((f) => f.reviewIn !== null)).toBe(true);
     expect(view.outbox.length).toBeGreaterThan(0);
     expect(items.some((i) => i.askedAt !== null && (i.status === 'open' || i.status === 'asking'))).toBe(true);
     expect(view.recent.length).toBeGreaterThan(1);
     expect(view.tags.some((t) => t.name.includes(':'))).toBe(true);
     expect(view.messages.some((m) => !m.read)).toBe(true);
+    // 取り消した返事（回答とやり取りの吹き出しに印）
+    expect(answers.some((a) => a.withdrawn)).toBe(true);
+    expect(view.issues.some((i) => i.timeline.some((m) => m.kind === 'reply' && m.withdrawn))).toBe(true);
   });
 });

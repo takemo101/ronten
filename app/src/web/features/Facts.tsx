@@ -26,6 +26,24 @@ export function FactMeta({ fact }: { readonly fact: ViewFact }) {
   );
 }
 
+/** 見直し中の印：食い違いの論点で見直している有効な決まり。押すとその論点のルームへ（見直し中でなければ出さない） */
+export function ReviewMark({ fact }: { readonly fact: ViewFact }) {
+  const store = useRontenStore();
+  const issue = fact.reviewIn;
+  if (issue === null) return null;
+  return (
+    <button
+      type="button"
+      className="flag review-mark"
+      title={`${issue} で見直し中（ルームへ）`}
+      aria-label={`${fact.id} は見直し中（${issue} のルームへ）`}
+      onClick={() => store.getState().openIssue(issue)}
+    >
+      見直し中
+    </button>
+  );
+}
+
 /**
  * 決まりの 1 行：文、その下に添え書き（区分・合意・外部の番号・ID）。`children` は添え書きの下に足すもの（置き換える決まり など）。
  * 決まりを 1 行で出す所は、どこもこの部品

@@ -1,7 +1,7 @@
 // 段階・だれの番・次の一手・機械の札（状態から導く。保存しない）。条件と順は docs/design.md「段階・だれの番・次の一手」。
 // view・digest・recall・書き出しは、すべてここを通す。
 
-import { issueAnswers, itemsOf } from './answers';
+import { issueAnswers, itemsOf, withdrawnRepliesIn } from './answers';
 import { factsOf, needsFacts } from './facts';
 import type { ItemId } from './ids';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
@@ -29,6 +29,9 @@ function partsOf(state: State, issue: Issue): Parts {
 
 const isAfter = (a: string, b: string): boolean => Date.parse(a) > Date.parse(b);
 const outdatedIn = (evidence: readonly Evidence[]): boolean => evidence.some((e) => e.outdated);
+/** 根拠が、時刻 `at` のあとに人が取り消した返事を引いている */
+const withdrawnSince = (state: State, evidence: readonly Evidence[], at: string): boolean =>
+  withdrawnRepliesIn(state, evidence).some((t) => t.withdrawn !== null && isAfter(t.withdrawn.at, at));
 
 /** 統合で閉じた論点は、まとめた先をたどる */
 function liveIssue(state: State, id: string): Issue | undefined {
@@ -54,6 +57,16 @@ function reviewReasonsOf(state: State, issue: Issue, parts: Parts): string[] {
     ...parts.answers.filter((a) => a.evidence?.outdated).map((a) => a.id),
   ];
   if (outdated.length) reasons.push(`根拠の引用が資料の今の版にない（${outdated.join('・')}）`);
+  // 確定のあとに取り消した返事を引いている（確定し直せば、見直しは外れる）
+  const withdrawn = [
+    ...(withdrawnSince(state, c.evidence, decidedAt) ? ['結論'] : []),
+    ...(issue.decided.some((d) => withdrawnSince(state, d.evidence, decidedAt)) ? ['わかっていること'] : []),
+    ...parts.items.filter((i) => withdrawnSince(state, i.evidence, decidedAt)).map((i) => i.id),
+    ...factsOf(state, issue.id)
+      .filter((f) => f.status === 'active' && withdrawnSince(state, f.evidence, decidedAt))
+      .map((f) => f.id),
+  ];
+  if (withdrawn.length) reasons.push(`根拠の返事が取り消された（${withdrawn.join('・')}）`);
   // 確定のあとに聞き足した問い（追加で聞く・残るリスクの確かめ）だけでは見直しにしない。新しい返事が来たら見直す
   const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
   if (newAnswers.length) reasons.push(`確定のあとに回答が入った（${newAnswers.join('・')}）`);
@@ -76,7 +89,8 @@ function phaseFrom(issue: Issue, parts: Parts, reasons: readonly string[]): Phas
     !parts.answers.some((a) => !a.explored)
   )
     return 'ready';
-  return parts.answers.length > 0 ? 'digging' : 'fresh';
+  // 食い違いの論点は、ぶつかっているもの（わかっていること）から始まる：深掘り中
+  return parts.answers.length > 0 || issue.conflict !== null ? 'digging' : 'fresh';
 }
 
 export function phaseOf(state: State, issue: Issue): Phase {
@@ -115,7 +129,9 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   // 相手に出す文（L-…）：選んだ質問を AI が 1 通の文にし、人が確かめて送る。返事は文に対して来る
   const letters = Object.values(state.letters).filter((l) => l.issue === issue.id);
   const letterIds = new Set(letters.map((l) => l.id));
-  const replies = Object.values(state.intakes).filter((t) => !t.read && t.letter !== null && letterIds.has(t.letter));
+  const replies = Object.values(state.intakes).filter(
+    (t) => !t.read && t.withdrawn === null && t.letter !== null && letterIds.has(t.letter),
+  );
   if (replies.length) return at('ai', `返事を振り分ける（${replies.length} 件）`);
   const toCheck = letters.filter((l) => l.state === 'proposed').length;
   if (toCheck) return at('you', `相手に出す文を確かめる（${toCheck} 通）`);
@@ -147,6 +163,8 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   }
   if (phase === 'ready') return at('ai', '結論の案を出す');
   if (phase === 'settled') return at('none', '確定');
+  // 食い違い：相手に聞く確認事項か、どちらを採るかの結論の案を出す（決めるのは人）
+  if (issue.conflict !== null) return at('ai', '食い違いを確かめる（聞くことか、どちらを採るかの結論の案）');
   return at('ai', '確認事項を洗い出す');
 }
 
@@ -154,14 +172,30 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
 
 export const DAY_MS = 86_400_000;
 const OUTDATED_NOTE = '根拠の引用が資料の今の版にありません';
+const WITHDRAWN_NOTE = '根拠の返事が取り消されました';
 
-/** 確認事項の札：確認先が決まっていない未決・根拠（自分か回答の）が資料の今の版に無い */
-export function itemAutoFlags(item: Item, answers: readonly Answer[]): ViewFlag[] {
+/** 根拠の札（前提が古い）の文：引用が資料の今の版に無い・人が取り消した返事を引いている */
+function evidenceNotes(state: State, evidence: readonly Evidence[]): string[] {
+  return [
+    ...(outdatedIn(evidence) ? [OUTDATED_NOTE] : []),
+    ...(withdrawnRepliesIn(state, evidence).length ? [WITHDRAWN_NOTE] : []),
+  ];
+}
+
+/** 確認事項の根拠の札の文：自分の根拠と、回答の根拠が資料の今の版に無い（取り消した返事の回答は、回答そのものに印が付く） */
+function itemEvidenceNotes(state: State, item: Item, answers: readonly Answer[]): string[] {
+  const notes = evidenceNotes(state, item.evidence);
+  if (!notes.includes(OUTDATED_NOTE) && answers.some((a) => a.evidence?.outdated)) notes.unshift(OUTDATED_NOTE);
+  return notes;
+}
+
+/** 確認事項の札：確認先が決まっていない未決・根拠（自分か回答の）が資料の今の版に無いか、取り消した返事を引いている */
+export function itemAutoFlags(state: State, item: Item, answers: readonly Answer[]): ViewFlag[] {
   const flags: ViewFlag[] = [];
   if (isPending(item.status) && !item.party)
     flags.push({ type: 'no_owner', note: '確認先が決まっていません', items: [item.id] });
-  if (outdatedIn(item.evidence) || answers.some((a) => a.evidence?.outdated))
-    flags.push({ type: 'outdated', note: OUTDATED_NOTE, items: [item.id] });
+  const notes = itemEvidenceNotes(state, item, answers);
+  if (notes.length) flags.push({ type: 'outdated', note: notes.join('・'), items: [item.id] });
   return flags;
 }
 
@@ -176,13 +210,14 @@ export interface IssueFlags {
  * `items` は論点の確認事項とその回答（ID の順）、`now` はミリ秒
  */
 export function issueFlags(
+  state: State,
   issue: Issue,
   items: readonly { readonly item: Item; readonly answers: readonly Answer[] }[],
   progress: Progress,
   staleDays: number,
   now: number,
 ): IssueFlags {
-  const byItem = new Map(items.map(({ item, answers }) => [item.id, itemAutoFlags(item, answers)]));
+  const byItem = new Map(items.map(({ item, answers }) => [item.id, itemAutoFlags(state, item, answers)]));
   const flags: ViewFlag[] = [];
   const flagged = (type: ViewFlag['type']): ItemId[] =>
     [...byItem].filter(([, f]) => f.some((x) => x.type === type)).map(([id]) => id);
@@ -191,13 +226,14 @@ export function issueFlags(
   const days = Math.floor((now - Date.parse(issue.updated)) / DAY_MS);
   if (issue.status === 'open' && progress.phase !== 'settled' && days > staleDays)
     flags.push({ type: 'stale', note: `${days} 日更新されていません`, items: [] });
-  const outdated = flagged('outdated');
-  if (
-    outdated.length ||
-    issue.decided.some((d) => outdatedIn(d.evidence)) ||
-    (issue.conclusion !== null && outdatedIn(issue.conclusion.evidence))
-  )
-    flags.push({ type: 'outdated', note: OUTDATED_NOTE, items: outdated });
+  // 前提が古い：文は資料の今の版に無い → 取り消した返事の順
+  const found = new Set([
+    ...items.flatMap(({ item, answers }) => itemEvidenceNotes(state, item, answers)),
+    ...issue.decided.flatMap((d) => evidenceNotes(state, d.evidence)),
+    ...(issue.conclusion === null ? [] : evidenceNotes(state, issue.conclusion.evidence)),
+  ]);
+  const notes = [OUTDATED_NOTE, WITHDRAWN_NOTE].filter((n) => found.has(n));
+  if (notes.length) flags.push({ type: 'outdated', note: notes.join('・'), items: flagged('outdated') });
   if (progress.phase === 'review') flags.push({ type: 'review', note: progress.reviewReasons.join('・'), items: [] });
   return { issue: flags, items: byItem };
 }

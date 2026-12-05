@@ -104,7 +104,7 @@ export const redrafting = (t: Thread): boolean => t.status === 'draft' && t.item
 /** 一覧の絞り込み：すべてと、カードの札と同じ語（値は札の状態の名前） */
 export type ThreadFilter = 'all' | 'draft' | 'unsent' | 'internal' | 'waiting' | 'answered' | 'dropped';
 
-/** 絞り込みの並び（すべての後ろ。札の語は `THREAD_LABELS`。0 件のものは出さない） */
+/** 絞り込みの並び（すべての後ろ。札の語は `THREAD_LABELS`）。主な札（`THREAD_MAIN`）はいつも出して 0 件は薄く、まれな札はあるときだけ */
 export const THREAD_FILTERS: readonly Exclude<ThreadFilter, 'all'>[] = [
   'draft',
   'unsent',
@@ -113,6 +113,9 @@ export const THREAD_FILTERS: readonly Exclude<ThreadFilter, 'all'>[] = [
   'answered',
   'dropped',
 ];
+
+/** 主な札（0 件でも出す）。未送・社内で決める・やめたは、まれな札 */
+export const THREAD_MAIN: ReadonlySet<ThreadFilter> = new Set(['all', 'draft', 'waiting', 'answered']);
 
 /** 状態がどの絞り込みに入るか（カードの札と同じ語のもの） */
 const FILTER_OF: Readonly<Record<ThreadStatus, Exclude<ThreadFilter, 'all'>>> = {

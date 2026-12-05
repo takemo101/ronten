@@ -6,6 +6,7 @@ import {
   factIdSchema,
   ITEM_KINDS,
   ITEM_STATUSES,
+  intakeIdSchema,
   issueIdSchema,
   itemIdSchema,
   LINK_TYPES,
@@ -160,6 +161,21 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     evidence: z.array(evidenceInputSchema).min(1),
     supersedes: z.array(factIdSchema).default([]),
   }),
+  /**
+   * 決まりの食い違いを、新しい論点にして立てる（札「食い違い」・決まりの論点へ関連「食い違い」）。どちらを採るかは人。
+   * facts：ぶつかっている有効な決まり。with：ぶつけた新しい回答（answer）か決まりの候補（fact。候補はそのまま）。
+   * 資料とぶつかったときは with を省く。evidence：両方の根拠（決まりの根拠と、回答・資料）。tags を省くと決まりのタグ
+   */
+  z.object({
+    op: z.literal('raise_conflict'),
+    ref: ref.optional(),
+    title: text,
+    note: text,
+    facts: z.array(factIdSchema).min(1),
+    with: z.object({ answer: answerRef.optional(), fact: factRef.optional() }).optional(),
+    evidence: z.array(evidenceInputSchema).min(1),
+    tags: tagList.optional(),
+  }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
 
@@ -229,6 +245,13 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     why: z.string().optional(),
     risks: z.array(text).optional(),
   }),
+  /**
+   * 返事を取り消す（押し間違い）：画面で書いた返事（write_reply・reply_letter の取り込み）に「取り消した」の印を付ける（消さない）。
+   * その返事を引用した回答は答えとして数えず、ほかに答えが無ければ質問は未決（返事待ち）に戻る。AI はもう引用できない
+   */
+  z.object({ op: z.literal('withdraw_reply'), intake: intakeIdSchema, reason: z.string().optional() }),
+  /** 返事の取り消しを戻す */
+  z.object({ op: z.literal('restore_reply'), intake: intakeIdSchema }),
   /** 人の覚え書き（AI に頼むときは ask_ai） */
   z.object({ op: z.literal('memo'), issue: issueIdSchema, text }),
   /**

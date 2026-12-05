@@ -130,11 +130,27 @@ function upgradeFrom4(s: JsonObject): JsonObject {
   return s;
 }
 
+/** 版 5 → 6：取り込みに「取り消した」（withdrawn）を足す */
+function upgradeFrom5(s: JsonObject): JsonObject {
+  for (const intake of objectsIn(s.intakes)) fill(intake, { withdrawn: null });
+  s.version = 6;
+  return s;
+}
+
+/** 版 6 → 7：論点に食い違い（conflict）を足す（今までの論点は、食い違いの論点ではない） */
+function upgradeFrom6(s: JsonObject): JsonObject {
+  for (const issue of objectsIn(s.issues)) fill(issue, { conflict: null });
+  s.version = 7;
+  return s;
+}
+
 /** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す */
 const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
   2: upgradeFrom2,
   3: upgradeFrom3,
   4: upgradeFrom4,
+  5: upgradeFrom5,
+  6: upgradeFrom6,
 };
 
 /**

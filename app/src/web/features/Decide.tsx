@@ -10,6 +10,7 @@ import { useLive, useRontenStore } from '../context';
 import { partyChoices } from '../parties';
 import type { RontenStore } from '../store';
 import { CopyButton, useField, useRun, useWriting } from './parts';
+import { addedIntake } from './Withdraw';
 
 /** 質問の文を直す（`edit_draft`。直した質問は承認済みになる） */
 export function DraftEdit({
@@ -534,6 +535,7 @@ export function ReplyForm({
   readonly internal: boolean;
   readonly onDone?: () => void;
 }) {
+  const store = useRontenStore();
   const { busy, run } = useRun();
   const [text, setText] = useState('');
   // 欄の名前と送るボタン：押して開いた欄は、押したボタンと同じ（返事を貼る・答えを書く）。いつも出ている欄は、すること（答えを残す）
@@ -545,8 +547,14 @@ export function ReplyForm({
       onSubmit={async (e) => {
         e.preventDefault();
         const body = text.trim();
+        const before = store.getState().view?.intakes ?? [];
         if (body && (await run({ op: 'write_reply', item, text: body }))) {
           setText('');
+          const intake = addedIntake(before, store.getState().view?.intakes ?? []);
+          if (intake)
+            store
+              .getState()
+              .offerUndo(internal ? '答えを残しました' : '返事を貼りました', [{ op: 'withdraw_reply', intake }]);
           onDone?.();
         }
       }}

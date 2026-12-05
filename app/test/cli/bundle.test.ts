@@ -115,7 +115,7 @@ describe('ronten.js（bundle）', () => {
       count: 0,
       file: csv,
     });
-    expect(fs.readFileSync(csv, 'utf8')).toBe('\uFEFF番号,外部の番号,決まり,区分,合意,日付,論点\r\n');
+    expect(fs.readFileSync(csv, 'utf8')).toBe('\uFEFF番号,外部の番号,決まり,区分,合意,合意した日,論点\r\n');
     expect(ronten(['facts', '--root', project, '--format', 'xml']).code).toBe(1);
 
     const out = path.join(work, 'board.html');

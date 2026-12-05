@@ -5,7 +5,7 @@
 // 「メモとして残す」をオンにすると、AI に送らず覚え書き（memo）にする。下に定型の頼み（押すと入力に入る）と「結論の案を頼む」を 1 つの並びに。
 // 画面のサーバーにつながらない間は、送る・定型・結論の案を頼むを押せない形にする。
 import { Bot, User, X } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
 import { aiDoing } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
@@ -42,6 +42,17 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
   // ドラッグ中の幅（離したときに覚える）
   const [dragging, setDragging] = useState<number | null>(null);
   const set = dragging ?? saved;
+  const panel = useRef<HTMLElement>(null);
+  // 全体の欄（シート）を開いている間、ページの列を左へ寄せる量も同じ幅に：上の要素（shell）にも --ai-w を置く（ドラッグ中も）
+  useLayoutEffect(() => {
+    const host = panel.current?.parentElement;
+    if (!host) return;
+    if (set === null) host.style.removeProperty('--ai-w');
+    else host.style.setProperty('--ai-w', `${set}px`);
+    return () => {
+      host.style.removeProperty('--ai-w');
+    };
+  }, [set]);
 
   // 対象（論点・全体）が変わったら、その書きかけに替える
   // biome-ignore lint/correctness/useExhaustiveDependencies: 鍵が変わったときだけ読み直す
@@ -102,6 +113,7 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
 
   return (
     <aside
+      ref={panel}
       className="ai-panel"
       aria-label="AI に頼む"
       data-open={ai.open ? '' : undefined}

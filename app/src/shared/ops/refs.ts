@@ -1,5 +1,6 @@
 // op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（論点・確認事項・回答・取り込みで 1 つの名前空間）。
-import { ANSWER_ID, ISSUE_ID, ITEM_ID } from '../ids';
+import { withdrawnReplyOf } from '../answers';
+import { ANSWER_ID, FACT_ID, ISSUE_ID, ITEM_ID } from '../ids';
 import type { Answer, Fact, Issue, Item, Letter, Rule, State } from '../model';
 import { fail, invariant, ok, type Result } from '../result';
 
@@ -41,11 +42,16 @@ export function findItem(s: State, id: string, refs: ReadonlyMap<string, string>
   return item ? ok(item) : fail(`確認事項 ${real.value} がありません`);
 }
 
+/** 回答を引く（AI の op：深掘り・派生元）。人が取り消した返事の回答は引けない */
 export function findAnswer(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Answer, string> {
   const real = realId(id, refs, ANSWER_ID, '回答');
   if (!real.ok) return real;
   const answer = s.answers[real.value];
-  return answer ? ok(answer) : fail(`回答 ${real.value} がありません`);
+  if (!answer) return fail(`回答 ${real.value} がありません`);
+  const withdrawn = answer.evidence ? withdrawnReplyOf(s, answer.evidence.path) : undefined;
+  return withdrawn
+    ? fail(`回答 ${answer.id} は、人が取り消した返事 ${withdrawn.id} の回答です（答えとして扱わない）`)
+    : ok(answer);
 }
 
 export function findRule(s: State, id: string): Result<Rule, string> {
@@ -53,9 +59,11 @@ export function findRule(s: State, id: string): Result<Rule, string> {
   return rule ? ok(rule) : fail(`ルール ${id} がありません`);
 }
 
-export function findFact(s: State, id: string): Result<Fact, string> {
-  const fact = s.facts[id];
-  return fact ? ok(fact) : fail(`決まり ${id} がありません`);
+export function findFact(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Fact, string> {
+  const real = realId(id, refs, FACT_ID, '決まり');
+  if (!real.ok) return real;
+  const fact = s.facts[real.value];
+  return fact ? ok(fact) : fail(`決まり ${real.value} がありません`);
 }
 
 /** `ref` を、この op の列の中で使えるようにする */

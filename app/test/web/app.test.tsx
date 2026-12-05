@@ -545,7 +545,7 @@ describe('論点の一覧', () => {
 });
 
 describe('論点のルーム', () => {
-  it('聞くことは質問 1 つにカード 1 枚。絞り込みはカードの札と同じ語で件数つき（0 件の札は出さない）', async () => {
+  it('聞くことは質問 1 つにカード 1 枚。絞り込みはカードの札と同じ語で件数つき（主な札はいつも同じ並びで 0 件は薄く、まれな札はあるときだけ）', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await openRoom(user, /経費の科目の対応表/);
@@ -559,8 +559,10 @@ describe('論点のルーム', () => {
       within(filter)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['すべて3', '案1', '未送1', '返事待ち1']);
+    ).toEqual(['すべて3', '案1', '未送1', '返事待ち1', '答えあり0']);
     const chip = (name: RegExp) => within(filter).getByRole('button', { name });
+    expect(chip(/^答えあり/)).toHaveAttribute('data-empty');
+    expect(chip(/^返事待ち/)).not.toHaveAttribute('data-empty');
     expect(chip(/^すべて/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(chip(/^返事待ち/));
     expect(ids()).toEqual(['質問 K-0007']);
@@ -1161,6 +1163,12 @@ describe('論点のルーム', () => {
     await user.type(within(form).getByRole('textbox'), '定期区間は引きます。');
     await user.click(submit);
     expect(server.ops).toEqual([{ op: 'write_reply', item: 'K-0005', text: '定期区間は引きます。' }]);
+    // 押し間違いは 5 秒の「元に戻す」で、いま貼った返事（次の取り込み）を取り消す
+    await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
+    expect(server.ops.at(-1)).toEqual({
+      op: 'withdraw_reply',
+      intake: `T-${String(sampleView('live').intakes.length + 1).padStart(4, '0')}`,
+    });
   });
 
   it('「…」の「追加で聞く」はその質問への追加。最後の「質問を足す」は新しい質問（聞く相手が複数なら、あとで決めるが既定）', async () => {
@@ -1343,12 +1351,33 @@ describe('論点のルーム', () => {
     const flags = within(room()).getByRole('region', { name: '手当てが要ること' });
     expect(flags.compareDocumentPosition(threads()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // だれ待ち不明は質問のカードが出す（ここでは 2 回出さない）
-    const row = within(flags).getByRole('listitem');
-    expect(row).toHaveAttribute('aria-label', '札 食い違い');
+    const row = within(flags).getByRole('listitem', { name: '札 食い違い' });
     expect(row).toHaveTextContent('どちらを採るか決める');
     expect(row).toHaveTextContent('打合せのメモと要件定義書で、算出の方法が食い違う');
     await user.click(within(row).getByRole('button', { name: /交通費の金額/ }));
     expect(within(tcard('K-0004')).getByRole('button', { expanded: true })).toBeInTheDocument();
+  });
+
+  it('食い違いの札の行：「どちらを採るか決める」の下に、ぶつかっている決まりと相手の回答（質問は 1 回だけ）。取り消した返事の回答は印', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    live({
+      ...view,
+      issues: view.issues.map((i) =>
+        i.conflict?.answer
+          ? { ...i, conflict: { ...i.conflict, answer: { ...i.conflict.answer, withdrawn: true } } }
+          : i,
+      ),
+    });
+    await openRoom(user, /交通費の自動計算/);
+    const row = within(room()).getByRole('listitem', { name: '札 食い違い' });
+    const sides = within(row).getByRole('list', { name: '食い違っているもの' });
+    const [fact, answer] = within(sides).getAllByRole('listitem');
+    expect(fact).toHaveTextContent('交通費は、経路検索の最も安い経路の運賃で計算する。');
+    expect(fact).toHaveTextContent('D-0002');
+    expect(answer).toHaveTextContent('交通費は経路検索の結果を使いたい');
+    expect(answer).toHaveTextContent('取り消した返事');
+    expect(within(row).getAllByRole('button', { name: /交通費の金額/ })).toHaveLength(1);
   });
 
   it('質問のカードの札（題の下）：聞く相手を選ぶ欄が無いときだけ「だれ待ち不明」、前提が古いはいつでも。どれもルームで 1 回だけ', async () => {
@@ -1942,6 +1971,16 @@ describe('決まったこと', () => {
     expect(groupNames()).toEqual(['論点なし']);
   });
 
+  it('見直し中の決まり：行に「見直し中」の印（押すと食い違いの論点のルーム）と、まれな札「見直し中 n」', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    await openKnowledge(user);
+    await user.click(screen.getByRole('button', { name: /^見直し中1/ }));
+    expect(groupNames()).toEqual(['論点なし']);
+    await user.click(within(factRow('D-0002')).getByRole('button', { name: 'D-0002 は見直し中（I-002 のルームへ）' }));
+    expect(room()).toHaveTextContent('交通費の自動計算');
+  });
+
   it('状態（有効・候補・置き換え済み。件数つき。0 件は出さない）は 1 つ選ぶ。区分・相手（社内だけも）・タグ・文字で絞り、「条件を外す」で戻す', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
@@ -1951,6 +1990,7 @@ describe('決まったこと', () => {
     expect(show('有効')).toHaveAttribute('aria-pressed', 'true');
     expect([...shows.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       '有効3',
+      '見直し中1',
       '候補1',
       '置き換え済み1',
     ]);
@@ -2507,5 +2547,60 @@ describe('中断と再開', () => {
     expect(main().scrollTop).toBe(0);
     await user.click(within(list()).getByRole('button', { name: /経費の科目の対応表/ }));
     expect(main().scrollTop).toBe(200);
+  });
+});
+
+describe('返事の取り消し', () => {
+  /** 出張の日当の、文（L-0002）への返事 T-0005 */
+  const letterReply = () => screen.getAllByRole('region', { name: '文への返事 T-0005' })[0] as HTMLElement;
+
+  it('返事の「…」の「この返事を取り消す」：見直しになることを 1 行で言い、理由は任意。取り消すと 5 秒の「元に戻す」', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openRoom(user, /出張の日当/);
+    await user.click(within(letterReply()).getByRole('button', { name: 'T-0005 の返事の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: 'この返事を取り消す' }));
+    const form = screen.getByRole('form', { name: 'T-0005 の返事を取り消す' });
+    expect(form).toHaveTextContent('この返事からの答えと、それを根拠にした結論は見直しになります');
+    await user.type(within(form).getByRole('textbox', { name: '理由（任意）' }), '別件の返事');
+    await user.click(within(form).getByRole('button', { name: '取り消す' }));
+    await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
+    expect(server.ops).toEqual([
+      { op: 'withdraw_reply', intake: 'T-0005', reason: '別件の返事' },
+      { op: 'restore_reply', intake: 'T-0005' },
+    ]);
+  });
+
+  it('取り消した返事は、文を打ち消し線にして「取り消した（理由）」。「戻す」で restore_reply', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    const { server } = live({
+      ...view,
+      intakes: view.intakes.map((t) =>
+        t.id === 'T-0005' ? { ...t, withdrawn: { at: '2026-12-01T00:00:00Z', reason: '別件の返事', reopened: [] } } : t,
+      ),
+      issues: view.issues.map((i) => ({
+        ...i,
+        timeline: i.timeline.map((m) =>
+          m.kind === 'letter_reply' && m.intake === 'T-0005' ? { ...m, withdrawn: true } : m,
+        ),
+      })),
+    });
+    await openRoom(user, /出張の日当/);
+    expect(letterReply()).toHaveAttribute('data-withdrawn');
+    expect(letterReply()).toHaveTextContent('取り消した（別件の返事）');
+    expect(within(letterReply()).queryByRole('button', { name: 'T-0005 の返事の操作' })).toBeNull();
+    await user.click(within(letterReply()).getByRole('button', { name: '戻す' }));
+    expect(server.ops).toEqual([{ op: 'restore_reply', intake: 'T-0005' }]);
+  });
+
+  it('取り消した返事を引いた根拠には「取り消した返事」の印（withdrawnPaths）', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('static');
+    renderApp({ view: { ...view, withdrawnPaths: [...view.withdrawnPaths, 'answer:A-0001'] } });
+    await openRoom(user, /申請の承認経路/);
+    await user.click(within(room()).getByRole('button', { name: '詳しく' }));
+    const part = within(screen.getByRole('dialog', { name: '申請の承認経路' })).getByRole('region', { name: '根拠' });
+    expect(part).toHaveTextContent('取り消した返事あり');
   });
 });
