@@ -2,44 +2,59 @@
 import { issueId } from '../ids';
 import { clip, issueLabel } from '../labels';
 import { FLAG_LABELS, type Issue, type Link } from '../model';
-import { fail, ok } from '../result';
+import { fail, ok, type Result } from '../result';
 import { knownTags, mergeTags } from '../tags';
 import { issueText, quoted, quotedPlain } from './changes';
 import { defineRef, findAnswer, findIssue } from './refs';
-import { type AiSteps, type HumanSteps, moveItem, replaceTags, resolveAll, touch } from './run';
+import { type AiRun, type AiSteps, type HumanSteps, moveItem, replaceTags, resolveAll, touch } from './run';
+
+/** 論点を採番して足す（add_issue・raise_conflict）。ref はこの op の列で使える名前 */
+export function addIssue(
+  run: AiRun,
+  ref: string | undefined,
+  fields: Pick<Issue, 'title' | 'gist' | 'tags' | 'due' | 'from' | 'conflict'>,
+): Result<Issue, string> {
+  const { s, ctx } = run;
+  const id = issueId(s.seq.issue + 1);
+  const defined = defineRef(run.refs, ref, id);
+  if (!defined.ok) return defined;
+  s.seq.issue += 1;
+  const issue: Issue = {
+    id,
+    ...fields,
+    status: 'open',
+    mergedInto: null,
+    decided: [],
+    conclusion: null,
+    wantConclusion: null,
+    links: [],
+    flags: [],
+    memos: [],
+    log: [],
+    created: ctx.now,
+    updated: ctx.now,
+  };
+  s.issues[id] = issue;
+  return ok(issue);
+}
 
 export const issueAiSteps: Pick<
   AiSteps,
   'add_issue' | 'update_issue' | 'merge_issues' | 'flag' | 'unflag' | 'decide' | 'log'
 > = {
   add_issue: (run, op) => {
-    const { s, ctx } = run;
-    const from = op.from === undefined ? ok(null) : findAnswer(s, op.from, run.refs);
+    const from = op.from === undefined ? ok(null) : findAnswer(run.s, op.from, run.refs);
     if (!from.ok) return from;
-    const id = issueId(s.seq.issue + 1);
-    const ref = defineRef(run.refs, op.ref, id);
-    if (!ref.ok) return ref;
-    s.seq.issue += 1;
-    const issue: Issue = {
-      id,
+    const added = addIssue(run, op.ref, {
       title: op.title,
       gist: op.gist?.trim() ?? '',
-      tags: replaceTags(s, op.tags ?? []),
-      status: 'open',
-      mergedInto: null,
+      tags: replaceTags(run.s, op.tags ?? []),
       due: op.due ?? null,
       from: from.value ? from.value.id : null,
-      decided: [],
-      conclusion: null,
-      wantConclusion: null,
-      links: [],
-      flags: [],
-      memos: [],
-      log: [],
-      created: ctx.now,
-      updated: ctx.now,
-    };
-    s.issues[id] = issue;
+      conflict: null,
+    });
+    if (!added.ok) return added;
+    const issue = added.value;
     // 派生を出した回答は、深掘り済み
     if (from.value) from.value.explored = true;
     const change = `${issueLabel(issue)}を足した${from.value ? `（${from.value.id} から）` : ''}`;
@@ -125,6 +140,13 @@ export const issueAiSteps: Pick<
       // 「結論を出して」の頼みは、まとめた先が引き継ぐ（先に頼まれていれば、その時刻を残す）
       if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
       from.wantConclusion = null;
+      // 食い違い：まとめた先に無ければ移す。両方にあれば、ぶつかっている決まりを足す（回答・候補はまとめた先のもの）
+      if (from.conflict !== null)
+        target.conflict =
+          target.conflict === null
+            ? from.conflict
+            : { ...target.conflict, facts: [...new Set([...target.conflict.facts, ...from.conflict.facts])] };
+      from.conflict = null;
       // 相手に出す文・論点が対象のメッセージ・依頼・決まりも、まとめた先へ（閉じた論点に残すと、送れず見えない）
       for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
       for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;

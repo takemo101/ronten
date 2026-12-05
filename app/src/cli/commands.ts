@@ -173,7 +173,11 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
     root,
     project: config.name,
     sources: view.sources,
-    intakes: { total: view.intakes.length, unread: view.intakes.filter((t) => !t.read).length },
+    // 人が取り消した返事は、もう読まない
+    intakes: {
+      total: view.intakes.length,
+      unread: view.intakes.filter((t) => !t.read && t.withdrawn === null).length,
+    },
     issues: {
       open: view.issues.filter((i) => i.status === 'open').length,
       parked: view.issues.filter((i) => i.status === 'parked').length,

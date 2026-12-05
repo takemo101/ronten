@@ -1,19 +1,20 @@
 // 論点のやり取り（チャットのルーム）：こちらの質問・相手の返事・メモ・わかっていること・結論を、時間順の 1 本にする。
 // 保存はしない。状態から毎回つくる（質問は確認事項、返事は回答、追加の問いは派生した確認事項）。
 
-import { answerIndex, itemsOf } from './answers';
-import { byId } from './ids';
+import { answerIndex, isWithdrawnAnswer, itemsOf } from './answers';
+import { byId, type IntakeId } from './ids';
 import type { Answer, Issue, State, ViewMessage } from './model';
 import { isAnswered, wasSent } from './sending';
 import { intakePath, parseVirtualPath } from './virtual';
 
-/** 返事がどこから来たか（取り込みの名前・表のパス） */
-function sourceOf(state: State, answer: Answer): string | null {
+/** 返事がどこから来たか（取り込みの名前・表のパス）と、その取り込み（表・資料からは null） */
+function sourceOf(state: State, answer: Answer): { source: string | null; intake: IntakeId | null } {
   const path = answer.evidence?.path;
-  if (path === undefined) return null;
+  if (path === undefined) return { source: null, intake: null };
   const target = parseVirtualPath(path);
-  if (target?.kind === 'intake') return state.intakes[target.id]?.label ?? path;
-  return path.split('#')[0] ?? path;
+  const intake = target?.kind === 'intake' ? state.intakes[target.id] : undefined;
+  if (intake) return { source: intake.label, intake: intake.id };
+  return { source: path.split('#')[0] ?? path, intake: null };
 }
 
 export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
@@ -55,8 +56,9 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
         text: a.text,
         from: a.from,
         via: a.via,
-        source: sourceOf(state, a),
+        ...sourceOf(state, a),
         explored: a.explored,
+        withdrawn: isWithdrawnAnswer(state, a),
       });
     }
   }
@@ -115,11 +117,17 @@ export function buildTimeline(state: State, issue: Issue): ViewMessage[] {
         from: l.party,
         text: t.text,
         read: t.read,
-        // 答えになっていない回答（settles: false）は、質問が返事待ちのままなので「解決」に入れない
+        withdrawn: t.withdrawn !== null,
+        // 答えになっていない回答（settles: false）は、質問が返事待ちのままなので「解決」に入れない。取り消した返事の回答も
         resolved: Object.values(state.answers)
           .filter((a) => {
             const item = state.items[a.item];
-            return a.evidence?.path === intakePath(t.id) && item !== undefined && isAnswered(item.status);
+            return (
+              a.evidence?.path === intakePath(t.id) &&
+              item !== undefined &&
+              isAnswered(item.status) &&
+              !isWithdrawnAnswer(state, a)
+            );
           })
           .sort(byId)
           .map((a) => ({ item: a.item, about: state.items[a.item]?.text ?? a.item, answer: a.id })),

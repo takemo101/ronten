@@ -1,6 +1,7 @@
 // 画面のテストの道具：見本の view・jsdom に無いブラウザの機能・偽のサーバー・画面の組み立て。
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
+import { intakeId } from '../../src/shared/ids';
 import type { HumanOp, View } from '../../src/shared/model';
 import { App } from '../../src/web/App';
 import type { Reply, RontenApi } from '../../src/web/api';
@@ -73,8 +74,24 @@ export function fakeServer(initial: View): FakeServer {
         server.ops.push(op);
         const { inbox } = server.view;
         const issue = 'issue' in op && typeof op.issue === 'string' ? op.issue : null;
+        // 返事を貼る op は、取り込みを 1 つ増やす（5 秒の「元に戻す」が、前後の view の差から貼った返事を取る）
+        const pasted =
+          op.op === 'write_reply' || op.op === 'reply_letter'
+            ? [
+                {
+                  id: intakeId(server.view.intakes.length + 1),
+                  label: '',
+                  text: op.text,
+                  at: '2026-12-01T00:00:00Z',
+                  read: false,
+                  letter: op.op === 'reply_letter' ? op.letter : null,
+                  withdrawn: null,
+                },
+              ]
+            : [];
         server.view = {
           ...server.view,
+          intakes: [...server.view.intakes, ...pasted],
           inbox: {
             count: inbox.count + 1,
             changes: [...inbox.changes, `${op.op} を受けた`],

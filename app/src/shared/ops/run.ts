@@ -1,6 +1,7 @@
 // op の適用の 1 回分（AI の op の列・人の op 1 つ）の形と、領域のモジュールが使う照合・値・書き込み。
 // 領域ごとの適用は、op の種類 → 適用の表（AiSteps・HumanSteps）にし、型で網羅させる。
 // 参照の引き方は refs.ts、変更の文の部品は changes.ts。
+import { withdrawnReplyOf } from '../answers';
 import { ANSWER_ID, INTAKE_ID } from '../ids';
 import type { AiOp, Evidence, EvidenceInput, HumanOp, Issue, Item, Letter, State } from '../model';
 import { fail, ok, type Result } from '../result';
@@ -61,7 +62,12 @@ export const replaceTags = (s: State, tags: readonly string[]): string[] => merg
 export function resolveEvidence(run: AiRun, input: EvidenceInput): Result<Evidence, string> {
   const target = parseVirtualPath(input.path);
   if (target === undefined) return run.ctx.resolveEvidence(input);
-  if (!target.id.startsWith('@')) return resolveVirtual(run.s, input);
+  if (!target.id.startsWith('@')) {
+    // 人が取り消した返事（とその回答）は、根拠にしない
+    const withdrawn = withdrawnReplyOf(run.s, input.path);
+    if (withdrawn) return fail(`${input.path} は、人が取り消した返事 ${withdrawn.id} です（根拠に引かない）`);
+    return resolveVirtual(run.s, input);
+  }
   if (target.kind === 'intake') {
     const real = realId(target.id, run.refs, INTAKE_ID, '取り込み');
     return real.ok ? resolveVirtual(run.s, { ...input, path: intakePath(real.value) }) : real;

@@ -47,7 +47,7 @@ const SUPERSEDED_FACTOR = 0.3;
 const LINK_FACTOR = 0.5;
 /** 決まりが関係するとみなす点数の下限（文字の重なりの平均・タグの一致。どちらも 0〜1） */
 const FACT_MIN = 0.25;
-/** 質問に添える、関係する決まりの数 */
+/** 質問に添える関係する決まり・食い違いの確認に並べる近い決まりの数 */
 const RELATED_FACTS = 3;
 
 /** 文字の 2-gram（NFKC・小文字・空白除き）。1 文字の文はその文字 */
@@ -146,16 +146,27 @@ function topFacts(
     .slice(0, limit);
 }
 
+/** 文とタグ → 近い決まり（点数の高い順に最大 3）。skip が true の決まりは除く */
+export type NearFacts = (text: string, tags: readonly string[], skip?: (id: FactId) => boolean) => RecallFact[];
+
+/**
+ * 文とタグに近い決まりを引く関数（質問に関係する決まり・食い違いの確認の近い決まり）。live は今効いている決まり。索引は 1 度だけ作る
+ */
+export function nearFactsFinder(live: readonly Fact[]): NearFacts {
+  const docs = factDocs(live);
+  return (text, tags, skip) => {
+    const pool = skip ? docs.filter((d) => !skip(d.fact.id)) : docs;
+    return pool.length === 0 ? [] : topFacts(pool, grams(text), new Set(tags.map(tagKey)), RELATED_FACTS);
+  };
+}
+
 /** 質問の文とタグ → 関係する決まり（点数の高い順に最大 3） */
 export type RelatedFacts = (text: string, tags: readonly string[]) => FactId[];
 
-/**
- * 質問（文とタグ）に関係する決まりを引く関数（画面の「関係する決まり」）。live は今効いている決まり。索引は 1 度だけ作る
- */
+/** 質問（文とタグ）に関係する決まりを引く関数（画面の「関係する決まり」） */
 export function relatedFactsFinder(live: readonly Fact[]): RelatedFacts {
-  const docs = factDocs(live);
-  return (text, tags) =>
-    docs.length === 0 ? [] : topFacts(docs, grams(text), new Set(tags.map(tagKey)), RELATED_FACTS).map((h) => h.id);
+  const near = nearFactsFinder(live);
+  return (text, tags) => near(text, tags).map((h) => h.id);
 }
 
 /** 問いに近い、今効いている決まり（近さの元の論点の決まりは除く） */

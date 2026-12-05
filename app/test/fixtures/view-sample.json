@@ -184,7 +184,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "派生の確認事項 K-0002 を出した",
-              "recorded": "2026-11-18T05:00:00.000Z"
+              "recorded": "2026-11-18T05:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -251,7 +252,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "足すことは無い",
-              "recorded": "2026-11-24T05:00:00.000Z"
+              "recorded": "2026-11-24T05:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -316,7 +318,9 @@
           "from": "発注元",
           "via": "extract",
           "source": "Backlog QA-12〜13",
-          "explored": true
+          "explored": true,
+          "intake": "T-0001",
+          "withdrawn": false
         },
         {
           "kind": "question",
@@ -344,7 +348,9 @@
           "from": "発注元",
           "via": "extract",
           "source": "発注元とのメール（11 月）",
-          "explored": true
+          "explored": true,
+          "intake": "T-0003",
+          "withdrawn": false
         },
         {
           "kind": "memo",
@@ -375,7 +381,8 @@
           "text": "承認経路の結論の案を出しました。確かめてください。",
           "item": null
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-002",
@@ -520,7 +527,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "出張の日当は別の論点 I-008 にした",
-              "recorded": "2026-11-29T02:00:00.000Z"
+              "recorded": "2026-11-29T02:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -716,7 +724,9 @@
           "from": null,
           "via": "extract",
           "source": "定例のメール",
-          "explored": true
+          "explored": true,
+          "intake": "T-0002",
+          "withdrawn": false
         },
         {
           "kind": "letter",
@@ -744,7 +754,23 @@
             }
           ]
         }
-      ]
+      ],
+      "conflict": {
+        "facts": [
+          "D-0002"
+        ],
+        "answer": {
+          "id": "A-0003",
+          "item": "K-0004",
+          "about": "交通費の金額は、だれが決めますか。",
+          "issue": "I-002",
+          "text": "交通費は経路検索の結果を使いたい",
+          "from": null,
+          "via": "extract",
+          "withdrawn": false
+        },
+        "fact": null
+      }
     },
     {
       "id": "I-003",
@@ -831,7 +857,8 @@
               "ext": "QA-13",
               "explored": false,
               "exploredNote": "",
-              "recorded": "2026-11-29T03:00:00.000Z"
+              "recorded": "2026-11-29T03:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -875,9 +902,12 @@
           "from": "サービサー",
           "via": "table",
           "source": "資料/QA一覧.xlsx",
-          "explored": false
+          "explored": false,
+          "intake": null,
+          "withdrawn": false
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-004",
@@ -1002,7 +1032,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "足すことは無い",
-              "recorded": "2026-11-10T03:00:00.000Z"
+              "recorded": "2026-11-10T03:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -1067,7 +1098,9 @@
           "from": "発注元",
           "via": "extract",
           "source": "発注元とのメール（11 月）",
-          "explored": true
+          "explored": true,
+          "intake": "T-0003",
+          "withdrawn": false
         },
         {
           "kind": "conclusion",
@@ -1083,7 +1116,8 @@
           "reason": null,
           "decidedAt": "2026-11-12T02:00:00.000Z"
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-005",
@@ -1308,7 +1342,8 @@
           "text": "K-0008 は、発注元では答えられないかもしれません。送る前に、確認先を社内にするか、文を直すか確かめてください。",
           "item": "K-0008"
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-006",
@@ -1416,7 +1451,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "結論の見直しが要る",
-              "recorded": "2026-11-29T04:00:00.000Z"
+              "recorded": "2026-11-29T04:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -1487,9 +1523,12 @@
           "from": "発注元",
           "via": "extract",
           "source": "発注元とのメール（11 月）",
-          "explored": true
+          "explored": true,
+          "intake": "T-0003",
+          "withdrawn": false
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-007",
@@ -1564,7 +1603,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "足すことは無い",
-              "recorded": "2026-11-05T03:00:00.000Z"
+              "recorded": "2026-11-05T03:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -1616,9 +1656,12 @@
           "from": "発注元",
           "via": "extract",
           "source": "発注元とのメール（11 月）",
-          "explored": true
+          "explored": true,
+          "intake": "T-0003",
+          "withdrawn": false
         }
-      ]
+      ],
+      "conflict": null
     },
     {
       "id": "I-008",
@@ -1716,7 +1759,32 @@
               "ext": null,
               "explored": true,
               "exploredNote": "足すことは無い",
-              "recorded": "2026-11-29T05:00:00.000Z"
+              "recorded": "2026-11-29T05:00:00.000Z",
+              "withdrawn": false
+            },
+            {
+              "id": "A-0010",
+              "item": "K-0013",
+              "text": "日当は 1 日 3,000 円です。",
+              "from": "ベンダ",
+              "at": "2026-11-29",
+              "via": "reply",
+              "evidence": {
+                "path": "intake:T-0006",
+                "lines": [
+                  1,
+                  1
+                ],
+                "quote": "日当は 1 日 3,000 円です。",
+                "hash": "intake:T-0006",
+                "verified": true,
+                "outdated": false
+              },
+              "ext": null,
+              "explored": true,
+              "exploredNote": "",
+              "recorded": "2026-11-29T06:00:00.000Z",
+              "withdrawn": true
             }
           ],
           "relatedFacts": [],
@@ -1769,7 +1837,8 @@
               "ext": null,
               "explored": true,
               "exploredNote": "足すことは無い",
-              "recorded": "2026-11-27T02:00:00.000Z"
+              "recorded": "2026-11-27T02:00:00.000Z",
+              "withdrawn": false
             }
           ],
           "relatedFacts": [],
@@ -1880,7 +1949,8 @@
               "about": "日帰りの出張にも日当は付くか。",
               "answer": "A-0009"
             }
-          ]
+          ],
+          "withdrawn": false
         },
         {
           "kind": "conclusion",
@@ -1905,14 +1975,32 @@
           "from": "ベンダ",
           "via": "reply",
           "source": "K-0013 への返事（ベンダ・画面で書いた）",
-          "explored": true
+          "explored": true,
+          "intake": "T-0004",
+          "withdrawn": false
+        },
+        {
+          "kind": "reply",
+          "at": "2026-11-29T06:00:00.000Z",
+          "side": "them",
+          "item": "K-0013",
+          "about": "出張の日当はいくらですか。",
+          "answer": "A-0010",
+          "text": "日当は 1 日 3,000 円です。",
+          "from": "ベンダ",
+          "via": "reply",
+          "source": "K-0013 への返事（ベンダ・画面で書いた）",
+          "explored": true,
+          "intake": "T-0006",
+          "withdrawn": true
         },
         {
           "kind": "want_conclusion",
           "at": "2026-11-30T05:00:00.000Z",
           "side": "me"
         }
-      ]
+      ],
+      "conflict": null
     }
   ],
   "unassigned": [
@@ -2054,7 +2142,8 @@
           "ext": "QA-20",
           "explored": true,
           "exploredNote": "足すことは無い",
-          "recorded": "2026-11-21T01:00:00.000Z"
+          "recorded": "2026-11-21T01:00:00.000Z",
+          "withdrawn": false
         }
       ],
       "relatedFacts": [
@@ -2071,7 +2160,8 @@
       "text": "QA-12 回答（発注元）\n部長の承認は 10 万円以上の申請だけです。\n課長が不在のときは、課長代理が承認します。\nQA-13 回答（サービサー）\n立替金の振込は月 2 回（15 日と月末）です。",
       "at": "2026-11-28T02:00:00.000Z",
       "read": true,
-      "letter": null
+      "letter": null,
+      "withdrawn": null
     },
     {
       "id": "T-0002",
@@ -2079,7 +2169,8 @@
       "text": "件名：定例の議事メモ\n交通費は経路検索の結果を使いたい、との話が出た。\n<b>太字のつもり</b> の文も、文字のまま出ること。",
       "at": "2026-11-29T01:00:00.000Z",
       "read": false,
-      "letter": null
+      "letter": null,
+      "withdrawn": null
     },
     {
       "id": "T-0003",
@@ -2087,7 +2178,8 @@
       "text": "件名：経費精算のご回答\n課長代理は、各部に 1 人ずつ置いています。\n電子保存に切り替えます。紙の原本は 1 か月で捨てます。\n上限は 1 回 5 万円です。交通費は含めません。\n紙の原本は倉庫で 7 年保管しています。",
       "at": "2026-11-05T02:00:00.000Z",
       "read": true,
-      "letter": null
+      "letter": null,
+      "withdrawn": null
     },
     {
       "id": "T-0004",
@@ -2095,7 +2187,8 @@
       "text": "日当は 1 日 2,000 円です。",
       "at": "2026-11-29T04:30:00.000Z",
       "read": true,
-      "letter": null
+      "letter": null,
+      "withdrawn": null
     },
     {
       "id": "T-0005",
@@ -2103,8 +2196,26 @@
       "text": "日当は、宿泊を伴う出張にだけ付きます。\n海外については社内で確認中です。",
       "at": "2026-11-27T01:00:00.000Z",
       "read": true,
-      "letter": "L-0002"
+      "letter": "L-0002",
+      "withdrawn": null
+    },
+    {
+      "id": "T-0006",
+      "label": "K-0013 への返事（ベンダ・画面で書いた）",
+      "text": "日当は 1 日 3,000 円です。",
+      "at": "2026-11-29T06:00:00.000Z",
+      "read": true,
+      "letter": null,
+      "withdrawn": {
+        "at": "2026-11-29T06:05:00.000Z",
+        "reason": "別の質問への返事を書いていた",
+        "reopened": []
+      }
     }
+  ],
+  "withdrawnPaths": [
+    "intake:T-0006",
+    "answer:A-0010"
   ],
   "tags": [
     {
@@ -2313,7 +2424,8 @@
       "updated": "2026-11-12T04:00:00.000Z",
       "decidedAt": "2026-11-12T04:00:00.000Z",
       "state": "active",
-      "supersededBy": null
+      "supersededBy": null,
+      "reviewIn": null
     },
     {
       "id": "D-0002",
@@ -2347,7 +2459,8 @@
       "updated": "2026-11-15T02:00:00.000Z",
       "decidedAt": "2026-11-15T02:00:00.000Z",
       "state": "active",
-      "supersededBy": null
+      "supersededBy": null,
+      "reviewIn": "I-002"
     },
     {
       "id": "D-0003",
@@ -2381,7 +2494,8 @@
       "updated": "2026-11-21T03:00:00.000Z",
       "decidedAt": "2026-11-21T03:00:00.000Z",
       "state": "superseded",
-      "supersededBy": "D-0004"
+      "supersededBy": "D-0004",
+      "reviewIn": null
     },
     {
       "id": "D-0004",
@@ -2417,7 +2531,8 @@
       "updated": "2026-11-28T03:00:00.000Z",
       "decidedAt": "2026-11-28T03:00:00.000Z",
       "state": "active",
-      "supersededBy": null
+      "supersededBy": null,
+      "reviewIn": null
     },
     {
       "id": "D-0005",
@@ -2451,7 +2566,8 @@
       "updated": "2026-11-30T05:00:00.000Z",
       "decidedAt": null,
       "state": "proposed",
-      "supersededBy": null
+      "supersededBy": null,
+      "reviewIn": null
     },
     {
       "id": "D-0006",
@@ -2483,7 +2599,8 @@
       "updated": "2026-11-12T04:00:00.000Z",
       "decidedAt": null,
       "state": "rejected",
-      "supersededBy": null
+      "supersededBy": null,
+      "reviewIn": null
     }
   ],
   "factKinds": [

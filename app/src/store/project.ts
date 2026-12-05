@@ -20,6 +20,8 @@ import {
   type IdKind,
   idNumber,
   isVirtualPath,
+  type Near,
+  nearApplied,
   ok,
   partyNormalizer,
   RECENT_ROUNDS,
@@ -100,6 +102,8 @@ export function scanProject(root: string, clock: Clock): Promise<Result<ScanSumm
 export interface ApplyOutcome {
   readonly round: number;
   readonly changes: readonly string[];
+  /** この適用で作った回答・決まりの候補に近い、今効いている決まり（近いものがあるときだけ。ぶつかるなら raise_conflict） */
+  readonly near?: readonly Near[];
 }
 
 /** `apply`：すべて検査してから、往復の記録と状態を書く。1 つでも失敗したら何も書かない */
@@ -138,7 +142,8 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
     });
     if (!written.ok) return written;
     saveState(root, next);
-    return ok({ round: n, changes: applied.value.changes });
+    const near = nearApplied(state, next);
+    return ok({ round: n, changes: applied.value.changes, ...(near.length ? { near } : {}) });
   });
 }
 
@@ -248,7 +253,7 @@ export function importTables(root: string, clock: Clock): Promise<Result<ImportO
   });
 }
 
-/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文・決まり） */
+/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文・決まり・食い違い） */
 export function checkProject(root: string): Result<{ readonly warnings: readonly string[] }, string> {
   const data = readProject(root);
   if (!data.ok) return data;
@@ -332,6 +337,15 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
         if (!state.issues[p]) errors.push(`${issue.id} の結論の前提 ${p} がありません`);
     }
     for (const l of issue.links) if (!state.issues[l.to]) errors.push(`${issue.id} の関連の先 ${l.to} がありません`);
+    // 食い違い：ぶつかっている決まり・ぶつけた回答・候補がある
+    if (issue.conflict) {
+      for (const id of issue.conflict.facts)
+        if (!state.facts[id]) errors.push(`${issue.id} の食い違いの決まり ${id} がありません`);
+      if (issue.conflict.answer !== null && !state.answers[issue.conflict.answer])
+        errors.push(`${issue.id} の食い違いの回答 ${issue.conflict.answer} がありません`);
+      if (issue.conflict.fact !== null && !state.facts[issue.conflict.fact])
+        errors.push(`${issue.id} の食い違いの候補 ${issue.conflict.fact} がありません`);
+    }
   }
   // 依頼：対象の論点・質問がある（質問はあとで移せるので、論点との組は見ない）
   for (const r of Object.values(state.requests)) {

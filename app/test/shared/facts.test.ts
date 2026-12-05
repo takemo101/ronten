@@ -314,17 +314,14 @@ describe('書き出し・ナレッジ・recall', () => {
     return person(s, { op: 'approve_facts', facts: ['D-0003'] });
   }
 
-  test('md：要件の一覧の表（有効だけ。--all で置き換え済みも）。合意 null は社内だけ', () => {
+  test('md：要件の一覧の表（有効だけ。--all で置き換え済みも）。合意 null は社内だけ。合意した日は分かったときだけ', () => {
     const s = exported();
     const md = buildFactsExport(s, config, 'md', false);
     expect(md.count).toBe(2);
-    expect(md.text).toContain('| 番号 | 外部の番号 | 決まり | 区分 | 合意 | 日付 | 論点 |');
-    expect(md.text).toContain(
-      '| D-0002 | REQ-0006 | 振込手数料は \\| 発注元が負担する | 次期 | 社内だけ | 2026-04-01 |  |',
-    );
-    expect(md.text).toContain(
-      '| D-0003 |  | 請求は 20 日締めとする | 確定 | 発注元 | 2026-04-01 | I-001 請求の締め日 |',
-    );
+    expect(md.text).toContain('| 番号 | 外部の番号 | 決まり | 区分 | 合意 | 合意した日 | 論点 |');
+    // 合意した日が分からない決まりは空（承認した日を出さない）
+    expect(md.text).toContain('| D-0002 | REQ-0006 | 振込手数料は \\| 発注元が負担する | 次期 | 社内だけ |  |  |');
+    expect(md.text).toContain('| D-0003 |  | 請求は 20 日締めとする | 確定 | 発注元 |  | I-001 請求の締め日 |');
     expect(md.text).not.toContain('D-0001');
     expect(md.text).not.toContain('候補のまま');
     const all = buildFactsExport(s, config, 'md', true);
@@ -337,8 +334,8 @@ describe('書き出し・ナレッジ・recall', () => {
   test('csv は BOM つきで同じ列、brief は区分ごとの短い要約', () => {
     const s = exported();
     const csv = buildFactsExport(s, config, 'csv', false).text;
-    expect(csv.startsWith('\uFEFF番号,外部の番号,決まり,区分,合意,日付,論点\r\n')).toBe(true);
-    expect(csv).toContain('D-0003,,請求は 20 日締めとする,確定,発注元,2026-04-01,I-001 請求の締め日\r\n');
+    expect(csv.startsWith('\uFEFF番号,外部の番号,決まり,区分,合意,合意した日,論点\r\n')).toBe(true);
+    expect(csv).toContain('D-0003,,請求は 20 日締めとする,確定,発注元,,I-001 請求の締め日\r\n');
     const brief = buildFactsExport(s, config, 'brief', false).text;
     expect(brief).toContain('## 確定\n\n- D-0003 請求は 20 日締めとする（確定・発注元）');
     expect(brief).toContain('## 次期\n\n- D-0002 振込手数料は | 発注元が負担する（次期・社内だけ。REQ-0006）');

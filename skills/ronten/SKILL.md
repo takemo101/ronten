@@ -23,7 +23,7 @@ description: 資料（会議録・要件・QA 表・設計書・Excel・Word・P
 | メモ | `M-0001` | 論点への人の覚え書き（「AI に頼む」の「メモとして残す」） |
 | 依頼 | `Q-0001` | 人が画面の「AI に頼む」で頼んだこと（論点・質問・全体が対象）。AI は `answer_request` で答える |
 | 結論 | （論点に 1 つ） | AI が案を出し、人が確定・却下する |
-| 決まり | `D-0001` | 結論（や既存の要件の一覧）から分けた、論点から独立した 1 行の決まったこと。区分・合意した相手（無ければ社内だけ）・根拠つき。AI が候補を出し（`propose_fact`）、人が承認すると有効 |
+| 決まり | `D-0001` | 結論（や既存の要件の一覧）から分けた、論点から独立した 1 行の決まったこと。区分・合意した相手（無ければ社内だけ）・根拠つき。AI が候補を出し（`propose_fact`）、人が承認すると有効。新しい回答・候補とぶつかれば、AI が食い違いの論点を立て（`raise_conflict`）、決着するまで「見直し中」 |
 | 関連 | | 論点どうしの `relates`・`conflicts`・`supersedes` |
 | あらすじ | （案件に 1 つ） | 案件全体のこれまで・いま・次。AI が書き直す |
 
@@ -42,7 +42,7 @@ description: 資料（会議録・要件・QA 表・設計書・Excel・Word・P
 | `apply` の入力を書く | `references/apply.md`（全 op の例） |
 | 会話に貼られた返事・ファイルを取り込んで深掘りする | `references/deepen.md` |
 | 結論の案を出す・ナレッジを書き出す | `references/conclude.md` |
-| 確定した結論を決まりに分ける・既存の要件の一覧を取り込む・決まりを書き出す | `references/facts.md` |
+| 確定した結論を決まりに分ける・既存の要件の一覧を取り込む・決まりとの食い違いを立てる（`apply` の `near`・digest の「食い違いの確認」）・決まりを書き出す | `references/facts.md` |
 | 画面を開く・画面で決めたことを受け取る | `references/loop.md` |
 
 ## 守ること
@@ -72,7 +72,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 | `init` | 初めて使うとき（設定の雛形） |
 | `scan` | 作業の始めに毎回（新しい・変わった資料を見つけ、根拠を今の版に合わせる） |
 | `next [--limit N]` / `next --path P [--from L]` | 読む（行番号つきの本文）。未読の取り込みが先、次に資料（変わった資料は差分）。`--path intake:T-0001` も読める |
-| `apply` | op を書く（標準入力に JSON。`references/apply.md`） |
+| `apply` | op を書く（標準入力に JSON。`references/apply.md`）。返り値に `near`（作った回答・候補に近い有効な決まり）があれば、ぶつかるかを判断する（`references/facts.md` の「食い違い」） |
 | `import` | 設定の `tables`（既存の確認一覧の表）から確認事項と回答を取り込む |
 | `digest` | いまの全体（ルール・あらすじ・件数・AI の番・手当てが要る論点・タグ） |
 | `recall [--query Q] [--tag T]... [--issue I] [--limit N]` | 近い論点と結論を引く（足す前・結論を出す前・「前に決めたことは」と聞かれたとき） |
@@ -96,7 +96,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 | 「いまどうなってる？」「次は何？」 | `digest`・`status` から、あらすじ・あなたの番・返事待ちを数行で。画面の URL（`ronten open`）を添える |
 | 「資料から論点を洗い出して」 | 2 |
 | 「相手の返事を取り込んで」＋貼った文・ファイル | 3 |
-| 「続けて」 | `pull` の digest と `digest` の **AI の番をすべて**やる（未読の資料 → 2、未読の取り込み・文への返事 → 3、深掘りしていない回答 → 3、書き直しを頼まれた質問の案・相手に出す文を書く → 2（`reading.md`）、結論待ち・頼まれた結論 → 4、結論を決まりに分ける → 4（`facts.md`）。**人からの依頼は最優先**：頼まれたことを行って `answer_request`（`references/loop.md`）） |
+| 「続けて」 | `pull` の digest と `digest` の **AI の番をすべて**やる（未読の資料 → 2、未読の取り込み・文への返事 → 3、深掘りしていない回答 → 3、人が取り消した返事 → 3（`deepen.md` の「4. 取り消された返事」）、書き直しを頼まれた質問の案・相手に出す文を書く → 2（`reading.md`）、結論待ち・頼まれた結論 → 4、結論を決まりに分ける・食い違いの確認・食い違いを確かめる → 4（`facts.md`）。**人からの依頼は最優先**：頼まれたことを行って `answer_request`（`references/loop.md`）） |
 | 「画面で続けよう」 | AI の番を済ませてから、`ronten pull --wait 1800` を裏で動かす（5 と `references/loop.md`）。画面のヘッダの印が「AI 待機中」になり、決めるたびに届く |
 | 「前に決めたことを探して」 | `ronten recall --query …`（`--tag`）で引き、結論と論点の ID を短く答える |
 
@@ -112,7 +112,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 
 ### 3. 取り込みと深掘り
 
-`references/deepen.md` の手順で。会話に貼られた相手の文は、`add_intake` で原文のまま残し、同じ `apply` の列で `record_answer`（`path: "intake:@ref"`）で確認事項に振り分ける（引用で。言い換えない）。ファイル（Backlog の CSV・Excel の書き出し）なら、プロジェクトに置いて `tables` で `import` するか、資料として `scan`・`next` で読んで引用する。回答ごとに、派生（`add_item`／`add_issue` に `from`）・`decide`・`explore` のどれかをする。`digest` の「深掘りしていない回答」が 0 になるまで。
+`references/deepen.md` の手順で。会話に貼られた相手の文は、`add_intake` で原文のまま残し、同じ `apply` の列で `record_answer`（`path: "intake:@ref"`）で確認事項に振り分ける（引用で。言い換えない）。ファイル（Backlog の CSV・Excel の書き出し）なら、プロジェクトに置いて `tables` で `import` するか、資料として `scan`・`next` で読んで引用する。回答ごとに、派生（`add_item`／`add_issue` に `from`）・`decide`・`explore` のどれかをする。`digest` の「深掘りしていない回答」が 0 になるまで。`apply` の返り値に `near`（回答に近い有効な決まり）があれば、ぶつかるかを判断し、ぶつかるなら同じ回の続きで `raise_conflict`（`references/facts.md` の「食い違い」）。
 
 ### 4. 結論
 

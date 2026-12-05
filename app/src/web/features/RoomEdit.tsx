@@ -22,7 +22,7 @@ import { conclusionGist } from '../knowledge';
 import { itemFlags, logRounds } from '../rooms';
 import { addTags } from '../tags';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
-import { FactLine } from './Facts';
+import { FactLine, ReviewMark } from './Facts';
 import {
   Dialog,
   EvidenceList,
@@ -129,6 +129,7 @@ function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: Vi
           {facts.map((f) => (
             <li key={f.id}>
               <FactLine fact={f} />
+              <ReviewMark fact={f} />
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 // 論点の「詳しく」とルームの頭に使う、純粋な関数（web/idText.ts の withoutSelf・web/rooms.ts の nextStep・logRounds）。
 import { describe, expect, it } from 'vitest';
 import type { ViewIssue } from '../../src/shared/model';
-import { withoutSelf } from '../../src/web/idText';
+import { idParts, withoutSelf } from '../../src/web/idText';
 import { logRounds, nextStep, stageText } from '../../src/web/rooms';
 import { sampleView } from './support';
 
@@ -71,5 +71,19 @@ describe('logRounds', () => {
       [3, 'human', '2026-12-03T01:00:00.000Z', ['結論を確定した']],
       [2, 'ai', '2026-12-02T01:00:01.000Z', ['結論の案を出した', '札「stale」を付けた']],
     ]);
+  });
+});
+
+describe('取り込みへの参照（intake:T-…）', () => {
+  const view = sampleView('static');
+  it('文への返事は、取り込みの題と、その返事のある論点のリンクにする', () => {
+    expect(idParts(view, '返事（intake:T-0005）による。')).toEqual([
+      { kind: 'text', text: '返事（取り込み「ベンダからのメール（日当）」（' },
+      { kind: 'id', id: 'I-008', title: '出張の日当' },
+      { kind: 'text', text: '））による。' },
+    ]);
+  });
+  it('行き先が無ければ文字のまま', () => {
+    expect(idParts(view, 'intake:T-0999 を見た')).toEqual([{ kind: 'text', text: 'intake:T-0999 を見た' }]);
   });
 });

@@ -8,13 +8,18 @@ import { tagKey } from '../shared/tags';
 import { type Stage, stageOf } from './rooms';
 import { fold, hasAllTags, matchesQuery } from './search';
 
-/** 決まりの状態（1 つ選ぶ）：有効・候補・置き換え済み。社内だけは、合意の相手の選ぶ欄の 1 項目（同じ軸を 2 か所に置かない） */
-export type FactShow = 'active' | 'proposed' | 'superseded';
+/**
+ * 決まりの状態（1 つ選ぶ）：有効・見直し中（有効のうち、食い違いの論点で見直している決まり）・候補・置き換え済み。
+ * 社内だけは、合意の相手の選ぶ欄の 1 項目（同じ軸を 2 か所に置かない）
+ */
+export type FactShow = 'active' | 'review' | 'proposed' | 'superseded';
 
-export const FACT_SHOWS: readonly { readonly value: FactShow; readonly label: string }[] = [
-  { value: 'active', label: '有効' },
-  { value: 'proposed', label: '候補' },
-  { value: 'superseded', label: '置き換え済み' },
+/** main は主な札（0 件でも出して薄く）。ほかはまれな札（あるときだけ） */
+export const FACT_SHOWS: readonly { readonly value: FactShow; readonly label: string; readonly main: boolean }[] = [
+  { value: 'active', label: '有効', main: true },
+  { value: 'review', label: '見直し中', main: false },
+  { value: 'proposed', label: '候補', main: false },
+  { value: 'superseded', label: '置き換え済み', main: false },
 ];
 
 export interface KnowledgeFilter {
@@ -28,6 +33,10 @@ export interface KnowledgeFilter {
 }
 
 export const NO_KNOWLEDGE_FILTER: KnowledgeFilter = { text: '', tags: [], show: 'active', kind: null, party: null };
+
+/** 決まりがその札に入るか（見直し中は、有効のうちの一部） */
+const inShow = (f: ViewFact, show: FactShow): boolean =>
+  show === 'review' ? f.state === 'active' && f.reviewIn !== null : f.state === show;
 
 /** 確定した論点（見直し中も、確定した結論を持つ）：ナレッジに入る段階 */
 const inKnowledge = (issue: ViewIssue): boolean => isKnowledgePhase(issue.phase);
@@ -66,7 +75,7 @@ export function knowledgeGroups(view: View, filter: KnowledgeFilter): KnowledgeG
   const byIssue = new Map<string | null, ViewFact[]>();
   for (const f of view.facts) {
     const issue = f.issue === null ? null : (issues.get(f.issue) ?? null);
-    if (f.state !== filter.show || !factMatches(f, issue, filter)) continue;
+    if (!inShow(f, filter.show) || !factMatches(f, issue, filter)) continue;
     const key = issue?.id ?? null;
     const list = byIssue.get(key);
     if (list) list.push(f);
@@ -91,10 +100,10 @@ export function knowledgeGroups(view: View, filter: KnowledgeFilter): KnowledgeG
 /** 札ごとの決まりの数（ほかの条件はそのまま） */
 export function factShowCounts(view: View, filter: KnowledgeFilter): Record<FactShow, number> {
   const issues = new Map(view.issues.map((i) => [i.id as string, i]));
-  const counts: Record<FactShow, number> = { active: 0, proposed: 0, superseded: 0 };
+  const counts: Record<FactShow, number> = { active: 0, review: 0, proposed: 0, superseded: 0 };
   for (const f of view.facts) {
-    if (f.state === 'rejected' || f.state === 'retired') continue;
-    if (factMatches(f, f.issue === null ? null : (issues.get(f.issue) ?? null), filter)) counts[f.state] += 1;
+    if (!factMatches(f, f.issue === null ? null : (issues.get(f.issue) ?? null), filter)) continue;
+    for (const s of FACT_SHOWS) if (inShow(f, s.value)) counts[s.value] += 1;
   }
   return counts;
 }

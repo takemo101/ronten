@@ -1,6 +1,7 @@
-// 文の中の論点・質問の ID（`I-001`・`K-0001`）：見つけて分ける・開く先・題への読み替え。回答への参照（`answer:A-0001`）は、その質問の ID に読み替える。
+// 文の中の論点・質問の ID（`I-001`・`K-0001`）：見つけて分ける・開く先・題への読み替え。回答への参照（`answer:A-0001`）は、その質問の ID に、
+// 取り込みへの参照（`intake:T-0001`）は、取り込みの題と、その返事のある論点（文への返事）か質問（返事から振り分けた回答）の ID に読み替える。
 
-import { ANSWER_ID, ISSUE_ID, ITEM_ID } from '../shared/ids';
+import { ANSWER_ID, INTAKE_ID, ISSUE_ID, ITEM_ID } from '../shared/ids';
 import { clip } from '../shared/labels';
 import type { View } from '../shared/model';
 
@@ -11,6 +12,7 @@ export type TextPart = { readonly kind: 'text'; readonly text: string } | { read
 const unanchored = (pattern: RegExp): string => pattern.source.replace(/^\^|\$$/gu, '');
 const ID_IN_TEXT = new RegExp(`\\b(${unanchored(ISSUE_ID)}|${unanchored(ITEM_ID)})\\b`, 'gu');
 const ANSWER_REF = new RegExp(`\\banswer:(${unanchored(ANSWER_ID)})\\b`, 'gu');
+const INTAKE_REF = new RegExp(`\\bintake:(${unanchored(INTAKE_ID)})\\b`, 'gu');
 
 /**
  * AI の文の中の回答への参照（根拠のパス `answer:A-0001`）を、その回答が答えた質問の ID に読み替える
@@ -20,6 +22,21 @@ function answerRefs(view: View, text: string): string {
   return text.replace(ANSWER_REF, (whole, id: string) => {
     const items = [...view.issues.flatMap((i) => i.items), ...view.unassigned];
     return items.find((it) => it.answers.some((a) => a.id === id))?.id ?? whole;
+  });
+}
+
+/**
+ * AI の文の中の取り込みへの参照（`intake:T-0001`）を、「題」とその返事のある所の ID に読み替える
+ * （文への返事ならその論点、返事から振り分けた回答があればその質問）。行き先が無ければそのまま
+ */
+function intakeRefs(view: View, text: string): string {
+  return text.replace(INTAKE_REF, (whole, id: string) => {
+    const reply = view.issues.find((i) => i.timeline.some((m) => m.kind === 'letter_reply' && m.intake === id));
+    const items = [...view.issues.flatMap((i) => i.items), ...view.unassigned];
+    const at = reply?.id ?? items.find((it) => it.answers.some((a) => a.evidence?.path === `intake:${id}`))?.id ?? null;
+    if (at === null) return whole;
+    const label = view.intakes.find((t) => t.id === id)?.label.trim() ?? '';
+    return label === '' ? at : `取り込み「${label}」（${at}）`;
   });
 }
 
@@ -64,7 +81,7 @@ export type TitledPart =
  * ID のすぐ後に「題」が書いてあれば、題は添えない（同じ題が 2 度並ばないように）
  */
 export function idParts(view: View, text: string): TitledPart[] {
-  const parts = splitIds(answerRefs(view, text));
+  const parts = splitIds(intakeRefs(view, answerRefs(view, text)));
   return parts.map((part, i) => {
     if (part.kind === 'text') return part;
     const next = parts[i + 1];

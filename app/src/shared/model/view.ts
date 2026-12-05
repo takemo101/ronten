@@ -22,18 +22,47 @@ export interface ViewFlag {
   readonly items: readonly ItemId[];
 }
 
+/** 画面の回答：人が取り消した返事を引いた回答は withdrawn（答えとして数えない。消さずに印を付けて出す） */
+export interface ViewAnswer extends Answer {
+  readonly withdrawn: boolean;
+}
+
 export interface ViewItem extends Omit<Item, 'created'> {
   readonly autoFlags: readonly ViewFlag[];
-  /** この確認事項の回答（古い順） */
-  readonly answers: readonly Answer[];
+  /** この確認事項の回答（古い順。取り消した返事の回答も印つきで入る） */
+  readonly answers: readonly ViewAnswer[];
   /** 未決（open・asking）の質問に関係する、今効いている決まり（タグ・文字の近さ。最大 3。ほかは空） */
   readonly relatedFacts: readonly FactId[];
 }
 
-/** 画面の決まり：状態（置き換え済みを導いて足す）と、置き換えた先（置き換え済みのときだけ） */
+/** 画面の決まり：状態（置き換え済みを導いて足す）と、置き換えた先（置き換え済みのときだけ）・見直し中の食い違いの論点 */
 export interface ViewFact extends Fact {
   readonly state: FactState;
   readonly supersededBy: FactId | null;
+  /** 見直し中：この決まりとぶつかる未決（確定・閉じる・保留でない）の食い違いの論点。有効な決まりだけ（ほかは null） */
+  readonly reviewIn: IssueId | null;
+}
+
+/**
+ * 食い違いの論点の、ぶつかっているもの（画面が並べて出す）：有効な決まり（facts。View.facts で引く）と、
+ * ぶつけた新しい回答（原文と、どの質問への回答か）か、決まりの候補（fact。View.facts で引く）。どちらも null は資料とぶつかった
+ */
+export interface ViewConflict {
+  readonly facts: readonly FactId[];
+  readonly answer: {
+    readonly id: AnswerId;
+    readonly item: ItemId;
+    /** 質問の文 */
+    readonly about: string;
+    /** 質問の論点（未分類は null） */
+    readonly issue: IssueId | null;
+    readonly text: string;
+    readonly from: string | null;
+    readonly via: AnswerVia;
+    /** 人が取り消した返事の回答（答えとして数えない） */
+    readonly withdrawn: boolean;
+  } | null;
+  readonly fact: FactId | null;
 }
 
 export interface ViewLink {
@@ -45,7 +74,7 @@ export interface ViewLink {
   readonly note: string;
 }
 
-export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links'> {
+export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflict'> {
   readonly flags: readonly ViewFlag[];
   readonly autoFlags: readonly ViewFlag[];
   readonly items: readonly ViewItem[];
@@ -54,6 +83,8 @@ export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links'> {
   /** 次の一手（だれが何をするか。短い文） */
   readonly next: string;
   readonly links: readonly ViewLink[];
+  /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
+  readonly conflict: ViewConflict | null;
   readonly counts: {
     /** 深掘りしていない回答 */
     readonly unexplored: number;
@@ -102,6 +133,10 @@ export type ViewMessage =
       /** どこから来たか（取り込みの名前・表のパス） */
       readonly source: string | null;
       readonly explored: boolean;
+      /** 返事の取り込み（T-…。画面で書いた返事（via: 'reply'）なら、これを withdraw_reply で取り消せる）。表・資料からは null */
+      readonly intake: IntakeId | null;
+      /** 人が取り消した返事の回答（答えとして数えない） */
+      readonly withdrawn: boolean;
     }
   | {
       readonly kind: 'memo';
@@ -169,6 +204,9 @@ export type ViewMessage =
       readonly from: string;
       readonly text: string;
       readonly read: boolean;
+      /** 人が取り消した返事（理由・時刻は View.intakes の withdrawn）。振り分けた回答も答えとして数えない */
+      readonly withdrawn: boolean;
+      /** 振り分けた回答のうち、答えとして数えているもの */
       readonly resolved: readonly { readonly item: ItemId; readonly about: string; readonly answer: AnswerId }[];
     };
 
@@ -217,7 +255,13 @@ export interface View {
   /** 閉じた（統合された）論点は含めない。保留は含める */
   readonly issues: readonly ViewIssue[];
   readonly unassigned: readonly ViewItem[];
+  /** 取り込み（取り消した返事は withdrawn に時刻・理由） */
   readonly intakes: readonly Intake[];
+  /**
+   * 人が取り消した返事を指す根拠のパス（`intake:T-…` と、それを引いた回答の `answer:A-…`。ID の順）。
+   * 結論・わかっていること・決まり・質問の根拠の path がここにあれば「取り消した返事」の印を出す
+   */
+  readonly withdrawnPaths: readonly string[];
   /** タグと件数（論点・確認事項） */
   readonly tags: readonly { readonly name: string; readonly issues: number; readonly items: number }[];
   readonly todo: readonly ViewTodo[];

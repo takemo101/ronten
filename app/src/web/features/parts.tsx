@@ -163,9 +163,17 @@ const linesLabel = (lines: readonly [number, number]): string =>
   lines[0] === lines[1] ? `L${lines[0]}` : `L${lines[0]}–${lines[1]}`;
 
 /** 根拠の注意（照合していない・古い引用があれば。畳んだままでも分かるように、数の後ろに添える） */
+/** 取り消した返事（`intake:T-…`・`answer:A-…`）を引いた根拠か */
+function useWithdrawn(): (e: Evidence) => boolean {
+  const paths = useRonten((s) => s.view?.withdrawnPaths);
+  return (e) => paths?.includes(e.path) ?? false;
+}
+
 export function EvidenceWarn({ evidence }: { readonly evidence: readonly Evidence[] }) {
+  const withdrawn = useWithdrawn();
   return (
     <>
+      {evidence.some(withdrawn) ? <span className="warn-text">・取り消した返事あり</span> : null}
       {evidence.some((e) => !e.verified) ? <span className="warn-text">・未照合あり</span> : null}
       {evidence.some((e) => e.outdated) ? <span className="warn-text">・古い引用あり</span> : null}
     </>
@@ -174,6 +182,7 @@ export function EvidenceWarn({ evidence }: { readonly evidence: readonly Evidenc
 
 /** 根拠の一覧（資料・行・引用） */
 export function EvidenceList({ evidence }: { readonly evidence: readonly Evidence[] }) {
+  const withdrawn = useWithdrawn();
   return (
     <ul className="evidence">
       {evidence.map((e, i) => (
@@ -187,6 +196,7 @@ export function EvidenceList({ evidence }: { readonly evidence: readonly Evidenc
             </code>
             {!e.verified ? <span className="warn-text">未照合</span> : null}
             {e.outdated ? <span className="warn-text">古い（今の版に無い）</span> : null}
+            {withdrawn(e) ? <span className="warn-text">取り消した返事</span> : null}
           </p>
           <blockquote className="pre">{e.quote}</blockquote>
         </li>

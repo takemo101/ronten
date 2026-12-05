@@ -1,5 +1,5 @@
 // 決まったこと（ナレッジ）：論点ごとに、題（押すとルーム）・結論の要点 1 行・決まりの行。決まりのまだ無い確定した論点は結論を出す。
-// 最後に「論点なし」（既存の一覧・資料から）。絞り込み：文字・状態（有効・候補・置き換え済み。1 つ選ぶ。0 件は出さない）・区分・
+// 最後に「論点なし」（既存の一覧・資料から）。絞り込み：文字・状態（有効・見直し中・候補・置き換え済み。1 つ選ぶ。有効はいつも出して 0 件は薄く、ほかはあるときだけ）・区分・
 // 合意の相手（社内だけも、ここの 1 項目）・タグ。何も無いときは 1 文だけ。
 // 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る ›」。有効な行の「…」に 直す・無効にする。
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
@@ -23,7 +23,7 @@ import {
 import type { KnowledgeView } from '../layout';
 import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
-import { FactEdit, FactLine, FactReasonForm, FactsChooser } from './Facts';
+import { FactEdit, FactLine, FactReasonForm, FactsChooser, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
 import { AiText, type Condition, Conditions, EvidenceFold, Menu } from './parts';
 
@@ -114,12 +114,13 @@ export function KnowledgePage({ view }: { readonly view: View }) {
             <div className="fact-filter">
               <fieldset className="segments fact-shows">
                 <legend className="sr-only">決まりの状態</legend>
-                {FACT_SHOWS.filter((s) => counts[s.value] > 0 || filter.show === s.value).map((s) => (
+                {FACT_SHOWS.filter((s) => s.main || counts[s.value] > 0 || filter.show === s.value).map((s) => (
                   <button
                     key={s.value}
                     type="button"
                     className="segment"
                     aria-pressed={filter.show === s.value}
+                    data-empty={counts[s.value] === 0 ? '' : undefined}
                     onClick={() => setKnowledge({ show: s.value })}
                   >
                     {s.label}
@@ -284,6 +285,7 @@ function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View 
         <button type="button" className="fact-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           <FactLine fact={fact} />
         </button>
+        <ReviewMark fact={fact} />
         {live && fact.state === 'active' ? (
           <Menu
             label={`${fact.id} の操作`}

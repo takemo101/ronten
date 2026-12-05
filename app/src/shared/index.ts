@@ -1,6 +1,7 @@
 // shared の公開口。DOM も node も使わない。
 export * from './answers';
 export * from './apply';
+export * from './conflicts';
 export * from './digest';
 export * from './evidence';
 export * from './export';

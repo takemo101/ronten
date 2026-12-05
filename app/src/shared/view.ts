@@ -1,7 +1,7 @@
 // 画面に渡す形（View）。閉じた論点は含めない（保留は含める）。
 // 段階・だれの番・次の一手・機械の札は progress.ts、送る状態は sending.ts の規則を当てる。関連・あなたの番・タグの件数もここで集める。
 
-import { answerIndex, unexplored } from './answers';
+import { answerIndex, isWithdrawnAnswer, unexplored } from './answers';
 import { inboxChanges, inboxIssues } from './apply';
 import { buildExport } from './export';
 import { viewFacts } from './facts';
@@ -10,13 +10,26 @@ import { type RelatedFacts, relatedFactsFinder } from './knowledge/recall';
 import { clip } from './labels';
 import { linkIndex } from './links';
 import { plainOf } from './markdown';
-import type { Answer, Config, Item, RoundRecord, State, View, ViewIssue, ViewItem, ViewTodo } from './model';
+import type {
+  Answer,
+  Config,
+  Conflict,
+  Item,
+  RoundRecord,
+  State,
+  View,
+  ViewConflict,
+  ViewIssue,
+  ViewItem,
+  ViewTodo,
+} from './model';
 import { partyNames } from './party';
 import { DAY_MS, issueFlags, itemAutoFlags, progressOf } from './progress';
 import { isNotSent, isPending, unsentFor } from './sending';
 import { countSources } from './sources';
 import { countTags } from './tags';
 import { buildTimeline } from './timeline';
+import { answerPath, intakePath } from './virtual';
 
 export interface ViewOptions {
   readonly mode: View['mode'];
@@ -31,15 +44,59 @@ export interface ViewOptions {
 /** 画面の「最近の変化」に出す往復の数 */
 export const RECENT_ROUNDS = 30;
 
-/** 関係する決まりは、未決（open・asking）の質問にだけ添える */
+/** 関係する決まりは、未決（open・asking）の質問にだけ添える。回答には、取り消した返事の印を付ける */
 function toViewItem(
+  state: State,
   item: Item,
   answers: readonly Answer[],
   autoFlags: ViewItem['autoFlags'],
   related: RelatedFacts,
 ): ViewItem {
   const { created: _created, ...rest } = item;
-  return { ...rest, autoFlags, answers, relatedFacts: isPending(item.status) ? related(item.text, item.tags) : [] };
+  return {
+    ...rest,
+    autoFlags,
+    answers: answers.map((a) => ({ ...a, withdrawn: isWithdrawnAnswer(state, a) })),
+    relatedFacts: isPending(item.status) ? related(item.text, item.tags) : [],
+  };
+}
+
+/** 取り消した返事を指す根拠のパス：取り消した取り込みと、それを引いた回答（ID の順） */
+function withdrawnPaths(state: State): string[] {
+  return [
+    ...Object.values(state.intakes)
+      .filter((t) => t.withdrawn !== null)
+      .sort(byId)
+      .map((t) => intakePath(t.id)),
+    ...Object.values(state.answers)
+      .filter((a) => isWithdrawnAnswer(state, a))
+      .sort(byId)
+      .map((a) => answerPath(a.id)),
+  ];
+}
+
+/** 食い違いの論点の、ぶつかっているもの：ぶつけた回答は、原文とどの質問への回答かを添える */
+function viewConflict(state: State, conflict: Conflict | null): ViewConflict | null {
+  if (conflict === null) return null;
+  const answer = conflict.answer === null ? undefined : state.answers[conflict.answer];
+  const item = answer ? state.items[answer.item] : undefined;
+  return {
+    facts: conflict.facts,
+    answer:
+      answer && item
+        ? {
+            id: answer.id,
+            item: item.id,
+            about: item.text,
+            issue: item.issue,
+            text: answer.text,
+            from: answer.from,
+            via: answer.via,
+            withdrawn: isWithdrawnAnswer(state, answer),
+          }
+        : null,
+    fact: conflict.fact,
+  };
 }
 
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
@@ -65,12 +122,12 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .filter((issue) => issue.status !== 'closed')
     .sort(byId)
     .map((issue) => {
-      const { created: _created, flags, links: _links, ...rest } = issue;
+      const { created: _created, flags, links: _links, conflict, ...rest } = issue;
       const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
-      const autoFlags = issueFlags(issue, parts, progress, config.staleDays, now);
+      const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now);
       const items = parts.map(({ item, answers }) =>
-        toViewItem(item, answers, autoFlags.items.get(item.id) ?? [], related),
+        toViewItem(state, item, answers, autoFlags.items.get(item.id) ?? [], related),
       );
       return {
         ...rest,
@@ -81,15 +138,16 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         turn: progress.turn,
         next: progress.next,
         links: links.get(issue.id) ?? [],
+        conflict: viewConflict(state, conflict),
         counts: {
-          unexplored: items.reduce((n, i) => n + unexplored(i.answers).length, 0),
+          unexplored: items.reduce((n, i) => n + unexplored(i.answers.filter((a) => !a.withdrawn)).length, 0),
           facts: liveFacts.get(issue.id) ?? 0,
         },
         timeline: buildTimeline(state, issue),
       };
     });
   const unassigned = (partsByIssue.get(null) ?? []).map(({ item, answers }) =>
-    toViewItem(item, answers, itemAutoFlags(item, answers), related),
+    toViewItem(state, item, answers, itemAutoFlags(state, item, answers), related),
   );
   const rules = Object.values(state.rules).sort(byId);
   // 相手に出す質問：承認済みで、まだ送っていない質問か、OK 済みの「相手に出す文」がある確認先ごと（中身は export と同じ関数）
@@ -123,6 +181,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     issues,
     unassigned,
     intakes: Object.values(state.intakes).sort(byId),
+    withdrawnPaths: withdrawnPaths(state),
     tags: countTags(state),
     todo: buildTodo({
       issues,

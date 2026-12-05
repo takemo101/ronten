@@ -6,14 +6,15 @@
 // 左の欄は論点ごとに読んでいた位置を覚え、開き直したらそこへ戻す（初めては上から）。
 import { ArrowLeft, ArrowUpRight, Bot, MessageSquare, Pencil, TriangleAlert, User } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FLAG_LABELS, type View, type ViewIssue, type ViewMessage } from '../../shared/model';
+import { clip } from '../../shared/labels';
+import { FLAG_LABELS, type View, type ViewConflict, type ViewIssue, type ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
 import { FLAG_HINTS, nextStep, roomFlags, roomProgress } from '../rooms';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
-import { FactMini, FactsChooser } from './Facts';
+import { FactLine, FactMini, FactsChooser } from './Facts';
 import { LetterPoints, LetterReplyNote, LetterText } from './Letter';
 import { AiText, StageMark, ThreadTag, TurnMark } from './parts';
 import { RichText } from './RichText';
@@ -156,7 +157,9 @@ function RoomFlags({ issue, view }: { readonly issue: ViewIssue; readonly view: 
       <ul className="flag-list">
         {flags.map((f, n) => {
           const hint = FLAG_HINTS[f.type];
-          const related = f.items.flatMap((id) => items.get(id) ?? []);
+          // 食い違いの行は、回答の質問を両側の中に出す（関係する質問の札に同じものを 2 回出さない）
+          const sides = f.type === 'conflict' ? issue.conflict : null;
+          const related = f.items.flatMap((id) => (id === sides?.answer?.item ? [] : (items.get(id) ?? [])));
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: 同じ種類の札が並ぶことがある（AI の札）。並びは view のまま
             <li key={`${f.type}:${n}`} className="flag-row" aria-label={`札 ${FLAG_LABELS[f.type]}`}>
@@ -166,6 +169,7 @@ function RoomFlags({ issue, view }: { readonly issue: ViewIssue; readonly view: 
                 {hint ? <span className="flag-hint">{hint}</span> : null}
               </p>
               {f.note ? <AiText view={view} text={f.note} className="flag-note" /> : null}
+              {sides ? <ConflictSides conflict={sides} view={view} /> : null}
               {related.length > 0 ? (
                 <p className="flag-items">
                   {related.map((i) => (
@@ -181,11 +185,78 @@ function RoomFlags({ issue, view }: { readonly issue: ViewIssue; readonly view: 
   );
 }
 
+/**
+ * 食い違いの両側（札「食い違い」の行の中。見出しの「どちらを採るか決める」の下）：ぶつかっている有効な決まりと、
+ * 相手の回答（質問の文と回答の引用。取り消した返事なら印）か、候補の決まり
+ */
+function ConflictSides({ conflict, view }: { readonly conflict: ViewConflict; readonly view: View }) {
+  const facts = conflict.facts.flatMap((id) => view.facts.find((f) => f.id === id) ?? []);
+  const candidate = conflict.fact === null ? null : (view.facts.find((f) => f.id === conflict.fact) ?? null);
+  const a = conflict.answer;
+  return (
+    <ul className="conflict-sides" aria-label="食い違っているもの">
+      {facts.map((f) => (
+        <li key={f.id}>
+          <p className="tcard-over">決まり</p>
+          <FactLine fact={f} />
+        </li>
+      ))}
+      {a ? (
+        <li data-withdrawn={a.withdrawn ? '' : undefined}>
+          <p className="tcard-over">
+            {a.from ?? '相手'}の回答
+            {a.withdrawn ? <span className="warn-text">・取り消した返事</span> : null}
+          </p>
+          {a.issue ? (
+            <AnswerQuestion issue={a.issue} item={a.item} about={a.about} />
+          ) : (
+            <p className="small">{a.about}</p>
+          )}
+          <blockquote className="pre reply-text">{a.text}</blockquote>
+          <span className="id">{a.id}</span>
+        </li>
+      ) : null}
+      {candidate ? (
+        <li>
+          <p className="tcard-over">決まりの候補</p>
+          <FactLine fact={candidate} />
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/** 回答の質問（押すとその質問のカード。ほかの論点の質問なら、その論点のルームで開く） */
+function AnswerQuestion({
+  issue,
+  item,
+  about,
+}: {
+  readonly issue: string;
+  readonly item: string;
+  readonly about: string;
+}) {
+  const store = useRontenStore();
+  return (
+    <button
+      type="button"
+      className="thread-tag"
+      title={`${item}：この質問のカードを開く`}
+      onClick={() => store.getState().openIssue(issue, item)}
+    >
+      {clip(about, 24)}
+    </button>
+  );
+}
+
 /** 結論のカード（案なら 確定する・直して確定・却下、確定なら いつでも 確定を取り消す）と、わかっていること */
 function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const c = issue.conclusion;
   const shown = c && c.state !== 'rejected' ? c : null;
-  if (!shown && issue.decided.length === 0) return null;
+  // 札の欄（手当てが要ること）がもう同じ文を出しているもの（食い違いの note）は、わかっていることに重ねない
+  const flagNotes = new Set(issue.flags.map((f) => f.note));
+  const decided = issue.decided.filter((d) => !flagNotes.has(d.text));
+  if (!shown && decided.length === 0) return null;
   const facts = view.facts.filter((f) => f.issue === issue.id && f.state === 'active');
   return (
     <section className="conclusion-part" aria-label="結論">
@@ -215,11 +286,11 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
           {shown.state === 'proposed' ? <ConclusionActions issue={issue} /> : <CancelConclusion issue={issue} />}
         </div>
       ) : null}
-      {issue.decided.length > 0 ? (
+      {decided.length > 0 ? (
         <div className="decided">
           <h3 className="part-h">わかっていること</h3>
           <ul className="decided-list">
-            {issue.decided.map((d) => (
+            {decided.map((d) => (
               <li key={`${d.at}:${d.text}`}>
                 <AiText view={view} text={d.text} />
               </li>
