@@ -139,7 +139,8 @@
   .jump:hover { text-decoration-color: currentColor; }
   /* 文の中の ID のリンク：文と同じ行に流す（題のあとに ID を小さく） */
   .jump-inline { display: inline; line-height: inherit; cursor: pointer; }
-  .jump-inline .id { margin-left: 2px; }
+  /* ID（K-0021）は、どこでも途中で折らない */
+  .jump-inline .id { margin-left: 2px; white-space: nowrap; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
 
   /* 小さなメニュー（色のモード・ほかの書き方）：重ねて出す。ページを押し下げない */
@@ -524,13 +525,30 @@
   .ai-who .tag { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
   .ai-wait, .ai-empty { padding: 0 var(--s-1); }
-  .ai-form { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); border-top: 1px solid var(--line); }
-  .ai-form > .btn, .ai-form > .small { justify-self: start; }
-  .ai-field textarea { field-sizing: content; min-height: calc(3lh + 2 * var(--s-2) + 2px); max-height: 30dvh; resize: none; overflow-y: auto; font-size: var(--fs-note); }
-  .ai-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); }
-  .ai-memo { display: inline-flex; align-items: center; gap: var(--s-1); margin-right: auto; font-size: var(--fs-note); color: var(--ink-2); cursor: pointer; }
-  .ai-memo input { accent-color: var(--accent); }
-  .ai-presets { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-1); }
+  .ai-form { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--line); }
+  /* 入力の箱：書く欄と、下の縁の道具（メモの切り替え・送る印）。メモのときは線が点線 */
+  .ai-box { display: grid; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface); }
+  .ai-box:hover { border-color: var(--ink-3); }
+  .ai-box:focus-within { border-color: var(--accent); }
+  .ai-box[data-memo] { border-style: dashed; }
+  .ai-box textarea { field-sizing: content; width: 100%; min-height: calc(2lh + var(--s-2)); max-height: 30dvh; padding: var(--s-2) var(--s-3) 0; border: 0; border-radius: var(--r-m) var(--r-m) 0 0; background: none; font-size: var(--fs-note); line-height: 1.6; resize: none; overflow-y: auto; }
+  .ai-box textarea:focus-visible { outline: none; }
+  .ai-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding: 2px var(--s-1) var(--s-1); }
+  .ai-memo { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 32px; margin-right: auto; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--r-s); background: none; font-size: var(--fs-note); color: var(--ink-2); }
+  .ai-memo:hover { background: var(--hover); color: var(--ink); }
+  .ai-memo[aria-pressed="true"] { border: 1px dashed var(--line-strong); background: var(--sunken); color: var(--ink); }
+  .ai-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+  .ai-send:hover:not(:disabled) { background: var(--hover); }
+  .ai-send:disabled { background: none; color: var(--ink-3); opacity: 0.6; }
+  /* 提案：定型の頼み（押すと入力に入る）と結論の案を頼む（送る印つき＝すぐ頼む）。空のときは大きめに並べ、あるときは箱の上に 1 行（はみ出せば横に動かす） */
+  .ai-chip { display: inline-flex; align-items: center; gap: var(--s-1); flex: none; min-height: 28px; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); white-space: nowrap; text-align: left; }
+  .ai-chip:hover:not(:disabled) { border-color: var(--ink-3); color: var(--ink); }
+  .ai-chip:disabled { opacity: 0.45; }
+  .ai-chip[data-now] { color: var(--accent); border-color: var(--accent); }
+  .ai-chips { display: flex; align-items: center; gap: var(--s-1); overflow-x: auto; scrollbar-width: none; }
+  .ai-chips .ai-asked { flex: none; font-size: var(--fs-cap); white-space: nowrap; }
+  .ai-suggest { display: grid; justify-items: start; gap: var(--s-2); margin-top: var(--s-3); }
+  .ai-suggest .ai-chip { min-height: 40px; padding: 0 var(--s-3); font-size: var(--fs-note); white-space: normal; }
   /* 狭い幅：ルームの下に固定の 1 行（押すと下から AI に頼む欄のシート）。広い幅では右に常設なので出さない */
   .ai-bar { padding: var(--s-2) var(--s-6); border-top: 1px solid var(--line); background: var(--paper); }
   .ai-bar-btn { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--control-h); padding: 0 var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--ink-3); text-align: left; }
@@ -607,12 +625,15 @@
   .settled-title { font-size: var(--fs-note); }
   .settled-text { font-size: var(--fs-body); line-height: 1.75; }
   .settled-text > p:first-child { font-size: var(--fs-sub); }
-  .knowledge-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+  /* 頭：題の行の右端に「一覧｜図」（一覧でも図でも同じ場所・同じ大きさ）。説明は両方で同じ文 */
+  .knowledge-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
+  .knowledge-head > .knowledge-lead { grid-column: 1 / -1; }
   .view-switch { flex: none; }
   .view-switch .segment { min-width: 4.5em; }
   /* 決まり：札（有効・候補・社内だけ・置き換え済み）と区分・相手の選ぶ欄の 1 行。論点ごとに、結論の要点 1 行と決まりの行 */
   .fact-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2) var(--s-4); }
-  .fact-filter > .fact-shows { flex: 1 1 100%; }
+  .fact-filter > .fact-shows { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+  .fact-shows .chip[data-empty]:not([aria-pressed="true"]) { color: var(--ink-3); }
   .fact-filter .pick { flex: 0 1 11em; }
   .settled-gist { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.65; }
   .fact-rows { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
@@ -776,7 +797,6 @@
   .msg-preview { grid-column: 2 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-note); line-height: 1.6; }
   .msg-body { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-1) var(--s-4) var(--s-4); }
   .msg-body > .md { justify-self: stretch; }
-  /* ID（K-0021）は途中で折らない */
   .msg-body .id, .change-text .id { white-space: nowrap; }
   /* 変化の記録：往復ごとに、だれ（印）と時刻、変化は箇条で 2 行まで */
   .round-list { margin: 0; padding: 0; list-style: none; }

@@ -1466,7 +1466,7 @@ describe('AI に頼む', () => {
         .getAllByRole('listitem')
         .map((e) => e.getAttribute('aria-label')),
     ).toEqual(['頼み Q-0003']);
-    expect(within(aiPanel()).queryByRole('checkbox', { name: 'メモとして残す' })).toBeNull();
+    expect(within(aiPanel()).queryByRole('button', { name: 'メモとして残す' })).toBeNull();
     await user.type(within(aiPanel()).getByRole('textbox', { name: 'AI に頼むこと' }), '抜けを探して');
     await user.click(within(aiPanel()).getByRole('button', { name: '頼む' }));
     expect(server.ops).toEqual([{ op: 'ask_ai', issue: null, item: null, text: '抜けを探して' }]);
@@ -1492,14 +1492,25 @@ describe('AI に頼む', () => {
     expect(within(sheet()).queryByRole('button', { name: '結論の案を頼む' })).toBeNull();
   });
 
-  it('「メモとして残す」にすると、頼まずに memo で残す', async () => {
+  it('「メモ」の切り替えをオンにすると、頼まずに memo で残す（オフに戻すと ask_ai。空なら送れない）', async () => {
     const user = userEvent.setup();
     const { server } = live();
     await openRoom(user, /経費の上限額/);
-    await user.click(within(aiPanel()).getByRole('checkbox', { name: 'メモとして残す' }));
+    const toggle = within(aiPanel()).getByRole('button', { name: 'メモとして残す' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(aiPanel()).getByRole('button', { name: '頼む' })).toBeDisabled();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(within(aiPanel()).getByRole('button', { name: 'メモする' })).toBeDisabled();
     await user.type(within(aiPanel()).getByRole('textbox', { name: 'メモ' }), '次の定例で聞く');
     await user.click(within(aiPanel()).getByRole('button', { name: 'メモする' }));
-    expect(server.ops).toEqual([{ op: 'memo', issue: 'I-006', text: '次の定例で聞く' }]);
+    await user.click(toggle);
+    await user.type(within(aiPanel()).getByRole('textbox', { name: 'AI に頼むこと' }), '抜けを探して');
+    await user.click(within(aiPanel()).getByRole('button', { name: '頼む' }));
+    expect(server.ops).toEqual([
+      { op: 'memo', issue: 'I-006', text: '次の定例で聞く' },
+      { op: 'ask_ai', issue: 'I-006', item: null, text: '抜けを探して' },
+    ]);
   });
 
   it('定型の頼みは押すと入力に入る。「結論の案を頼む」は request_conclusion（頼んだあとは、頼んだと出す）', async () => {
@@ -2109,6 +2120,22 @@ describe('決まったこと', () => {
     expect(browserKnowledgeViewMemory().recall()).toBe('map');
     window.localStorage.clear();
     expect(memory.recall()).toBe('list');
+  });
+
+  it('「一覧｜図」は一覧でも図でも同じ部品・同じ並び（題 → 切り替え → 同じ説明）。状態の絞り込みは札で、切り替えと別の形', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    await user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
+    const head = () => screen.getByRole('heading', { name: '決まったこと' }).parentElement as HTMLElement;
+    const shape = () => [...head().children].map((el) => `${el.tagName}.${el.className}|${el.textContent}`);
+    const views = screen.getByRole('group', { name: '見せ方' });
+    const listShape = shape();
+    expect(views.parentElement).toBe(head());
+    expect(within(screen.getByRole('group', { name: '決まりの状態' })).getAllByRole('button')[0]).toHaveClass('chip');
+    expect(screen.getByRole('group', { name: '決まりの状態' })).not.toHaveClass('segments');
+    await user.click(within(views).getByRole('button', { name: '図' }));
+    expect(screen.getByRole('group', { name: '見せ方' })).toBe(views);
+    expect(shape()).toEqual(listShape);
   });
 
   it('図の点は ID の順に、段階つきの名前で並ぶ。「確定だけ」で確定していない論点（とそのタグ）が消える', async () => {

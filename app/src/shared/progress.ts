@@ -2,7 +2,7 @@
 // view・digest・recall・書き出しは、すべてここを通す。
 
 import { issueAnswers, itemsOf, withdrawnRepliesIn } from './answers';
-import { factsOf, needsFacts } from './facts';
+import { factsOf, needsFacts, replacedElsewhere } from './facts';
 import type { ItemId } from './ids';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
 import { openRequests } from './requests';
@@ -70,6 +70,10 @@ function reviewReasonsOf(state: State, issue: Issue, parts: Parts): string[] {
   // 確定のあとに聞き足した問い（追加で聞く・残るリスクの確かめ）だけでは見直しにしない。新しい返事が来たら見直す
   const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
   if (newAnswers.length) reasons.push(`確定のあとに回答が入った（${newAnswers.join('・')}）`);
+  // 確定のあとに、この論点の決まりを別の論点の決まりが置き換えた（承認した）：結論が古い。確定し直せば外れる
+  for (const { fact, by } of replacedElsewhere(state, issue.id))
+    if (by.decidedAt !== null && isAfter(by.decidedAt, decidedAt))
+      reasons.push(`${fact.id} を ${by.id}（${by.issue ?? '論点なし'}）で置き換えた`);
   for (const id of c.premises) {
     const premise = liveIssue(state, id)?.conclusion;
     if (premise?.state !== 'approved' || premise.decidedAt === null)
@@ -120,7 +124,7 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   if (proposedFacts) return at('you', `決まりの候補を確かめる（${proposedFacts} 件）`);
   if (phase === 'review') return at('ai', '結論を見直す');
   // 確定した結論を、まだ決まりに分けていない（確定のあとに作った決まりが無い）
-  if (phase === 'settled' && needsFacts(issue, facts)) return at('ai', '結論を決まりに分ける');
+  if (phase === 'settled' && needsFacts(state, issue)) return at('ai', '結論を決まりに分ける');
   // 人が「結論を出して」と頼んだ：質問が残っていても、今ある情報で案を出す
   if (issue.wantConclusion !== null) return at('ai', '結論の案を出す（頼まれた）');
   const pending = parts.items.filter((i) => isPending(i.status));

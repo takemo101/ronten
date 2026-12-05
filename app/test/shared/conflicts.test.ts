@@ -331,6 +331,72 @@ describe('見直し中（導く）と、決着してから決まりに分ける'
     expect(shown(s)).toEqual({ flags: ['conflict'], needs: true, count: true });
   });
 
+  test('別の論点の決まりで置き換えると、元の論点の確定した結論は見直し。出し直して確定すれば外れ、分け直さない。同じ論点の中の置き換えは見直しにしない', () => {
+    const at = (d: number) => `2026-04-0${d}T09:00:00.000Z`;
+    const aiAt = (s: State, raw: unknown[], d: number) => ai(s, raw, memoryCtx(docs, { config, now: at(d) }));
+    const conclude = (issue: string, text: string) => ({
+      op: 'propose_conclusion',
+      issue,
+      text,
+      why: '根拠のとおり',
+      evidence: [{ path: 'spec.md', quote: '請求は月末締め' }],
+    });
+    const phaseOf = (s: State, id: string) => {
+      const issue = s.issues[id];
+      if (!issue) throw new Error(`${id} がありません`);
+      return progressOf(s, issue, '社内');
+    };
+    // I-001 の結論（D-0001 のもと）を確定してから、食い違いの論点 I-003 で D-0001 を置き換える
+    let s = aiAt(withAnswer(), [conclude('I-001', '請求は月末締めとする。'), raise()], 2);
+    s = person(s, { op: 'approve_conclusion', issue: 'I-001' }, at(2));
+    expect(phaseOf(s, 'I-001').phase).toBe('settled');
+    s = aiAt(s, [conclude('I-003', '締め日は 20 日に変える。')], 3);
+    s = person(s, { op: 'approve_conclusion', issue: 'I-003' }, at(3));
+    s = aiAt(
+      s,
+      [
+        {
+          op: 'propose_fact',
+          issue: 'I-003',
+          text: '請求は 20 日締めとする',
+          supersedes: ['D-0001'],
+          evidence: [{ path: 'answer:A-0001', quote: '締め日は 20 日に変わりました。' }],
+        },
+      ],
+      3,
+    );
+    s = person(s, { op: 'approve_facts', facts: ['D-0003'] }, at(4));
+    expect(phaseOf(s, 'I-001')).toMatchObject({
+      phase: 'review',
+      turn: 'ai',
+      next: '結論を見直す',
+      reviewReasons: ['D-0001 を D-0003（I-003）で置き換えた'],
+    });
+    // 結論を出し直して確定すると外れる。置き換えた先が決まりなので、分け直さない
+    s = aiAt(s, [conclude('I-001', '請求は 20 日締めとする（I-003 で変えた）。')], 5);
+    s = person(s, { op: 'approve_conclusion', issue: 'I-001' }, at(6));
+    expect(phaseOf(s, 'I-001')).toMatchObject({ phase: 'settled', turn: 'none', next: '確定' });
+
+    // 同じ論点の中の置き換えは見直しにしない
+    let same = aiAt(base(), [conclude('I-001', '請求は月末締めとする。')], 2);
+    same = person(same, { op: 'approve_conclusion', issue: 'I-001' }, at(2));
+    same = aiAt(
+      same,
+      [
+        {
+          op: 'propose_fact',
+          issue: 'I-001',
+          text: '請求は月末締め・翌月払いとする',
+          supersedes: ['D-0001'],
+          evidence: [{ path: 'spec.md', quote: '翌月払い' }],
+        },
+      ],
+      3,
+    );
+    same = person(same, { op: 'approve_facts', facts: ['D-0003'] }, at(4));
+    expect(phaseOf(same, 'I-001').phase).toBe('settled');
+  });
+
   test('まとめると、まとめた先が食い違いを引き継ぐ', () => {
     let s = ai(withAnswer(), [raise()]);
     s = ai(s, [{ op: 'merge_issues', from: ['I-003'], into: 'I-002' }]);
