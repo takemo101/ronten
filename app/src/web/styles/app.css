@@ -30,6 +30,13 @@
   --warn: oklch(52% 0.16 30);
   --warn-soft: oklch(96% 0.03 30);
   --scrim: oklch(20% 0.02 265 / 0.45);
+  /* タグの色（図の札と線だけ。段階の色の藍・朱と離した色相で、彩度は控えめ） */
+  --tag-1: oklch(52% 0.09 150);
+  --tag-2: oklch(52% 0.08 195);
+  --tag-3: oklch(52% 0.09 235);
+  --tag-4: oklch(55% 0.09 85);
+  --tag-5: oklch(52% 0.1 330);
+  --tag-6: oklch(55% 0.1 55);
   --shadow-float: 0 10px 30px oklch(20% 0.02 265 / 0.14), 0 2px 6px oklch(20% 0.02 265 / 0.08);
 
   --font: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
@@ -81,6 +88,12 @@
   --warn: oklch(78% 0.12 30);
   --warn-soft: oklch(32% 0.05 30);
   --scrim: oklch(8% 0.01 265 / 0.6);
+  --tag-1: oklch(76% 0.08 150);
+  --tag-2: oklch(76% 0.07 195);
+  --tag-3: oklch(76% 0.08 235);
+  --tag-4: oklch(80% 0.08 85);
+  --tag-5: oklch(76% 0.09 330);
+  --tag-6: oklch(78% 0.09 55);
   --shadow-float: 0 10px 30px oklch(6% 0.01 265 / 0.5), 0 2px 6px oklch(6% 0.01 265 / 0.35);
 }
 
@@ -684,50 +697,69 @@
   .map-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
   .map-svg:active { cursor: grabbing; }
   .map-dot { fill: var(--line); }
+  /* 図の上の操作：左に「確定だけ」、右に小さくまとめた浮いた札（拡大・縮小・全体を表示） */
   .map-tools { position: absolute; inset: var(--s-2) var(--s-2) auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); pointer-events: none; }
   .map-tools > * { pointer-events: auto; }
-  .map-zoom { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
-  .map-zoom .icon-btn { width: 32px; height: 32px; }
-  .map-zoom .btn.compact { border-color: transparent; }
-  .map-edge path { fill: none; stroke: var(--line-strong); stroke-width: 1.5; transition: opacity var(--t) var(--ease); }
-  .map-edge[data-type="tag"] path { stroke: var(--line); stroke-width: 1; }
-  .map-edge[data-type="derived"] path { stroke: var(--accent); stroke-opacity: 0.7; }
-  .map-edge[data-lit] path { stroke: var(--accent); stroke-opacity: 1; stroke-width: 2; }
-  .map-edge-label { font-size: 11px; fill: var(--ink-3); paint-order: stroke; stroke: var(--sunken); stroke-width: 4px; stroke-linejoin: round; }
-  .map-edge[data-lit] .map-edge-label { fill: var(--ink); }
+  .map-tools > .chip { box-shadow: var(--shadow-float); }
+  .map-zoom { display: inline-flex; align-items: center; gap: 0; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-float); }
+  .map-zoom .icon-btn { width: 30px; height: 30px; border-radius: 999px; }
+  .map-zoom .btn.compact { min-height: 30px; padding: 0 var(--s-3); border-color: transparent; border-radius: 999px; font-size: var(--fs-cap); }
+  /* 線：細いゆるい弧。ふだんは薄く、当てた・選んだ点の線だけ濃く */
+  .map-edge path { fill: none; stroke: var(--line-strong); stroke-opacity: 0.55; stroke-width: 1; stroke-linecap: round; }
+  /* タグごとの色：札（輪と字）と、論点からタグへの線を、そのタグの色で薄く */
+  .map-svg [data-tone="1"] { --tone: var(--tag-1); }
+  .map-svg [data-tone="2"] { --tone: var(--tag-2); }
+  .map-svg [data-tone="3"] { --tone: var(--tag-3); }
+  .map-svg [data-tone="4"] { --tone: var(--tag-4); }
+  .map-svg [data-tone="5"] { --tone: var(--tag-5); }
+  .map-svg [data-tone="6"] { --tone: var(--tag-6); }
+  .map-edge[data-type="tag"] path { stroke: var(--tone); stroke-opacity: 0.4; }
+  .map-edge[data-type="derived"] path { stroke: var(--accent); stroke-opacity: 0.6; }
+  .map-edge[data-lit] path { stroke: var(--accent); stroke-opacity: 1; stroke-width: 1.5; }
+  .map-edge[data-type="tag"][data-lit] path { stroke: var(--tone); }
+  .map-edge-label { font-size: 11px; letter-spacing: 0.04em; fill: var(--ink-2); paint-order: stroke; stroke: var(--sunken); stroke-width: 4px; stroke-linejoin: round; }
   .map-arrow { fill: var(--line-strong); fill: context-stroke; }
   .map-edge, .map-node { transition: opacity var(--t) var(--ease); }
   .map-edge[data-dim], .map-node[data-dim] { opacity: 0.15; }
   .map-node { cursor: pointer; }
   /* 点のフォーカスは、四角の枠でなく点の輪で示す */
   .map-node:focus, .map-node:focus-visible { outline: none; }
-  .map-disc { fill: var(--surface); stroke: var(--ink-3); stroke-width: 2; }
+  /* 段階は形で：深掘り中は輪だけ・結論待ちは輪と芯・確定は塗り・見直しは朱。保留は点線 */
+  .map-hit { fill: transparent; }
+  .map-disc { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
   .map-node[data-stage="decide"] .map-disc { stroke: var(--ink-2); }
+  .map-core { fill: var(--ink-2); pointer-events: none; }
   .map-node[data-stage="settled"] .map-disc { fill: var(--accent); stroke: var(--accent); }
   .map-node[data-stage="review"] .map-disc { fill: var(--warn-soft); stroke: var(--warn); }
-  .map-node[data-parked] .map-disc { stroke-dasharray: 3 3; }
-  .map-node[data-kind="issue"]:not([data-settled]):not([data-dim]) { opacity: 0.8; }
-  .map-halo { fill: none; stroke: transparent; stroke-width: 2; }
-  .map-node:hover .map-halo { stroke: var(--line-strong); }
-  .map-node:focus-visible .map-halo { stroke: var(--accent); stroke-width: 3; }
-  .map-node[data-selected] .map-halo { stroke: var(--accent); }
-  /* 文字は押す的にしない（重なった隣の点を隠さない。押すのは丸と札） */
-  .map-label { font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--sunken); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
-  .map-node[data-settled] .map-label { font-weight: 600; }
-  .map-node[data-kind="tag"] rect { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
-  .map-node[data-kind="tag"]:hover rect, .map-node[data-kind="tag"]:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
-  .map-tag-text { font-size: 12px; fill: var(--ink-2); pointer-events: none; }
+  .map-node[data-parked] .map-disc { stroke-dasharray: 2.5 2.5; }
+  .map-halo { fill: var(--accent); fill-opacity: 0; stroke: var(--accent); stroke-opacity: 0; stroke-width: 1; pointer-events: none; }
+  .map-node:hover .map-halo { fill-opacity: 0.1; }
+  .map-node:focus-visible .map-halo { fill-opacity: 0.12; stroke-opacity: 1; stroke-width: 2; }
+  .map-node[data-selected] .map-halo { fill-opacity: 0.18; stroke-opacity: 0.45; }
+  /* 題：小さく・字間少し・地の色で縁取って線の上でも読む。文字は押す的にしない（押すのは丸と札） */
+  .map-label { font-size: var(--fs-cap); letter-spacing: 0.02em; fill: var(--ink-2); paint-order: stroke; stroke: var(--sunken); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .map-node[data-settled] .map-label { fill: var(--ink); font-weight: 600; }
+  .map-node[data-selected] .map-label, .map-node:hover .map-label { fill: var(--ink); }
+  /* タグ：論点と見分ける小さな札（字間を広げた小さな字） */
+  .map-node[data-kind="tag"] rect { fill: var(--surface); stroke: var(--tone); stroke-opacity: 0.6; stroke-width: 1; }
+  .map-node[data-kind="tag"]:hover rect, .map-node[data-kind="tag"]:focus-visible rect { stroke-opacity: 1; stroke-width: 1.5; }
+  .map-tag-text { font-size: 11px; letter-spacing: 0.08em; fill: var(--tone); pointer-events: none; }
+  /* 開いたとき・絞り込みを変えたとき：点がふわっと入る（短く。動きを減らす設定では出さない） */
+  .map-scene .map-node { transform-box: fill-box; transform-origin: center; animation: map-in 240ms var(--ease) backwards; }
+  .map-scene .map-edge { animation: map-fade 240ms var(--ease) backwards; }
+  @keyframes map-in { from { opacity: 0; transform: scale(0.7); } }
+  @keyframes map-fade { from { opacity: 0; } }
   .map-detail { display: grid; gap: var(--s-2); justify-items: start; }
   .map-detail .id { margin-right: var(--s-2); }
   .map-detail-conclusion { display: grid; gap: 2px; line-height: 1.7; }
-  .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
+  .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--fs-cap); }
   .legend-item { display: inline-flex; align-items: center; }
-  .legend-dot { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border: 2px solid var(--ink-3); border-radius: 50%; background: var(--surface); vertical-align: -1px; }
-  .legend-dot[data-stage="decide"] { border-color: var(--ink-2); }
+  .legend-dot { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 4px; border: 1.5px solid var(--ink-3); border-radius: 50%; background: var(--surface); vertical-align: -1px; }
+  .legend-dot[data-stage="decide"] { border-color: var(--ink-2); background: radial-gradient(circle, var(--ink-2) 0 1.5px, var(--surface) 2px); }
   .legend-dot[data-stage="settled"] { border-color: var(--accent); background: var(--accent); }
   .legend-dot[data-stage="review"] { border-color: var(--warn); background: var(--warn-soft); }
   .legend-dot[data-parked] { border-style: dashed; }
-  .legend-tag { padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: 999px; font-size: var(--fs-cap); line-height: 1.6; }
+  .legend-tag { padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 11px; letter-spacing: 0.08em; line-height: 1.6; }
 
   /* ---------- ダイアログ（body の直下）・シート・タブ ---------- */
   /* Tailwind の preflight が margin を 0 にするので、モーダルを画面の中央に置く margin: auto を戻す */
@@ -737,6 +769,8 @@
   .dlg[data-variant="sheet"] { width: min(480px, 100vw); height: 100dvh; max-width: 100vw; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
   .dlg-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-5); background: var(--surface); }
   .dlg-head h2 { min-width: 0; overflow: hidden; font-size: var(--fs-sub); text-overflow: ellipsis; white-space: nowrap; }
+  /* 図の論点の小窓は、題を全文で（図の題は短く切るので、ここで全文を読む） */
+  .dlg:has(.map-detail) .dlg-head h2 { white-space: normal; }
   /* 閉じる ×：ベルを押したすぐ下に出るので、触れているだけで灰色の四角にしない（色だけ変える。キーボードでは :focus-visible の枠） */
   .dlg-head .icon-btn:hover { background: none; color: var(--ink); }
   .dlg-body { display: grid; gap: var(--s-4); padding: var(--s-2) var(--s-5) var(--s-6); }
