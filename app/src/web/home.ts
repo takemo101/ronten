@@ -1,9 +1,9 @@
-// いま（ホーム）：いま押すべき 1 つ（カード）・ほかのやること・返事待ち・遅れている返事・件数の 1 行・相手に送るもの。
+// いま（ホーム）：いま押すべき 1 つ（カード）・ほかのやること・返事待ち・遅れている返事・件数の 1 行・相手に送るもの・決まりの候補。
 // どれも状態から機械で作る（AI の文に頼らない）。
 
 import { questionLine } from '../shared/export';
 import type { ItemId } from '../shared/ids';
-import type { HumanOp, Turn, View, ViewIssue, ViewItem, ViewTodo } from '../shared/model';
+import type { HumanOp, Turn, View, ViewFact, ViewIssue, ViewItem, ViewTodo } from '../shared/model';
 import { isAwaiting, isPending } from '../shared/sending';
 import { AI_GO, SAY_CONTINUE } from './aiTurn';
 import { groupTimeline, type LetterMessage, type QuestionMessage } from './timeline';
@@ -99,12 +99,19 @@ export type HomeStep =
   | { readonly kind: 'unassigned'; readonly text: string }
   /** 提案中のルールを確かめる */
   | { readonly kind: 'rule'; readonly text: string }
+  | FactsCard
   /** エージェントに言う（say があればコピーできる）・待つ */
   | { readonly kind: 'say'; readonly text: string; readonly say: string | null };
 
 /** やること（todo）1 つを、いまのカードにする。保留の論点・見つからない論点は飛ばす */
 function todoStep(view: View, t: ViewTodo): HomeStep | null {
   if (t.kind === 'rule') return { kind: 'rule', text: t.text };
+  if (t.kind === 'facts') {
+    const issue = t.issue === null ? null : view.issues.find((i) => i.id === t.issue);
+    if (issue === undefined || issue?.status === 'parked') return null;
+    const facts = view.facts.filter((f) => f.state === 'proposed' && f.issue === t.issue);
+    return facts.length > 0 ? { kind: 'facts', issue, facts } : null;
+  }
   if (t.kind === 'nudge') {
     const late = lateReplies(view).find((g) => g.party === (t.party ?? '相手'));
     return late ? { kind: 'nudge', party: late.party, replies: late.replies } : null;
@@ -168,16 +175,16 @@ export function homeStep(view: View, thinking: boolean): HomeStep {
 }
 
 /**
- * 「あなたの番 2・返事待ち 5 件・AI の番 2」。あなたの番・AI の番は論点の数（ルールの案もあなたの番に数える）、
+ * 「あなたの番 2・返事待ち 5 件・AI の番 2」。あなたの番・AI の番は論点の数（ルールの案・論点なしの決まりの候補もあなたの番に数える）、
  * 返事待ちは質問の数（件）。AI がどれかの論点を作業しているときは「AI の番 2（作業中 1）」
  */
 export function homeCounts(view: View, working: (issue: string) => boolean): string {
   const awaiting = awaitingByParty(view).reduce((n, g) => n + g.items.length, 0);
   const turn = (t: Turn) => view.issues.filter((i) => i.turn === t);
-  const rules = view.todo.filter((t) => t.kind === 'rule').length;
+  const loose = view.todo.filter((t) => t.kind === 'rule' || (t.kind === 'facts' && t.issue === null)).length;
   const ai = turn('ai');
   const busy = ai.filter((i) => working(i.id)).length;
-  return `あなたの番 ${turn('you').length + rules}・返事待ち ${awaiting} 件・AI の番 ${ai.length}${busy > 0 ? `（作業中 ${busy}）` : ''}`;
+  return `あなたの番 ${turn('you').length + loose}・返事待ち ${awaiting} 件・AI の番 ${ai.length}${busy > 0 ? `（作業中 ${busy}）` : ''}`;
 }
 
 /** いまやること 1 つ（いまのカード） */
@@ -208,8 +215,16 @@ export type HomeCard =
   | { readonly kind: 'unassigned'; readonly text: string }
   /** 提案中のルールを確かめる */
   | { readonly kind: 'rule'; readonly text: string }
+  | FactsCard
   /** エージェントに言う（say があればコピー）・待つ */
   | { readonly kind: 'say'; readonly text: string; readonly say: string | null };
+
+/** 論点（null は論点なし）の決まりの候補を確かめる（カードの中で選んで決まりにする） */
+export interface FactsCard {
+  readonly kind: 'facts';
+  readonly issue: ViewIssue | null;
+  readonly facts: readonly ViewFact[];
+}
 
 /** カードの対象（替わったら、カードを作り直す：前のカードの「コピーした」を次に持ち越さない） */
 export function cardKey(card: HomeCard): string {
@@ -226,6 +241,8 @@ export function cardKey(card: HomeCard): string {
       return `send:${card.out.party}`;
     case 'nudge':
       return `nudge:${card.party}`;
+    case 'facts':
+      return `facts:${card.issue?.id ?? ''}:${card.facts.map((f) => f.id).join(',')}`;
     case 'unassigned':
     case 'rule':
     case 'say':
@@ -267,6 +284,7 @@ export function pickCard(view: View, thinking: boolean): HomeCard {
     if (out) return { kind: 'send', out };
   }
   if (step.kind === 'nudge') return { kind: 'nudge', party: step.party, replies: step.replies };
+  if (step.kind === 'facts') return step;
   if (step.kind === 'unassigned' || step.kind === 'rule') return { kind: step.kind, text: step.text };
   return { kind: 'say', text: step.kind === 'say' ? step.text : '', say: step.kind === 'say' ? step.say : null };
 }
@@ -274,6 +292,7 @@ export function pickCard(view: View, thinking: boolean): HomeCard {
 /** ほかのやることに出す、論点に入らないやること（この種類だけ。題） */
 export const OTHER_TODO: Partial<Record<ViewTodo['kind'], string>> = {
   rule: 'ルールの案を確かめる',
+  facts: '論点なし',
   internal: '社内で決めることがある',
   assign: '聞く相手を決める',
 };
@@ -293,7 +312,9 @@ export function otherTodos(view: View, card: HomeCard): OtherTodos {
   const shownIssue =
     card.kind === 'room' || card.kind === 'send-room' || card.kind === 'drafts' || card.kind === 'letter'
       ? card.issue.id
-      : null;
+      : card.kind === 'facts'
+        ? (card.issue?.id ?? null)
+        : null;
   // 送る行の相手と件数（カードで扱っている分は除く）
   const outbox = view.outbox.flatMap((o) => {
     if (card.kind === 'send' && o.party === card.out.party) return [];
@@ -310,6 +331,7 @@ export function otherTodos(view: View, card: HomeCard): OtherTodos {
       t.issue === null &&
       OTHER_TODO[t.kind] &&
       !(card.kind === 'rule' && t.kind === 'rule') &&
+      !(card.kind === 'facts' && card.issue === null && t.kind === 'facts') &&
       !(card.kind === 'unassigned' && t.text === card.text),
   );
   return { mine, loose, outbox };

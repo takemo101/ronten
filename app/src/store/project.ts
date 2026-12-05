@@ -114,6 +114,7 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
       now,
       normalizeParty: partyNormalizer(config),
       internalParty: config.internalParty,
+      factKinds: config.factKinds,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read),
     };
@@ -151,6 +152,7 @@ export function applyHuman(root: string, op: HumanOp, clock: Clock): Promise<Res
       now: clock.now(),
       normalizeParty: partyNormalizer(config),
       internalParty: config.internalParty,
+      factKinds: config.factKinds,
     });
     if (!r.ok) return r;
     saveState(root, r.value.state);
@@ -246,11 +248,11 @@ export function importTables(root: string, clock: Clock): Promise<Result<ImportO
   });
 }
 
-/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文） */
+/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文・決まり） */
 export function checkProject(root: string): Result<{ readonly warnings: readonly string[] }, string> {
   const data = readProject(root);
   if (!data.ok) return data;
-  const { state } = data.value;
+  const { config, state } = data.value;
   const errors: string[] = [];
   const warnings: string[] = [];
   // 採番：キーと id が同じ・番号が採番を超えない（番号の再利用を防ぐ）。種類は ids.ts の表
@@ -262,6 +264,7 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
     ['intake', state.intakes],
     ['letter', state.letters],
     ['request', state.requests],
+    ['fact', state.facts],
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -334,6 +337,18 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
   for (const r of Object.values(state.requests)) {
     if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} の論点 ${r.issue} がありません`);
     if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} の質問 ${r.item} がありません`);
+  }
+  // 決まり：論点（閉じていない）・置き換える決まりがある。区分が設定に無いのは注意だけ（設定はあとで変えられる）
+  for (const f of Object.values(state.facts)) {
+    if (f.issue !== null) {
+      const issue = state.issues[f.issue];
+      if (!issue) errors.push(`${f.id} の論点 ${f.issue} がありません`);
+      else if (issue.status === 'closed') errors.push(`${f.id} が閉じた論点 ${f.issue} に残っています`);
+    }
+    for (const id of f.supersedes)
+      if (id === f.id || !state.facts[id]) errors.push(`${f.id} が置き換える決まり ${id} がありません`);
+    checkEvidence(f.id, f.evidence);
+    if (!config.factKinds.includes(f.kind)) warnings.push(`${f.id} の区分「${f.kind}」が設定の factKinds にありません`);
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);

@@ -7,9 +7,11 @@ import {
   applyInputSchema,
   buildDigest,
   buildExport,
+  buildFactsExport,
   buildRecall,
   buildView,
   countSources,
+  isFactsFormat,
   isPending,
   PHASES,
   partyNormalizer,
@@ -193,6 +195,10 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
       active: view.rules.filter((r) => r.status === 'active').length,
       proposed: view.rules.filter((r) => r.status === 'proposed').length,
     },
+    facts: {
+      active: view.facts.filter((f) => f.state === 'active').length,
+      proposed: view.facts.filter((f) => f.state === 'proposed').length,
+    },
     inbox: view.inbox.count,
     unreadMessages: state.messages.filter((m) => !m.read).length,
     rounds: { last: state.seq.round, aiSeen: state.cursor.aiSeenRound },
@@ -236,4 +242,18 @@ export function exportCommand(root: string, args: Args): Output {
   if (!party.ok) return failure(party.errors);
   const r = buildExport(data.value.state, data.value.config, party.value, format);
   return { ok: true, format, ...r };
+}
+
+/** `facts`：決まりの書き出し（チーム向け）。-o で書けばファイル、省けば text に入れて返す */
+export function facts(root: string, args: Args, ctx: CliContext): Output {
+  const format = args.flags.format ?? 'md';
+  if (!isFactsFormat(format)) return failure([`--format は md・csv・brief のどれかです（"${format}"）`]);
+  const data = readProject(root);
+  if (!data.ok) return failure(data.errors);
+  const r = buildFactsExport(data.value.state, data.value.config, format, args.flags.all);
+  if (!args.flags.out) return { ok: true, format, ...r };
+  const file = path.resolve(ctx.cwd, args.flags.out);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, r.text);
+  return { ok: true, format, count: r.count, file };
 }

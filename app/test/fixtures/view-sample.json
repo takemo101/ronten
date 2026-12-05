@@ -187,6 +187,7 @@
               "recorded": "2026-11-18T05:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -253,6 +254,7 @@
               "recorded": "2026-11-24T05:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -277,7 +279,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 0
       },
       "wantConclusion": null,
       "timeline": [
@@ -455,6 +458,9 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [
+            "D-0002"
+          ],
           "letter": null,
           "hidden": false
         },
@@ -517,6 +523,7 @@
               "recorded": "2026-11-29T02:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -563,6 +570,7 @@
             }
           ],
           "answers": [],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -591,6 +599,9 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [
+            "D-0002"
+          ],
           "letter": "L-0001",
           "hidden": false
         },
@@ -619,6 +630,7 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [],
           "letter": "L-0001",
           "hidden": false
         }
@@ -643,7 +655,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 0
       },
       "wantConclusion": null,
       "timeline": [
@@ -821,6 +834,7 @@
               "recorded": "2026-11-29T03:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -830,7 +844,8 @@
       "next": "回答を深掘りする（1 件）",
       "links": [],
       "counts": {
-        "unexplored": 1
+        "unexplored": 1,
+        "facts": 0
       },
       "wantConclusion": null,
       "timeline": [
@@ -990,6 +1005,7 @@
               "recorded": "2026-11-10T03:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -1014,7 +1030,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 1
       },
       "wantConclusion": null,
       "timeline": [
@@ -1139,6 +1156,7 @@
             }
           ],
           "answers": [],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -1181,6 +1199,7 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -1222,6 +1241,7 @@
           "updated": "2026-11-25T02:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -1231,7 +1251,8 @@
       "next": "サービサー・発注元の回答を待つ（2 件）",
       "links": [],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 0
       },
       "wantConclusion": null,
       "timeline": [
@@ -1398,6 +1419,7 @@
               "recorded": "2026-11-29T04:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -1422,7 +1444,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 1
       },
       "wantConclusion": null,
       "timeline": [
@@ -1544,6 +1567,7 @@
               "recorded": "2026-11-05T03:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         }
@@ -1561,7 +1585,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 0
       },
       "wantConclusion": null,
       "timeline": [
@@ -1694,6 +1719,7 @@
               "recorded": "2026-11-29T05:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": null,
           "hidden": false
         },
@@ -1746,6 +1772,7 @@
               "recorded": "2026-11-27T02:00:00.000Z"
             }
           ],
+          "relatedFacts": [],
           "letter": "L-0002",
           "hidden": false
         },
@@ -1774,6 +1801,7 @@
           "updated": "2026-11-29T03:00:00.000Z",
           "autoFlags": [],
           "answers": [],
+          "relatedFacts": [],
           "letter": "L-0002",
           "hidden": false
         }
@@ -1791,7 +1819,8 @@
         }
       ],
       "counts": {
-        "unexplored": 0
+        "unexplored": 0,
+        "facts": 0
       },
       "wantConclusion": "2026-11-30T05:00:00.000Z",
       "timeline": [
@@ -1928,6 +1957,7 @@
         }
       ],
       "answers": [],
+      "relatedFacts": [],
       "letter": null,
       "hidden": false
     },
@@ -1966,6 +1996,7 @@
       "updated": "2026-11-25T02:00:00.000Z",
       "autoFlags": [],
       "answers": [],
+      "relatedFacts": [],
       "letter": null,
       "hidden": false
     },
@@ -2025,6 +2056,9 @@
           "exploredNote": "足すことは無い",
           "recorded": "2026-11-21T01:00:00.000Z"
         }
+      ],
+      "relatedFacts": [
+        "D-0002"
       ],
       "letter": null,
       "hidden": false
@@ -2121,6 +2155,13 @@
       "item": null,
       "party": null,
       "text": "「申請の承認経路」の結論を確かめる"
+    },
+    {
+      "kind": "facts",
+      "issue": null,
+      "item": null,
+      "party": null,
+      "text": "論点なし：決まりの候補を確かめる（1 件）"
     },
     {
       "kind": "draft",
@@ -2238,6 +2279,219 @@
       "created": "2026-11-10T01:00:00.000Z",
       "decidedAt": "2026-11-20T01:00:00.000Z"
     }
+  ],
+  "facts": [
+    {
+      "id": "D-0001",
+      "text": "領収書は電子で保存し、紙の原本は 1 か月で破棄する。",
+      "ext": null,
+      "kind": "確定",
+      "agreedWith": "発注元",
+      "agreedAt": null,
+      "issue": "I-004",
+      "tags": [
+        "法令:電子帳簿保存法"
+      ],
+      "evidence": [
+        {
+          "path": "answer:A-0005",
+          "lines": [
+            1,
+            1
+          ],
+          "quote": "電子保存に切り替えます",
+          "hash": "answer:A-0005",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "active",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-11-12T03:00:00.000Z",
+      "updated": "2026-11-12T04:00:00.000Z",
+      "decidedAt": "2026-11-12T04:00:00.000Z",
+      "state": "active",
+      "supersededBy": null
+    },
+    {
+      "id": "D-0002",
+      "text": "交通費は、経路検索の最も安い経路の運賃で計算する。",
+      "ext": "REQ-0012",
+      "kind": "今回対応",
+      "agreedWith": null,
+      "agreedAt": null,
+      "issue": null,
+      "tags": [
+        "交通費"
+      ],
+      "evidence": [
+        {
+          "path": "資料/経費規程.xlsx",
+          "lines": [
+            12,
+            12
+          ],
+          "quote": "交通費は最も安い経路の運賃",
+          "hash": "3959f83d2a3b777a261b8b1a0a0994fdf4fc0b07589418eca2bac0bdba598d04",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "active",
+      "by": "human",
+      "reason": null,
+      "created": "2026-11-15T01:00:00.000Z",
+      "updated": "2026-11-15T02:00:00.000Z",
+      "decidedAt": "2026-11-15T02:00:00.000Z",
+      "state": "active",
+      "supersededBy": null
+    },
+    {
+      "id": "D-0003",
+      "text": "1 回の申請の上限は 3 万円とする。",
+      "ext": null,
+      "kind": "確定",
+      "agreedWith": "発注元",
+      "agreedAt": "2026-11-20",
+      "issue": "I-006",
+      "tags": [
+        "金額"
+      ],
+      "evidence": [
+        {
+          "path": "資料/経費規程.xlsx",
+          "lines": [
+            4,
+            4
+          ],
+          "quote": "上限 30,000 円",
+          "hash": "3959f83d2a3b777a261b8b1a0a0994fdf4fc0b07589418eca2bac0bdba598d04",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "active",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-11-21T02:00:00.000Z",
+      "updated": "2026-11-21T03:00:00.000Z",
+      "decidedAt": "2026-11-21T03:00:00.000Z",
+      "state": "superseded",
+      "supersededBy": "D-0004"
+    },
+    {
+      "id": "D-0004",
+      "text": "1 回の申請の上限は 5 万円とする（交通費は含めない）。",
+      "ext": null,
+      "kind": "確定",
+      "agreedWith": "発注元",
+      "agreedAt": "2026-11-28",
+      "issue": "I-006",
+      "tags": [
+        "金額"
+      ],
+      "evidence": [
+        {
+          "path": "answer:A-0006",
+          "lines": [
+            1,
+            1
+          ],
+          "quote": "上限は 1 回 5 万円です",
+          "hash": "answer:A-0006",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [
+        "D-0003"
+      ],
+      "status": "active",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-11-28T02:00:00.000Z",
+      "updated": "2026-11-28T03:00:00.000Z",
+      "decidedAt": "2026-11-28T03:00:00.000Z",
+      "state": "active",
+      "supersededBy": null
+    },
+    {
+      "id": "D-0005",
+      "text": "立替金は、月 2 回まとめて振り込む。",
+      "ext": "REQ-0015",
+      "kind": "次期",
+      "agreedWith": null,
+      "agreedAt": null,
+      "issue": null,
+      "tags": [
+        "振込"
+      ],
+      "evidence": [
+        {
+          "path": "資料/経費規程.xlsx",
+          "lines": [
+            20,
+            20
+          ],
+          "quote": "立替金の振込は月 2 回",
+          "hash": "3959f83d2a3b777a261b8b1a0a0994fdf4fc0b07589418eca2bac0bdba598d04",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "proposed",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-11-30T05:00:00.000Z",
+      "updated": "2026-11-30T05:00:00.000Z",
+      "decidedAt": null,
+      "state": "proposed",
+      "supersededBy": null
+    },
+    {
+      "id": "D-0006",
+      "text": "領収書の画像は 10 年保存する。",
+      "ext": null,
+      "kind": "進める前提",
+      "agreedWith": null,
+      "agreedAt": null,
+      "issue": "I-004",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "answer:A-0005",
+          "lines": [
+            1,
+            1
+          ],
+          "quote": "電子保存に切り替えます",
+          "hash": "answer:A-0005",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "rejected",
+      "by": "ai",
+      "reason": "保存の年数は法令で決まるので、決まりにしない",
+      "created": "2026-11-12T03:00:00.000Z",
+      "updated": "2026-11-12T04:00:00.000Z",
+      "decidedAt": null,
+      "state": "rejected",
+      "supersededBy": null
+    }
+  ],
+  "factKinds": [
+    "確定",
+    "進める前提",
+    "今回対応",
+    "次期",
+    "拒否"
   ],
   "messages": [
     {

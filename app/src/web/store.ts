@@ -89,6 +89,8 @@ export interface RontenState {
   backToMap(): void;
   setKnowledgeView(view: KnowledgeView): void;
   openUnassigned(): void;
+  /** 決まったことの一覧を、札「候補」で開く（いまの「ほかのやること」の論点なしの候補から） */
+  openFacts(): void;
   /** 狭い幅のルームの ←：開いた所（いま・決まったこと）へ。論点の一覧から開いたなら一覧へ */
   back(): void;
   setQuery(query: string): void;
@@ -336,6 +338,15 @@ export function createRontenStore(options: {
           thread: null,
           cameFrom: s.page === 'issues' ? s.cameFrom : s.page,
         })),
+      openFacts: () =>
+        set({
+          page: 'knowledge',
+          pane: 'list',
+          fromMap: false,
+          cameFrom: null,
+          knowledgeView: 'list',
+          knowledge: { ...NO_KNOWLEDGE_FILTER, show: 'proposed' },
+        }),
       back: () =>
         set((s) =>
           s.cameFrom ? { page: s.cameFrom, pane: 'list', cameFrom: null } : { pane: 'list', cameFrom: null },

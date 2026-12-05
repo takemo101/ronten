@@ -14,6 +14,8 @@ export interface Flags {
   readonly issue?: string;
   readonly tag: readonly string[];
   readonly noOpen: boolean;
+  /** facts：置き換え済みも出す */
+  readonly all: boolean;
   readonly help: boolean;
   readonly version: boolean;
 }
@@ -24,9 +26,14 @@ export interface Args {
 }
 
 type ValueFlag = 'root' | 'limit' | 'path' | 'from' | 'wait' | 'out' | 'party' | 'format' | 'query' | 'issue';
-type BooleanFlag = 'noOpen' | 'help' | 'version';
+type BooleanFlag = 'noOpen' | 'all' | 'help' | 'version';
 
-const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = { 'no-open': 'noOpen', help: 'help', version: 'version' };
+const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
+  'no-open': 'noOpen',
+  all: 'all',
+  help: 'help',
+  version: 'version',
+};
 const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   root: 'root',
   limit: 'limit',
@@ -43,7 +50,7 @@ const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'ver
 
 export function parseArgs(argv: readonly string[]): Result<Args, string> {
   const pos: string[] = [];
-  const booleans: Record<BooleanFlag, boolean> = { noOpen: false, help: false, version: false };
+  const booleans: Record<BooleanFlag, boolean> = { noOpen: false, all: false, help: false, version: false };
   const values: Partial<Record<ValueFlag, string>> = {};
   const tag: string[] = [];
   for (let i = 0; i < argv.length; i++) {

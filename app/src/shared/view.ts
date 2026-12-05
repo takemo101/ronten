@@ -4,7 +4,9 @@
 import { answerIndex, unexplored } from './answers';
 import { inboxChanges, inboxIssues } from './apply';
 import { buildExport } from './export';
-import { byId } from './ids';
+import { viewFacts } from './facts';
+import { byId, type IssueId } from './ids';
+import { type RelatedFacts, relatedFactsFinder } from './knowledge/recall';
 import { clip } from './labels';
 import { linkIndex } from './links';
 import { plainOf } from './markdown';
@@ -29,9 +31,15 @@ export interface ViewOptions {
 /** 画面の「最近の変化」に出す往復の数 */
 export const RECENT_ROUNDS = 30;
 
-function toViewItem(item: Item, answers: readonly Answer[], autoFlags: ViewItem['autoFlags']): ViewItem {
+/** 関係する決まりは、未決（open・asking）の質問にだけ添える */
+function toViewItem(
+  item: Item,
+  answers: readonly Answer[],
+  autoFlags: ViewItem['autoFlags'],
+  related: RelatedFacts,
+): ViewItem {
   const { created: _created, ...rest } = item;
-  return { ...rest, autoFlags, answers };
+  return { ...rest, autoFlags, answers, relatedFacts: isPending(item.status) ? related(item.text, item.tags) : [] };
 }
 
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
@@ -44,6 +52,14 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     list.push({ item, answers: answersByItem.get(item.id) ?? [] });
     partsByIssue.set(item.issue, list);
   }
+  // 決まり：置き換え済みを導いた全件・今効いているもの（論点ごとの数と、質問に関係する決まり）・候補の数（論点ごと。null は論点なし）
+  const facts = viewFacts(state);
+  const live = facts.filter((f) => f.state === 'active');
+  const related = relatedFactsFinder(live);
+  const liveFacts = new Map<IssueId | null, number>();
+  for (const f of live) liveFacts.set(f.issue, (liveFacts.get(f.issue) ?? 0) + 1);
+  const proposedFacts = new Map<IssueId | null, number>();
+  for (const f of facts) if (f.state === 'proposed') proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
   const links = linkIndex(state);
   const issues: ViewIssue[] = Object.values(state.issues)
     .filter((issue) => issue.status !== 'closed')
@@ -53,7 +69,9 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
       const autoFlags = issueFlags(issue, parts, progress, config.staleDays, now);
-      const items = parts.map(({ item, answers }) => toViewItem(item, answers, autoFlags.items.get(item.id) ?? []));
+      const items = parts.map(({ item, answers }) =>
+        toViewItem(item, answers, autoFlags.items.get(item.id) ?? [], related),
+      );
       return {
         ...rest,
         flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
@@ -63,12 +81,15 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         turn: progress.turn,
         next: progress.next,
         links: links.get(issue.id) ?? [],
-        counts: { unexplored: items.reduce((n, i) => n + unexplored(i.answers).length, 0) },
+        counts: {
+          unexplored: items.reduce((n, i) => n + unexplored(i.answers).length, 0),
+          facts: liveFacts.get(issue.id) ?? 0,
+        },
         timeline: buildTimeline(state, issue),
       };
     });
   const unassigned = (partsByIssue.get(null) ?? []).map(({ item, answers }) =>
-    toViewItem(item, answers, itemAutoFlags(item, answers)),
+    toViewItem(item, answers, itemAutoFlags(item, answers), related),
   );
   const rules = Object.values(state.rules).sort(byId);
   // 相手に出す質問：承認済みで、まだ送っていない質問か、OK 済みの「相手に出す文」がある確認先ごと（中身は export と同じ関数）
@@ -107,6 +128,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       issues,
       unassigned,
       proposedRules: rules.filter((r) => r.status === 'proposed').length,
+      proposedFacts,
       outbox,
       now,
       replyDays: config.replyDays,
@@ -119,6 +141,8 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       .slice(0, RECENT_ROUNDS)
       .map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
     rules,
+    facts,
+    factKinds: config.factKinds,
     messages: state.messages,
     requests: Object.values(state.requests).sort(byId),
     inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
@@ -135,6 +159,8 @@ interface TodoInput {
   readonly issues: readonly ViewIssue[];
   readonly unassigned: readonly ViewItem[];
   readonly proposedRules: number;
+  /** 決まりの候補の数（論点ごと。null は論点なし） */
+  readonly proposedFacts: ReadonlyMap<IssueId | null, number>;
   readonly outbox: View['outbox'];
   /** ミリ秒 */
   readonly now: number;
@@ -143,11 +169,11 @@ interface TodoInput {
 }
 
 /**
- * あなたの番（押せば済むものだけ）：結論の案 → 質問の案 → 相手に送る → 返事が来ていない → 社内で決める → 確認先を決める → 提案中のルール。
- * 同じ種類の中は、期限の近い論点を先に。保留の論点は出さない
+ * あなたの番（押せば済むものだけ）：結論の案 → 決まりの候補 → 質問の案 → 相手に送る → 返事が来ていない → 社内で決める →
+ * 確認先を決める → 提案中のルール。同じ種類の中は、期限の近い論点を先に（論点なしの決まりの候補は、論点のものの後）。保留の論点は出さない
  */
 function buildTodo(input: TodoInput): ViewTodo[] {
-  const { issues, unassigned, proposedRules, outbox, now, replyDays, internalParty } = input;
+  const { issues, unassigned, proposedRules, proposedFacts, outbox, now, replyDays, internalParty } = input;
   const active = issues.filter((i) => i.status === 'open');
   const byIssue = new Map(active.map((i) => [i.id, i]));
   const byDue = (list: ViewTodo[]): ViewTodo[] =>
@@ -173,6 +199,33 @@ function buildTodo(input: TodoInput): ViewTodo[] {
       ),
     ),
   );
+  todo.push(
+    ...byDue(
+      active.flatMap((issue): ViewTodo[] => {
+        const n = proposedFacts.get(issue.id) ?? 0;
+        return n
+          ? [
+              {
+                kind: 'facts',
+                issue: issue.id,
+                item: null,
+                party: null,
+                text: `「${issue.title}」：決まりの候補を確かめる（${n} 件）`,
+              },
+            ]
+          : [];
+      }),
+    ),
+  );
+  const looseFacts = proposedFacts.get(null) ?? 0;
+  if (looseFacts)
+    todo.push({
+      kind: 'facts',
+      issue: null,
+      item: null,
+      party: null,
+      text: `論点なし：決まりの候補を確かめる（${looseFacts} 件）`,
+    });
   todo.push(
     ...byDue(
       items.flatMap((item): ViewTodo[] =>

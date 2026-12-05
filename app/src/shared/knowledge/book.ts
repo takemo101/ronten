@@ -1,11 +1,12 @@
 // ナレッジの書き出し：段階が確定・見直しの論点を、1 論点 1 ファイル（I-003.md）と目次（index.md）に。
-// 読み手は人とほかの AI・ノートの道具。関連は [[I-003]] の形。メモは入れない（照合していない覚え書き）。
+// 読み手は人とほかの AI・ノートの道具。関連は [[I-003]] の形。メモは入れない（照合していない覚え書き）。論点の今効いている決まりも添える。
 
 import { answersOf, itemsOf } from '../answers';
+import { agreedLabel, liveFacts } from '../facts';
 import { byId } from '../ids';
 import { clip, LINK_LABELS, PHASE_LABELS, STATUS_LABELS, VIA_LABELS } from '../labels';
 import { linkIndex } from '../links';
-import type { Config, Evidence, Issue, Phase, State, ViewLink } from '../model';
+import type { Config, Evidence, Fact, Issue, Phase, State, ViewLink } from '../model';
 import { isKnowledgePhase, progressOf } from '../progress';
 import { tagKey } from '../tags';
 
@@ -45,6 +46,7 @@ function issueFile(
   phase: Phase,
   reasons: readonly string[],
   links: ReadonlyMap<string, readonly ViewLink[]>,
+  facts: readonly Fact[],
 ): string {
   const c = issue.conclusion;
   const out: string[] = [
@@ -75,6 +77,13 @@ function issueFile(
     }
     if (c.risks.length) out.push('### 残るリスク', '', ...c.risks.map((r) => `- ${r}`), '');
   }
+  if (facts.length)
+    out.push(
+      '## 決まり',
+      '',
+      ...facts.map((f) => `- ${f.id} ${f.text}（${f.kind}・${agreedLabel(f)}${f.ext ? `・${f.ext}` : ''}）`),
+      '',
+    );
   if (issue.decided.length) out.push('## わかっていること', '', ...issue.decided.map((d) => `- ${d.text}`), '');
 
   const items = itemsOf(state, issue.id);
@@ -117,6 +126,7 @@ function issueFile(
 
 export function buildKnowledge(state: State, config: Config): KnowledgeFile[] {
   const links = linkIndex(state);
+  const live = liveFacts(state);
   const settled = Object.values(state.issues)
     .filter((i) => i.status !== 'closed')
     .sort(byId)
@@ -126,7 +136,14 @@ export function buildKnowledge(state: State, config: Config): KnowledgeFile[] {
     });
   const files: KnowledgeFile[] = settled.map(({ issue, phase, reasons }) => ({
     path: `${issue.id}.md`,
-    text: issueFile(state, issue, phase, reasons, links),
+    text: issueFile(
+      state,
+      issue,
+      phase,
+      reasons,
+      links,
+      live.filter((f) => f.issue === issue.id),
+    ),
   }));
 
   // 目次：タグごとの一覧（鍵でまとめ、表示は最初の形）。タグの無い論点は最後に

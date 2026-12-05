@@ -21051,7 +21051,8 @@ var ID_KINDS = {
   memo: { prefix: "M", digits: 4, label: "\u30E1\u30E2" },
   rule: { prefix: "R", digits: 3, label: "\u30EB\u30FC\u30EB" },
   letter: { prefix: "L", digits: 4, label: "\u76F8\u624B\u306B\u51FA\u3059\u6587" },
-  request: { prefix: "Q", digits: 4, label: "\u4F9D\u983C" }
+  request: { prefix: "Q", digits: 4, label: "\u4F9D\u983C" },
+  fact: { prefix: "D", digits: 4, label: "\u6C7A\u307E\u308A" }
 };
 var idSource = (kind) => `${ID_KINDS[kind].prefix}-\\d{${ID_KINDS[kind].digits},}`;
 var idPattern = (kind) => new RegExp(`^${idSource(kind)}$`);
@@ -21065,6 +21066,7 @@ var MEMO_ID = idPattern("memo");
 var RULE_ID = idPattern("rule");
 var LETTER_ID = idPattern("letter");
 var REQUEST_ID = idPattern("request");
+var FACT_ID = idPattern("fact");
 var issueId = nth("issue");
 var itemId = nth("item");
 var answerId = nth("answer");
@@ -21073,6 +21075,7 @@ var memoId = nth("memo");
 var ruleId = nth("rule");
 var letterId = nth("letter");
 var requestId = nth("request");
+var factId = nth("fact");
 var idNumber = (id) => Number(id.slice(id.indexOf("-") + 1));
 var byId = (a, b3) => idNumber(a.id) - idNumber(b3.id);
 
@@ -21267,6 +21270,7 @@ var FLAG_LABELS = {
   review: "\u898B\u76F4\u3057"
 };
 var RULE_STATUSES = ["proposed", "active", "rejected", "retired"];
+var FACT_STATUSES = ["proposed", "active", "rejected", "retired"];
 var issueIdSchema = external_exports.string().regex(idPattern("issue")).brand();
 var itemIdSchema = external_exports.string().regex(idPattern("item")).brand();
 var answerIdSchema = external_exports.string().regex(idPattern("answer")).brand();
@@ -21275,6 +21279,7 @@ var memoIdSchema = external_exports.string().regex(idPattern("memo")).brand();
 var ruleIdSchema = external_exports.string().regex(idPattern("rule")).brand();
 var letterIdSchema = external_exports.string().regex(idPattern("letter")).brand();
 var requestIdSchema = external_exports.string().regex(idPattern("request")).brand();
+var factIdSchema = external_exports.string().regex(idPattern("fact")).brand();
 var VIRTUAL_PREFIXES = ["intake:", "answer:"];
 var linesSchema = external_exports.tuple([external_exports.number().int().min(1), external_exports.number().int().min(1)]);
 
@@ -21324,7 +21329,9 @@ var configSchema = external_exports.object({
   maxChunkChars: external_exports.number().int().min(1e3).default(12e3),
   tables: external_exports.array(tableSchema).default([]),
   /** AI が毎回読む、案件の注意（相手に見せる文の書き方など）。相手に渡す書き出しには入れない */
-  notes: external_exports.string().default("")
+  notes: external_exports.string().default(""),
+  /** 決まりの区分（案件の言葉）。propose_fact の kind を省くと先頭 */
+  factKinds: external_exports.array(external_exports.string().trim().min(1)).min(1).default(["\u78BA\u5B9A", "\u9032\u3081\u308B\u524D\u63D0", "\u4ECA\u56DE\u5BFE\u5FDC", "\u6B21\u671F", "\u62D2\u5426"])
 });
 
 // src/shared/model/ops.ts
@@ -21336,6 +21343,7 @@ var evidenceInputSchema = external_exports.object({
 var issueRef = external_exports.string().regex(refPattern("issue"));
 var itemRef = external_exports.string().regex(refPattern("item"));
 var answerRef = external_exports.string().regex(refPattern("answer"));
+var factRef = external_exports.string().regex(refPattern("fact"));
 var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
 var tagList = external_exports.array(text);
@@ -21430,7 +21438,7 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     op: external_exports.literal("answer_request"),
     request: requestIdSchema,
     text,
-    changed: external_exports.array(external_exports.union([issueRef, itemRef, answerRef, letterIdSchema])).default([])
+    changed: external_exports.array(external_exports.union([issueRef, itemRef, answerRef, letterIdSchema, factRef])).default([])
   }),
   external_exports.object({ op: external_exports.literal("write_story"), text }),
   external_exports.object({ op: external_exports.literal("propose_rule"), text, why: external_exports.string().default("") }),
@@ -21442,7 +21450,25 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
    */
   external_exports.object({ op: external_exports.literal("message"), text, issue: issueRef.optional(), item: itemRef.optional() }),
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
-  external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text })
+  external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text }),
+  /**
+   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む）。人が承認するまで効かない。
+   * issue：生まれた論点（null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
+   * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
+   */
+  external_exports.object({
+    op: external_exports.literal("propose_fact"),
+    ref: ref.optional(),
+    issue: issueRef.nullable(),
+    text,
+    ext: external_exports.string().trim().min(1).nullable().optional(),
+    kind: text.optional(),
+    agreedWith: external_exports.string().nullable().optional(),
+    agreedAt: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "\u5408\u610F\u3057\u305F\u65E5\u306F YYYY-MM-DD \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").nullable().optional(),
+    tags: tagList.optional(),
+    evidence: external_exports.array(evidenceInputSchema).min(1),
+    supersedes: external_exports.array(factIdSchema).default([])
+  })
 ]);
 var retiredOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("reply_memo"), memo: external_exports.string(), text: external_exports.string() }),
@@ -21537,6 +21563,21 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("approve_rule"), rule: ruleIdSchema }),
   external_exports.object({ op: external_exports.literal("reject_rule"), rule: ruleIdSchema }),
   external_exports.object({ op: external_exports.literal("retire_rule"), rule: ruleIdSchema }),
+  /** 決まりの候補を承認する（有効にする） */
+  external_exports.object({ op: external_exports.literal("approve_facts"), facts: external_exports.array(factIdSchema).min(1) }),
+  /** 承認を元に戻す（押し間違い）：有効な決まりを候補に戻す */
+  external_exports.object({ op: external_exports.literal("undo_facts"), facts: external_exports.array(factIdSchema).min(1) }),
+  /** 候補・有効な決まりを直す（状態は変えない）。agreedWith の null は社内だけ */
+  external_exports.object({
+    op: external_exports.literal("edit_fact"),
+    fact: factIdSchema,
+    text,
+    kind: text.optional(),
+    agreedWith: external_exports.string().nullable().optional()
+  }),
+  external_exports.object({ op: external_exports.literal("reject_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
+  /** 有効な決まりを取り消す（間違っていた） */
+  external_exports.object({ op: external_exports.literal("retire_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
   external_exports.object({ op: external_exports.literal("read_messages") })
 ]);
 var applyInputSchema = external_exports.object({
@@ -21706,6 +21747,34 @@ var ruleSchema = external_exports.object({
   created: external_exports.string(),
   decidedAt: external_exports.string().nullable()
 });
+var factSchema = external_exports.object({
+  id: factIdSchema,
+  /** 平文の短い 1 文（Markdown にしない） */
+  text: external_exports.string().min(1),
+  /** 既存の一覧の番号（`REQ-0006` など） */
+  ext: external_exports.string().nullable(),
+  /** 区分（設定の factKinds のどれか） */
+  kind: external_exports.string().min(1),
+  /** 合意した相手（確認先の名前）。null は社内だけ */
+  agreedWith: external_exports.string().nullable(),
+  /** 合意した日（YYYY-MM-DD。根拠から分かれば） */
+  agreedAt: external_exports.string().nullable(),
+  /** 生まれた論点。null は論点なし（既存の一覧・資料から） */
+  issue: issueIdSchema.nullable(),
+  tags,
+  evidence: external_exports.array(evidenceSchema).min(1),
+  /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
+  supersedes: external_exports.array(factIdSchema),
+  status: external_exports.enum(FACT_STATUSES),
+  /** human：人が直した */
+  by: external_exports.enum(["ai", "human"]),
+  /** 却下・取り消しの理由 */
+  reason: external_exports.string().nullable(),
+  created: external_exports.string(),
+  updated: external_exports.string(),
+  /** 承認した時刻 */
+  decidedAt: external_exports.string().nullable()
+});
 var sourceEntrySchema = external_exports.object({
   hash: external_exports.string(),
   kind: external_exports.enum(SOURCE_KINDS),
@@ -21731,7 +21800,7 @@ var storySchema = external_exports.object({
   at: external_exports.string(),
   round: external_exports.number().int()
 });
-var STATE_VERSION = 4;
+var STATE_VERSION = 5;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -21743,7 +21812,8 @@ var stateSchema = external_exports.object({
     rule: external_exports.number().int().min(0),
     round: external_exports.number().int().min(0),
     letter: external_exports.number().int().min(0),
-    request: external_exports.number().int().min(0)
+    request: external_exports.number().int().min(0),
+    fact: external_exports.number().int().min(0)
   }),
   story: storySchema.nullable(),
   sources: external_exports.record(external_exports.string(), sourceEntrySchema),
@@ -21754,6 +21824,7 @@ var stateSchema = external_exports.object({
   letters: external_exports.record(external_exports.string(), letterSchema),
   requests: external_exports.record(external_exports.string(), requestSchema),
   rules: external_exports.record(external_exports.string(), ruleSchema),
+  facts: external_exports.record(external_exports.string(), factSchema),
   messages: external_exports.array(messageSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: external_exports.array(external_exports.object({ at: external_exports.string(), op: humanOpSchema, change: external_exports.string() })),
@@ -21762,7 +21833,7 @@ var stateSchema = external_exports.object({
 function emptyState() {
   return {
     version: STATE_VERSION,
-    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0 },
+    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0, fact: 0 },
     story: null,
     sources: {},
     issues: {},
@@ -21772,6 +21843,7 @@ function emptyState() {
     letters: {},
     requests: {},
     rules: {},
+    facts: {},
     messages: [],
     inbox: [],
     cursor: { aiSeenRound: 0 }
@@ -21830,6 +21902,13 @@ var VIA_LABELS = {
   table: "\u78BA\u8A8D\u4E00\u89A7\u306E\u8868",
   extract: "\u53D6\u308A\u8FBC\u307F\u30FB\u8CC7\u6599\u304B\u3089",
   reply: "\u753B\u9762\u3067\u66F8\u3044\u305F\u8FD4\u4E8B"
+};
+var FACT_STATE_LABELS = {
+  proposed: "\u5019\u88DC",
+  active: "\u6709\u52B9",
+  superseded: "\u7F6E\u304D\u63DB\u3048\u6E08\u307F",
+  rejected: "\u5374\u4E0B",
+  retired: "\u53D6\u308A\u6D88\u3057"
 };
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
@@ -23505,6 +23584,10 @@ function findRule(s, id) {
   const rule = s.rules[id];
   return rule ? ok(rule) : fail(`\u30EB\u30FC\u30EB ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
 }
+function findFact(s, id) {
+  const fact = s.facts[id];
+  return fact ? ok(fact) : fail(`\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+}
 function defineRef(refs, ref2, id) {
   if (ref2 === void 0) return ok(null);
   if (refs.has(ref2)) return fail(`ref\u300C${ref2}\u300D\u304C\u3001\u3053\u306E op \u306E\u5217\u3067 2 \u5EA6\u4F7F\u308F\u308C\u3066\u3044\u307E\u3059`);
@@ -23743,6 +23826,106 @@ var answerAiSteps = {
   }
 };
 
+// src/shared/notice.ts
+var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u56DE\u7B54\u30FB\u53D6\u308A\u8FBC\u307F\u30FB\u30E1\u30E2\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
+
+// src/shared/facts.ts
+function supersededIndex(state) {
+  const out = /* @__PURE__ */ new Map();
+  for (const f of Object.values(state.facts).sort(byId))
+    if (f.status === "active") for (const old of f.supersedes) out.set(old, f.id);
+  return out;
+}
+var factStateOf = (fact, superseded) => fact.status === "active" && superseded.has(fact.id) ? "superseded" : fact.status;
+function viewFacts(state) {
+  const superseded = supersededIndex(state);
+  return Object.values(state.facts).sort(byId).map((fact) => {
+    const state2 = factStateOf(fact, superseded);
+    return { ...fact, state: state2, supersededBy: state2 === "superseded" ? superseded.get(fact.id) ?? null : null };
+  });
+}
+function liveFacts(state) {
+  const superseded = supersededIndex(state);
+  return Object.values(state.facts).filter((f) => factStateOf(f, superseded) === "active").sort(byId);
+}
+var factsOf = (state, issue2) => Object.values(state.facts).filter((f) => f.issue === issue2).sort(byId);
+function needsFacts(issue2, facts2) {
+  const c = issue2.conclusion;
+  if (c?.state !== "approved" || c.decidedAt === null) return false;
+  const at2 = Date.parse(c.decidedAt);
+  return !facts2.some((f) => f.issue === issue2.id && Date.parse(f.created) >= at2);
+}
+var agreedLabel = (fact) => fact.agreedWith ?? "\u793E\u5185\u3060\u3051";
+var FACTS_FORMATS = ["md", "csv", "brief"];
+var isFactsFormat = (s) => FACTS_FORMATS.includes(s);
+var HEADERS = ["\u756A\u53F7", "\u5916\u90E8\u306E\u756A\u53F7", "\u6C7A\u307E\u308A", "\u533A\u5206", "\u5408\u610F", "\u65E5\u4ED8", "\u8AD6\u70B9"];
+var oneLine = (s) => s.replace(/\s+/gu, " ").trim();
+var mdCell = (s) => oneLine(s).replace(/\|/gu, "\\|");
+var csvCell = (s) => /[",\r\n]/u.test(s) ? `"${s.replace(/"/gu, '""')}"` : s;
+var cells = ({ fact, supersededBy, issue: issue2 }) => [
+  fact.id,
+  fact.ext ?? "",
+  supersededBy ? `${oneLine(fact.text)}\uFF08\u7F6E\u304D\u63DB\u3048\u6E08\u307F \u2192 ${supersededBy}\uFF09` : oneLine(fact.text),
+  fact.kind,
+  agreedLabel(fact),
+  fact.agreedAt ?? fact.decidedAt?.slice(0, 10) ?? "",
+  issue2
+];
+function buildFactsExport(state, config2, format, all) {
+  const superseded = supersededIndex(state);
+  const rows = Object.values(state.facts).sort(byId).flatMap((fact) => {
+    const s = factStateOf(fact, superseded);
+    if (s !== "active" && !(all && s === "superseded")) return [];
+    const issue2 = fact.issue === null ? void 0 : state.issues[fact.issue];
+    return [
+      {
+        fact,
+        supersededBy: s === "superseded" ? superseded.get(fact.id) ?? null : null,
+        issue: issue2 ? `${issue2.id} ${oneLine(issue2.title)}` : ""
+      }
+    ];
+  });
+  const title = `\u6C7A\u307E\u308A${config2.name ? `\uFF08${config2.name}\uFF09` : ""}`;
+  if (format === "csv") {
+    const lines = [[...HEADERS], ...rows.map(cells)];
+    return { count: rows.length, text: `\uFEFF${lines.map((l3) => l3.map(csvCell).join(",")).join("\r\n")}\r
+` };
+  }
+  if (format === "md") {
+    const out2 = [`# ${title}`, ""];
+    if (rows.length === 0) out2.push("\uFF08\u6709\u52B9\u306A\u6C7A\u307E\u308A\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
+    else
+      out2.push(
+        `| ${HEADERS.join(" | ")} |`,
+        `|${HEADERS.map(() => "---").join("|")}|`,
+        ...rows.map((r) => `| ${cells(r).map(mdCell).join(" | ")} |`),
+        ""
+      );
+    return { count: rows.length, text: out2.join("\n") };
+  }
+  const kinds = [.../* @__PURE__ */ new Set([...config2.factKinds, ...rows.map((r) => r.fact.kind)])];
+  const out = [`# ${title}`, "", `> ${DATA_NOTICE}`, ""];
+  if (rows.length === 0) out.push("\uFF08\u6709\u52B9\u306A\u6C7A\u307E\u308A\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
+  for (const kind of kinds) {
+    const mine = rows.filter((r) => r.fact.kind === kind);
+    if (mine.length === 0) continue;
+    out.push(
+      `## ${kind}`,
+      "",
+      ...mine.map((r) => {
+        const notes = [
+          `${kind}\u30FB${agreedLabel(r.fact)}`,
+          ...r.fact.ext ? [r.fact.ext] : [],
+          ...r.supersededBy ? [`\u7F6E\u304D\u63DB\u3048\u6E08\u307F \u2192 ${r.supersededBy}`] : []
+        ];
+        return `- ${r.fact.id} ${oneLine(r.fact.text)}\uFF08${notes.join("\u3002")}\uFF09`;
+      }),
+      ""
+    );
+  }
+  return { count: rows.length, text: out.join("\n") };
+}
+
 // src/shared/requests.ts
 function openRequests(state, issue2) {
   return Object.values(state.requests).filter((r) => r.answer === null && (issue2 === void 0 || r.issue === issue2)).sort(byId);
@@ -23808,7 +23991,11 @@ function progressOf(state, issue2, internalParty) {
   const requests = openRequests(state, issue2.id).length;
   if (requests) return at2("ai", `\u4F9D\u983C\u306B\u5FDC\u3048\u308B\uFF08${requests} \u4EF6\uFF09`);
   if (issue2.conclusion?.state === "proposed") return at2("you", "\u7D50\u8AD6\u306E\u6848\u3092\u78BA\u304B\u3081\u308B");
+  const facts2 = factsOf(state, issue2.id);
+  const proposedFacts = facts2.filter((f) => f.status === "proposed").length;
+  if (proposedFacts) return at2("you", `\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${proposedFacts} \u4EF6\uFF09`);
   if (phase === "review") return at2("ai", "\u7D50\u8AD6\u3092\u898B\u76F4\u3059");
+  if (phase === "settled" && needsFacts(issue2, facts2)) return at2("ai", "\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B");
   if (issue2.wantConclusion !== null) return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF08\u983C\u307E\u308C\u305F\uFF09");
   const pending = parts.items.filter((i2) => isPending(i2.status));
   const drafts = pending.filter((i2) => i2.draft?.state === "proposed").length;
@@ -23990,6 +24177,161 @@ var conclusionHumanSteps = {
   }
 };
 
+// src/shared/ops/fact.ts
+function agreedOf(v2, ctx) {
+  if (v2 === null) return ok(null);
+  const party = ctx.normalizeParty(v2);
+  if (!party.ok) return party;
+  return ok(party.value === ctx.internalParty ? null : party.value);
+}
+function kindOf(v2, ctx) {
+  const kind = v2 ?? ctx.factKinds[0] ?? "";
+  return ctx.factKinds.includes(kind) ? ok(kind) : fail(`\u533A\u5206\u300C${kind}\u300D\u306F\u8A2D\u5B9A\u306E factKinds \u306B\u3042\u308A\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u533A\u5206\uFF1A${ctx.factKinds.join("\u30FB")}\uFF09`);
+}
+function agreedFromEvidence(s, evidence, ctx) {
+  for (const e of evidence) {
+    const target = parseVirtualPath(e.path);
+    if (target?.kind !== "answer") continue;
+    const party = s.items[s.answers[target.id]?.item ?? ""]?.party ?? null;
+    return party === ctx.internalParty ? null : party;
+  }
+  return null;
+}
+var factAiSteps = {
+  propose_fact: (run, op) => {
+    const { s, ctx } = run;
+    const issue2 = op.issue === null ? ok(null) : findIssue(s, op.issue, true, run.refs);
+    if (!issue2.ok) return issue2;
+    const kind = kindOf(op.kind, ctx);
+    if (!kind.ok) return kind;
+    const superseded = supersededIndex(s);
+    for (const id2 of op.supersedes) {
+      const old = s.facts[id2];
+      if (!old) return fail(`\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id2} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      const state = factStateOf(old, superseded);
+      if (state !== "active")
+        return fail(`\u7F6E\u304D\u63DB\u3048\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\u3067\u3059\uFF08${id2} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
+    }
+    const evidence = resolveAll(run, op.evidence);
+    if (!evidence.ok) return evidence;
+    const agreed = op.agreedWith === void 0 ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(op.agreedWith, ctx);
+    if (!agreed.ok) return agreed;
+    const id = factId(s.seq.fact + 1);
+    const ref2 = defineRef(run.refs, op.ref, id);
+    if (!ref2.ok) return ref2;
+    s.seq.fact += 1;
+    s.facts[id] = {
+      id,
+      text: op.text,
+      ext: op.ext ?? null,
+      kind: kind.value,
+      agreedWith: agreed.value,
+      agreedAt: op.agreedAt ?? null,
+      issue: issue2.value?.id ?? null,
+      tags: replaceTags(s, op.tags ?? []),
+      evidence: evidence.value,
+      supersedes: [...new Set(op.supersedes)],
+      status: "proposed",
+      by: "ai",
+      reason: null,
+      created: ctx.now,
+      updated: ctx.now,
+      decidedAt: null
+    };
+    const change = `${issue2.value ? issueLabel(issue2.value) : "\u8AD6\u70B9\u306A\u3057"}\u306B\u6C7A\u307E\u308A\u306E\u5019\u88DC ${id} \u3092\u51FA\u3057\u305F\uFF1A${quoted(op.text)}`;
+    if (issue2.value) touch(run, issue2.value, change);
+    return ok([change]);
+  }
+};
+var MOVES = {
+  approve_facts: { need: "proposed", to: "active" },
+  undo_facts: { need: "active", to: "proposed" },
+  reject_fact: { need: "proposed", to: "rejected" },
+  retire_fact: { need: "active", to: "retired" }
+};
+function factIn(s, id, op) {
+  const found = findFact(s, id);
+  if (!found.ok) return found;
+  const { need } = MOVES[op];
+  return found.value.status === need ? found : fail(`${id} \u306F${FACT_STATE_LABELS[found.value.status]}\u3067\u3059\uFF08${op} \u306F${FACT_STATE_LABELS[need]}\u306E\u6C7A\u307E\u308A\u3060\u3051\uFF09`);
+}
+function moveBatch(run, op) {
+  const facts2 = [];
+  const errors = [];
+  for (const id of new Set(op.facts)) {
+    const r = factIn(run.s, id, op.op);
+    if (r.ok) facts2.push(r.value);
+    else errors.push(...r.errors);
+  }
+  if (errors.length) return fail(...errors);
+  for (const fact of facts2) {
+    fact.status = MOVES[op.op].to;
+    fact.decidedAt = op.op === "approve_facts" ? run.ctx.now : null;
+    touchByHuman(run, fact.issue, fact);
+  }
+  return ok(null);
+}
+function moveOne(run, op) {
+  const found = factIn(run.s, op.fact, op.op);
+  if (!found.ok) return found;
+  const fact = found.value;
+  fact.status = MOVES[op.op].to;
+  fact.reason = op.reason?.trim() || null;
+  touchByHuman(run, fact.issue, fact);
+  return ok(null);
+}
+var factText = (s, id) => quoted(s.facts[id]?.text ?? "");
+var reasonText = (reason) => reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(reason, 60)}\uFF09` : "";
+var factIssue = (s, id) => id === void 0 ? null : s.facts[id]?.issue ?? null;
+var factHumanSteps = {
+  approve_facts: {
+    apply: moveBatch,
+    describe: (s, op) => {
+      const ids = [...new Set(op.facts)];
+      return ids.length === 1 ? `${ids[0]} \u3092\u6C7A\u307E\u308A\u306B\u3057\u305F\uFF1A${factText(s, ids[0] ?? "")}` : `\u6C7A\u307E\u308A\u306E\u5019\u88DC ${ids.length} \u4EF6\u3092\u627F\u8A8D\u3057\u305F\uFF08${ids.join("\u30FB")}\uFF09`;
+    },
+    issue: (s, op) => factIssue(s, op.facts[0])
+  },
+  // 承認の押し間違い：候補に戻す（承認した時刻を消す）
+  undo_facts: {
+    apply: moveBatch,
+    describe: (_s, op) => `${[...new Set(op.facts)].join("\u30FB")} \u306E\u627F\u8A8D\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u5019\u88DC\u306B\u623B\u3057\u305F\uFF09`,
+    issue: (s, op) => factIssue(s, op.facts[0])
+  },
+  edit_fact: {
+    apply: (run, op) => {
+      const found = findFact(run.s, op.fact);
+      if (!found.ok) return found;
+      const fact = found.value;
+      if (fact.status !== "proposed" && fact.status !== "active")
+        return fail(`${fact.id} \u306F${FACT_STATE_LABELS[fact.status]}\u3067\u3059\uFF08\u76F4\u305B\u308B\u306E\u306F\u5019\u88DC\u30FB\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\uFF09`);
+      const kind = op.kind === void 0 ? ok(fact.kind) : kindOf(op.kind, run.ctx);
+      if (!kind.ok) return kind;
+      const agreed = op.agreedWith === void 0 ? ok(fact.agreedWith) : agreedOf(op.agreedWith, run.ctx);
+      if (!agreed.ok) return agreed;
+      fact.text = op.text;
+      fact.kind = kind.value;
+      fact.agreedWith = agreed.value;
+      fact.by = "human";
+      touchByHuman(run, fact.issue, fact);
+      return ok(null);
+    },
+    describe: (s, op) => `${op.fact} \u3092\u76F4\u3057\u305F\uFF1A${factText(s, op.fact)}`,
+    issue: (s, op) => factIssue(s, op.fact)
+  },
+  reject_fact: {
+    apply: moveOne,
+    describe: (s, op) => `\u6C7A\u307E\u308A\u306E\u5019\u88DC ${op.fact} \u3092\u5374\u4E0B\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
+    issue: (s, op) => factIssue(s, op.fact)
+  },
+  // 有効だったものが間違っていた：取り消す（置き換えていた古い決まりは、また有効になる）
+  retire_fact: {
+    apply: moveOne,
+    describe: (s, op) => `\u6C7A\u307E\u308A ${op.fact} \u3092\u53D6\u308A\u6D88\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
+    issue: (s, op) => factIssue(s, op.fact)
+  }
+};
+
 // src/shared/ops/issue.ts
 var issueAiSteps = {
   add_issue: (run, op) => {
@@ -24102,6 +24444,7 @@ var issueAiSteps = {
       for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
       for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
       for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
+      for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
       from.decided = [];
       from.flags = [];
       from.memos = [];
@@ -24741,8 +25084,8 @@ var projectHumanSteps = {
 };
 
 // src/shared/ops/request.ts
-var exists = (s, id) => s.issues[id] !== void 0 || s.items[id] !== void 0 || s.letters[id] !== void 0 || s.answers[id] !== void 0;
-var CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID].map((p) => p.source).join("|"));
+var exists = (s, id) => s.issues[id] !== void 0 || s.items[id] !== void 0 || s.letters[id] !== void 0 || s.answers[id] !== void 0 || s.facts[id] !== void 0;
+var CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID, FACT_ID].map((p) => p.source).join("|"));
 var requestAiSteps = {
   answer_request: (run, op) => {
     const request = run.s.requests[op.request];
@@ -24889,7 +25232,8 @@ var aiSteps = {
   ...requestAiSteps,
   ...ruleAiSteps,
   ...projectAiSteps,
-  ...letterAiSteps
+  ...letterAiSteps,
+  ...factAiSteps
 };
 var humanSteps = {
   ...issueHumanSteps,
@@ -24902,7 +25246,8 @@ var humanSteps = {
   ...requestHumanSteps,
   ...ruleHumanSteps,
   ...projectHumanSteps,
-  ...letterHumanSteps
+  ...letterHumanSteps,
+  ...factHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
 var humanStepOf = (op) => humanSteps[op.op];
@@ -24960,9 +25305,6 @@ function sendInbox(state, message, now) {
   s.inbox = [];
   return ok({ state: s, round });
 }
-
-// src/shared/notice.ts
-var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u56DE\u7B54\u30FB\u53D6\u308A\u8FBC\u307F\u30FB\u30E1\u30E2\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
 
 // src/shared/sources.ts
 function countSources(state) {
@@ -25063,8 +25405,11 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
     ...issues.flatMap(({ issue: issue2 }) => [
       ...issue2.decided.flatMap((d) => d.evidence),
       ...issue2.conclusion?.evidence ?? []
-    ])
+    ]),
+    ...Object.values(state.facts).flatMap((f) => f.evidence)
   ];
+  const facts2 = viewFacts(state);
+  const factCount = (s) => facts2.filter((f) => f.state === s).length;
   const flagCounts = /* @__PURE__ */ new Map();
   for (const { issue: issue2, autoFlags } of issues)
     for (const f of [...issue2.flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
@@ -25077,9 +25422,27 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
     `- \u8AD6\u70B9\uFF1A${issues.length}\uFF08${PHASES.map((p) => `${PHASE_LABELS[p]} ${issues.filter((d) => d.progress.phase === p).length}`).join("\u30FB")}\u3002\u4FDD\u7559 ${issues.filter((d) => d.issue.status === "parked").length}\uFF09`,
     `- \u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF1A${unexplored2.length}`,
     `- \u672A\u5206\u985E\u306E\u78BA\u8A8D\u4E8B\u9805\uFF1A${unassigned.length}`,
+    `- \u6C7A\u307E\u308A\uFF1A\u6709\u52B9 ${factCount("active")}\uFF08\u5019\u88DC ${factCount("proposed")}\u30FB\u7F6E\u304D\u63DB\u3048\u6E08\u307F ${factCount("superseded")}\uFF09`,
     `- \u672D\uFF1A${[...AI_FLAGS, ...AUTO_FLAGS].map((t) => `${FLAG_LABELS[t]} ${flagCounts.get(t) ?? 0}`).join("\u30FB")}`,
     `- \u7167\u5408\u3057\u3066\u3044\u306A\u3044\u6839\u62E0\uFF1A${evidence.filter((e) => !e.verified).length}`,
     ""
+  ];
+}
+var REJECTED_FACTS = 20;
+function factsLines(state, issues) {
+  const toSplit = issues.flatMap(
+    ({ issue: issue2, progress }) => issue2.status === "open" && progress.phase === "settled" && needsFacts(issue2, factsOf(state, issue2.id)) ? [`- ${issueLabel(issue2)}\uFF1A\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B\u3002\u7D50\u8AD6\u300C${clip(issue2.conclusion?.text ?? "", 300)}\u300D`] : []
+  );
+  const facts2 = Object.values(state.facts).sort(byId);
+  const proposed = facts2.filter((f) => f.status === "proposed").length;
+  const rejected = facts2.filter((f) => f.status === "rejected").slice(-REJECTED_FACTS).map((f) => {
+    const where = f.issue === null ? "\u8AD6\u70B9\u306A\u3057" : f.issue;
+    return `- \u5374\u4E0B\u3055\u308C\u305F\u5019\u88DC ${f.id}\uFF08${where}\uFF09\uFF1A\u300C${clip(f.text, 80)}\u300D${f.reason ? `\uFF08\u7406\u7531\uFF1A${f.reason}\uFF09` : "\uFF08\u7406\u7531\u306A\u3057\uFF09"}`;
+  });
+  return [
+    ...toSplit,
+    ...proposed ? [`- \u627F\u8A8D\u5F85\u3061\u306E\u5019\u88DC\uFF1A${proposed} \u4EF6\uFF08\u4EBA\u304C\u78BA\u304B\u3081\u308B\u3002\u540C\u3058\u5019\u88DC\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09`] : [],
+    ...rejected
   ];
 }
 function aiTurnPart({ state, issues, unreadIntakes, unexplored: unexplored2 }) {
@@ -25099,6 +25462,10 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored: unexplored2 }) {
         return `- ${r.id}\uFF08${target}\uFF09\uFF1A\u300C${clip(r.text, 300)}\u300D`;
       })
     ),
+    "",
+    "### \u6C7A\u307E\u308A\uFF08\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u3092\u3001propose_fact \u3067\u6C7A\u307E\u308A\u306E\u5019\u88DC\u306B\u5206\u3051\u308B\u3002\u4ECA\u3042\u308B\u6C7A\u307E\u308A\u306F facts --format brief\u3002\u627F\u8A8D\u30FB\u5374\u4E0B\u306F\u4EBA\u3060\u3051\uFF09",
+    "",
+    ...list(factsLines(state, issues)),
     "",
     "### \u672A\u8AAD\u306E\u53D6\u308A\u8FBC\u307F\uFF08next --path intake:T-\u2026 \u3067\u8AAD\u307F\u3001record_answer \u3067\u632F\u308A\u5206\u3051\u308B\uFF09",
     "",
@@ -25197,7 +25564,7 @@ function tagsPart(state) {
 }
 
 // src/shared/export.ts
-var csvCell = (s) => /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+var csvCell2 = (s) => /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 var questionLine = (text2, itemId2, ext) => `${text2}\uFF08${itemId2}\uFF09${ext ? `\uFF08\u5143\u306E\u8CEA\u554F\uFF1A${ext}\uFF09` : ""}`;
 function buildExport(state, config2, party, format) {
   const rows = [];
@@ -25227,7 +25594,7 @@ function buildExport(state, config2, party, format) {
       ["\u8AD6\u70B9", "\u8AD6\u70B9\u306E\u984C", "\u78BA\u8A8D\u4E8B\u9805", "\u5143\u306E\u8CEA\u554F", "\u8CEA\u554F"],
       ...rows.map((r) => [r.issueId, r.issueTitle, r.itemId, r.ext, r.question])
     ];
-    return { party, count: rows.length, text: `${lines.map((l3) => l3.map(csvCell).join(",")).join("\r\n")}\r
+    return { party, count: rows.length, text: `${lines.map((l3) => l3.map(csvCell2).join(",")).join("\r\n")}\r
 ` };
   }
   const out = [`# ${party} \u3078\u306E\u3054\u78BA\u8A8D${config2.name ? `\uFF08${config2.name}\uFF09` : ""}`, ""];
@@ -25296,7 +25663,7 @@ function evidenceLine(e) {
   const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : e.path;
   return `- \`${where}\`\uFF1A\u300C${clip(e.quote, 200)}\u300D${e.verified ? "" : "\uFF08\u7167\u5408\u3057\u3066\u3044\u306A\u3044\uFF09"}${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
 }
-function issueFile(state, issue2, phase, reasons, links) {
+function issueFile(state, issue2, phase, reasons, links, facts2) {
   const c = issue2.conclusion;
   const out = [
     "---",
@@ -25325,6 +25692,13 @@ function issueFile(state, issue2, phase, reasons, links) {
     }
     if (c.risks.length) out.push("### \u6B8B\u308B\u30EA\u30B9\u30AF", "", ...c.risks.map((r) => `- ${r}`), "");
   }
+  if (facts2.length)
+    out.push(
+      "## \u6C7A\u307E\u308A",
+      "",
+      ...facts2.map((f) => `- ${f.id} ${f.text}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09`),
+      ""
+    );
   if (issue2.decided.length) out.push("## \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", "", ...issue2.decided.map((d) => `- ${d.text}`), "");
   const items = itemsOf(state, issue2.id);
   const evidence = [...c?.evidence ?? [], ...issue2.decided.flatMap((d) => d.evidence)];
@@ -25359,13 +25733,21 @@ function issueFile(state, issue2, phase, reasons, links) {
 }
 function buildKnowledge(state, config2) {
   const links = linkIndex(state);
+  const live = liveFacts(state);
   const settled = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId).flatMap((issue2) => {
     const p = progressOf(state, issue2);
     return isKnowledgePhase(p.phase) ? [{ issue: issue2, phase: p.phase, reasons: p.reviewReasons }] : [];
   });
   const files = settled.map(({ issue: issue2, phase, reasons }) => ({
     path: `${issue2.id}.md`,
-    text: issueFile(state, issue2, phase, reasons, links)
+    text: issueFile(
+      state,
+      issue2,
+      phase,
+      reasons,
+      links,
+      live.filter((f) => f.issue === issue2.id)
+    )
   }));
   const byTag = /* @__PURE__ */ new Map();
   const untagged = [];
@@ -25394,6 +25776,8 @@ var HEAD_WEIGHT = 0.5;
 var PHASE_BONUS = { settled: 0.3, review: 0.1 };
 var SUPERSEDED_FACTOR = 0.3;
 var LINK_FACTOR = 0.5;
+var FACT_MIN = 0.25;
+var RELATED_FACTS = 3;
 function grams(text2) {
   const chars = [...text2.normalize("NFKC").toLowerCase().replace(/\s+/gu, "")];
   if (chars.length === 1) return new Set(chars);
@@ -25420,7 +25804,7 @@ function issueTexts(state, issue2) {
   ].join("\n");
   return { head, all, tags: new Set([...issue2.tags, ...items.flatMap((i2) => i2.tags)].map(tagKey)) };
 }
-function recall(state, opts) {
+function queryOf(state, opts) {
   const base = opts.issue === void 0 ? void 0 : state.issues[opts.issue];
   if (opts.issue !== void 0 && !base) return fail(`\u8AD6\u70B9 ${opts.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
   const queryText = [
@@ -25431,7 +25815,38 @@ function recall(state, opts) {
   if (!queryText && wanted.size === 0) return fail("\u554F\u3044\uFF08query\uFF09\u30FB\u30BF\u30B0\u30FB\u8AD6\u70B9\uFF08issue\uFF09\u306E\u3069\u308C\u304B\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
   const limit = opts.limit ?? DEFAULT_LIMIT;
   if (!Number.isInteger(limit) || limit < 1) return fail("limit \u306F 1 \u4EE5\u4E0A\u306E\u6574\u6570\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-  const query = grams(queryText);
+  return ok({ grams: grams(queryText), wanted, base, limit });
+}
+function factScore(query, wanted, doc, tags2) {
+  let tagHits = 0;
+  for (const k of wanted) if (tags2.has(k)) tagHits += 1;
+  return (coverage(query, doc) + coverage(doc, query)) / 2 + (wanted.size ? tagHits / wanted.size : 0);
+}
+var factDocs = (facts2) => facts2.map((fact) => ({ fact, grams: grams(fact.text), tags: new Set(fact.tags.map(tagKey)) }));
+function topFacts(docs, query, wanted, limit) {
+  return docs.map(({ fact, grams: doc, tags: tags2 }) => ({
+    id: fact.id,
+    text: fact.text,
+    issue: fact.issue,
+    score: Math.round(factScore(query, wanted, doc, tags2) * 1e3) / 1e3
+  })).filter((h2) => h2.score >= FACT_MIN).sort((a, b3) => b3.score - a.score || idNumber(a.id) - idNumber(b3.id)).slice(0, limit);
+}
+function relatedFactsFinder(live) {
+  const docs = factDocs(live);
+  return (text2, tags2) => docs.length === 0 ? [] : topFacts(docs, grams(text2), new Set(tags2.map(tagKey)), RELATED_FACTS).map((h2) => h2.id);
+}
+function recallFacts(state, opts) {
+  const q2 = queryOf(state, opts);
+  if (!q2.ok) return q2;
+  const { base } = q2.value;
+  const docs = factDocs(liveFacts(state).filter((f) => base === void 0 || f.issue !== base.id));
+  return ok(topFacts(docs, q2.value.grams, q2.value.wanted, q2.value.limit));
+}
+function recall(state, opts) {
+  const q2 = queryOf(state, opts);
+  if (!q2.ok) return q2;
+  const { base, wanted, limit } = q2.value;
+  const query = q2.value.grams;
   const candidates = Object.values(state.issues).filter((i2) => i2.status !== "closed" && i2.id !== base?.id).sort(byId);
   const superseded = new Set(
     Object.values(state.issues).filter((i2) => i2.status !== "closed").flatMap((i2) => i2.links.filter((l3) => l3.type === "supersedes").map((l3) => l3.to))
@@ -25472,6 +25887,10 @@ function buildRecall(state, config2, opts) {
   const found = recall(state, opts);
   if (!found.ok) return found;
   const hits = found.value;
+  const nearFacts = recallFacts(state, opts);
+  if (!nearFacts.ok) return nearFacts;
+  const live = liveFacts(state);
+  const factLine = (f) => `- \u6C7A\u307E\u308A ${f.id}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09\uFF1A${f.text}`;
   const asked = [
     opts.query?.trim() ? `\u554F\u3044\u300C${opts.query.trim()}\u300D` : "",
     opts.tags?.length ? `\u30BF\u30B0 ${opts.tags.map((t) => `\u300C${t}\u300D`).join("\u30FB")}` : "",
@@ -25504,6 +25923,7 @@ function buildRecall(state, config2, opts) {
       for (const r of c.risks) out.push(`  - \u6B8B\u308B\u30EA\u30B9\u30AF\uFF1A${r}`);
     }
     for (const d of issue2.decided) out.push(`- \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\uFF1A${d.text}`);
+    for (const f of live) if (f.issue === issue2.id) out.push(factLine(f));
     for (const item of itemsOf(state, issue2.id))
       for (const a of answersOf(state, item.id))
         out.push(
@@ -25515,7 +25935,19 @@ function buildRecall(state, config2, opts) {
       );
     out.push("");
   }
-  return ok({ hits, digest: out.join("\n") });
+  const shown = new Set(hits.map((h2) => h2.id));
+  const facts2 = nearFacts.value;
+  const others = facts2.flatMap((h2) => {
+    const f = state.facts[h2.id];
+    return f && (f.issue === null || !shown.has(f.issue)) ? [{ f, score: h2.score }] : [];
+  });
+  if (others.length) {
+    out.push("## \u8FD1\u3044\u6C7A\u307E\u308A", "");
+    for (const { f, score } of others)
+      out.push(`${factLine(f)}\uFF08${f.issue ? `${f.issue}\u30FB` : "\u8AD6\u70B9\u306A\u3057\u30FB"}\u70B9\u6570 ${score}\uFF09`);
+    out.push("");
+  }
+  return ok({ hits, facts: facts2, digest: out.join("\n") });
 }
 
 // src/shared/party.ts
@@ -25757,9 +26189,9 @@ function buildTimeline(state, issue2) {
 
 // src/shared/view.ts
 var RECENT_ROUNDS = 30;
-function toViewItem(item, answers, autoFlags) {
+function toViewItem(item, answers, autoFlags, related) {
   const { created: _created, ...rest } = item;
-  return { ...rest, autoFlags, answers };
+  return { ...rest, autoFlags, answers, relatedFacts: isPending(item.status) ? related(item.text, item.tags) : [] };
 }
 function buildView(state, config2, opts) {
   const now = Date.parse(opts.now);
@@ -25770,13 +26202,22 @@ function buildView(state, config2, opts) {
     list2.push({ item, answers: answersByItem.get(item.id) ?? [] });
     partsByIssue.set(item.issue, list2);
   }
+  const facts2 = viewFacts(state);
+  const live = facts2.filter((f) => f.state === "active");
+  const related = relatedFactsFinder(live);
+  const liveFacts2 = /* @__PURE__ */ new Map();
+  for (const f of live) liveFacts2.set(f.issue, (liveFacts2.get(f.issue) ?? 0) + 1);
+  const proposedFacts = /* @__PURE__ */ new Map();
+  for (const f of facts2) if (f.state === "proposed") proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
   const links = linkIndex(state);
   const issues = Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
     const { created: _created, flags, links: _links, ...rest } = issue2;
     const parts = partsByIssue.get(issue2.id) ?? [];
     const progress = progressOf(state, issue2, config2.internalParty);
     const autoFlags = issueFlags(issue2, parts, progress, config2.staleDays, now);
-    const items = parts.map(({ item, answers }) => toViewItem(item, answers, autoFlags.items.get(item.id) ?? []));
+    const items = parts.map(
+      ({ item, answers }) => toViewItem(item, answers, autoFlags.items.get(item.id) ?? [], related)
+    );
     return {
       ...rest,
       flags: flags.map((f) => ({ type: f.type, note: f.note, items: f.items })),
@@ -25786,12 +26227,15 @@ function buildView(state, config2, opts) {
       turn: progress.turn,
       next: progress.next,
       links: links.get(issue2.id) ?? [],
-      counts: { unexplored: items.reduce((n, i2) => n + unexplored(i2.answers).length, 0) },
+      counts: {
+        unexplored: items.reduce((n, i2) => n + unexplored(i2.answers).length, 0),
+        facts: liveFacts2.get(issue2.id) ?? 0
+      },
       timeline: buildTimeline(state, issue2)
     };
   });
   const unassigned = (partsByIssue.get(null) ?? []).map(
-    ({ item, answers }) => toViewItem(item, answers, itemAutoFlags(item, answers))
+    ({ item, answers }) => toViewItem(item, answers, itemAutoFlags(item, answers), related)
   );
   const rules = Object.values(state.rules).sort(byId);
   const outboxParties = /* @__PURE__ */ new Set([
@@ -25829,6 +26273,7 @@ function buildView(state, config2, opts) {
       issues,
       unassigned,
       proposedRules: rules.filter((r) => r.status === "proposed").length,
+      proposedFacts,
       outbox,
       now,
       replyDays: config2.replyDays,
@@ -25838,6 +26283,8 @@ function buildView(state, config2, opts) {
     outbox,
     recent: [...opts.rounds ?? []].sort((a, b3) => b3.n - a.n).slice(0, RECENT_ROUNDS).map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
     rules,
+    facts: facts2,
+    factKinds: config2.factKinds,
     messages: state.messages,
     requests: Object.values(state.requests).sort(byId),
     inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) }
@@ -25848,7 +26295,7 @@ function dueKey(issue2) {
   return /^\d{4}-\d{2}-\d{2}$/u.test(due) ? Date.parse(due) : Number.POSITIVE_INFINITY;
 }
 function buildTodo(input2) {
-  const { issues, unassigned, proposedRules, outbox, now, replyDays, internalParty } = input2;
+  const { issues, unassigned, proposedRules, proposedFacts, outbox, now, replyDays, internalParty } = input2;
   const active = issues.filter((i2) => i2.status === "open");
   const byIssue = new Map(active.map((i2) => [i2.id, i2]));
   const byDue = (list2) => list2.sort(
@@ -25871,6 +26318,31 @@ function buildTodo(input2) {
       )
     )
   );
+  todo.push(
+    ...byDue(
+      active.flatMap((issue2) => {
+        const n = proposedFacts.get(issue2.id) ?? 0;
+        return n ? [
+          {
+            kind: "facts",
+            issue: issue2.id,
+            item: null,
+            party: null,
+            text: `\u300C${issue2.title}\u300D\uFF1A\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${n} \u4EF6\uFF09`
+          }
+        ] : [];
+      })
+    )
+  );
+  const looseFacts = proposedFacts.get(null) ?? 0;
+  if (looseFacts)
+    todo.push({
+      kind: "facts",
+      issue: null,
+      item: null,
+      party: null,
+      text: `\u8AD6\u70B9\u306A\u3057\uFF1A\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${looseFacts} \u4EF6\uFF09`
+    });
   todo.push(
     ...byDue(
       items.flatMap(
@@ -26072,15 +26544,31 @@ function upgradeFrom3(s) {
   s.version = 4;
   return s;
 }
+function upgradeFrom4(s) {
+  if (isObject2(s.seq)) fill(s.seq, { fact: 0 });
+  fill(s, { facts: {} });
+  s.version = 5;
+  return s;
+}
+var UPGRADES = {
+  2: upgradeFrom2,
+  3: upgradeFrom3,
+  4: upgradeFrom4
+};
 function upgradeState(raw2) {
-  const version2 = isObject2(raw2) ? raw2.version : void 0;
-  if (!isObject2(raw2) || version2 !== 2 && version2 !== 3 && version2 !== STATE_VERSION)
+  const given = isObject2(raw2) ? raw2.version : void 0;
+  if (!isObject2(raw2) || typeof given !== "number" || given !== STATE_VERSION && UPGRADES[given] === void 0)
     return fail(
-      `state.json \u306E\u5F62\u304C\u53E4\u3044\uFF08version ${String(version2)}\uFF09\u3002ronten ${STATE_VERSION} \u306E\u5F62\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002.ronten/state.json \u3068 .ronten/rounds/ \u3092\u6D88\u3057\u3066\u4F5C\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044`
+      `state.json \u306E\u5F62\u304C\u53E4\u3044\uFF08version ${String(given)}\uFF09\u3002ronten ${STATE_VERSION} \u306E\u5F62\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002.ronten/state.json \u3068 .ronten/rounds/ \u3092\u6D88\u3057\u3066\u4F5C\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044`
     );
-  const json4 = version2 === 2 ? upgradeFrom3(upgradeFrom2(raw2)) : version2 === 3 ? upgradeFrom3(raw2) : raw2;
+  let json4 = raw2;
+  for (let v2 = given; v2 < STATE_VERSION; v2++) {
+    const upgrade = UPGRADES[v2];
+    invariant(upgrade, `\u7248 ${v2} \u304B\u3089\u306E\u79FB\u884C\u304C\u3042\u308A\u307E\u305B\u3093`);
+    json4 = upgrade(json4);
+  }
   const parsed = parseWith(stateSchema, json4, "state.json");
-  if (!parsed.ok || version2 !== 2) return parsed;
+  if (!parsed.ok || given !== 2) return parsed;
   const state = parsed.value;
   for (const entry of state.inbox) if (entry.change === "") entry.change = describeHumanOp(state, entry.op, entry.at);
   return ok(state);
@@ -28590,7 +29078,7 @@ function parseSheet(xml, shared) {
   for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const r = Number(attrs(rm[1] ?? "").get("r"));
     rowSeq = Number.isInteger(r) && r > 0 ? r : rowSeq + 1;
-    const cells = [];
+    const cells2 = [];
     let col = -1;
     for (const cm of (rm[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const a = attrs(cm[1] ?? "");
@@ -28604,10 +29092,10 @@ function parseSheet(xml, shared) {
       else if (type === "s") value = shared[Number(v2)] ?? "";
       else if (type === "b") value = v2 === "1" ? "TRUE" : v2 === void 0 ? "" : "FALSE";
       else value = v2 === void 0 ? "" : decodeXml(v2);
-      while (cells.length < col) cells.push("");
-      cells[col] = value;
+      while (cells2.length < col) cells2.push("");
+      cells2[col] = value;
     }
-    rows.set(rowSeq, cells);
+    rows.set(rowSeq, cells2);
   }
   return rows;
 }
@@ -28627,16 +29115,16 @@ function readWorkbook(data) {
   }
   return sheets;
 }
-function sheetRowLine(sheet, row, cells) {
-  const values = cells.map((c) => c.replace(/\s*[\r\n]+\s*/g, " ").trim());
+function sheetRowLine(sheet, row, cells2) {
+  const values = cells2.map((c) => c.replace(/\s*[\r\n]+\s*/g, " ").trim());
   while (values.length && values[values.length - 1] === "") values.pop();
   return values.length ? `${sheet}!R${row}: ${values.join(" | ")}` : null;
 }
 function renderXlsx(data) {
   const lines = [];
   for (const sheet of readWorkbook(data))
-    for (const [row, cells] of [...sheet.rows].sort((a, b3) => a[0] - b3[0])) {
-      const line = sheetRowLine(sheet.name, row, cells);
+    for (const [row, cells2] of [...sheet.rows].sort((a, b3) => a[0] - b3[0])) {
+      const line = sheetRowLine(sheet.name, row, cells2);
       if (line !== null) lines.push(line);
     }
   return lines;
@@ -28716,7 +29204,7 @@ function renderDrawio(xml) {
 var TEXT_EXTENSIONS = new Set(
   "md markdown txt text csv tsv json jsonl yaml yml toml ini cfg conf env html htm xml xhtml mmd mermaid svg puml plantuml rst adoc org tex log sql graphql gql ts tsx js jsx mjs cjs css scss less py rb go rs java kt kts swift c h cc cpp hpp cs php pl sh bash zsh ps1 bat vue svelte properties gradle tf hcl proto".split(" ")
 );
-function kindOf(file2) {
+function kindOf2(file2) {
   const ext = import_node_path4.default.extname(file2).slice(1).toLowerCase();
   if (ext === "xlsx" || ext === "xlsm") return "xlsx";
   if (ext === "docx" || ext === "pptx" || ext === "pdf" || ext === "drawio") return ext;
@@ -28814,7 +29302,7 @@ function evidenceResolver(state, read) {
 function currentHashOf(state, read) {
   return (p) => {
     if (isVirtualPath(p)) return virtualLines(state, p) === void 0 ? null : p;
-    return read(p, state.sources[p]?.kind ?? kindOf(p))?.hash ?? null;
+    return read(p, state.sources[p]?.kind ?? kindOf2(p))?.hash ?? null;
   };
 }
 function relocateEvidence(state, read) {
@@ -28823,7 +29311,7 @@ function relocateEvidence(state, read) {
   const fix = (owner, e) => {
     if (isVirtualPath(e.path)) return;
     const entry = state.sources[e.path];
-    const doc = entry?.status === "missing" ? void 0 : read(e.path, entry?.kind ?? kindOf(e.path));
+    const doc = entry?.status === "missing" ? void 0 : read(e.path, entry?.kind ?? kindOf2(e.path));
     if (doc === void 0) {
       if (!e.outdated) outdated.add(owner);
       e.outdated = true;
@@ -28852,6 +29340,7 @@ function relocateEvidence(state, read) {
     for (const d of issue2.decided) for (const e of d.evidence) fix(issue2.id, e);
     for (const e of issue2.conclusion?.evidence ?? []) fix(issue2.id, e);
   }
+  for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
   return { relocated, outdated: [...outdated] };
 }
 
@@ -29003,7 +29492,7 @@ function scanSources(root, config2, state, read, now) {
   for (const rel of walkProject(root, config2)) {
     const r = role(rel);
     if (r === void 0) continue;
-    const kind = kindOf(rel);
+    const kind = kindOf2(rel);
     const bytes = readIfExists(sourcePath(root, rel));
     if (bytes === void 0) continue;
     const doc = { hash: sha256(bytes), size: bytes.length };
@@ -29043,15 +29532,15 @@ function scanSources(root, config2, state, read, now) {
 // src/store/tables.ts
 function parseDelimited(text2, delim) {
   const records = [];
-  let cells = [];
+  let cells2 = [];
   let cell = "";
   let quoted2 = false;
   let line = 1;
   let start = 1;
   const endRecord = () => {
-    cells.push(cell);
-    if (cells.length > 1 || cells[0] !== "") records.push({ cells, start, end: line });
-    cells = [];
+    cells2.push(cell);
+    if (cells2.length > 1 || cells2[0] !== "") records.push({ cells: cells2, start, end: line });
+    cells2 = [];
     cell = "";
   };
   for (let i2 = 0; i2 < text2.length; i2++) {
@@ -29067,7 +29556,7 @@ function parseDelimited(text2, delim) {
       }
     } else if (ch === '"' && cell === "") quoted2 = true;
     else if (ch === delim) {
-      cells.push(cell);
+      cells2.push(cell);
       cell = "";
     } else if (ch === "\r" || ch === "\n") {
       if (ch === "\r" && text2[i2 + 1] === "\n") i2++;
@@ -29076,7 +29565,7 @@ function parseDelimited(text2, delim) {
       start = line;
     } else cell += ch;
   }
-  if (cell !== "" || cells.length) endRecord();
+  if (cell !== "" || cells2.length) endRecord();
   return records;
 }
 function readCsv(bytes, delim) {
@@ -29096,11 +29585,11 @@ function readSheet(bytes, sheetName) {
   let lineNo = 0;
   const rows = [];
   for (const s of sheets) {
-    for (const [n, cells] of [...s.rows].sort((a, b3) => a[0] - b3[0])) {
-      const line = sheetRowLine(s.name, n, cells);
+    for (const [n, cells2] of [...s.rows].sort((a, b3) => a[0] - b3[0])) {
+      const line = sheetRowLine(s.name, n, cells2);
       if (line === null) continue;
       lineNo++;
-      if (s === sheet) rows.push({ n, cells, lines: [lineNo, lineNo], quote: line });
+      if (s === sheet) rows.push({ n, cells: cells2, lines: [lineNo, lineNo], quote: line });
     }
   }
   return ok(rows);
@@ -29169,7 +29658,7 @@ function readTables(root, config2) {
     for (const rel of targets) {
       const bytes = readIfExists(sourcePath(root, rel));
       if (bytes === void 0) continue;
-      const kind = kindOf(rel);
+      const kind = kindOf2(rel);
       const lower = rel.toLowerCase();
       let parsed;
       if (kind === "xlsx") parsed = readSheet(bytes, table.sheet);
@@ -29240,6 +29729,7 @@ function applyAi(root, input2, clock) {
       now,
       normalizeParty: partyNormalizer(config2),
       internalParty: config2.internalParty,
+      factKinds: config2.factKinds,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read)
     };
@@ -29250,7 +29740,7 @@ function applyAi(root, input2, clock) {
     if (roundExists(root, n)) return fail(`\u5F80\u5FA9\u306E\u8A18\u9332 ${n} \u304C\u65E2\u306B\u3042\u308A\u307E\u3059\uFF08\u72B6\u614B\u3068\u8A18\u9332\u306E\u756A\u53F7\u304C\u98DF\u3044\u9055\u3063\u3066\u3044\u307E\u3059\uFF09`);
     for (const op of input2.ops) {
       if (op.op !== "mark_read" || isVirtualPath(op.path)) continue;
-      const rendered = read(op.path, next2.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
+      const rendered = read(op.path, next2.sources[op.path]?.kind ?? kindOf2(op.path))?.rendered();
       if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
     }
     const written = writeRound(root, {
@@ -29274,7 +29764,8 @@ function applyHuman(root, op, clock) {
     const r = applyHumanOp(state, op, {
       now: clock.now(),
       normalizeParty: partyNormalizer(config2),
-      internalParty: config2.internalParty
+      internalParty: config2.internalParty,
+      factKinds: config2.factKinds
     });
     if (!r.ok) return r;
     saveState(root, r.value.state);
@@ -29341,7 +29832,7 @@ function importTables(root, clock) {
 function checkProject(root) {
   const data = readProject(root);
   if (!data.ok) return data;
-  const { state } = data.value;
+  const { config: config2, state } = data.value;
   const errors = [];
   const warnings = [];
   const tables = [
@@ -29351,7 +29842,8 @@ function checkProject(root) {
     ["answer", state.answers],
     ["intake", state.intakes],
     ["letter", state.letters],
-    ["request", state.requests]
+    ["request", state.requests],
+    ["fact", state.facts]
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -29422,6 +29914,17 @@ function checkProject(root) {
   for (const r of Object.values(state.requests)) {
     if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} \u306E\u8AD6\u70B9 ${r.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
     if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} \u306E\u8CEA\u554F ${r.item} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  }
+  for (const f of Object.values(state.facts)) {
+    if (f.issue !== null) {
+      const issue2 = state.issues[f.issue];
+      if (!issue2) errors.push(`${f.id} \u306E\u8AD6\u70B9 ${f.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (issue2.status === "closed") errors.push(`${f.id} \u304C\u9589\u3058\u305F\u8AD6\u70B9 ${f.issue} \u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
+    }
+    for (const id of f.supersedes)
+      if (id === f.id || !state.facts[id]) errors.push(`${f.id} \u304C\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    checkEvidence(f.id, f.evidence);
+    if (!config2.factKinds.includes(f.kind)) warnings.push(`${f.id} \u306E\u533A\u5206\u300C${f.kind}\u300D\u304C\u8A2D\u5B9A\u306E factKinds \u306B\u3042\u308A\u307E\u305B\u3093`);
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);
@@ -29599,7 +30102,12 @@ async function runServer(opts) {
 var import_node_path8 = __toESM(require("node:path"), 1);
 
 // src/cli/args.ts
-var BOOLEAN_FLAGS = { "no-open": "noOpen", help: "help", version: "version" };
+var BOOLEAN_FLAGS = {
+  "no-open": "noOpen",
+  all: "all",
+  help: "help",
+  version: "version"
+};
 var VALUE_FLAGS = {
   root: "root",
   limit: "limit",
@@ -29615,7 +30123,7 @@ var VALUE_FLAGS = {
 var SHORT_FLAGS = { "-h": "help", "-v": "version", "-o": "out" };
 function parseArgs(argv) {
   const pos = [];
-  const booleans = { noOpen: false, help: false, version: false };
+  const booleans = { noOpen: false, all: false, help: false, version: false };
   const values = {};
   const tag = [];
   for (let i2 = 0; i2 < argv.length; i2++) {
@@ -30085,6 +30593,10 @@ async function status(root, ctx) {
       active: view.rules.filter((r) => r.status === "active").length,
       proposed: view.rules.filter((r) => r.status === "proposed").length
     },
+    facts: {
+      active: view.facts.filter((f) => f.state === "active").length,
+      proposed: view.facts.filter((f) => f.state === "proposed").length
+    },
     inbox: view.inbox.count,
     unreadMessages: state.messages.filter((m) => !m.read).length,
     rounds: { last: state.seq.round, aiSeen: state.cursor.aiSeenRound },
@@ -30125,6 +30637,18 @@ function exportCommand(root, args) {
   const r = buildExport(data.value.state, data.value.config, party.value, format);
   return { ok: true, format, ...r };
 }
+function facts(root, args, ctx) {
+  const format = args.flags.format ?? "md";
+  if (!isFactsFormat(format)) return failure2([`--format \u306F md\u30FBcsv\u30FBbrief \u306E\u3069\u308C\u304B\u3067\u3059\uFF08"${format}"\uFF09`]);
+  const data = readProject(root);
+  if (!data.ok) return failure2(data.errors);
+  const r = buildFactsExport(data.value.state, data.value.config, format, args.flags.all);
+  if (!args.flags.out) return { ok: true, format, ...r };
+  const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
+  import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
+  import_node_fs10.default.writeFileSync(file2, r.text);
+  return { ok: true, format, count: r.count, file: file2 };
+}
 
 // src/cli/help.ts
 var COMMAND_NAMES = [
@@ -30143,7 +30667,8 @@ var COMMAND_NAMES = [
   "stop",
   "serve",
   "export",
-  "knowledge"
+  "knowledge",
+  "facts"
 ];
 var names = COMMAND_NAMES;
 var isCommandName = (s) => names.includes(s);
@@ -30163,9 +30688,9 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
   import                               \u8A2D\u5B9A\u306E tables \u304B\u3089\u78BA\u8A8D\u4E8B\u9805\u3068\u56DE\u7B54\u3092\u53D6\u308A\u8FBC\u3080
   digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u3042\u3089\u3059\u3058\u30FBAI \u306E\u756A\u30FB\u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9\u30FB\u30BF\u30B0
   recall [--query Q] [--tag T]... [--issue I] [--limit N]
-                                       \u8FD1\u3044\u8AD6\u70B9\u3068\u305D\u306E\u7D50\u8AD6\u3092\u5F15\u304F\uFF08\u30CA\u30EC\u30C3\u30B8\u306E\u691C\u7D22\uFF09
+                                       \u8FD1\u3044\u8AD6\u70B9\u3068\u305D\u306E\u7D50\u8AD6\u30FB\u8FD1\u3044\u6C7A\u307E\u308A\u3092\u5F15\u304F\uFF08\u30CA\u30EC\u30C3\u30B8\u306E\u691C\u7D22\uFF09
   pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
-  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u6D3E\u751F\u5143\u30FB\u524D\u63D0\u30FB\u95A2\u9023\u30FB\u76F8\u624B\u306B\u51FA\u3059\u6587\uFF09
+  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u6D3E\u751F\u5143\u30FB\u524D\u63D0\u30FB\u95A2\u9023\u30FB\u76F8\u624B\u306B\u51FA\u3059\u6587\u30FB\u6C7A\u307E\u308A\uFF09
   status                               \u4EF6\u6570\uFF08\u6BB5\u968E\u3054\u3068\u30FB\u3060\u308C\u306E\u756A\u30FB\u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF09\u3068\u3001\u52D5\u3044\u3066\u3044\u308B\u30B5\u30FC\u30D0\u30FC
   build [-o FILE]                      \u898B\u308B\u3060\u3051\u306E\u5358\u4F53 HTML\uFF08\u65E2\u5B9A .ronten/board.html\uFF09
   open [--no-open]                     \u753B\u9762\u306E\u30B5\u30FC\u30D0\u30FC\u3092\u88CF\u3067\u8D77\u52D5\u3057\u3001URL \u3092\u8FD4\u3059
@@ -30174,13 +30699,16 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
   export --party NAME [--format md|csv]
                                        \u76F8\u624B\u306B\u51FA\u3059\u4E0B\u66F8\u304D\uFF08\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u306E\u6848\u3068\u3001OK \u6E08\u307F\u306E\u76F8\u624B\u306B\u51FA\u3059\u6587\uFF09
   knowledge --out DIR                  \u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u3092\u30011 \u8AD6\u70B9 1 \u30D5\u30A1\u30A4\u30EB\u306E Markdown \u306B\u66F8\u304D\u51FA\u3059
+  facts [--format md|csv|brief] [--all] [-o FILE]
+                                       \u6C7A\u307E\u308A\u306E\u66F8\u304D\u51FA\u3057\uFF08\u30C1\u30FC\u30E0\u5411\u3051\uFF09\uFF1A\u65E2\u5B9A\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3001--all \u3067\u7F6E\u304D\u63DB\u3048\u6E08\u307F\u3082
+                                       md \u306F\u8981\u4EF6\u306E\u4E00\u89A7\u306E\u8868\u3001csv \u306F\u540C\u3058\u5217\uFF08BOM \u3064\u304D\uFF09\u3001brief \u306F\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u5411\u3051\u306E\u8981\u7D04
 
   -h, --help                           \u3053\u306E\u8AAC\u660E
   -v, --version                        \u7248
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.10" : "0.0.0-dev";
+var VERSION = true ? "0.1.11" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
@@ -30221,6 +30749,8 @@ async function dispatch(name, root, args, ctx) {
       return json3(knowledge(root, args, ctx));
     case "export":
       return json3(exportCommand(root, args));
+    case "facts":
+      return json3(facts(root, args, ctx));
     case "serve":
       await ctx.serve(root);
       return { code: 0, stdout: "", stderr: "" };

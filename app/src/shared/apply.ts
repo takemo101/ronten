@@ -7,6 +7,7 @@ import type { AiOp, ApplyInput, HumanOp, RoundRecord, State } from './model';
 import { answerAiSteps, answerHumanSteps } from './ops/answer';
 import { conclusionAiSteps, conclusionHumanSteps } from './ops/conclusion';
 import type { AiApplyContext, Applied, HumanApplyContext } from './ops/context';
+import { factAiSteps, factHumanSteps } from './ops/fact';
 import { issueAiSteps, issueHumanSteps } from './ops/issue';
 import { itemAiSteps, itemHumanSteps } from './ops/item';
 import { letterAiSteps, letterHumanSteps } from './ops/letter';
@@ -31,6 +32,7 @@ const aiSteps: AiSteps = {
   ...ruleAiSteps,
   ...projectAiSteps,
   ...letterAiSteps,
+  ...factAiSteps,
 };
 
 const humanSteps: HumanSteps = {
@@ -45,6 +47,7 @@ const humanSteps: HumanSteps = {
   ...ruleHumanSteps,
   ...projectHumanSteps,
   ...letterHumanSteps,
+  ...factHumanSteps,
 };
 
 // 表は種類ごとに型を絞っているので、引くときだけ op の和で受ける

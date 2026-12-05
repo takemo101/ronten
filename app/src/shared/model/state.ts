@@ -7,6 +7,8 @@ import {
   ANSWER_VIAS,
   answerIdSchema,
   CONCLUSION_STATES,
+  FACT_STATUSES,
+  factIdSchema,
   ISSUE_STATUSES,
   ITEM_KINDS,
   ITEM_STATUSES,
@@ -225,6 +227,40 @@ export const ruleSchema = z.object({
 });
 export type Rule = z.infer<typeof ruleSchema>;
 
+/**
+ * 決まり（D-0001）：論点から独立した 1 行の決まったこと。根拠の引用つき。AI が候補（proposed）を出し、人が承認すると有効（active）。
+ * 置き換え済みは保存しない（ほかの有効な決まりの supersedes から導く）
+ */
+export const factSchema = z.object({
+  id: factIdSchema,
+  /** 平文の短い 1 文（Markdown にしない） */
+  text: z.string().min(1),
+  /** 既存の一覧の番号（`REQ-0006` など） */
+  ext: z.string().nullable(),
+  /** 区分（設定の factKinds のどれか） */
+  kind: z.string().min(1),
+  /** 合意した相手（確認先の名前）。null は社内だけ */
+  agreedWith: z.string().nullable(),
+  /** 合意した日（YYYY-MM-DD。根拠から分かれば） */
+  agreedAt: z.string().nullable(),
+  /** 生まれた論点。null は論点なし（既存の一覧・資料から） */
+  issue: issueIdSchema.nullable(),
+  tags,
+  evidence: z.array(evidenceSchema).min(1),
+  /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
+  supersedes: z.array(factIdSchema),
+  status: z.enum(FACT_STATUSES),
+  /** human：人が直した */
+  by: z.enum(['ai', 'human']),
+  /** 却下・取り消しの理由 */
+  reason: z.string().nullable(),
+  created: z.string(),
+  updated: z.string(),
+  /** 承認した時刻 */
+  decidedAt: z.string().nullable(),
+});
+export type Fact = z.infer<typeof factSchema>;
+
 export const sourceEntrySchema = z.object({
   hash: z.string(),
   kind: z.enum(SOURCE_KINDS),
@@ -260,7 +296,7 @@ export type Story = z.infer<typeof storySchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
@@ -274,6 +310,7 @@ export const stateSchema = z.object({
     round: z.number().int().min(0),
     letter: z.number().int().min(0),
     request: z.number().int().min(0),
+    fact: z.number().int().min(0),
   }),
   story: storySchema.nullable(),
   sources: z.record(z.string(), sourceEntrySchema),
@@ -284,6 +321,7 @@ export const stateSchema = z.object({
   letters: z.record(z.string(), letterSchema),
   requests: z.record(z.string(), requestSchema),
   rules: z.record(z.string(), ruleSchema),
+  facts: z.record(z.string(), factSchema),
   messages: z.array(messageSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string() })),
@@ -294,7 +332,7 @@ export type State = z.infer<typeof stateSchema>;
 export function emptyState(): State {
   return {
     version: STATE_VERSION,
-    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0 },
+    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0, fact: 0 },
     story: null,
     sources: {},
     issues: {},
@@ -304,6 +342,7 @@ export function emptyState(): State {
     letters: {},
     requests: {},
     rules: {},
+    facts: {},
     messages: [],
     inbox: [],
     cursor: { aiSeenRound: 0 },

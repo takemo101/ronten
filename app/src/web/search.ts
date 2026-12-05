@@ -3,7 +3,8 @@
 import type { ViewIssue } from '../shared/model';
 import { tagKey } from '../shared/tags';
 
-const fold = (s: string) => s.normalize('NFKC').toLowerCase();
+/** 探す文の正規化（全角・半角と大文字・小文字をそろえる） */
+export const fold = (s: string) => s.normalize('NFKC').toLowerCase();
 
 /** 探す文：論点（題・ひとこと・次の一手・タグ・結論・わかっていること）と、その質問（文・案・タグ・回答） */
 function issueTexts(issue: ViewIssue): string[] {

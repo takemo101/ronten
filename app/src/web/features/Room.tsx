@@ -1,5 +1,6 @@
 // 論点のルーム：上に固定の 1 行（題・だれの番・次の一手・「詳しく」「直す」）。下は左右に 2 つ：
-//   左（主）：手当てが要ること（札。札ごとに 1 行）→ 結論のカード（案なら 確定・直して確定・却下、確定なら 確定を取り消す）とわかっていること
+//   左（主）：手当てが要ること（札。札ごとに 1 行）→ 結論のカード（案なら 確定・直して確定・却下、確定なら 確定を取り消す。
+//            有効な決まりの短い箇条）とわかっていること → 決まりの候補のまとまり
 //            → 畳んだ「やり取りの履歴」（時間順。見るだけ。決める操作はカードとスレッドに）
 //   右（常設）：AI に頼む（狭い幅では下から開くシート）
 // 左の欄は論点ごとに読んでいた位置を覚え、開き直したらそこへ戻す（初めては上から）。
@@ -12,6 +13,7 @@ import { FLAG_HINTS, roomFlags, roomProgress } from '../rooms';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
+import { FactMini, FactsChooser } from './Facts';
 import { LetterPoints, LetterReplyNote, LetterText } from './Letter';
 import { AiText, ThreadTag, TurnMark } from './parts';
 import { RichText } from './RichText';
@@ -48,6 +50,10 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
     saving.current = setTimeout(flush, 300);
   };
 
+  // 主ボタンは 1 つ：結論の案 → 決まりの候補 → 聞くこと の順に先のもの
+  const conclusionLeads = issue.conclusion?.state === 'proposed';
+  const candidates = view.facts.filter((f) => f.issue === issue.id && f.state === 'proposed');
+
   return (
     <article className="room" aria-labelledby="room-title">
       <RoomHead issue={issue} onSheet={setSheet} />
@@ -55,7 +61,16 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
         <div ref={main} className="room-main" onScroll={onScroll}>
           <RoomFlags issue={issue} view={view} />
           <ConclusionCard issue={issue} view={view} />
-          <ThreadList issue={issue} view={view} leadFree={issue.conclusion?.state !== 'proposed'} />
+          {candidates.length > 0 ? (
+            <section className="fact-cands" aria-label="決まりの候補">
+              <p className="tgroup-head">
+                <strong>決まりの候補（{candidates.length} 件）</strong>
+                <span className="muted">：チェックした候補を、決まりにする</span>
+              </p>
+              <FactsChooser facts={candidates} view={view} lead={!conclusionLeads} />
+            </section>
+          ) : null}
+          <ThreadList issue={issue} view={view} leadFree={!conclusionLeads && candidates.length === 0} />
           <History issue={issue} view={view} />
         </div>
         <AiPanel view={view} issue={issue} />
@@ -168,6 +183,7 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
   const c = issue.conclusion;
   const shown = c && c.state !== 'rejected' ? c : null;
   if (!shown && issue.decided.length === 0) return null;
+  const facts = view.facts.filter((f) => f.issue === issue.id && f.state === 'active');
   return (
     <section className="conclusion-part" aria-label="結論">
       {shown ? (
@@ -192,6 +208,7 @@ function ConclusionCard({ issue, view }: { readonly issue: ViewIssue; readonly v
               </ul>
             </div>
           ) : null}
+          <FactMini facts={facts} title="決まり" />
           {shown.state === 'proposed' ? <ConclusionActions issue={issue} /> : <CancelConclusion issue={issue} />}
         </div>
       ) : null}

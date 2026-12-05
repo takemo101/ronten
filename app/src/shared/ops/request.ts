@@ -1,18 +1,22 @@
 // 依頼の op：人が AI に頼む（ask_ai）と、AI が何をしたかを返す（answer_request）。
 // 依頼に応えて論点を操作するのは、同じ列のほかの op。決める操作（確定・聞かない・保留・ルールの承認）は人の op にしか無い。
-import { ANSWER_ID, ISSUE_ID, ITEM_ID, LETTER_ID, requestId } from '../ids';
+import { ANSWER_ID, FACT_ID, ISSUE_ID, ITEM_ID, LETTER_ID, requestId } from '../ids';
 import type { State } from '../model';
 import { fail, invariant, ok } from '../result';
 import { issueText, quoted, quotedPlain } from './changes';
 import { findIssue, findItem, itemIssueId, mustIssue, realId } from './refs';
 import { type AiSteps, type HumanSteps, touch, touchByHuman } from './run';
 
-/** 変えたもの（論点・確認事項・文・回答）が、この適用の途中の状態にあるか */
+/** 変えたもの（論点・確認事項・文・回答・決まり）が、この適用の途中の状態にあるか */
 const exists = (s: State, id: string): boolean =>
-  s.issues[id] !== undefined || s.items[id] !== undefined || s.letters[id] !== undefined || s.answers[id] !== undefined;
+  s.issues[id] !== undefined ||
+  s.items[id] !== undefined ||
+  s.letters[id] !== undefined ||
+  s.answers[id] !== undefined ||
+  s.facts[id] !== undefined;
 
-/** 変えたものの ID（論点・確認事項・回答・文） */
-const CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID].map((p) => p.source).join('|'));
+/** 変えたものの ID（論点・確認事項・回答・文・決まり） */
+const CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID, FACT_ID].map((p) => p.source).join('|'));
 
 export const requestAiSteps: Pick<AiSteps, 'answer_request'> = {
   answer_request: (run, op) => {

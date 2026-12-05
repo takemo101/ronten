@@ -1,0 +1,302 @@
+// 決まり（D-0001）の部品：候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・決まりの 1 行の添え書き（区分・合意）・
+// 直す（文・区分・合意）・却下／取り消し（理由）・短い箇条（結論のカード・質問のスレッド）。
+// 候補のまとまりは質問の案を選ぶまとまりと同じ形：チェック（既定はすべて）・行の「直す」・「…」に却下・主ボタン 1 つ
+// 「選んだ n 件を決まりにする」（承認のあと 5 秒「元に戻す」）。
+import { MoreHorizontal } from 'lucide-react';
+import { useState } from 'react';
+import type { FactId } from '../../shared/ids';
+import { clip } from '../../shared/labels';
+import type { View, ViewFact } from '../../shared/model';
+import { useRontenStore } from '../context';
+import { INTERNAL_ONLY } from '../knowledge';
+import { outsideParties } from '../parties';
+import { Menu, useRun } from './parts';
+
+/** 決まりの添え書き：ID（小さく）・区分・合意（社内だけは注意の色）・外部の番号 */
+export function FactMeta({ fact }: { readonly fact: ViewFact }) {
+  return (
+    <span className="fact-meta">
+      <span className="id">{fact.id}</span>
+      <span>
+        {fact.kind}・
+        {fact.agreedWith === null ? <span className="warn-text">{INTERNAL_ONLY}</span> : `${fact.agreedWith}と合意`}
+      </span>
+      {fact.ext ? <span className="id">{fact.ext}</span> : null}
+    </span>
+  );
+}
+
+/** 置き換える候補の添え書き：「D-0003「…」を置き換える」 */
+function SupersedesNote({ fact, view }: { readonly fact: ViewFact; readonly view: View }) {
+  if (fact.supersedes.length === 0) return null;
+  return (
+    <span className="small muted fact-note">
+      {fact.supersedes.map((id) => {
+        const old = view.facts.find((f) => f.id === id);
+        return (
+          <span key={id}>
+            <span className="id">{id}</span>
+            {old ? `「${clip(old.text, 30)}」` : ''}を置き換える
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** 決まりの短い箇条（ID 小さく・文）。`meta` は区分・合意も添える */
+export function FactMini({
+  facts,
+  title,
+  meta = false,
+}: {
+  readonly facts: readonly ViewFact[];
+  readonly title: string;
+  readonly meta?: boolean;
+}) {
+  if (facts.length === 0) return null;
+  return (
+    <div className="small fact-mini">
+      <p className="muted">
+        {title}（{facts.length}）
+      </p>
+      <ul aria-label={title}>
+        {facts.map((f) => (
+          <li key={f.id}>
+            <span className="id">{f.id}</span> {f.text}
+            {meta ? (
+              <span className="muted">
+                （{f.kind}・{f.agreedWith === null ? <span className="warn-text">{INTERNAL_ONLY}</span> : f.agreedWith}
+                ）
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** 決まりを直す（`edit_fact`。文・区分・合意。状態は変えない） */
+export function FactEdit({
+  fact,
+  view,
+  onDone,
+}: {
+  readonly fact: ViewFact;
+  readonly view: View;
+  readonly onDone: () => void;
+}) {
+  const { busy, run } = useRun();
+  const [text, setText] = useState(fact.text);
+  const [kind, setKind] = useState(fact.kind);
+  const [party, setParty] = useState(fact.agreedWith ?? '');
+  const kinds = view.factKinds.includes(fact.kind) ? view.factKinds : [...view.factKinds, fact.kind];
+  const outside = outsideParties(view);
+  const parties =
+    fact.agreedWith === null || outside.includes(fact.agreedWith) ? outside : [...outside, fact.agreedWith];
+  return (
+    <form
+      className="sub-form"
+      aria-label={`${fact.id} を直す`}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const body = text.trim();
+        if (body && (await run({ op: 'edit_fact', fact: fact.id, text: body, kind, agreedWith: party || null }))) {
+          onDone();
+        }
+      }}
+    >
+      <label className="field">
+        <span>決まりの文</span>
+        {/* biome-ignore lint/a11y/noAutofocus: 「直す」を押して開いた欄なので、そのまま書ける */}
+        <textarea rows={2} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <div className="state-line">
+        <label className="pick">
+          <span className="pick-label">区分</span>
+          <select aria-label="区分" value={kind} onChange={(e) => setKind(e.target.value)}>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pick">
+          <span className="pick-label">合意</span>
+          <select aria-label="合意" value={party} onChange={(e) => setParty(e.target.value)}>
+            <option value="">{INTERNAL_ONLY}</option>
+            {parties.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="actions">
+        <button type="submit" className="btn primary" disabled={busy || !text.trim()} aria-busy={busy}>
+          直す
+        </button>
+        <button type="button" className="btn quiet" onClick={onDone}>
+          閉じる
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** 候補を却下する（`reject_fact`）・有効な決まりを取り消す（`retire_fact`）。理由は任意 */
+export function FactReasonForm({
+  fact,
+  op,
+  onDone,
+}: {
+  readonly fact: FactId;
+  readonly op: 'reject_fact' | 'retire_fact';
+  readonly onDone: () => void;
+}) {
+  const { busy, run } = useRun();
+  const [reason, setReason] = useState('');
+  const submit = op === 'reject_fact' ? '却下する' : '取り消す';
+  return (
+    <form
+      className="sub-form"
+      aria-label={`${fact} を${submit}`}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const why = reason.trim();
+        if (await run({ op, fact, ...(why ? { reason: why } : {}) })) onDone();
+      }}
+    >
+      <label className="field">
+        <span>{op === 'reject_fact' ? '却下の理由' : '取り消す理由'}（任意。AI が読みます）</span>
+        {/* biome-ignore lint/a11y/noAutofocus: 押して開いた欄なので、そのまま書ける */}
+        <input type="text" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="actions">
+        <button type="submit" className="btn primary" disabled={busy} aria-busy={busy}>
+          {submit}
+        </button>
+        <button type="button" className="btn quiet" onClick={onDone}>
+          閉じる
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * 決まりの候補のまとまり：チェックした候補を決まりにする（`approve_facts`。選ばなかった候補は候補のまま残る）。
+ * 承認のあと 5 秒「元に戻す」（`undo_facts`）。行ごとに直す・却下。直す・却下の欄を開いている間は、主ボタンを枠にする
+ */
+export function FactsChooser({
+  facts,
+  view,
+  lead = true,
+}: {
+  readonly facts: readonly ViewFact[];
+  readonly view: View;
+  /** 画面の主ボタンをここに置くか（そうでなければ枠のボタン） */
+  readonly lead?: boolean;
+}) {
+  const store = useRontenStore();
+  const { live, busy, run } = useRun();
+  const [off, setOff] = useState<ReadonlySet<FactId>>(new Set());
+  const [open, setOpen] = useState<{ readonly id: FactId; readonly mode: 'edit' | 'reject' } | null>(null);
+  const chosen = facts.filter((f) => !off.has(f.id)).map((f) => f.id);
+  const toggle = (id: FactId) => {
+    const next = new Set(off);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setOff(next);
+  };
+  return (
+    <fieldset className="drafts facts">
+      <legend className="sr-only">決まりにする候補を選ぶ</legend>
+      <ol className="draft-points">
+        {facts.map((f) =>
+          open?.id === f.id ? (
+            <li key={f.id} className="draft-point">
+              {open.mode === 'edit' ? (
+                <FactEdit fact={f} view={view} onDone={() => setOpen(null)} />
+              ) : (
+                <FactReasonForm fact={f.id} op="reject_fact" onDone={() => setOpen(null)} />
+              )}
+            </li>
+          ) : (
+            <li key={f.id} className="draft-point" aria-label={`候補 ${f.id}`}>
+              {live ? (
+                <label className="draft-check">
+                  <input
+                    type="checkbox"
+                    checked={!off.has(f.id)}
+                    onChange={() => toggle(f.id)}
+                    aria-label={`${f.id} を決まりにする`}
+                  />
+                  <FactBody fact={f} view={view} />
+                </label>
+              ) : (
+                <div className="draft-check">
+                  <FactBody fact={f} view={view} />
+                </div>
+              )}
+              {live ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn quiet compact"
+                    aria-label={`${f.id} を直す`}
+                    onClick={() => setOpen({ id: f.id, mode: 'edit' })}
+                  >
+                    直す
+                  </button>
+                  <Menu
+                    label={`${f.id} の操作`}
+                    className="icon-btn"
+                    button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+                    choices={[{ key: 'reject', label: '却下', onSelect: () => setOpen({ id: f.id, mode: 'reject' }) }]}
+                  />
+                </>
+              ) : null}
+            </li>
+          ),
+        )}
+      </ol>
+      {live ? (
+        <div className="actions">
+          <button
+            type="button"
+            className={lead && open === null ? 'btn primary' : 'btn second'}
+            disabled={busy || chosen.length === 0}
+            aria-busy={busy}
+            onClick={async () => {
+              if (await run({ op: 'approve_facts', facts: chosen })) {
+                store.getState().offerUndo('決まりにしました', [{ op: 'undo_facts', facts: chosen }]);
+              }
+            }}
+          >
+            選んだ {chosen.length} 件を決まりにする
+          </button>
+          {chosen.length === 0 ? (
+            <span className="small warn-text">1 つ以上選んでください</span>
+          ) : chosen.length < facts.length ? (
+            <span className="small muted">選ばなかった {facts.length - chosen.length} 件は、候補のまま残ります</span>
+          ) : null}
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** 候補の行の中身：文・添え書き・置き換える決まり */
+function FactBody({ fact, view }: { readonly fact: ViewFact; readonly view: View }) {
+  return (
+    <span className="fact-body">
+      <span className="pre">{fact.text}</span>
+      <FactMeta fact={fact} />
+      <SupersedesNote fact={fact} view={view} />
+    </span>
+  );
+}

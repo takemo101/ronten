@@ -15,6 +15,8 @@ export interface HumanApplyContext {
   readonly normalizeParty: (name: string) => Result<string, string>;
   /** 社内の確認先の名前 */
   readonly internalParty: string;
+  /** 決まりの区分（設定の factKinds。先頭が既定） */
+  readonly factKinds: readonly string[];
 }
 
 /** AI の op の適用に要るもの */
