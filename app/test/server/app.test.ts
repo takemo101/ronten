@@ -84,6 +84,21 @@ describe('画面のサーバー', () => {
     expect((await req('/api/op', post({ op: 'add_issue', title: 'AI の op' }))).status).toBe(400);
   });
 
+  test('POST /api/op の add_fact（人が決まりを書く）：有効な決まりと出どころの取り込み。出どころが空なら 400 で何も書かない', async () => {
+    const { req } = await setup();
+    const op = { op: 'add_fact', text: '請求は月末締めとする', source: '12/02 の会議で口頭' };
+    const empty = await req('/api/op', post({ ...op, source: '' }));
+    expect(empty.status).toBe(400);
+    const state = async () => (await (await req('/api/state', { headers: { cookie: COOKIE } })).json()) as View;
+    expect((await state()).facts).toEqual([]);
+    expect((await state()).intakes).toEqual([]);
+    const r = await req('/api/op', post(op));
+    expect(r.status).toBe(200);
+    const { view } = (await r.json()) as { view: View };
+    expect(view.facts).toMatchObject([{ id: 'D-0001', state: 'active', by: 'human', issue: null }]);
+    expect(view.intakes.map((t) => t.text)).toEqual(['出どころ：12/02 の会議で口頭\n請求は月末締めとする']);
+  });
+
   test('GET /api/report は現状のまとめ。合言葉が無ければ 401、Host がよそなら 403', async () => {
     const { req } = await setup();
     const r = await req('/api/report', { headers: { cookie: COOKIE } });

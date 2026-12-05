@@ -172,6 +172,42 @@ describe('食い違いの確認（pull の digest）', () => {
     const sent = unwrap(sendInbox(s, undefined, NOW));
     expect(buildDigest(sent.state, config, { now: NOW, rounds: [sent.round] })).not.toContain('食い違いの確認');
   });
+
+  test('人が書いた決まりに近い有効な決まりも並べる。ぶつかるなら両方を facts に入れて立てられ、両方が見直し中になる', () => {
+    const written = person(base(), {
+      op: 'add_fact',
+      text: '請求は 20 日締めとする',
+      source: '12/02 の会議で口頭',
+      agreedWith: '発注元',
+    });
+    const sent = unwrap(sendInbox(written, undefined, NOW));
+    const pulled = buildDigest(sent.state, config, { now: NOW, rounds: [sent.round] });
+    expect(pulled).toContain(
+      '- D-0003「請求は 20 日締めとする」（人が書いた有効な決まり。ぶつかるなら両方を facts に入れ、with は省く） ↔ D-0001「請求は月末締めとする」',
+    );
+    expect(sent.round.changes).toContain(
+      '人が決まり D-0003 を書いた：「請求は 20 日締めとする」（出どころ：12/02 の会議で口頭）',
+    );
+    const s = ai(sent.state, [
+      raise({
+        note: 'D-0001 は月末締め、D-0003 は 20 日締め',
+        facts: ['D-0001', 'D-0003'],
+        with: undefined,
+        evidence: [
+          { path: 'spec.md', quote: '請求は月末締め' },
+          { path: 'intake:T-0001', quote: '請求は 20 日締めとする' },
+        ],
+      }),
+    ]);
+    expect(s.issues['I-003']?.conflict).toEqual({ facts: ['D-0001', 'D-0003'], answer: null, fact: null });
+    expect(s.issues['I-003']?.log.at(-1)?.text).toContain(
+      '食い違いを立てた：D-0001「請求は月末締めとする」 ↔ D-0003「請求は 20 日締めとする」',
+    );
+    expect([reviewOf(s, 'D-0001'), reviewOf(s, 'D-0003')]).toEqual(['I-003', 'I-003']);
+    // 無効にした決まりは並べない
+    const retired = unwrap(sendInbox(person(written, { op: 'retire_fact', fact: 'D-0003' }), undefined, NOW));
+    expect(buildDigest(retired.state, config, { now: NOW, rounds: [retired.round] })).not.toContain('食い違いの確認');
+  });
 });
 
 describe('raise_conflict', () => {

@@ -268,7 +268,7 @@ export const factSchema = z.object({
   /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
   supersedes: z.array(factIdSchema),
   status: z.enum(FACT_STATUSES),
-  /** human：人が直した */
+  /** human：人が書いた（`add_fact`）・直した */
   by: z.enum(['ai', 'human']),
   /** 却下・取り消しの理由 */
   reason: z.string().nullable(),

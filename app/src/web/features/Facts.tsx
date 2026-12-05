@@ -1,6 +1,6 @@
 // 決まり（D-0001）の部品：決まりの 1 行（`FactLine`：文と、その下に小さく 区分・合意・外部の番号・ID。ルーム・決まったこと・候補で同じ形）・
-// 候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・直す（文・区分・合意）・却下／無効にする（理由）・
-// 短い箇条（結論のカード・質問のスレッド）。
+// 候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・決まりを書く（文・出どころ・区分・合意・合意した日）・
+// 直す（文・区分・合意）・却下／無効にする（理由）・短い箇条（結論のカード・質問のスレッド）。
 // 候補のまとまりは質問の案を選ぶまとまりと同じ形：チェック（既定はすべて）・「…」に直す・却下・主ボタン 1 つ
 // 「選んだ n 件を決まりにする」（承認のあと 5 秒「元に戻す」）。
 import { MoreHorizontal } from 'lucide-react';
@@ -147,6 +147,87 @@ export function FactEdit({
               </option>
             ))}
           </select>
+        </label>
+      </div>
+    </WriteForm>
+  );
+}
+
+/**
+ * 決まりを書く（`add_fact`。決まったこと の頭）：人が書いた決まりは、そのまま有効。欄は 決まり・出どころ（どちらも必須）・
+ * 区分（既定は先頭）・合意の相手（既定は、社内を除く確認先が 1 つならそれ、ほかは社内だけ）・合意した日（任意）。
+ * 書けたら、書いた決まりの ID を返す
+ */
+export function FactWrite({
+  view,
+  onDone,
+  onCancel,
+}: {
+  readonly view: View;
+  readonly onDone: (id: FactId | undefined) => void;
+  readonly onCancel: () => void;
+}) {
+  const store = useRontenStore();
+  const { busy, run } = useRun();
+  const outside = outsideParties(view);
+  const [text, setText] = useState('');
+  const [source, setSource] = useState('');
+  const [kind, setKind] = useState(view.factKinds[0] ?? '');
+  const [party, setParty] = useState(outside.length === 1 ? (outside[0] ?? '') : '');
+  const [agreedAt, setAgreedAt] = useState('');
+  return (
+    <WriteForm
+      name="決まりを書く"
+      submit="決まりを書く"
+      ready={text.trim() !== '' && source.trim() !== ''}
+      busy={busy}
+      onSubmit={async () => {
+        const before = new Set(store.getState().view?.facts.map((f) => f.id));
+        const op = {
+          op: 'add_fact',
+          text: text.trim(),
+          source: source.trim(),
+          kind,
+          agreedWith: party || null,
+          ...(agreedAt ? { agreedAt } : {}),
+        } as const;
+        if (await run(op)) onDone(store.getState().view?.facts.find((f) => !before.has(f.id))?.id);
+      }}
+      onCancel={onCancel}
+    >
+      <WriteField label="決まり" value={text} onChange={setText} />
+      <WriteField
+        label="出どころ"
+        oneLine
+        value={source}
+        onChange={setSource}
+        placeholder="例：12/02 の会議で口頭／メールで合意"
+      />
+      <div className="state-line">
+        <label className="pick">
+          <span className="pick-label">区分</span>
+          <select aria-label="区分" value={kind} onChange={(e) => setKind(e.target.value)}>
+            {view.factKinds.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pick">
+          <span className="pick-label">合意の相手</span>
+          <select aria-label="合意の相手" value={party} onChange={(e) => setParty(e.target.value)}>
+            <option value="">{INTERNAL_ONLY}</option>
+            {outside.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pick">
+          <span className="pick-label">合意した日（任意）</span>
+          <input type="date" aria-label="合意した日" value={agreedAt} onChange={(e) => setAgreedAt(e.target.value)} />
         </label>
       </div>
     </WriteForm>

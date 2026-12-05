@@ -34,6 +34,11 @@ const factRef = z.string().regex(refPattern('fact'));
 const text = z.string().trim().min(1);
 const ref = z.string().regex(/^[\w-]+$/);
 const tagList = z.array(text);
+const agreedAtSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u, '合意した日は YYYY-MM-DD で書いてください')
+  .nullable()
+  .optional();
 
 export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({
@@ -140,31 +145,27 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   z.object({ op: z.literal('write_letter'), letter: letterIdSchema, text }),
   /**
-   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む）。人が承認するまで効かない。
-   * issue：生まれた論点（null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
+   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む・利用者が会話で言った決まったこと）。人が承認するまで効かない。
+   * issue：生まれた論点（省く・null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
    * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
    */
   z.object({
     op: z.literal('propose_fact'),
     ref: ref.optional(),
-    issue: issueRef.nullable(),
+    issue: issueRef.nullable().optional(),
     text,
     ext: z.string().trim().min(1).nullable().optional(),
     kind: text.optional(),
     agreedWith: z.string().nullable().optional(),
-    agreedAt: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/u, '合意した日は YYYY-MM-DD で書いてください')
-      .nullable()
-      .optional(),
+    agreedAt: agreedAtSchema,
     tags: tagList.optional(),
     evidence: z.array(evidenceInputSchema).min(1),
     supersedes: z.array(factIdSchema).default([]),
   }),
   /**
    * 決まりの食い違いを、新しい論点にして立てる（札「食い違い」・決まりの論点へ関連「食い違い」）。どちらを採るかは人。
-   * facts：ぶつかっている有効な決まり。with：ぶつけた新しい回答（answer）か決まりの候補（fact。候補はそのまま）。
-   * 資料とぶつかったときは with を省く。evidence：両方の根拠（決まりの根拠と、回答・資料）。tags を省くと決まりのタグ
+   * facts：ぶつかっている有効な決まり（人が書いた有効な決まりとぶつかるときは、両方）。with：ぶつけた新しい回答（answer）か
+   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags を省くと決まりのタグ
    */
   z.object({
     op: z.literal('raise_conflict'),
@@ -300,6 +301,19 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('reject_fact'), fact: factIdSchema, reason: z.string().optional() }),
   /** 有効な決まりを取り消す（間違っていた） */
   z.object({ op: z.literal('retire_fact'), fact: factIdSchema, reason: z.string().optional() }),
+  /**
+   * 決まりを書く（画面の「決まりを書く」）：人が書いた決まりは、そのまま有効（候補にしない）。論点なし。
+   * source は出どころ（「12/02 の会議で口頭」など。必須）。出どころと文を取り込み（`T-…`）に残し、その全文を根拠にする。
+   * kind を省くと設定の factKinds の先頭、agreedWith の null・省略は社内だけ
+   */
+  z.object({
+    op: z.literal('add_fact'),
+    text,
+    source: text,
+    kind: text.optional(),
+    agreedWith: z.string().nullable().optional(),
+    agreedAt: agreedAtSchema,
+  }),
   z.object({ op: z.literal('read_messages') }),
 ]);
 export type HumanOp = z.infer<typeof humanOpSchema>;

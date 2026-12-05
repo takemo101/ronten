@@ -1,8 +1,8 @@
 // 画面のテストの道具：見本の view・jsdom に無いブラウザの機能・偽のサーバー・画面の組み立て。
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { intakeId } from '../../src/shared/ids';
-import type { HumanOp, View } from '../../src/shared/model';
+import { factId, intakeId } from '../../src/shared/ids';
+import type { HumanOp, View, ViewFact } from '../../src/shared/model';
 import { App } from '../../src/web/App';
 import type { Reply, RontenApi } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
@@ -93,9 +93,37 @@ export function fakeServer(initial: View): FakeServer {
                 },
               ]
             : [];
+        // 決まりを書く op は、有効な決まりを 1 つ増やす（書いたあと、その行へ移って光らせる）
+        const written: ViewFact[] =
+          op.op === 'add_fact'
+            ? [
+                {
+                  id: factId(server.view.facts.length + 1),
+                  text: op.text,
+                  ext: null,
+                  kind: op.kind ?? server.view.factKinds[0] ?? '',
+                  agreedWith: op.agreedWith ?? null,
+                  agreedAt: op.agreedAt ?? null,
+                  issue: null,
+                  tags: [],
+                  evidence: [],
+                  supersedes: [],
+                  status: 'active',
+                  by: 'human',
+                  reason: null,
+                  created: '2026-12-01T00:00:00Z',
+                  updated: '2026-12-01T00:00:00Z',
+                  decidedAt: '2026-12-01T00:00:00Z',
+                  state: 'active',
+                  supersededBy: null,
+                  reviewIn: null,
+                },
+              ]
+            : [];
         server.view = {
           ...server.view,
           intakes: [...server.view.intakes, ...pasted],
+          facts: [...server.view.facts, ...written],
           inbox: {
             count: inbox.count + 1,
             changes: [...inbox.changes, `${op.op} を受けた`],

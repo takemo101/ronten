@@ -1,7 +1,7 @@
-// 食い違いの確認：新しい回答・決まりの候補に近い、今効いている決まりを並べる（apply の返り値・pull の digest）。
+// 食い違いの確認：新しい回答・決まりの候補・人が書いた決まりに近い、今効いている決まりを並べる（apply の返り値・pull の digest）。
 // 近さは recall の決まりの点数（タグ・文字の近さ）。ぶつかるかどうかは AI が判断する（CLI は意味を見ない）。保存しない。
 import { isWithdrawnAnswer } from './answers';
-import { liveFacts } from './facts';
+import { liveFacts, writtenFactSource } from './facts';
 import { type AnswerId, byId, type FactId, type IssueId } from './ids';
 import { nearFactsFinder } from './knowledge/recall';
 import type { Answer, Fact, RoundRecord, State } from './model';
@@ -12,7 +12,7 @@ export interface NearFact {
   readonly issue: IssueId | null;
 }
 
-/** 新しい回答（A-…）・決まりの候補（D-…）と、それに近い今効いている決まり（点数の高い順に最大 3） */
+/** 新しい回答（A-…）・決まりの候補か人が書いた決まり（D-…）と、それに近い今効いている決まり（点数の高い順に最大 3） */
 export interface Near {
   readonly target: AnswerId | FactId;
   readonly facts: readonly NearFact[];
@@ -33,8 +33,8 @@ function raisedPairs(state: State): Map<string, Set<FactId>> {
 }
 
 /**
- * 回答・決まりの候補ごとに、近い今効いている決まり（近いものがあるものだけ）。回答は質問の文と回答の文、質問と論点のタグで引く。
- * 候補は自分の文とタグで引き、自分が置き換える決まりは除く。もう食い違いを立てた組も除く
+ * 回答・決まり（候補・人が書いた決まり）ごとに、近い今効いている決まり（近いものがあるものだけ）。回答は質問の文と回答の文、
+ * 質問と論点のタグで引く。決まりは自分の文とタグで引き、自分と、自分が置き換える決まりは除く。もう食い違いを立てた組も除く
  */
 export function nearFacts(state: State, answers: readonly Answer[], facts: readonly Fact[]): Near[] {
   const live = liveFacts(state);
@@ -91,4 +91,15 @@ export function writtenReplies(state: State, rounds: readonly RoundRecord[]): An
       if (answer) found.set(answer.id, answer);
     }
   return [...found.values()].sort(byId);
+}
+
+/**
+ * 人の往復で、人が画面で書いた決まり（add_fact）のうち、今も効いているもの（ID の順）。
+ * 書いた出どころと文（取り込みの全文）を根拠に持つ決まりで引く（あとで文を直しても、根拠は変わらない）
+ */
+export function writtenFacts(state: State, rounds: readonly RoundRecord[]): Fact[] {
+  const sources = new Set<string>();
+  for (const round of rounds) for (const op of round.ops) if (op.op === 'add_fact') sources.add(writtenFactSource(op));
+  if (sources.size === 0) return [];
+  return liveFacts(state).filter((f) => f.by === 'human' && f.evidence.some((e) => sources.has(e.quote)));
 }

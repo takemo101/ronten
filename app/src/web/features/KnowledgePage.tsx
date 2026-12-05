@@ -5,8 +5,10 @@
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。
 // 題の横の「現状のまとめ」（live だけ）：押したときにサーバーから取り、Markdown をコピー・ファイルに保存。
-import { Check, ChevronDown, ChevronRight, FileText, MoreHorizontal, Search } from 'lucide-react';
-import { useState } from 'react';
+// その横の「決まりを書く」（live だけ）：題の下に書く欄を開く。書いたら欄を閉じ、一覧の書いた決まりの行へ移って短く光らせる。
+import { Check, ChevronDown, ChevronRight, FileText, MoreHorizontal, PenLine, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { FactId } from '../../shared/ids';
 import { FACT_STATE_LABELS } from '../../shared/labels';
 import type { View, ViewFact } from '../../shared/model';
 import { tagKey } from '../../shared/tags';
@@ -24,7 +26,7 @@ import {
 import type { KnowledgeView } from '../layout';
 import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
-import { FactEdit, FactLine, FactReasonForm, FactsChooser, ReviewMark } from './Facts';
+import { FactEdit, FactLine, FactReasonForm, FactsChooser, FactWrite, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
 import { AiText, type Condition, Conditions, EvidenceFold, Menu, useCopy } from './parts';
 
@@ -33,14 +35,33 @@ const VIEWS: readonly { readonly value: KnowledgeView; readonly label: string }[
   { value: 'map', label: '図' },
 ];
 
+/** 書いた決まりの行を光らせる長さ（ミリ秒） */
+const LIT_MS = 2000;
+
 export function KnowledgePage({ view }: { readonly view: View }) {
   const store = useRontenStore();
+  const live = useLive();
   const filter = useRonten((s) => s.knowledge);
   const mode = useRonten((s) => s.knowledgeView);
+  const [writing, setWriting] = useState(false);
+  const [lit, setLit] = useState<FactId | null>(null);
+  useEffect(() => {
+    if (lit === null) return;
+    const timer = setTimeout(() => setLit(null), LIT_MS);
+    return () => clearTimeout(timer);
+  }, [lit]);
   const groups = knowledgeGroups(view, filter);
   const counts = factShowCounts(view, filter);
   const parties = factParties(view);
   const { setKnowledge } = store.getState();
+  /** 書いた決まりを一覧で見せる：図なら一覧へ、今の絞り込みで出なければ絞り込みを外す */
+  const reveal = (id: FactId) => {
+    const { view: next, knowledge } = store.getState();
+    if (mode === 'map') store.getState().setKnowledgeView('list');
+    const shown = next && knowledgeGroups(next, knowledge).some((g) => g.facts.some((f) => f.id === id));
+    if (!shown) setKnowledge(NO_KNOWLEDGE_FILTER);
+    setLit(id);
+  };
   // 何も無い（決まりも、確定した論点も無い）：絞り込みを出さず 1 文だけ
   const empty = view.facts.length === 0 && knowledgeGroups(view, NO_KNOWLEDGE_FILTER).length === 0;
   // タグは、論点・質問のタグに、決まりにだけ付いたタグを足したもの。今の札で出るもののあるものだけ（件数つき。押しても行き止まりにならない）
@@ -71,6 +92,17 @@ export function KnowledgePage({ view }: { readonly view: View }) {
         <div className="knowledge-title">
           <h2 className="page-title">決まったこと</h2>
           <ReportMenu />
+          {live ? (
+            <button
+              type="button"
+              className="btn quiet compact report-btn"
+              aria-expanded={writing}
+              onClick={() => setWriting(true)}
+            >
+              <PenLine className="ic-s" aria-hidden="true" />
+              決まりを書く
+            </button>
+          ) : null}
         </div>
         <fieldset className="segments view-switch">
           <legend className="sr-only">見せ方</legend>
@@ -87,6 +119,16 @@ export function KnowledgePage({ view }: { readonly view: View }) {
           ))}
         </fieldset>
         <p className="muted knowledge-lead">論点ごとの結論と決まり。図では、論点とタグのつながりが見えます。</p>
+        {writing ? (
+          <FactWrite
+            view={view}
+            onCancel={() => setWriting(false)}
+            onDone={(id) => {
+              setWriting(false);
+              if (id) reveal(id);
+            }}
+          />
+        ) : null}
       </header>
       {mode === 'map' ? (
         view.issues.length === 0 ? (
@@ -201,6 +243,7 @@ export function KnowledgePage({ view }: { readonly view: View }) {
                 view={view}
                 choose={filter.show === 'proposed'}
                 lead={i === 0}
+                lit={lit}
               />
             ))}
           </ul>
@@ -276,12 +319,15 @@ function SettledEntry({
   view,
   choose,
   lead,
+  lit,
 }: {
   readonly group: KnowledgeGroup;
   readonly view: View;
   /** 候補のまとまりで出す（札「候補」） */
   readonly choose: boolean;
   readonly lead: boolean;
+  /** 今書いた決まり（その行を光らせる） */
+  readonly lit: FactId | null;
 }) {
   const store = useRontenStore();
   const { issue, facts } = group;
@@ -321,7 +367,7 @@ function SettledEntry({
       ) : (
         <ul className="fact-rows" aria-label={`${name}の決まり`}>
           {facts.map((f) => (
-            <FactRow key={f.id} fact={f} view={view} />
+            <FactRow key={f.id} fact={f} view={view} lit={lit === f.id} />
           ))}
         </ul>
       )}
@@ -329,16 +375,27 @@ function SettledEntry({
   );
 }
 
-/** 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る ›）。有効な行の「…」に 直す・無効にする */
-function FactRow({ fact, view }: { readonly fact: ViewFact; readonly view: View }) {
+/** 決まりの 1 行：押すとその場で開く（根拠・置き換えの履歴・ルームで見る ›）。有効な行の「…」に 直す・無効にする。`lit` は今書いた行（そこへ移って光らせる） */
+function FactRow({ fact, view, lit }: { readonly fact: ViewFact; readonly view: View; readonly lit: boolean }) {
   const store = useRontenStore();
   const live = useLive();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'none' | 'edit' | 'retire'>('none');
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (lit) ref.current?.scrollIntoView({ block: 'center' });
+  }, [lit]);
   const history = open ? factHistory(view, fact) : [];
   const issue = fact.issue;
   return (
-    <li className="fact-row" data-state={fact.state} data-open={open ? '' : undefined} aria-label={`決まり ${fact.id}`}>
+    <li
+      ref={ref}
+      className="fact-row"
+      data-state={fact.state}
+      data-open={open ? '' : undefined}
+      data-lit={lit ? '' : undefined}
+      aria-label={`決まり ${fact.id}`}
+    >
       <div className="fact-line">
         <button type="button" className="fact-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           <FactLine fact={fact} />

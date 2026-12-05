@@ -21276,6 +21276,7 @@ var factRef = external_exports.string().regex(refPattern("fact"));
 var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
 var tagList = external_exports.array(text);
+var agreedAtSchema = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "\u5408\u610F\u3057\u305F\u65E5\u306F YYYY-MM-DD \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").nullable().optional();
 var aiOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({
     op: external_exports.literal("add_issue"),
@@ -21381,27 +21382,27 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text }),
   /**
-   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む）。人が承認するまで効かない。
-   * issue：生まれた論点（null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
+   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む・利用者が会話で言った決まったこと）。人が承認するまで効かない。
+   * issue：生まれた論点（省く・null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
    * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
    */
   external_exports.object({
     op: external_exports.literal("propose_fact"),
     ref: ref.optional(),
-    issue: issueRef.nullable(),
+    issue: issueRef.nullable().optional(),
     text,
     ext: external_exports.string().trim().min(1).nullable().optional(),
     kind: text.optional(),
     agreedWith: external_exports.string().nullable().optional(),
-    agreedAt: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "\u5408\u610F\u3057\u305F\u65E5\u306F YYYY-MM-DD \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").nullable().optional(),
+    agreedAt: agreedAtSchema,
     tags: tagList.optional(),
     evidence: external_exports.array(evidenceInputSchema).min(1),
     supersedes: external_exports.array(factIdSchema).default([])
   }),
   /**
    * 決まりの食い違いを、新しい論点にして立てる（札「食い違い」・決まりの論点へ関連「食い違い」）。どちらを採るかは人。
-   * facts：ぶつかっている有効な決まり。with：ぶつけた新しい回答（answer）か決まりの候補（fact。候補はそのまま）。
-   * 資料とぶつかったときは with を省く。evidence：両方の根拠（決まりの根拠と、回答・資料）。tags を省くと決まりのタグ
+   * facts：ぶつかっている有効な決まり（人が書いた有効な決まりとぶつかるときは、両方）。with：ぶつけた新しい回答（answer）か
+   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags を省くと決まりのタグ
    */
   external_exports.object({
     op: external_exports.literal("raise_conflict"),
@@ -21529,6 +21530,19 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("reject_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
   /** 有効な決まりを取り消す（間違っていた） */
   external_exports.object({ op: external_exports.literal("retire_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
+  /**
+   * 決まりを書く（画面の「決まりを書く」）：人が書いた決まりは、そのまま有効（候補にしない）。論点なし。
+   * source は出どころ（「12/02 の会議で口頭」など。必須）。出どころと文を取り込み（`T-…`）に残し、その全文を根拠にする。
+   * kind を省くと設定の factKinds の先頭、agreedWith の null・省略は社内だけ
+   */
+  external_exports.object({
+    op: external_exports.literal("add_fact"),
+    text,
+    source: text,
+    kind: text.optional(),
+    agreedWith: external_exports.string().nullable().optional(),
+    agreedAt: agreedAtSchema
+  }),
   external_exports.object({ op: external_exports.literal("read_messages") })
 ]);
 var applyInputSchema = external_exports.object({
@@ -21729,7 +21743,7 @@ var factSchema = external_exports.object({
   /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
   supersedes: external_exports.array(factIdSchema),
   status: external_exports.enum(FACT_STATUSES),
-  /** human：人が直した */
+  /** human：人が書いた（`add_fact`）・直した */
   by: external_exports.enum(["ai", "human"]),
   /** 却下・取り消しの理由 */
   reason: external_exports.string().nullable(),
@@ -24035,6 +24049,8 @@ function needsFacts(state, issue2) {
   return !replacedElsewhere(state, issue2.id).some(({ by }) => by.decidedAt !== null && Date.parse(by.decidedAt) > last);
 }
 var agreedLabel = (fact) => fact.agreedWith ?? "\u793E\u5185\u3060\u3051";
+var writtenFactSource = (op) => `\u51FA\u3069\u3053\u308D\uFF1A${op.source}
+${op.text}`;
 var FACTS_FORMATS = ["md", "csv", "brief"];
 var isFactsFormat = (s) => FACTS_FORMATS.includes(s);
 var HEADERS = ["\u756A\u53F7", "\u5916\u90E8\u306E\u756A\u53F7", "\u6C7A\u307E\u308A", "\u533A\u5206", "\u5408\u610F", "\u5408\u610F\u3057\u305F\u65E5", "\u8AD6\u70B9"];
@@ -24656,8 +24672,9 @@ var conflictAiSteps = {
     const issue2 = added.value;
     issue2.decided.push({ text: op.note, evidence: evidence.value, at: ctx.now });
     issue2.flags.push({ type: "conflict", note: op.note, items: [] });
-    const other = answer.value ? `${answer.value.id}${quoted(answer.value.text, 40)}` : candidate.value ? `\u5019\u88DC ${candidate.value.id}${quoted(candidate.value.text, 40)}` : "\u8CC7\u6599";
-    const change = `${issueLabel(issue2)}\u306B\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u305F\uFF1A${facts2.map((f) => `${f.id}${quoted(f.text, 40)}`).join("\u30FB")} \u2194 ${other}`;
+    const other = answer.value ? `${answer.value.id}${quoted(answer.value.text, 40)}` : candidate.value ? `\u5019\u88DC ${candidate.value.id}${quoted(candidate.value.text, 40)}` : facts2.length > 1 ? null : "\u8CC7\u6599";
+    const listed = facts2.map((f) => `${f.id}${quoted(f.text, 40)}`);
+    const change = `${issueLabel(issue2)}\u306B\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u305F\uFF1A${other === null ? listed.join(" \u2194 ") : `${listed.join("\u30FB")} \u2194 ${other}`}`;
     touch(run, issue2, change);
     const linked = /* @__PURE__ */ new Set();
     for (const f of [...facts2, ...candidate.value ? [candidate.value] : []])
@@ -24693,7 +24710,7 @@ function agreedFromEvidence(s, evidence, ctx) {
 var factAiSteps = {
   propose_fact: (run, op) => {
     const { s, ctx } = run;
-    const issue2 = op.issue === null ? ok(null) : findIssue(s, op.issue, true, run.refs);
+    const issue2 = op.issue ? findIssue(s, op.issue, true, run.refs) : ok(null);
     if (!issue2.ok) return issue2;
     const kind = kindOf(op.kind, ctx);
     if (!kind.ok) return kind;
@@ -24777,6 +24794,45 @@ var factText = (s, id) => quoted(s.facts[id]?.text ?? "");
 var reasonText = (reason) => reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(reason, 60)}\uFF09` : "";
 var factIssue = (s, id) => id === void 0 ? null : s.facts[id]?.issue ?? null;
 var factHumanSteps = {
+  add_fact: {
+    apply: ({ s, ctx }, op) => {
+      const kind = kindOf(op.kind, ctx);
+      if (!kind.ok) return kind;
+      const agreed = agreedOf(op.agreedWith ?? null, ctx);
+      if (!agreed.ok) return agreed;
+      const id = factId(s.seq.fact + 1);
+      const source = writtenFactSource(op);
+      const intake = addIntake(s, {
+        label: `\u6C7A\u307E\u308A ${id} \u306E\u51FA\u3069\u3053\u308D\uFF08\u4EBA\u304C\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
+        text: source,
+        at: ctx.now,
+        read: true,
+        letter: null
+      });
+      s.seq.fact += 1;
+      s.facts[id] = {
+        id,
+        text: op.text,
+        ext: null,
+        kind: kind.value,
+        agreedWith: agreed.value,
+        agreedAt: op.agreedAt ?? null,
+        issue: null,
+        tags: [],
+        evidence: [wholeTextEvidence(intakePath(intake.id), source)],
+        supersedes: [],
+        status: "active",
+        by: "human",
+        reason: null,
+        created: ctx.now,
+        updated: ctx.now,
+        decidedAt: ctx.now
+      };
+      return ok(null);
+    },
+    describe: (s, op) => `\u4EBA\u304C\u6C7A\u307E\u308A ${factId(s.seq.fact)} \u3092\u66F8\u3044\u305F\uFF1A${factText(s, factId(s.seq.fact))}\uFF08\u51FA\u3069\u3053\u308D\uFF1A${clip(op.source, 60)}\uFF09`,
+    issue: () => null
+  },
   approve_facts: {
     apply: moveBatch,
     describe: (s, op) => {
@@ -25871,6 +25927,12 @@ function writtenReplies(state, rounds) {
     }
   return [...found.values()].sort(byId);
 }
+function writtenFacts(state, rounds) {
+  const sources = /* @__PURE__ */ new Set();
+  for (const round of rounds) for (const op of round.ops) if (op.op === "add_fact") sources.add(writtenFactSource(op));
+  if (sources.size === 0) return [];
+  return liveFacts(state).filter((f) => f.by === "human" && f.evidence.some((e) => sources.has(e.quote)));
+}
 
 // src/shared/sources.ts
 function countSources(state) {
@@ -26016,17 +26078,16 @@ function factsLines(state, issues) {
   ];
 }
 function conflictCheckPart(state, rounds) {
-  const near = nearFacts(state, writtenReplies(state, rounds), []);
+  const near = nearFacts(state, writtenReplies(state, rounds), writtenFacts(state, rounds));
   if (near.length === 0) return [];
   return [
     "### \u98DF\u3044\u9055\u3044\u306E\u78BA\u8A8D\uFF08\u3076\u3064\u304B\u308B\u306A\u3089 raise_conflict\u3002\u3076\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4F55\u3082\u3057\u306A\u3044\uFF09",
     "",
     ...near.flatMap(({ target, facts: facts2 }) => {
       const answer = state.answers[target];
-      const about = answer ? `\uFF08${answer.item} \u3078\u306E\u56DE\u7B54\uFF09` : "";
-      return facts2.map(
-        (f) => `- ${target}\u300C${clip(answer?.text ?? "", 80)}\u300D${about} \u2194 ${f.id}\u300C${clip(f.text, 80)}\u300D`
-      );
+      const about = answer ? `\uFF08${answer.item} \u3078\u306E\u56DE\u7B54\uFF09` : "\uFF08\u4EBA\u304C\u66F8\u3044\u305F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3002\u3076\u3064\u304B\u308B\u306A\u3089\u4E21\u65B9\u3092 facts \u306B\u5165\u308C\u3001with \u306F\u7701\u304F\uFF09";
+      const text2 = answer?.text ?? state.facts[target]?.text ?? "";
+      return facts2.map((f) => `- ${target}\u300C${clip(text2, 80)}\u300D${about} \u2194 ${f.id}\u300C${clip(f.text, 80)}\u300D`);
     }),
     ""
   ];
@@ -31353,7 +31414,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.17" : "0.0.0-dev";
+var VERSION = true ? "0.1.18" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

@@ -57,12 +57,16 @@ export const conflictAiSteps: Pick<AiSteps, 'raise_conflict'> = {
     // 両方の根拠は、わかっていること（何と何がぶつかっているか）に置く
     issue.decided.push({ text: op.note, evidence: evidence.value, at: ctx.now });
     issue.flags.push({ type: 'conflict', note: op.note, items: [] });
+    // ぶつけたもの：回答・候補。どちらも無ければ、決まりどうし（2 つ以上）か資料
     const other = answer.value
       ? `${answer.value.id}${quoted(answer.value.text, 40)}`
       : candidate.value
         ? `候補 ${candidate.value.id}${quoted(candidate.value.text, 40)}`
-        : '資料';
-    const change = `${issueLabel(issue)}に食い違いを立てた：${facts.map((f) => `${f.id}${quoted(f.text, 40)}`).join('・')} ↔ ${other}`;
+        : facts.length > 1
+          ? null
+          : '資料';
+    const listed = facts.map((f) => `${f.id}${quoted(f.text, 40)}`);
+    const change = `${issueLabel(issue)}に食い違いを立てた：${other === null ? listed.join(' ↔ ') : `${listed.join('・')} ↔ ${other}`}`;
     touch(run, issue, change);
     // 決まり（と候補）の論点へ、関連「食い違い」
     const linked = new Set<IssueId>();
