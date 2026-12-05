@@ -9,13 +9,13 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { FLAG_LABELS, type View, type ViewIssue, type ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { FLAG_HINTS, roomFlags, roomProgress } from '../rooms';
+import { FLAG_HINTS, nextStep, roomFlags, roomProgress } from '../rooms';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
 import { FactMini, FactsChooser } from './Facts';
 import { LetterPoints, LetterReplyNote, LetterText } from './Letter';
-import { AiText, ThreadTag, TurnMark } from './parts';
+import { AiText, StageMark, ThreadTag, TurnMark } from './parts';
 import { RichText } from './RichText';
 import { RoomSheet, type SheetTab } from './RoomEdit';
 import { ThreadList } from './Thread';
@@ -92,12 +92,13 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
   );
 }
 
-/** ルームの頭：1 行（← ・題・だれの番・次の一手・詳しく・直す） */
+/** ルームの頭：1 行（← ・題・だれの番・次の一手・詳しく・直す）。やることなしの論点は、だれの番と次の一手の代わりに段階（確定・保留） */
 function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSheet: (tab: SheetTab) => void }) {
   const store = useRontenStore();
   const live = useLive();
   const cameFrom = useRonten((s) => s.cameFrom);
   const backTo = cameFrom === 'home' ? 'いまへ' : cameFrom === 'knowledge' ? '決まったことへ' : '一覧へ';
+  const next = nextStep(issue);
   return (
     <header className="room-head">
       <div className="room-line">
@@ -113,10 +114,12 @@ function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSh
         <h2 id="room-title" className="room-title">
           {issue.title}
         </h2>
-        <TurnMark turn={issue.turn} issue={issue.id} />
-        <p className="room-next" title={roomProgress(issue)}>
-          次：{issue.next}
-        </p>
+        {issue.turn === 'none' ? <StageMark issue={issue} /> : <TurnMark turn={issue.turn} issue={issue.id} />}
+        {next ? (
+          <p className="room-next" title={roomProgress(issue)}>
+            次：{next}
+          </p>
+        ) : null}
         <div className="room-tools">
           <button type="button" className="btn quiet compact" onClick={() => onSheet('about')}>
             詳しく

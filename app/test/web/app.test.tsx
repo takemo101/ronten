@@ -1097,18 +1097,92 @@ describe('論点のルーム', () => {
     expect(memo.querySelector('br')).not.toBeNull();
   });
 
-  it('詳しく：右のシート 1 枚に 概要・経緯・根拠・関係（タブにしない）', async () => {
+  it('詳しく：右のシート 1 枚。頭はひとこと・状態の 1 行（段階・だれの番・次の一手・期限）・タグ。結論は要点の 1 行', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await openRoom(user, /申請の承認経路/);
     await user.click(within(room()).getByRole('button', { name: '詳しく' }));
     const sheet = screen.getByRole('dialog', { name: '申請の承認経路' });
     expect(within(sheet).queryByRole('tab')).toBeNull();
-    for (const name of ['概要', '経緯', '根拠', '関係'])
+    const head = within(sheet).getByRole('region', { name: '概要' });
+    expect(head).toHaveTextContent('経費の申請を、だれが何段で承認するか。');
+    expect(head).toHaveTextContent(/結論待ち.*あなたの番.*次：結論の案を確かめる.*期限：2026-12-10/);
+    expect(head).not.toHaveTextContent('ひとこと');
+    expect(within(head).getByText('業務:承認')).toBeInTheDocument();
+    expect(within(sheet).getByRole('region', { name: '結論と決まり' })).toHaveTextContent(
+      '案：10 万円未満は課長の 1 段、10 万円以上は課長と部長の 2 段で承認する。',
+    );
+    // 節は同じ見出しの形で、空でないものだけ（根拠は見出しを押すと開く 1 つ）
+    for (const name of ['関係する論点', '根拠', '経緯'])
       expect(within(sheet).getByRole('region', { name })).toBeInTheDocument();
-    expect(within(sheet).getByRole('region', { name: '概要' })).toHaveTextContent('結論の案が出ています');
+    expect(within(sheet).getAllByText(/根拠（\d+）/)).toHaveLength(1);
     await user.click(within(sheet).getByRole('button', { name: '閉じる' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('詳しく：空の節は出さない（結論も決まりも関係も経緯も無い論点）', async () => {
+    const user = userEvent.setup();
+    renderApp({ view: sampleView('static') });
+    await openRoom(user, /立替金の振込日/);
+    await user.click(within(room()).getByRole('button', { name: '詳しく' }));
+    const sheet = screen.getByRole('dialog', { name: '立替金の振込日' });
+    for (const name of ['結論と決まり', '関係する論点', '経緯'])
+      expect(within(sheet).queryByRole('region', { name })).toBeNull();
+    expect(within(sheet).getByRole('region', { name: '根拠' })).toBeInTheDocument();
+    expect(sheet).not.toHaveTextContent('ありません');
+  });
+
+  it('確定した論点：頭は段階だけ（やることなし・次：確定 を出さない）。決まりの箇条。経緯は日ごとに、頭の自分の題を外して 8 件ずつ', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('static');
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    const at = (d: Date, minutes: number) => new Date(d.getTime() - minutes * 60_000).toISOString();
+    const log = [
+      { at: at(yesterday, 30), by: 'ai' as const, text: 'I-004「領収書の電子保存」を足した', round: 1 },
+      ...Array.from({ length: 8 }, (_, n) => ({
+        at: at(yesterday, 20 - n),
+        by: 'ai' as const,
+        text: `I-004「領収書の電子保存」に札「stale」を付けた：${n}`,
+        round: 2,
+      })),
+      {
+        at: at(today, 1),
+        by: 'human' as const,
+        text: 'I-004「領収書の電子保存」の結論を確定した：「電子で保存」',
+        round: 3,
+      },
+    ];
+    renderApp({ view: { ...view, issues: view.issues.map((i) => (i.id === 'I-004' ? { ...i, log } : i)) } });
+    await openRoom(user, /領収書の電子保存/);
+    const roomLine = screen.getByRole('heading', { level: 2, name: '領収書の電子保存' }).parentElement as HTMLElement;
+    expect(roomLine).toHaveTextContent('確定');
+    expect(roomLine).not.toHaveTextContent(/やることなし|次：/);
+    await user.click(within(room()).getByRole('button', { name: '詳しく' }));
+    const sheet = screen.getByRole('dialog', { name: '領収書の電子保存' });
+    const head = within(sheet).getByRole('region', { name: '概要' });
+    expect(head).toHaveTextContent('確定');
+    expect(head).not.toHaveTextContent(/やることなし|次：/);
+    const settled = within(sheet).getByRole('region', { name: '結論と決まり' });
+    // 確定した結論を決まりに分けたあとは、決まりだけ（同じことを 2 回言わない）
+    expect(within(settled).getAllByText(/領収書は電子で保存し、紙の原本は 1 か月で破棄する。/)).toHaveLength(1);
+    expect(within(settled).getByRole('list', { name: '決まり' })).toHaveTextContent(/D-0001.*確定・発注元と合意/);
+    const history = within(sheet).getByRole('region', { name: '経緯' });
+    expect(
+      within(history)
+        .getAllByRole('heading', { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(['今日', '昨日']);
+    const rounds = within(history).getAllByRole('listitem', { name: /^往復/ });
+    expect(rounds[0]).toHaveTextContent(/あなた.*結論を確定した：「電子で保存」/);
+    expect(history).not.toHaveTextContent('I-004');
+    expect(history).not.toHaveTextContent('の結論を');
+    // 新しい 8 件（今日の 1 件と、往復 2 の新しい 7 件）。残りは「さらに」
+    expect(within(history).getAllByText(/^札「stale」を付けた/)).toHaveLength(7);
+    await user.click(within(history).getByRole('button', { name: 'さらに 2 件' }));
+    expect(within(history).getAllByText(/^札「stale」を付けた/)).toHaveLength(8);
+    expect(history).toHaveTextContent('論点を足した');
+    expect(within(history).queryByRole('button', { name: /^さらに/ })).toBeNull();
   });
 
   it('直す：頭の「直す」のシートで、題・期限を 1 つの保存で送る。質問は 1 行ずつ、開いて状態を直す。保留', async () => {

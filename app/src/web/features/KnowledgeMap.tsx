@@ -7,7 +7,7 @@ import type { View, ViewIssue } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { layoutGraph, type Point } from '../graphLayout';
 import { knowledgeMap, type MapEdge, type MapNode } from '../knowledge';
-import { STAGE_LABELS, STAGES, stageOf } from '../rooms';
+import { STAGE_LABELS, STAGES, stageOf, stageText } from '../rooms';
 import type { MapTarget } from '../store';
 import { Dialog } from './parts';
 import { RichText } from './RichText';
@@ -408,8 +408,7 @@ function MapDetail({
         <p className="small">
           <span className="id">{issue.id}</span>
           <span className="legend-dot" data-stage={stage} />
-          {STAGE_LABELS[stage]}
-          {issue.status === 'parked' ? '・保留' : ''}
+          {stageText(issue)}
         </p>
         {issue.gist ? <RichText text={issue.gist} className="small muted" /> : null}
         {c && c.state !== 'rejected' ? (

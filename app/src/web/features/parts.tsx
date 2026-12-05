@@ -1,6 +1,6 @@
 // 画面のあちこちで使う小さな部品（だれの番の印・札・タグ・根拠・コピー・ダイアログ・小さなメニュー・ID を開ける文・AI の注意・
 // 入力中の文字を守る欄・op を送るボタンの処理中）。
-import { Check, Copy, X } from 'lucide-react';
+import { Bot, Check, Copy, User, X } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -14,11 +14,22 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { clip } from '../../shared/labels';
-import { type Evidence, FLAG_LABELS, type FlagType, type HumanOp, type Turn, type View } from '../../shared/model';
+import {
+  type Actor,
+  type Evidence,
+  FLAG_LABELS,
+  type FlagType,
+  type HumanOp,
+  type Turn,
+  type View,
+  type ViewIssue,
+} from '../../shared/model';
 import { turnText } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
-import { idParts, issueOfId } from '../idText';
+import { idParts, issueOfId, linkable } from '../idText';
+import { stageOf, stageText } from '../rooms';
 import { addTags } from '../tags';
+import { byDay, formatAt, formatClock } from '../when';
 import { RichText } from './RichText';
 
 /**
@@ -30,6 +41,21 @@ export function TurnMark({ turn, issue }: { readonly turn: Turn; readonly issue:
   return (
     <span className="turn-mark" data-turn={turn}>
       {turnText(turn, working)}
+    </span>
+  );
+}
+
+/** 段階の印（確定・見直し など。保留は点線の丸と「・保留」）。だれの番が無い論点で、だれの番の印の代わりに出す */
+export function StageMark({ issue }: { readonly issue: ViewIssue }) {
+  return (
+    <span className="stage-mark">
+      <span
+        className="legend-dot"
+        data-stage={stageOf(issue)}
+        data-parked={issue.status === 'parked' ? '' : undefined}
+        aria-hidden="true"
+      />
+      {stageText(issue)}
     </span>
   );
 }
@@ -136,6 +162,39 @@ export function TagEditor({
 const linesLabel = (lines: readonly [number, number]): string =>
   lines[0] === lines[1] ? `L${lines[0]}` : `L${lines[0]}–${lines[1]}`;
 
+/** 根拠の注意（照合していない・古い引用があれば。畳んだままでも分かるように、数の後ろに添える） */
+export function EvidenceWarn({ evidence }: { readonly evidence: readonly Evidence[] }) {
+  return (
+    <>
+      {evidence.some((e) => !e.verified) ? <span className="warn-text">・未照合あり</span> : null}
+      {evidence.some((e) => e.outdated) ? <span className="warn-text">・古い引用あり</span> : null}
+    </>
+  );
+}
+
+/** 根拠の一覧（資料・行・引用） */
+export function EvidenceList({ evidence }: { readonly evidence: readonly Evidence[] }) {
+  return (
+    <ul className="evidence">
+      {evidence.map((e, i) => (
+        // 同じ資料・行の根拠が並ぶことがある：並びの位置で区別する
+        // biome-ignore lint/suspicious/noArrayIndexKey: 根拠の並びに ID は無い
+        <li key={i}>
+          <p className="ev-src">
+            <code>
+              {e.path}
+              {e.lines ? ` ${linesLabel(e.lines)}` : ''}
+            </code>
+            {!e.verified ? <span className="warn-text">未照合</span> : null}
+            {e.outdated ? <span className="warn-text">古い（今の版に無い）</span> : null}
+          </p>
+          <blockquote className="pre">{e.quote}</blockquote>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 根拠を畳んで出す（照合していない・古い引用があれば、閉じたままでも分かるように）。`open` は開いた形で出す */
 export function EvidenceFold({
   evidence,
@@ -149,26 +208,9 @@ export function EvidenceFold({
     <details className="fold" open={open || undefined}>
       <summary>
         根拠（{evidence.length}）
-        {evidence.some((e) => !e.verified) ? <span className="warn-text">・未照合あり</span> : null}
-        {evidence.some((e) => e.outdated) ? <span className="warn-text">・古い引用あり</span> : null}
+        <EvidenceWarn evidence={evidence} />
       </summary>
-      <ul className="evidence">
-        {evidence.map((e, i) => (
-          // 同じ資料・行の根拠が並ぶことがある：並びの位置で区別する
-          // biome-ignore lint/suspicious/noArrayIndexKey: 根拠の並びに ID は無い
-          <li key={i}>
-            <p className="ev-src">
-              <code>
-                {e.path}
-                {e.lines ? ` ${linesLabel(e.lines)}` : ''}
-              </code>
-              {!e.verified ? <span className="warn-text">未照合</span> : null}
-              {e.outdated ? <span className="warn-text">古い（今の版に無い）</span> : null}
-            </p>
-            <blockquote className="pre">{e.quote}</blockquote>
-          </li>
-        ))}
-      </ul>
+      <EvidenceList evidence={evidence} />
     </details>
   );
 }
@@ -259,16 +301,19 @@ export function CopyButton({
 /**
  * ブラウザ標準の `<dialog>`（Esc・フォーカスの閉じ込め・背面の無効化は、標準に任せる）。ヘッダなどの中で開いても、
  * そこの CSS に当たらないよう body の直下に描く。閉じるのは右上の ×（幅に関係なく 40×40）。
- * `variant="sheet"` は右から出るシート（狭い幅では全画面）。`dismissOutside` は外側（背面）を押しても閉じる（書く欄の無い、見るだけのもの）
+ * `variant="sheet"` は右から出るシート（狭い幅では全画面）。`dismissOutside` は外側（背面）を押しても閉じる（書く欄の無い、見るだけのもの）。
+ * `titleId` は題の横に小さく出す ID（論点の I-002 など）
  */
 export function Dialog({
   title,
+  titleId,
   onClose,
   children,
   variant = 'center',
   dismissOutside = false,
 }: {
   readonly title: string;
+  readonly titleId?: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly variant?: 'center' | 'sheet';
@@ -300,7 +345,14 @@ export function Dialog({
       }
     >
       <div className="dlg-head">
-        <h2>{title}</h2>
+        {titleId ? (
+          <div className="dlg-title">
+            <h2>{title}</h2>
+            <span className="id">{titleId}</span>
+          </div>
+        ) : (
+          <h2>{title}</h2>
+        )}
         <button
           type="button"
           className="icon-btn"
@@ -315,6 +367,89 @@ export function Dialog({
     </dialog>,
     document.body,
   );
+}
+
+/** 一覧の最後の行：「さらに n 件」で次の分を足す（少なくする操作は持たない。上へ戻ればよい） */
+export function MoreRow({
+  rest,
+  step,
+  onMore,
+}: {
+  readonly rest: number;
+  readonly step: number;
+  readonly onMore: () => void;
+}) {
+  if (rest <= 0) return null;
+  return (
+    <button type="button" className="more-row" onClick={onMore}>
+      さらに {Math.min(step, rest)} 件
+    </button>
+  );
+}
+
+/** 往復 1 つ分の記録（ベルの変化の記録と、論点の経緯で同じ形） */
+export interface RoundEntry {
+  readonly key: string;
+  /** 読み上げの名前（「往復 12」） */
+  readonly label: string;
+  readonly by: Actor;
+  readonly at: string;
+  /** 前に開いたあとのもの（「新しい」の印） */
+  readonly fresh: boolean;
+  readonly changes: readonly string[];
+}
+
+/**
+ * 往復の並び（新しい順）：日ごとの見出し（今日・昨日・12/3）の下に、だれ（AI・あなた）の印と時刻、変化は箇条で 2 行まで。
+ * 論点・質問の ID は題のリンク（押すと `onOpen`）。`level` は日の見出しの段（置く場所の見出しの 1 つ下）
+ */
+export function RoundDays({
+  view,
+  rounds,
+  now,
+  level,
+  onOpen,
+}: {
+  readonly view: View;
+  readonly rounds: readonly RoundEntry[];
+  readonly now: Date;
+  readonly level: 3 | 4;
+  readonly onOpen: () => void;
+}) {
+  const Heading = level === 3 ? 'h3' : 'h4';
+  return byDay(rounds, (r) => r.at, now).map((d) => (
+    <div key={d.day} className="day-group">
+      <Heading className="day-h">{d.day}</Heading>
+      <ol className="round-list">
+        {d.list.map((r) => (
+          <li key={r.key} className="round" aria-label={r.label}>
+            <p className="round-head">
+              {r.by === 'ai' ? (
+                <Bot className="ic-s" aria-hidden="true" />
+              ) : (
+                <User className="ic-s" aria-hidden="true" />
+              )}
+              <span className="round-by">{r.by === 'ai' ? 'AI' : 'あなた'}</span>
+              <time className="num" dateTime={r.at} title={formatAt(r.at)}>
+                {formatClock(r.at)}
+              </time>
+              {r.fresh ? <span className="new-mark">新しい</span> : null}
+            </p>
+            <ul className="change-list">
+              {r.changes.map((c, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 往復の記録は追記だけ（並びは変わらない）
+                <li key={i}>
+                  <span className="change-text">
+                    <IdLinks view={view} text={linkable(view, c)} onOpen={onOpen} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </div>
+  ));
 }
 
 export interface MenuChoice {

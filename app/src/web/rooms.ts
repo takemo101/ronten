@@ -1,9 +1,11 @@
 // 論点の一覧（ルームの一覧）：段階のまとめ・絞り込み・並び・最後のやり取りの短い文・結論までの進み具合・札（手当てが要ること）。
+// ルームの頭と「詳しく」の状態の 1 行（段階・次の一手）と経緯（往復ごと）。
 
 import { clip } from '../shared/labels';
 import { plainOf } from '../shared/markdown';
 import type { FlagType, Turn, View, ViewFlag, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
 import { isAwaiting, isPending } from '../shared/sending';
+import { withoutSelf } from './idText';
 import { hasAllTags, matchesQuery } from './search';
 
 /** 最後のやり取りの時刻（無ければ論点の更新） */
@@ -26,7 +28,40 @@ const STAGE_OF: Readonly<Record<ViewIssue['phase'], Stage>> = {
   settled: 'settled',
   review: 'review',
 };
+
 export const stageOf = (issue: ViewIssue): Stage => STAGE_OF[issue.phase];
+
+/** 段階の名前（保留は「・保留」を添える。知識の地図の詳しくと同じ） */
+export const stageText = (issue: ViewIssue): string =>
+  `${STAGE_LABELS[stageOf(issue)]}${issue.status === 'parked' ? '・保留' : ''}`;
+
+/**
+ * 次の一手（出すときだけ）。だれの番が無い（やることなし）論点の次の一手は「確定」「保留中」で、段階の言い直しなので出さない
+ * （そのときは、だれの番の印の代わりに段階を出す）
+ */
+export const nextStep = (issue: ViewIssue): string | null => (issue.turn === 'none' ? null : issue.next);
+
+/** 経緯の往復 1 つ分（同じ往復・同じ人の記録をまとめる。文は起きた順） */
+export interface LogRound {
+  readonly key: string;
+  readonly round: number;
+  readonly by: ViewIssue['log'][number]['by'];
+  /** いちばん新しい記録の時刻 */
+  readonly at: string;
+  readonly texts: readonly string[];
+}
+
+/** 論点の経緯（古い順）の、新しい `count` 件を、新しい順の往復ごとにまとめる（文の頭の、この論点自身の ID と題は外す） */
+export function logRounds(issue: ViewIssue, count: number): LogRound[] {
+  const rounds: { key: string; round: number; by: LogRound['by']; at: string; texts: string[] }[] = [];
+  for (const l of issue.log.slice(Math.max(0, issue.log.length - count)).reverse()) {
+    const text = withoutSelf(issue.id, l.text);
+    const last = rounds.at(-1);
+    if (last && last.round === l.round && last.by === l.by) last.texts.unshift(text);
+    else rounds.push({ key: `${l.round}:${rounds.length}`, round: l.round, by: l.by, at: l.at, texts: [text] });
+  }
+  return rounds;
+}
 
 /** 一覧の絞り込み（覚えない。開き直したら全部） */
 export interface RoomFilter {
