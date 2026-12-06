@@ -6,6 +6,7 @@ import type { HumanOp, View } from '../shared/model';
 import type { Reply, RontenApi } from './api';
 import { type KnowledgeFilter, NO_KNOWLEDGE_FILTER } from './knowledge';
 import type { KnowledgeView, KnowledgeViewMemory, LayoutMemory, SideLayout } from './layout';
+import { NOTIFY_OFF, type NotifyMemory, type NotifySettings, type ViewChange } from './notify';
 import type { ResumeMemory } from './resume';
 import { NO_ROOM_FILTER, type RoomFilter } from './rooms';
 import type { FirstVisit, SeenRounds } from './seen';
@@ -60,6 +61,10 @@ export interface RontenState {
   readonly theme: Theme;
   /** 論点の画面の一覧の幅（px。null は既定）と、畳んだか（広い画面だけ）・AI に頼む欄の幅 */
   readonly side: SideLayout;
+  /** AI が答えたときの知らせ方（音・通知）。このブラウザに覚える */
+  readonly notify: NotifySettings;
+  /** 「知らせを受け取る」の案内を出すか（閉じたら二度と出さない） */
+  readonly notifyHint: boolean;
   /** 前に開いたときの最後の往復の番号（これより新しい変化に印）。覚えていなければ null（印を出さない） */
   readonly since: number | null;
   /** 「はじめに」のカードを出すか（初めて開いたときだけ） */
@@ -128,6 +133,9 @@ export interface RontenState {
   runAll(ops: readonly HumanOp[]): Promise<boolean>;
   /** 現状のまとめ（Markdown）を、いまサーバーから取る。失敗はほかの失敗と同じに出し、null */
   report(): Promise<string | null>;
+  /** 知らせ方を変える。覚える */
+  setNotify(patch: Partial<NotifySettings>): void;
+  closeNotifyHint(): void;
   /** 「元に戻す」を出す（text は何をしたか、ops は戻す op、about はどの論点・質問か） */
   offerUndo(text: string, ops: readonly HumanOp[], about: string | null): void;
   /** 「元に戻す」を押した：戻す op を送る */
@@ -188,10 +196,14 @@ export function createRontenStore(options: {
   readonly knowledgeViewMemory?: KnowledgeViewMemory;
   /** 最後に開いていた所・ルームの読んでいた位置・書きかけを覚える先（省くと、開き直したら いま から） */
   readonly resume?: ResumeMemory;
+  /** 知らせ方を覚える先（省くと覚えない。どちらもオフ・案内も出さない） */
+  readonly notifyMemory?: NotifyMemory;
+  /** view が入れ替わるたびに呼ぶ（AI が答えたときの知らせ） */
+  readonly onView?: (change: ViewChange) => void;
   /** 時刻（テストで差し替える） */
   readonly now?: () => number;
 }): RontenStore {
-  const { api, seen, firstVisit, themeMemory, layoutMemory, knowledgeViewMemory, resume } = options;
+  const { api, seen, firstVisit, themeMemory, layoutMemory, knowledgeViewMemory, resume, notifyMemory } = options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
   let issued = 0;
@@ -242,15 +254,17 @@ export function createRontenStore(options: {
       applied = seq;
       const { error, view: prev, thinking } = get();
       const since = notice(reply.view);
+      const after = nextThinking(prev, reply.view, thinking, now());
       set({
         view: reply.view,
         offline: false,
-        thinking: nextThinking(prev, reply.view, thinking, now()),
+        thinking: after,
         error: from === 'op' || error?.from === 'poll' ? null : error,
         ...(since === undefined ? {} : { since }),
         // 起動データに view が無かった（live で読み直した）ときは、最初の view で戻す
         ...(prev === null ? restore(reply.view) : {}),
       });
+      options.onView?.({ prev, next: reply.view, before: thinking, after, own: from === 'op' });
       return true;
     };
 
@@ -271,6 +285,8 @@ export function createRontenStore(options: {
       thread: null,
       theme: themeMemory?.recall() ?? 'system',
       side: layoutMemory?.recall() ?? { width: null, hidden: false, ai: null },
+      notify: notifyMemory?.recall() ?? NOTIFY_OFF,
+      notifyHint: notifyMemory ? !notifyMemory.hintSeen() : false,
       since: since ?? null,
       intro: firstVisit ? firstVisit.isFirst() : false,
       thinking: null,
@@ -386,6 +402,15 @@ export function createRontenStore(options: {
         themeMemory?.remember(theme);
         set({ theme });
       },
+      setNotify: (patch) => {
+        const notify = { ...get().notify, ...patch };
+        notifyMemory?.remember(notify);
+        set({ notify });
+      },
+      closeNotifyHint: () => {
+        notifyMemory?.markHintSeen();
+        set({ notifyHint: false });
+      },
       setSideWidth: (width) => {
         const side = { ...get().side, width };
         layoutMemory?.remember(side);
@@ -458,10 +483,13 @@ export function createRontenStore(options: {
   return store;
 }
 
-/** live のとき、3 秒ごとに読み直す。止める関数を返す */
-export function startPolling(store: RontenStore, everyMs = 3000): () => void {
+/**
+ * live のとき、3 秒ごとに読み直す。止める関数を返す。画面が隠れている間は読まない（`whileHidden` が true の間は読む：
+ * AI が答えたことを知らせるため。隠れたタブのタイマーはブラウザが間引くので、知らせが遅れることがある）
+ */
+export function startPolling(store: RontenStore, everyMs = 3000, whileHidden: () => boolean = () => false): () => void {
   const timer = setInterval(() => {
-    if (document.visibilityState !== 'hidden') void store.getState().refresh();
+    if (document.visibilityState !== 'hidden' || whileHidden()) void store.getState().refresh();
   }, everyMs);
   return () => clearInterval(timer);
 }

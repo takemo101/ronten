@@ -8,6 +8,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { View, ViewFact, ViewFlag, ViewMessage } from '../../src/shared/model';
 import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
+import { lastLine } from '../../src/web/rooms';
 import { browserThemeMemory } from '../../src/web/theme';
 import { answerIdOf, factIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
 import {
@@ -3086,6 +3087,32 @@ describe('返事の取り消し', () => {
     expect(within(letterReply()).queryByRole('button', { name: 'T-0005 の返事の操作' })).toBeNull();
     await user.click(within(letterReply()).getByRole('button', { name: '取り消しをやめる' }));
     expect(server.ops).toEqual([{ op: 'restore_reply', intake: 'T-0005' }]);
+  });
+
+  it('取り消した返事は、やり取りの履歴の吹き出しでも印を付け、一覧の最後のやり取りにしない。やめると普通に戻る', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    const withdrawn: View = {
+      ...view,
+      intakes: view.intakes.map((t) =>
+        t.id === 'T-0003' ? { ...t, withdrawn: { at: '2026-12-01T00:00:00Z', reason: '別件の返事', reopened: [] } } : t,
+      ),
+      issues: view.issues.map((i) => ({
+        ...i,
+        timeline: i.timeline.map((m) => (m.kind === 'reply' && m.answer === 'A-0007' ? { ...m, withdrawn: true } : m)),
+      })),
+    };
+    const issueOf = (v: View) => v.issues.find((i) => i.id === 'I-007') as View['issues'][number];
+    expect(lastLine(view, issueOf(view))).toMatch(/：/);
+    expect(lastLine(withdrawn, issueOf(withdrawn))).toMatch(/^こちら：/);
+    expect(lastLine(view, issueOf(view))).not.toMatch(/^こちら：/);
+    const { server } = live(withdrawn);
+    await openRoom(user, /紙の領収書の原本保管/);
+    const bubble = within(room()).getByRole('listitem', { name: '返事 A-0007' });
+    expect(bubble).toHaveAttribute('data-withdrawn');
+    expect(bubble).toHaveTextContent('取り消した（別件の返事）');
+    await user.click(within(bubble).getByRole('button', { name: '取り消しをやめる' }));
+    expect(server.ops).toEqual([{ op: 'restore_reply', intake: 'T-0003' }]);
   });
 
   it('取り消した返事を引いた根拠には「取り消した返事」の印（withdrawnPaths）', async () => {

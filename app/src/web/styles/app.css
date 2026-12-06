@@ -477,6 +477,8 @@
   /* 返事の頭（だれ・いつ）と「…」（この返事を取り消す）。取り消した返事は文を薄く打ち消し線（「戻す」は薄くしない） */
   .reply-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); min-width: 0; }
   .tlog-reply[data-withdrawn] .reply-text { color: var(--ink-3); text-decoration: line-through; }
+  .bubble[data-withdrawn] .bubble-text { color: var(--ink-3); text-decoration: line-through; }
+  .withdrawn-why { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
   .withdrawn-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
   .tlog-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--s-2) var(--s-3); border: 1px dashed var(--line-strong); border-radius: var(--r-s); }
   .add-question { justify-self: start; text-decoration: none; }
@@ -843,6 +845,19 @@
   /* ベル：頭の切り替え（ダイアログの頭の下に留める。下を流れる文は、地の色の縁で隠す） */
   .bell-switch { position: sticky; top: calc(var(--control-h) + 2 * var(--s-2)); z-index: 1; box-shadow: 0 0 0 var(--s-2) var(--surface); }
   .seg-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: var(--s-1); padding: 0 4px; border-radius: 9px; font-size: var(--fs-cap); font-weight: 600; line-height: 18px; text-align: center; color: var(--paper); background: var(--ink); }
+  /* ベルの頭：AI が答えたら知らせる（畳んだ 1 行に今の知らせ方。開くと切り替え・説明・試しに鳴らす） */
+  .notify-set { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+  .notify-set > summary { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 0 var(--s-3); font-size: var(--fs-note); cursor: pointer; list-style: none; }
+  .notify-set > summary::-webkit-details-marker { display: none; }
+  .notify-set[open] .part-chev { transform: rotate(90deg); }
+  .notify-ic { flex: none; color: var(--ink-2); }
+  .notify-name { min-width: 0; font-weight: 600; }
+  .notify-state { flex: none; margin-left: auto; color: var(--ink-2); white-space: nowrap; }
+  .notify-body { display: grid; gap: var(--s-3); min-width: 0; padding: 0 var(--s-3) var(--s-3); }
+  .notify-check { display: flex; align-items: flex-start; gap: var(--s-2); line-height: 1.5; }
+  .notify-check input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+  .notify-warn { color: var(--warn); }
+  .notify-test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
   /* メッセージ：新しいものは左に藍の線。頭（論点の札・時刻）を押すと開閉、閉じている間は本文の頭 2 行 */
   .msg-group { display: grid; gap: var(--s-3); }
   .msg-group-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); }

@@ -1,5 +1,5 @@
 // ヘッダ：案件名・画面（いま・論点・決まったこと）・AI に頼む（どのページでも。対象は全体）・AI の状態の印・使い方・色のモード・
-// ベル（お知らせ：AI のメッセージと変化の記録）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
+// ベル（お知らせ：AI のメッセージと変化の記録。頭に「AI が答えたら知らせる」の設定）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
 import { Bell, Bot, ChevronRight, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import { clip, MESSAGE_CHANGE } from '../../shared/labels';
@@ -12,6 +12,7 @@ import { THEME_LABELS, THEMES } from '../theme';
 import { byDay, formatAt, formatClock, formatWhen } from '../when';
 import { AiStatus } from './AiStatus';
 import { HelpDialog } from './Help';
+import { NotifySetup } from './Notify';
 import { AiText, Dialog, Menu, MoreRow, RoundDays } from './parts';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
@@ -171,6 +172,7 @@ function MessageBell({ view }: { readonly view: View }) {
       </button>
       {open ? (
         <Dialog title="お知らせ" variant="sheet" dismissOutside onClose={close}>
+          <NotifySetup project={view.project || 'ronten'} />
           <fieldset className="segments bell-switch">
             <legend className="sr-only">見るもの</legend>
             {tabs.map((t) => (

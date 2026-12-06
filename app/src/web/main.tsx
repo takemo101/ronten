@@ -1,4 +1,4 @@
-// 入口：起動データを読み、ストアを組み立てて描く。live は 3 秒ごとにサーバーから読み直す。
+// 入口：起動データを読み、ストアを組み立てて描く。live は 3 秒ごとにサーバーから読み直し、AI が答えたら知らせる（設定したとき）。
 import { createRoot } from 'react-dom/client';
 import type { View } from '../shared/model';
 import { App } from './App';
@@ -6,6 +6,7 @@ import { createHttpApi } from './api';
 import { type BootRead, readBoot } from './boot';
 import { StoreProvider } from './context';
 import { browserKnowledgeViewMemory, browserLayoutMemory } from './layout';
+import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
 import { browserFirstVisit, browserSeenRounds } from './seen';
 import { createRontenStore, startPolling } from './store';
@@ -40,6 +41,18 @@ async function boot(): Promise<void> {
   }
   const { mode, view } = read.boot;
   const api = mode === 'live' ? createHttpApi() : null;
+  // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。通知を押したら、その論点か いま を開く
+  const notifier =
+    mode === 'live'
+      ? createNotifier({
+          settings: () => store.getState().notify,
+          open: (issue) => {
+            const s = store.getState();
+            if (issue !== null && s.view?.issues.some((i) => i.id === issue)) s.openIssue(issue);
+            else s.go('home');
+          },
+        })
+      : null;
   const store = createRontenStore({
     mode,
     view,
@@ -50,16 +63,20 @@ async function boot(): Promise<void> {
     knowledgeViewMemory: browserKnowledgeViewMemory(),
     resume: browserResumeMemory(),
     ...(mode === 'live' ? { firstVisit: browserFirstVisit() } : {}),
+    ...(notifier ? { notifyMemory: browserNotifyMemory(), onView: notifier.heard } : {}),
   });
   if (api) {
     if (!view) await store.getState().refresh();
-    startPolling(store);
+    // 知らせがオンなら、画面が隠れていても読み直す（AI が答えたことに気づけるように）
+    startPolling(store, 3000, () => {
+      const { sound, popup } = store.getState().notify;
+      return sound || popup;
+    });
   }
   root.render(
-    <StoreProvider store={store}>
+    <StoreProvider store={store} notifier={notifier}>
       <App />
     </StoreProvider>,
   );
 }
-
 void boot();

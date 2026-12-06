@@ -160,10 +160,14 @@ export function messageLine(view: View, m: ViewMessage): string {
   }
 }
 
-/** 一覧の 2 行目：最後のやり取り（削除した質問のやり取りは飛ばす） */
+/** 一覧の 2 行目：最後のやり取り（削除した質問のやり取りと、人が取り消した返事は飛ばす） */
 export function lastLine(view: View, issue: ViewIssue): string | null {
   const hidden = new Set(issue.items.flatMap((i) => (i.hidden ? [i.id] : [])));
-  const last = issue.timeline.findLast((m) => !((m.kind === 'question' || m.kind === 'reply') && hidden.has(m.item)));
+  const last = issue.timeline.findLast(
+    (m) =>
+      !((m.kind === 'question' || m.kind === 'reply') && hidden.has(m.item)) &&
+      !((m.kind === 'reply' || m.kind === 'letter_reply') && m.withdrawn),
+  );
   return last ? messageLine(view, last) : null;
 }
 

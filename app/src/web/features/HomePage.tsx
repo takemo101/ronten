@@ -2,7 +2,7 @@
 // → ほかのやること（1 行ずつ。押すと行く。送る行は、その相手の送るカードをここに出す。論点なしの決まりの候補は、決まったことの候補へ）
 // → 返事待ち（相手ごとに 1 行）→ あらすじ（2 行。横に「現状のまとめをコピー」）。決まりの候補はカードの中で選んで決まりにする（ルームと同じ部品）。
 // カードは、やること（view.todo）の順の先頭（保留は除く）。最近の変化はベル（履歴）に置く。
-// 決めることはルームの中で済ませる（判断 16）。はじめには 1 行（使い方へ）。1568×940 で 1 画面に収まる量にする。
+// 決めることはルームの中で済ませる（判断 16）。はじめには 1 行（使い方へ）、閉じたあとに一度だけ知らせの案内 1 行（判断 22）。1568×940 で 1 画面に収まる量にする。
 import { ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
@@ -28,6 +28,7 @@ import { DraftsChooser, SendFlow } from './Decide';
 import { FactsChooser } from './Facts';
 import { HelpDialog } from './Help';
 import { LetterActions, LetterPoints, LetterText } from './Letter';
+import { NotifyHint } from './Notify';
 import { AiNote, Clamp, CopyButton } from './parts';
 import { ReportCopy } from './Report';
 
@@ -44,6 +45,7 @@ export function HomePage({ view }: { readonly view: View }) {
   return (
     <div className="page home">
       {intro ? <Intro /> : null}
+      <NotifyHint />
       {counts ? <p className="home-counts">{counts}</p> : null}
       <NowCard key={cardKey(card)} view={view} card={card} />
       <Others view={view} card={card} onSend={setFocus} />

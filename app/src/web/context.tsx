@@ -1,19 +1,38 @@
-// ストアを React に渡す（テストは、組み立てたストアを渡す）。
+// ストアを React に渡す（テストは、組み立てたストアを渡す）。AI が答えたときの知らせ（live だけ）も、ここで渡す。
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStore } from 'zustand';
 import { aiWorkingOn } from './aiTurn';
+import type { Notifier } from './notify';
 import type { RontenState, RontenStore } from './store';
 
 const StoreContext = createContext<RontenStore | null>(null);
+const NotifierContext = createContext<Notifier | null>(null);
 
-export function StoreProvider({ store, children }: { readonly store: RontenStore; readonly children: ReactNode }) {
-  return <StoreContext value={store}>{children}</StoreContext>;
+export function StoreProvider({
+  store,
+  notifier = null,
+  children,
+}: {
+  readonly store: RontenStore;
+  readonly notifier?: Notifier | null;
+  readonly children: ReactNode;
+}) {
+  return (
+    <StoreContext value={store}>
+      <NotifierContext value={notifier}>{children}</NotifierContext>
+    </StoreContext>
+  );
 }
 
 export function useRontenStore(): RontenStore {
   const store = useContext(StoreContext);
   if (!store) throw new Error('StoreProvider の外では使えません');
   return store;
+}
+
+/** AI が答えたときの知らせ（音・通知）。見るだけの画面では null */
+export function useNotifier(): Notifier | null {
+  return useContext(NotifierContext);
 }
 
 /** 選んだ値が変わったときだけ描き直す（新しいオブジェクトを返す選び方はしない） */

@@ -1,0 +1,309 @@
+// AI が答えたときの知らせ（判断 22）：開いている画面から、OS の通知（Notification API）と、その場で合成する短い音（Web Audio）。
+// 外へは何も送らない（Web Push・Service Worker は使わない）ので、画面を開いている間だけ効く。
+// 知らせるかと文は noticeOf（純粋な関数）。続けて届いた往復を 1 回にまとめ、出し方を選ぶ（見ていないときは通知と音、
+// 見ているときは小さな音だけ。タブの題に未読の印）のは createNotifier。設定はこのブラウザに覚える（案件ごとではない）。
+import { clip } from '../shared/labels';
+import { plainOf } from '../shared/markdown';
+import type { View, ViewTodo } from '../shared/model';
+import { SAY_CONTINUE } from './aiTurn';
+import { issueOfId, titledText } from './idText';
+import { browserMemory, canRemember } from './memory';
+
+/**
+ * 画面の view が入れ替わった（ストアの onView）：前と今の view・AI の応答を待っていたか（前と今。待っていなければ null）・
+ * 自分の操作の返りか。知らせるかを決める材料
+ */
+export interface ViewChange {
+  readonly prev: View | null;
+  readonly next: View;
+  readonly before: { readonly stalled: boolean } | null;
+  readonly after: { readonly stalled: boolean } | null;
+  readonly own: boolean;
+}
+
+/** 知らせ方：音と OS の通知（それぞれ切り替える） */
+export interface NotifySettings {
+  readonly sound: boolean;
+  readonly popup: boolean;
+}
+
+export const NOTIFY_OFF: NotifySettings = { sound: false, popup: false };
+
+export interface NotifyMemory {
+  recall(): NotifySettings;
+  remember(settings: NotifySettings): void;
+  /** 「知らせを受け取る」の案内を閉じたか */
+  hintSeen(): boolean;
+  markHintSeen(): void;
+}
+
+export function browserNotifyMemory(): NotifyMemory {
+  const sound = browserMemory('ronten:notify-sound');
+  const popup = browserMemory('ronten:notify-popup');
+  const hint = browserMemory('ronten:notify-hint-seen');
+  return {
+    recall: () => ({ sound: sound.read() === '1', popup: popup.read() === '1' }),
+    remember: (s) => {
+      sound.write(s.sound ? '1' : null);
+      popup.write(s.popup ? '1' : null);
+    },
+    // 覚えられないブラウザでは、閉じても覚えられないので、案内を出さない
+    hintSeen: () => !canRemember() || hint.read() !== null,
+    markHintSeen: () => hint.write('1'),
+  };
+}
+
+/** 1 回の知らせ：題は案件名、本文は「AI：…」（ID は出さず題で）、押したら開く論点（null は いま） */
+export interface Notice {
+  readonly title: string;
+  readonly body: string;
+  readonly issue: string | null;
+}
+
+/** AI が作る、人のやることか（送る・返事の催促は人の操作や日にちで生まれるので、AI の応答としては知らせない） */
+const AI_TODOS: Readonly<Record<ViewTodo['kind'], boolean>> = {
+  conflict: true,
+  conclusion: true,
+  facts: true,
+  draft: true,
+  internal: true,
+  assign: true,
+  rule: true,
+  send: false,
+  nudge: false,
+};
+const todoKey = (t: ViewTodo): string => `${t.kind}|${t.issue}|${t.item}|${t.party}`;
+
+const BODY_MAX = 80;
+const said = (view: View, text: string): string => clip(titledText(view, plainOf(text)), BODY_MAX);
+
+export const STALL_BODY = `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください`;
+
+/**
+ * 知らせるか（知らせるなら、その文）。前の view より新しい AI の往復があり、そこで人に向いたもの
+ * （メッセージ・依頼への答え・AI が作った人のやること。AI の応答を待っていたなら、その往復の一言）が生まれたときだけ。
+ * 自分の操作の返り・開いた直後（前が無い）は知らせない。AI の応答を待っていて「応答なし」になったときも知らせる
+ */
+export function noticeOf(change: ViewChange): Notice | null {
+  const { prev, next } = change;
+  if (change.own || !prev) return null;
+  const title = next.project || 'ronten';
+  const last = prev.recent[0]?.n ?? 0;
+  const rounds = next.recent.filter((r) => r.by === 'ai' && r.n > last);
+  if (rounds.length === 0) {
+    return change.after?.stalled === true && change.before?.stalled !== true
+      ? { title, body: STALL_BODY, issue: null }
+      : null;
+  }
+  const answeredBefore = new Set(prev.requests.flatMap((r) => (r.answer === null ? [] : [r.id])));
+  const todoBefore = new Set(prev.todo.map(todoKey));
+  const news: { readonly text: string; readonly issue: string | null }[] = [
+    ...next.messages
+      .slice(prev.messages.length)
+      .flatMap((m) => (m.read ? [] : [{ text: said(next, m.text), issue: m.issue }])),
+    ...next.requests.flatMap((r) =>
+      r.answer === null || answeredBefore.has(r.id)
+        ? []
+        : [
+            {
+              text: said(next, r.answer.text),
+              issue: r.issue ?? (r.item === null ? null : (issueOfId(next, r.item)?.issue ?? null)),
+            },
+          ],
+    ),
+    ...next.todo.flatMap((t) =>
+      AI_TODOS[t.kind] && !todoBefore.has(todoKey(t)) ? [{ text: said(next, t.text), issue: t.issue }] : [],
+    ),
+  ];
+  const first = news[0];
+  if (first) {
+    return {
+      title,
+      body: `AI：${first.text}${news.length > 1 ? `（ほか ${news.length - 1} 件）` : ''}`,
+      issue: first.issue,
+    };
+  }
+  // 人に向いたものは無いが、人が AI の応答を待っていた：その往復の一言
+  if (!change.before) return null;
+  const round = rounds[0];
+  const text = round?.message ?? round?.changes[0];
+  return { title, body: `AI：${text ? said(next, text) : '答えました'}`, issue: null };
+}
+
+/** 続けて届いた往復を待つ長さ（最後の往復からこれだけ静かなら知らせる）と、最初の往復からの上限 */
+export const GATHER_MS = 6000;
+export const GATHER_MAX_MS = 20_000;
+
+/** 音の大きさ（0〜1）：見ていないとき・見ているとき（小さく） */
+const VOLUME_AWAY = 0.12;
+const VOLUME_HERE = 0.04;
+/** 柔らかい 2 音（ミ → ラ） */
+const TONES = [659.25, 880] as const;
+
+export type NotifyPermission = NotificationPermission | 'unsupported';
+
+export interface Notifier {
+  /** 画面の view が入れ替わった（ストアの onView） */
+  heard(change: ViewChange): void;
+  /** 人が画面を触った：音を出す準備（AudioContext を開く。自動再生の制限で、触る前には開けない） */
+  unlock(): void;
+  /** 試しに鳴らす（通知がオンで許可済みなら、通知も出す）。音を出せたら true */
+  test(title: string): Promise<boolean>;
+  permission(): NotifyPermission;
+  /** 通知の許可を求める（オンにしたときに初めて） */
+  ask(): Promise<NotifyPermission>;
+  stop(): void;
+}
+
+/** 2 音を鳴らす（音のファイルは使わず、その場で作る） */
+function playTones(audio: AudioContext, volume: number): void {
+  const start = audio.currentTime + 0.02;
+  TONES.forEach((freq, i) => {
+    const at = start + i * 0.18;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + 0.65);
+  });
+}
+
+export function createNotifier(deps: {
+  readonly settings: () => NotifySettings;
+  /** 通知を押した：その論点を開く（null は いま） */
+  readonly open: (issue: string | null) => void;
+}): Notifier {
+  const baseTitle = document.title;
+  let unread = 0;
+  let audio: AudioContext | null = null;
+  // まとめている間の、最初の変化（前の view）と最後の変化（今の view）
+  let gathering: { readonly from: ViewChange; to: ViewChange; readonly since: number } | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const looking = (): boolean => document.visibilityState === 'visible' && document.hasFocus();
+  const supported = (): boolean => typeof Notification !== 'undefined';
+
+  const unlock = (): void => {
+    if (typeof AudioContext === 'undefined') return;
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') void chime(0);
+  };
+
+  /** 鳴らす（volume 0 は開くだけ）。開いていない・ブラウザが止めたら false */
+  async function chime(volume: number): Promise<boolean> {
+    if (!audio) return false;
+    try {
+      if (audio.state !== 'running') await audio.resume();
+      if (volume > 0) playTones(audio, volume);
+      return true;
+    } catch {
+      // ブラウザが音を止めた（自動再生の制限など）：鳴らさないだけ（知らせは通知とタブの題に残る）
+      return false;
+    }
+  }
+
+  const popup = (notice: Notice): void => {
+    if (!supported() || Notification.permission !== 'granted') return;
+    // 案件ごとに同じ tag：前の通知を置き換えて溜めない（renotify で、置き換えても知らせ直す）
+    const options: NotificationOptions & { readonly renotify: boolean } = {
+      body: notice.body,
+      tag: `ronten:${notice.title}`,
+      renotify: true,
+      // 音はこちらで鳴らす（OS の音と重ねない）
+      silent: deps.settings().sound,
+    };
+    const shown = new Notification(notice.title, options);
+    shown.onclick = () => {
+      window.focus();
+      deps.open(notice.issue);
+      shown.close();
+    };
+  };
+
+  const deliver = (notice: Notice): void => {
+    const settings = deps.settings();
+    const here = looking();
+    if (!here) {
+      unread += 1;
+      document.title = `(${unread}) ${baseTitle}`;
+      if (settings.popup) popup(notice);
+    }
+    if (settings.sound) void chime(here ? VOLUME_HERE : VOLUME_AWAY);
+  };
+
+  const flush = (): void => {
+    const g = gathering;
+    gathering = null;
+    if (!g) return;
+    const notice = noticeOf({ ...g.to, prev: g.from.prev, before: g.from.before, own: false });
+    if (notice) deliver(notice);
+  };
+
+  const arm = (since: number): void => {
+    clearTimeout(timer);
+    timer = setTimeout(flush, Math.max(0, Math.min(GATHER_MS, since + GATHER_MAX_MS - Date.now())));
+  };
+
+  const drop = (): void => {
+    clearTimeout(timer);
+    gathering = null;
+  };
+
+  /** 見に来たら、タブの題の未読の印を消す */
+  const seen = (): void => {
+    if (unread === 0 || !looking()) return;
+    unread = 0;
+    document.title = baseTitle;
+  };
+  /** 人が画面を触ったら、音の準備（音がオンのときだけ） */
+  const touched = (): void => {
+    if (deps.settings().sound) unlock();
+  };
+  document.addEventListener('visibilitychange', seen);
+  window.addEventListener('focus', seen);
+  document.addEventListener('pointerdown', touched, true);
+  document.addEventListener('keydown', touched, true);
+
+  return {
+    heard: (change) => {
+      const settings = deps.settings();
+      // 自分の操作の返り（人が画面を触っている）・設定がオフ：知らせない（まとめていたものも捨てる）
+      if (change.own || (!settings.sound && !settings.popup)) {
+        drop();
+        return;
+      }
+      if (!gathering) {
+        if (!noticeOf(change)) return;
+        gathering = { from: change, to: change, since: Date.now() };
+        arm(gathering.since);
+        return;
+      }
+      const moved = change.next.recent[0]?.n !== gathering.to.next.recent[0]?.n;
+      gathering.to = change;
+      // 新しい往復が来たら、もう少し待つ（上限まで）
+      if (moved) arm(gathering.since);
+    },
+    unlock,
+    test: async (title) => {
+      unlock();
+      const settings = deps.settings();
+      if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null });
+      return chime(VOLUME_AWAY);
+    },
+    permission: () => (supported() ? Notification.permission : 'unsupported'),
+    ask: async () => (supported() ? Notification.requestPermission() : 'unsupported'),
+    stop: () => {
+      drop();
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('focus', seen);
+      document.removeEventListener('pointerdown', touched, true);
+      document.removeEventListener('keydown', touched, true);
+    },
+  };
+}

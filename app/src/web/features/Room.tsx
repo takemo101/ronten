@@ -22,6 +22,7 @@ import { AiText, EvidenceFold, MoreRow, PlainText, RoundDays, StageMark, ThreadT
 import { RichText } from './RichText';
 import { RoomSheet, type SheetTab } from './RoomEdit';
 import { ThreadList } from './Thread';
+import { ReplyWithdraw, WithdrawnNote } from './Withdraw';
 
 export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const store = useRontenStore();
@@ -511,7 +512,9 @@ function Bubble({
           label={`返事 ${m.answer}`}
           who={<Who icon="them" text={m.from ?? '相手'} />}
           tag={<ThreadTag item={m.item} about={m.about} />}
+          withdrawn={m.withdrawn}
         >
+          {m.withdrawn ? m.intake ? <ReplyWithdraw intake={m.intake} /> : <WithdrawnNote reason={null} /> : null}
           <p className="bubble-text pre">{m.text}</p>
           {m.source ? (
             <p className="bubble-foot">
@@ -604,6 +607,7 @@ function Frame({
   label,
   who,
   tag,
+  withdrawn,
   children,
 }: {
   readonly m: { readonly at: string; readonly side: ViewMessage['side']; readonly kind: string };
@@ -611,10 +615,19 @@ function Frame({
   readonly label: string;
   readonly who: ReactNode;
   readonly tag?: ReactNode;
+  /** 人が取り消した返事（本文を薄く打ち消し線に） */
+  readonly withdrawn?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <li className="bubble" data-side={m.side} data-kind={m.kind} data-cont={cont ? '' : undefined} aria-label={label}>
+    <li
+      className="bubble"
+      data-side={m.side}
+      data-kind={m.kind}
+      data-cont={cont ? '' : undefined}
+      data-withdrawn={withdrawn ? '' : undefined}
+      aria-label={label}
+    >
       <p className="bubble-meta">
         {who}
         {tag}
