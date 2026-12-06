@@ -61,6 +61,22 @@ export const LETTER_ID = idPattern('letter');
 export const REQUEST_ID = idPattern('request');
 export const FACT_ID = idPattern('fact');
 
+/**
+ * 文の中の ID（論点・確認事項・回答・決まり・文・取り込み・ルール。前後は語の境。1 つ目の組が ID）。
+ * 人が読む所（画面・人に送る現状のまとめ）で、題・文の頭に読み替えるために見つける
+ */
+export const ID_IN_TEXT = new RegExp(
+  `\\b(${(['issue', 'item', 'answer', 'fact', 'letter', 'intake', 'rule'] as const).map(idSource).join('|')})\\b`,
+  'gu',
+);
+
+/** 根拠のパスの形で文に書いた回答・取り込み（`answer:A-0001`・`intake:T-0001`。1 つ目の組が ID） */
+export const ANSWER_REF = new RegExp(`\\banswer:(${idSource('answer')})\\b`, 'gu');
+export const INTAKE_REF = new RegExp(`\\bintake:(${idSource('intake')})\\b`, 'gu');
+
+/** 括弧で書いた論点の ID（`支払い方法（I-003）` の `（I-003）`。1 つ目の組が ID）。前が同じ題なら、人が読む文では括弧ごと外す */
+export const ISSUE_IN_PARENS = new RegExp(`[（(](${idSource('issue')})[）)]`, 'gu');
+
 export const issueId = nth('issue');
 export const itemId = nth('item');
 export const answerId = nth('answer');

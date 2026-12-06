@@ -55,19 +55,18 @@ const STATUS_TEXT: Readonly<Record<Rule['status'], string>> = {
   retired: 'やめた',
 };
 
-/** ルールの行：文・理由の下に、小さい行（状態・日時・ID は終わり）。主ボタン（効かせる）は、いちばん上の案だけ塗る */
+/** ルールの行：文・理由の下に、小さい行（状態・日時。ID は title にだけ）。主ボタン（効かせる）は、いちばん上の案だけ塗る */
 function RuleList({ rules, now }: { readonly rules: readonly Rule[]; readonly now: Date }) {
   const { live, busy, run } = useRun();
   return (
     <ul className="plain-list rule-list">
       {rules.map((r, n) => (
-        <li key={r.id} className="rule" data-status={r.status}>
+        <li key={r.id} className="rule" data-status={r.status} title={r.id}>
           <p className="pre">{r.text}</p>
           {r.why ? <p className="small muted pre">理由：{r.why}</p> : null}
           <p className="small muted">
             <span>{STATUS_TEXT[r.status]}</span>
-            <span className="num">・{formatWhen(r.decidedAt ?? r.created, now)}・</span>
-            <span className="id">{r.id}</span>
+            <span className="num">・{formatWhen(r.decidedAt ?? r.created, now)}</span>
           </p>
           {live && r.status === 'proposed' ? (
             <div className="actions">

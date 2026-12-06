@@ -119,14 +119,14 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   const question = room.getByRole('listitem', { name: '質問 K-0001' });
   await expect(question).toContainText('課長が不在の場合、代理で承認する方はどなたですか。');
   await question.getByRole('button', { name: 'この質問で OK' }).click();
-  await expect(question).toContainText('未送');
+  await expect(question.getByRole('button', { name: 'K-0001 を送り済みにする' })).toBeVisible();
 
   // 人：カードで コピー → 送り済みにする。押したあと 5 秒の「元に戻す」で戻し、もう一度送り済みにする
   await question.getByRole('button', { name: 'K-0001 をコピー' }).click();
   await question.getByRole('button', { name: 'K-0001 を送り済みにする' }).click();
   await expect(question).toContainText('返事待ち');
   await page.getByRole('status').getByRole('button', { name: '元に戻す' }).click();
-  await expect(question).toContainText('未送');
+  await expect(question.getByRole('button', { name: 'K-0001 を送り済みにする' })).toBeVisible();
   await question.getByRole('button', { name: 'K-0001 を送り済みにする' }).click();
   await expect(question).toContainText('返事待ち');
   // AI は待っていない：ヘッダの印に、伝えることの件数
@@ -147,7 +147,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await replyForm.getByRole('textbox').fill(REPLY);
   await replyForm.getByRole('button', { name: '返事を貼る' }).click();
   await expect(question.getByRole('listitem', { name: '返事 A-0001' })).toContainText('課長代理も不在なら');
-  await expect(question).toContainText('答えあり');
+  await expect(question).toContainText('済み');
 
   // 人：その返事に追加で聞く（カードの「…」から。書いた問いは OK 済みの質問のカードになる）
   await question.getByRole('button', { name: 'K-0001 の操作' }).click();
@@ -157,7 +157,9 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
     .getByRole('textbox', { name: '追加で聞くこと' })
     .fill('部長が承認するのは、課長と課長代理がどちらも不在のときだけですか。');
   await more.getByRole('button', { name: '追加で聞く' }).click();
-  await expect(room.getByRole('listitem', { name: '質問 K-0002' })).toContainText('未送');
+  await expect(
+    room.getByRole('listitem', { name: '質問 K-0002' }).getByRole('button', { name: 'K-0002 を送り済みにする' }),
+  ).toBeVisible();
 
   // 人：右の AI に頼む欄で、結論の案を頼む
   await ai.getByRole('button', { name: '結論の案を頼む' }).click();

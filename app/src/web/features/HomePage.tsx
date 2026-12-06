@@ -1,6 +1,6 @@
 // いま（ホーム）：件数の 1 行 → 「いまやること」のカード 1 枚（押すボタンもカードの中に 1 つ。済ませると次のカード）
 // → ほかのやること（1 行ずつ。押すと行く。送る行は、その相手の送るカードをここに出す。論点なしの決まりの候補は、決まったことの候補へ）
-// → 返事待ち（相手ごとに 1 行）→ あらすじ（2 行）。決まりの候補はカードの中で選んで決まりにする（ルームと同じ部品）。
+// → 返事待ち（相手ごとに 1 行）→ あらすじ（2 行。横に「現状のまとめをコピー」）。決まりの候補はカードの中で選んで決まりにする（ルームと同じ部品）。
 // カードは、やること（view.todo）の順の先頭（保留は除く）。最近の変化はベル（履歴）に置く。
 // 決めることはルームの中で済ませる（判断 16）。はじめには 1 行（使い方へ）。1568×940 で 1 画面に収まる量にする。
 import { ChevronRight, X } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import type { HumanOp, View, ViewIssue } from '../../shared/model';
 import { aiWorkingOn } from '../aiTurn';
-import { useRonten, useRontenStore } from '../context';
+import { useLive, useRonten, useRontenStore } from '../context';
 import {
   awaitingByParty,
   cardKey,
@@ -20,6 +20,8 @@ import {
   outboxUnmark,
   pickCard,
 } from '../home';
+import { titledText } from '../idText';
+import { nextText } from '../rooms';
 import { leftoverDrafts, letterText, type QuestionMessage, sendNote } from '../timeline';
 import { formatDay, formatWhen } from '../when';
 import { DraftsChooser, SendFlow } from './Decide';
@@ -27,6 +29,7 @@ import { FactsChooser } from './Facts';
 import { HelpDialog } from './Help';
 import { LetterActions, LetterPoints, LetterText } from './Letter';
 import { AiNote, Clamp, CopyButton } from './parts';
+import { ReportCopy } from './Report';
 
 export function HomePage({ view }: { readonly view: View }) {
   const intro = useRonten((s) => s.intro);
@@ -169,7 +172,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
       return (
         <section className="card" aria-label="いまやること">
           <p className="card-over">{card.issue.title}</p>
-          <p className="card-lead">{card.issue.next}</p>
+          <p className="card-lead">{nextText(view, card.issue)}</p>
           <div className="card-actions">{open(card.issue, true, card.item)}</div>
         </section>
       );
@@ -247,12 +250,11 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
             {card.replies.map((r) => {
               const item = r.items[0];
               return (
-                <li key={r.letter?.letter ?? item?.id}>
+                <li key={r.letter?.letter ?? item?.id} title={r.letter?.letter ?? item?.id}>
                   <span className="late-title">{r.issue?.title ?? '論点に入っていない質問'}</span>
                   <span className="late-what">
                     {r.letter ? `${card.party}への文（${r.letter.points.length} 点）` : clip(item?.text ?? '', 30)}
                   </span>
-                  <span className="id">{r.letter?.letter ?? item?.id}</span>
                 </li>
               );
             })}
@@ -322,7 +324,7 @@ function Others({
           <li key={issue.id}>
             <button type="button" className="line" onClick={() => store.getState().openIssue(issue.id)}>
               <span className="line-title">{issue.title}</span>
-              <span className="line-note">{issue.next}</span>
+              <span className="line-note">{nextText(view, issue)}</span>
               <ChevronRight className="ic-s" aria-hidden="true" />
             </button>
           </li>
@@ -415,23 +417,40 @@ function Awaiting({ view }: { readonly view: View }) {
 }
 
 /**
- * あらすじ：2 行で切る。次の一手は上のカードだけ（本文の「次：」の行は出さない）。
- * 古いとき（書いたあとに変化がある）は畳んで「AI が書き直すまで、上のカードを見てください」の 1 行だけ（開けば古い文と書いた時刻）
+ * あらすじ：2 行で切る。次の一手は上のカードだけ（本文の「次：」の行は出さない）。文の中の ID は題に読み替える。
+ * 古いとき（書いたあとに変化がある）は畳んで「AI が書き直すまで、上のカードを見てください」の 1 行だけ（開けば古い文と書いた時刻）。
+ * 見出しの横に「現状のまとめをコピー」（人に送る版。あらすじが無くても、論点があれば出す）
  */
 function Story({ view }: { readonly view: View }) {
-  if (!view.story) return null;
-  const text = view.story.text
-    .split('\n')
-    .filter((line) => !/^\s*次[：:]/u.test(line))
-    .join('\n')
-    .trim();
+  const live = useLive();
+  if (!view.story) {
+    return live && view.issues.length > 0 ? (
+      <section className="story story-head" aria-label="共有">
+        <ReportCopy />
+      </section>
+    ) : null;
+  }
+  const text = titledText(
+    view,
+    view.story.text
+      .split('\n')
+      .filter((line) => !/^\s*次[：:]/u.test(line))
+      .join('\n')
+      .trim(),
+  );
   const at = formatWhen(view.story.at, new Date());
+  const head = (
+    <div className="story-head">
+      <h2 id="story-h" className="part-h">
+        あらすじ
+      </h2>
+      <ReportCopy />
+    </div>
+  );
   if (view.storyBehind > 0) {
     return (
       <section className="story" aria-labelledby="story-h" data-old="">
-        <h2 id="story-h" className="part-h">
-          あらすじ
-        </h2>
+        {head}
         <details className="fold story-old">
           <summary>AI が書き直すまで、上のカードを見てください</summary>
           <p className="story-text pre">{text}</p>
@@ -444,9 +463,7 @@ function Story({ view }: { readonly view: View }) {
   }
   return (
     <section className="story" aria-labelledby="story-h">
-      <h2 id="story-h" className="part-h">
-        あらすじ
-      </h2>
+      {head}
       <Clamp className="story-text" text={text} />
       <p className="story-at num">{at} に AI が書いた</p>
     </section>

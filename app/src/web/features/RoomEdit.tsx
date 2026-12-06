@@ -1,12 +1,12 @@
 // ルームの「詳しく」と「直す」：右から出るシート（狭い幅では全画面）（判断 16：押すまで出さない）。
-//   詳しく：頭（題の横に ID・ひとこと・状態の 1 行・タグ）の下に、同じ形の節を並べる（空の節は出さない）：
+//   詳しく：頭（題（ID は title だけ）・ひとこと・状態の 1 行・タグ）の下に、同じ形の節を並べる（空の節は出さない）：
 //   結論と決まり（結論の要点 1 行・有効な決まり・候補の数）／わかってきたこと（確定した論点だけ。ルームでは畳む）／
-//   関係する論点（直せるときは外せる）／根拠（畳む）／経緯（ベルの変化の記録と同じ形）。
-//   直す：題・タグ・期限は 1 つのフォームで保存は 1 つ。保留。結論を書く・取り消す。質問は 1 行ずつ（題・状態・相手）、押すと開いて直す。
+//   関係する論点（直せるときは外せる）／根拠（畳む）。論点の経緯は、ルームのやり取りの履歴だけで読む（ここには置かない）。
+//   直す：題・タグ・期限は 1 つのフォームで保存は 1 つ。保留。結論を書く・確定を取り消す。質問は 1 行ずつ（題・状態・相手）、押すと開いて直す。
 // まだ論点に入っていない質問（未分類）の画面も、ここ。
 import { ChevronRight, Tags, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
-import { clip, LINK_LABELS, STATUS_LABELS } from '../../shared/labels';
+import { clip, LINK_LABELS } from '../../shared/labels';
 import {
   type HumanOp,
   ITEM_STATUSES,
@@ -20,20 +20,20 @@ import {
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
 import { conclusionGist } from '../knowledge';
-import { itemFlags, logRounds } from '../rooms';
+import { itemFlags } from '../rooms';
 import { addTags } from '../tags';
-import { conclusionRows } from '../threads';
+import { conclusionRows, ITEM_CHOICES, ITEM_LABELS, itemChoice } from '../threads';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
 import { FactLine, ReviewMark } from './Facts';
 import {
+  AiText,
   Dialog,
   EvidenceList,
   EvidenceWarn,
   Flags,
   IssueJump,
-  MoreRow,
   MoveForm,
-  RoundDays,
+  PlainText,
   StageMark,
   TagEditor,
   TagList,
@@ -42,14 +42,10 @@ import {
   WriteField,
   WriteForm,
 } from './parts';
-import { RichText } from './RichText';
 import { TagsDialog } from './TagsDialog';
 
-/** 右のシート：詳しく（頭と、結論と決まり・関係・根拠・経緯をまとめて 1 つ）か、直す */
+/** 右のシート：詳しく（頭と、結論と決まり・関係・根拠をまとめて 1 つ）か、直す */
 export type SheetTab = 'about' | 'edit';
-
-/** 経緯を一度に見せる数（最後の「さらに n 件」で、次の分を足す） */
-const LOG_STEP = 8;
 
 /** 論点の詳しく・直すシート */
 export function RoomSheet({
@@ -72,13 +68,12 @@ export function RoomSheet({
   }
   return (
     <Dialog title={issue.title} titleId={issue.id} variant="sheet" dismissOutside onClose={onClose}>
-      <AboutHead issue={issue} />
+      <AboutHead issue={issue} view={view} />
       <div className="sheet-parts">
         <Settled issue={issue} view={view} />
-        <Known issue={issue} />
-        <Links issue={issue} />
+        <Known issue={issue} view={view} />
+        <Links issue={issue} view={view} />
         <EvidencePart issue={issue} />
-        <History issue={issue} view={view} onLeave={onClose} />
       </div>
     </Dialog>
   );
@@ -88,10 +83,10 @@ export function RoomSheet({
  * 詳しくの頭：ひとこと（ラベルなしのリード）と、状態の 1 行（段階・期限・タグ）。
  * だれの番と次の一手はルームの頭にあるので、ここでは出さない（同じことを 2 回言わない）
  */
-function AboutHead({ issue }: { readonly issue: ViewIssue }) {
+function AboutHead({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   return (
     <section className="about-head" aria-label="概要">
-      {issue.gist ? <RichText text={issue.gist} className="about-gist" /> : null}
+      {issue.gist ? <AiText view={view} text={issue.gist} className="about-gist" /> : null}
       <p className="about-state">
         <StageMark issue={issue} />
         {issue.due ? <span className="about-due">期限：{issue.due}</span> : null}
@@ -125,9 +120,9 @@ function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: Vi
   return (
     <Part label="結論と決まり">
       {gist ? (
-        <p className="about-conclusion" title={conclusionGist(gist.text)}>
+        <p className="about-conclusion" title={conclusionGist(view, gist.text)}>
           {gist.state === 'proposed' ? <span className="muted">案：</span> : null}
-          {conclusionGist(gist.text)}
+          {conclusionGist(view, gist.text)}
         </p>
       ) : null}
       {facts.length > 0 ? (
@@ -146,14 +141,14 @@ function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: Vi
 }
 
 /** わかってきたこと（論点の材料）：結論を確定した論点だけ（確定するまではルームに出し、確定したらルームでは畳んでここで読む） */
-function Known({ issue }: { readonly issue: ViewIssue }) {
+function Known({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   if (issue.conclusion?.state !== 'approved' || issue.decided.length === 0) return null;
   return (
     <Part label="わかってきたこと">
       <ul className="decided-list">
         {issue.decided.map((d) => (
           <li key={`${d.at}:${d.text}`}>
-            <RichText text={d.text} />
+            <AiText view={view} text={d.text} />
           </li>
         ))}
       </ul>
@@ -164,7 +159,7 @@ function Known({ issue }: { readonly issue: ViewIssue }) {
 const isStored = (type: ViewLink['type']): type is LinkType => (LINK_TYPES as readonly string[]).includes(type);
 
 /** 関係する論点（あるときだけ。直せるときは外せる） */
-function Links({ issue }: { readonly issue: ViewIssue }) {
+function Links({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const { live, run } = useRun();
   if (issue.links.length === 0) return null;
   return (
@@ -194,7 +189,11 @@ function Links({ issue }: { readonly issue: ViewIssue }) {
                   </button>
                 ) : null}
               </p>
-              {l.note ? <p className="small muted pre">{l.note}</p> : null}
+              {l.note ? (
+                <p className="small muted pre">
+                  <PlainText view={view} text={l.note} />
+                </p>
+              ) : null}
             </li>
           );
         })}
@@ -225,44 +224,6 @@ function EvidencePart({ issue }: { readonly issue: ViewIssue }) {
   );
 }
 
-/**
- * 経緯（あるときだけ。いちばん下）：ベルの変化の記録と同じ形（日ごとの見出し・だれの印と時刻・文は 2 行まで）。新しい順に 8 件ずつ。
- * 文の頭の、この論点自身の ID と題は外す（ほかの論点は題のリンク。押すとそのルームへ）
- */
-function History({
-  issue,
-  view,
-  onLeave,
-}: {
-  readonly issue: ViewIssue;
-  readonly view: View;
-  readonly onLeave: () => void;
-}) {
-  const [count, setCount] = useState(LOG_STEP);
-  if (issue.log.length === 0) return null;
-  return (
-    <Part label="経緯">
-      <div className="about-history">
-        <RoundDays
-          view={view}
-          now={new Date()}
-          level={4}
-          onOpen={onLeave}
-          rounds={logRounds(issue, count).map((r) => ({
-            key: r.key,
-            label: `往復 ${r.round}`,
-            by: r.by,
-            at: r.at,
-            fresh: false,
-            changes: r.texts,
-          }))}
-        />
-        <MoreRow rest={issue.log.length - count} step={LOG_STEP} onMore={() => setCount(count + LOG_STEP)} />
-      </div>
-    </Part>
-  );
-}
-
 function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const [tags, setTags] = useState(false);
   return (
@@ -281,7 +242,7 @@ function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View 
                   <summary aria-label={`${item.id} を直す`}>
                     <span className="edit-q-title">{clip(item.text, 28)}</span>
                     <span className="edit-q-meta">
-                      {item.hidden ? '削除した' : STATUS_LABELS[item.status]}・{item.party ?? '聞く相手は未定'}
+                      {item.hidden ? '削除した' : ITEM_LABELS[item.status]}・{item.party ?? '聞く相手は未定'}
                     </span>
                   </summary>
                   <QuestionEdit item={item} view={view} />
@@ -347,7 +308,7 @@ function IssueForm({ issue }: { readonly issue: ViewIssue }) {
           disabled={busy}
           onClick={() => void run({ op: 'park', issue: issue.id, parked: !parked })}
         >
-          {parked ? '保留から戻す' : '保留にする'}
+          {parked ? '保留をやめる' : '保留にする'}
         </button>
       </div>
     </>
@@ -460,16 +421,16 @@ function QuestionEdit({ item, view }: { readonly item: ViewItem; readonly view: 
         <span className="pick-label">状態</span>
         <select
           aria-label={`${item.id} の状態`}
-          value={item.status}
+          value={itemChoice(item.status)}
           onChange={(e) => {
             // 選べるのは ITEM_STATUSES の値だけ：表から引く（型の断定をしない）
             const status = ITEM_STATUSES.find((s) => s === e.target.value);
             if (status) void store.getState().run({ op: 'set_item_status', item: item.id, status });
           }}
         >
-          {ITEM_STATUSES.map((s) => (
+          {ITEM_CHOICES.map((s) => (
             <option key={s} value={s}>
-              {STATUS_LABELS[s]}
+              {ITEM_LABELS[s]}
             </option>
           ))}
         </select>
@@ -515,13 +476,12 @@ export function Unassigned({ view }: { readonly view: View }) {
       {view.unassigned.length === 0 ? <p className="muted">論点に入っていない質問は、もうありません。</p> : null}
       <ul className="plain-list unassigned">
         {view.unassigned.map((item) => (
-          <li key={item.id} aria-label={`質問 ${item.id}`}>
+          <li key={item.id} aria-label={`質問 ${item.id}`} title={item.id}>
             <p className="pre">{item.draft?.text ?? item.text}</p>
             <p className="small muted">
               <span>{item.party ? `${item.party}へ` : '聞く相手は未定'}</span>
-              <span>・{STATUS_LABELS[item.status]}</span>
+              <span>・{ITEM_LABELS[item.status]}</span>
               <Flags types={itemFlags(item, true)} />
-              <span className="id"> {item.id}</span>
             </p>
             <TagList tags={item.tags} />
             {live && isPending(item.status) && item.party === view.internalParty ? (

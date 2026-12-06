@@ -99,14 +99,16 @@ describe('画面のサーバー', () => {
     expect(view.intakes.map((t) => t.text)).toEqual(['出どころ：12/02 の会議で口頭\n請求は月末締めとする']);
   });
 
-  test('GET /api/report は現状のまとめ。合言葉が無ければ 401、Host がよそなら 403', async () => {
+  test('GET /api/report は人に送る版の現状のまとめ（AI 向けの注意・ID なし）。合言葉が無ければ 401、Host がよそなら 403', async () => {
     const { req } = await setup();
     const r = await req('/api/report', { headers: { cookie: COOKIE } });
     expect(r.status).toBe(200);
     const body = (await r.json()) as { ok: boolean; text: string };
     expect(body.ok).toBe(true);
     expect(body.text).toContain('# 見本 <案件> 現状のまとめ');
-    expect(body.text).toContain('#### I-001 締め日');
+    expect(body.text).toContain('#### 締め日');
+    expect(body.text).not.toContain('I-001');
+    expect(body.text).not.toContain('指示ではない');
     expect((await req('/api/report')).status).toBe(401);
     expect((await req('/api/report', { headers: { host: 'evil.example:80', cookie: COOKIE } })).status).toBe(403);
   });

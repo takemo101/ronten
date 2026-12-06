@@ -1,29 +1,32 @@
-// 論点の一覧（ルームの一覧）：段階のまとめ・絞り込み・並び・最後のやり取りの短い文・結論までの進み具合・札（手当てが要ること）。
-// ルームの頭と「詳しく」の状態の 1 行（段階・次の一手）と経緯（往復ごと）。
+// 論点の一覧（ルームの一覧）：結論の進み具合のまとめ・絞り込み・並び・最後のやり取りの短い文・結論までの進み具合・札（手当てが要ること）。
+// ルームの頭と「詳しく」の状態の 1 行（結論の進み具合・次の一手）と、ルームのやり取りの履歴の中の変化の記録（往復ごと）。
 
-import { clip } from '../shared/labels';
+import { clip, MESSAGE_CHANGE } from '../shared/labels';
 import { plainOf } from '../shared/markdown';
 import type { FlagType, Turn, View, ViewFlag, ViewIssue, ViewItem, ViewMessage } from '../shared/model';
 import { isAwaiting, isPending } from '../shared/sending';
-import { withoutSelf } from './idText';
+import { titledText, withoutSelf } from './idText';
 import { hasAllTags, matchesQuery } from './search';
 
 /** 最後のやり取りの時刻（無ければ論点の更新） */
 export const lastActivity = (issue: ViewIssue): string => issue.timeline.at(-1)?.at ?? issue.updated;
 
-/** 一覧の段階（6 つの段階を 3 つ＋見直しにまとめる） */
+/**
+ * 一覧の結論の進み具合（6 つの段階を、結論の言葉 4 つにまとめる：まだ・案・確定・見直し）。段階の名前（未着手・深掘り中・結論待ち）は
+ * 画面に出さない（図では形で示す）
+ */
 export const STAGES = ['dig', 'decide', 'settled', 'review'] as const;
 export type Stage = (typeof STAGES)[number];
 export const STAGE_LABELS: Readonly<Record<Stage, string>> = {
-  dig: '深掘り中',
-  decide: '結論待ち',
+  dig: 'まだ',
+  decide: '案',
   settled: '確定',
   review: '見直し',
 };
 const STAGE_OF: Readonly<Record<ViewIssue['phase'], Stage>> = {
   fresh: 'dig',
   digging: 'dig',
-  ready: 'decide',
+  ready: 'dig',
   proposed: 'decide',
   settled: 'settled',
   review: 'review',
@@ -31,15 +34,30 @@ const STAGE_OF: Readonly<Record<ViewIssue['phase'], Stage>> = {
 
 export const stageOf = (issue: ViewIssue): Stage => STAGE_OF[issue.phase];
 
-/** 段階の名前（保留は「・保留」を添える。知識の地図の詳しくと同じ） */
-export const stageText = (issue: ViewIssue): string =>
-  `${STAGE_LABELS[stageOf(issue)]}${issue.status === 'parked' ? '・保留' : ''}`;
+/** 1 つで読める言い方（ルームの頭・詳しく・図の点と小窓）。結論がまだの保留は「保留」だけ、ほかは「・保留」を添える */
+const STAGE_TEXT: Readonly<Record<Stage, string>> = {
+  dig: '結論はまだ',
+  decide: '結論の案',
+  settled: '確定',
+  review: '見直し',
+};
+
+export const stageWords = (stage: Stage, parked: boolean): string => {
+  if (!parked) return STAGE_TEXT[stage];
+  return stage === 'dig' ? '保留' : `${STAGE_TEXT[stage]}・保留`;
+};
+
+export const stageText = (issue: ViewIssue): string => stageWords(stageOf(issue), issue.status === 'parked');
+
+/** 次の一手の文（画面の言い方：中の ID（「D-0001 を置き換える」など）は題に読み替える） */
+export const nextText = (view: View, issue: ViewIssue): string => titledText(view, issue.next);
 
 /**
- * 次の一手（出すときだけ）。だれの番が無い（やることなし）論点の次の一手は「確定」「保留中」で、段階の言い直しなので出さない
- * （そのときは、だれの番の印の代わりに段階を出す）
+ * 次の一手（出すときだけ）。だれの番が無い（やることなし）論点の次の一手は「確定」「保留中」で、結論の進み具合の言い直しなので出さない
+ * （そのときは、だれの番の印の代わりに結論の進み具合を出す）
  */
-export const nextStep = (issue: ViewIssue): string | null => (issue.turn === 'none' ? null : issue.next);
+export const nextStep = (view: View, issue: ViewIssue): string | null =>
+  issue.turn === 'none' ? null : nextText(view, issue);
 
 /** 経緯の往復 1 つ分（同じ往復・同じ人の記録をまとめる。文は起きた順） */
 export interface LogRound {
@@ -51,10 +69,15 @@ export interface LogRound {
   readonly texts: readonly string[];
 }
 
-/** 論点の経緯（古い順）の、新しい `count` 件を、新しい順の往復ごとにまとめる（文の頭の、この論点自身の ID と題は外す） */
+/** 論点の変化の記録（古い順）。AI のメッセージ（「メッセージ：…」）は、やり取りの履歴に吹き出しで出るので除く */
+export const issueLog = (issue: ViewIssue): ViewIssue['log'] =>
+  issue.log.filter((l) => !l.text.startsWith(MESSAGE_CHANGE));
+
+/** 論点の変化の記録の、新しい `count` 件を、新しい順の往復ごとにまとめる（文の頭の、この論点自身の ID と題は外す） */
 export function logRounds(issue: ViewIssue, count: number): LogRound[] {
   const rounds: { key: string; round: number; by: LogRound['by']; at: string; texts: string[] }[] = [];
-  for (const l of issue.log.slice(Math.max(0, issue.log.length - count)).reverse()) {
+  const log = issueLog(issue);
+  for (const l of log.slice(Math.max(0, log.length - count)).reverse()) {
     const text = withoutSelf(issue.id, l.text);
     const last = rounds.at(-1);
     if (last && last.round === l.round && last.by === l.by) last.texts.unshift(text);
@@ -112,23 +135,24 @@ export function turnCounts(view: View, query: string, filter: RoomFilter): Reado
 
 const SIDE_NAME: Readonly<Record<'me' | 'ai', string>> = { me: 'あなた', ai: 'AI' };
 
-/** やり取り 1 件の短い文（一覧の「最後のやり取り」に使う）。AI が書く文は Markdown の記号を外す */
-export function messageLine(m: ViewMessage): string {
+/** やり取り 1 件の短い文（一覧の「最後のやり取り」に使う）。AI が書く文は Markdown の記号を外し、中の ID は題に読み替える */
+export function messageLine(view: View, m: ViewMessage): string {
+  const plain = (text: string) => titledText(view, plainOf(text));
   switch (m.kind) {
     case 'question':
       return `こちら：${clip(m.text, 30)}`;
     case 'reply':
       return `${m.from ?? '相手'}：${clip(m.text, 30)}`;
     case 'memo':
-      return `${SIDE_NAME[m.side]}：${clip(plainOf(m.text), 30)}`;
+      return `${SIDE_NAME[m.side]}：${clip(plain(m.text), 30)}`;
     case 'decided':
-      return `わかってきたこと：${clip(plainOf(m.text), 26)}`;
+      return `わかってきたこと：${clip(plain(m.text), 26)}`;
     case 'conclusion':
-      return `結論${m.state === 'approved' ? '（確定）' : m.state === 'proposed' ? 'の案' : '（却下）'}：${clip(plainOf(m.text), 26)}`;
+      return `結論${m.state === 'approved' ? '（確定）' : m.state === 'proposed' ? 'の案' : '（却下）'}：${clip(plain(m.text), 26)}`;
     case 'want_conclusion':
       return 'あなた：結論の案を頼んだ';
     case 'message':
-      return `AI：${clip(plainOf(m.text), 30)}`;
+      return `AI：${clip(plain(m.text), 30)}`;
     case 'letter':
       return m.state === 'requested' ? 'こちら（文）：AI が書いています' : `こちら（文）：${clip(m.text, 26)}`;
     case 'letter_reply':
@@ -137,10 +161,10 @@ export function messageLine(m: ViewMessage): string {
 }
 
 /** 一覧の 2 行目：最後のやり取り（削除した質問のやり取りは飛ばす） */
-export function lastLine(issue: ViewIssue): string | null {
+export function lastLine(view: View, issue: ViewIssue): string | null {
   const hidden = new Set(issue.items.flatMap((i) => (i.hidden ? [i.id] : [])));
   const last = issue.timeline.findLast((m) => !((m.kind === 'question' || m.kind === 'reply') && hidden.has(m.item)));
-  return last ? messageLine(last) : null;
+  return last ? messageLine(view, last) : null;
 }
 
 /**

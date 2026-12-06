@@ -5,6 +5,7 @@ import { plainOf } from '../shared/markdown';
 import type { View, ViewFact, ViewIssue } from '../shared/model';
 import { isKnowledgePhase } from '../shared/progress';
 import { tagKey } from '../shared/tags';
+import { titledText } from './idText';
 import { type Stage, stageOf } from './rooms';
 import { fold, hasAllTags, matchesQuery } from './search';
 
@@ -163,8 +164,9 @@ export function factHistory(view: View, fact: ViewFact): ViewFact[] {
   return out.length > 1 ? out : [];
 }
 
-/** 結論の要点（最初の段落の平文） */
-export const conclusionGist = (text: string): string => plainOf(text.trim().split(/\n\s*\n/u)[0] ?? '');
+/** 結論の要点（最初の段落の平文。中の ID は題に読み替える） */
+export const conclusionGist = (view: View, text: string): string =>
+  titledText(view, plainOf(text.trim().split(/\n\s*\n/u)[0] ?? ''));
 
 /** 決まったことの図の点：論点（段階・保留・大きさ）か、タグ（その札が付いた論点とつなぐ） */
 export type MapNode =

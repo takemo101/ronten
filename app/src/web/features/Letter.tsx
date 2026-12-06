@@ -105,7 +105,7 @@ export function LetterActions({
       const note = sendNote(issue, items, m.at);
       return (
         <>
-          <p className="state-mark">未送</p>
+          <p className="state-mark">まだ送っていない</p>
           {note ? <AiNote title="送る前に（AI）" text={note} view={view} /> : null}
           <SendFlow
             text={m.text}

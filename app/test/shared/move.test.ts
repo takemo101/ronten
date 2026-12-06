@@ -392,7 +392,7 @@ describe('AI の取り下げ：人がまだ手を付けていない、AI 自身�
     expect(items).toEqual(['K-0003', 'K-0004']);
     expect(nextOf(s, 'I-002')).toBe('質問の案を確かめる（1 件）');
     expect(buildDigest(s, config, { now: day(5) })).not.toContain('K-0002');
-    expect(buildReport(s, config, { now: day(5) })).not.toContain('K-0002');
+    expect(buildReport(s, config, { now: day(5), audience: 'ai' })).not.toContain('K-0002');
     expect(errorsOf(tryAi(s, [{ op: 'draft', item: 'K-0002', text: 'x' }]))).toContain('AI が取り下げました');
   });
 
@@ -465,7 +465,7 @@ describe('AI の取り下げ：人がまだ手を付けていない、AI 自身�
     );
     const view = buildView(s, config, { mode: 'live', now: day(5) });
     expect(view.issues.find((i) => i.id === 'I-002')?.decided.map((d) => d.text)).toEqual(['解約は 30 日前まで']);
-    expect(buildReport(s, config, { now: day(5) })).not.toContain('解約は書面だけ');
+    expect(buildReport(s, config, { now: day(5), audience: 'people' })).not.toContain('解約は書面だけ');
     expect(unwrap(buildRecall(s, config, { query: '解約', tags: [], limit: 5 })).digest).not.toContain(
       '解約は書面だけ',
     );

@@ -88,7 +88,7 @@ describe('結論の案の行（propose_conclusion の facts）', () => {
     expect(buildFactsExport(s, config, 'md', true).count).toBe(0);
     expect(errorsOf(tryHuman(s, { op: 'approve_facts', facts: ['D-0001'] }))).toContain('結論の案の行');
     // 現状のまとめの案には、行も出す
-    expect(buildReport(s, config, { now: NOW })).toContain('**案の決まったこと（確定すると有効）**');
+    expect(buildReport(s, config, { now: NOW, audience: 'ai' })).toContain('**案の決まったこと（確定すると有効）**');
   });
 
   test('facts は必須（空も可）。行の区分・置き換え・根拠が 1 つでも通らなければ、結論の案ごと何も書かない', () => {

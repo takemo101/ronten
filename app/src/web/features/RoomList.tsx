@@ -1,7 +1,7 @@
 // 論点の一覧（チャットの一覧のように。1 論点 2 行）：1 行目に題と日付、2 行目にだれの番の印・札（手当てが要ること。2 つ＋「ほか n」）・
 // 最後のやり取りの短い文。
 // ひとことはルームの上で見る。並びは「あなたの番」→ 最近動いた順。まだ論点に入っていない質問があれば先頭に。
-// 上に：文字で探す・「絞り込み」・「一覧を畳む」（広い画面）・だれの番の切り替え（件数つき。いつも同じ 5 つ・同じ順。0 件は薄く）・「絞り込み」（段階・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
+// 上に：文字で探す・「絞り込み」・「一覧を畳む」（広い画面）・だれの番の切り替え（件数つき。いつも同じ 5 つ・同じ順。0 件は薄く）・「絞り込み」（結論（まだ・案・確定・見直し）・保留・タグ・タグの一覧を畳んだ欄）・付いている条件（× で外す）。
 // 条件は覚えない（開き直したら全部）。ルームを開いて一覧に戻っても残す（store）。
 // 空のとき：論点がまだ無ければ探す欄・切り替えは出さず、次にすること（『資料から論点を洗い出して』のコピー）、絞り込みで 0 件なら「条件を外す」。
 import { ListFilter, PanelLeftClose, Search } from 'lucide-react';
@@ -135,7 +135,7 @@ export function RoomList({ view }: { readonly view: View }) {
           </li>
         ) : null}
         {rooms.map((issue) => {
-          const last = lastLine(issue);
+          const last = lastLine(view, issue);
           return (
             <li key={issue.id}>
               <button
@@ -186,7 +186,7 @@ export function RoomList({ view }: { readonly view: View }) {
   );
 }
 
-/** 畳める欄：段階（3 つ＋見直し。複数可）・保留（含める／除く／だけ）・タグ（押して選ぶ。複数はすべて付いているもの）・タグの一覧 */
+/** 畳める欄：結論（まだ・案・確定・見直し。複数可）・保留（含める／除く／だけ）・タグ（押して選ぶ。複数はすべて付いているもの）・タグの一覧 */
 function FilterPanel({ view, filter }: { readonly view: View; readonly filter: RoomFilter }) {
   const store = useRontenStore();
   const [tags, setTags] = useState(false);
@@ -195,7 +195,7 @@ function FilterPanel({ view, filter }: { readonly view: View; readonly filter: R
     <fieldset id="room-filter" className="filter-panel">
       <legend className="sr-only">絞り込み</legend>
       <fieldset className="filter-row">
-        <legend>段階</legend>
+        <legend>結論</legend>
         {STAGES.map((s) => {
           const on = filter.stages.includes(s);
           return (
@@ -270,7 +270,7 @@ function roomConditions(filter: RoomFilter, store: RontenStore): Condition[] {
       : [{ key: 'turn', label: turnText(filter.turn, false), off: () => setRoomFilter({ turn: 'all' }) }]),
     ...filter.stages.map((s) => ({
       key: `stage:${s}`,
-      label: STAGE_LABELS[s],
+      label: `結論 ${STAGE_LABELS[s]}`,
       off: () => setRoomFilter({ stages: filter.stages.filter((x) => x !== s) }),
     })),
     ...(filter.parked === 'include'

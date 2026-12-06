@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import type { View } from '../../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
+import { nextText } from '../rooms';
 import { CopyButton, PlainText, useDismiss } from './parts';
 
 type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
@@ -130,7 +131,7 @@ export function AiStatus({ view }: { readonly view: View }) {
                           store.getState().openIssue(i.id);
                         }}
                       >
-                        「{i.title}」の{i.next}
+                        「{i.title}」の{nextText(view, i)}
                       </button>
                     </li>
                   ))}

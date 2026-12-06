@@ -264,11 +264,11 @@ export function facts(root: string, args: Args, ctx: CliContext): Output {
   return { ok: true, format, count: r.count, file };
 }
 
-/** `report`：現状のまとめ（チーム向け）。-o で書けばファイル、省けば text に入れて返す */
+/** `report`：現状のまとめ（AI が読む版：データの注意と ID つき）。-o で書けばファイル、省けば text に入れて返す */
 export function report(root: string, args: Args, ctx: CliContext): Output {
   const data = readProject(root);
   if (!data.ok) return failure(data.errors);
-  const text = buildReport(data.value.state, data.value.config, { now: ctx.clock.now() });
+  const text = buildReport(data.value.state, data.value.config, { now: ctx.clock.now(), audience: 'ai' });
   if (!args.flags.out) return { ok: true, text };
   const file = path.resolve(ctx.cwd, args.flags.out);
   fs.mkdirSync(path.dirname(file), { recursive: true });
