@@ -7,6 +7,7 @@ import { App } from '../../src/web/App';
 import type { Reply, RontenApi } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
 import type { LayoutMemory } from '../../src/web/layout';
+import type { Notifier, NotifyMemory } from '../../src/web/notify';
 import type { Place, ResumeMemory } from '../../src/web/resume';
 import type { FirstVisit, SeenRounds } from '../../src/web/seen';
 import { createRontenStore, type RontenStore } from '../../src/web/store';
@@ -214,6 +215,8 @@ export function renderApp(options: {
   themeMemory?: ThemeMemory;
   layoutMemory?: LayoutMemory;
   resume?: ResumeMemory;
+  notifier?: Notifier;
+  notifyMemory?: NotifyMemory;
 }): {
   store: RontenStore;
   unmount: () => void;
@@ -227,9 +230,10 @@ export function renderApp(options: {
     ...(options.themeMemory ? { themeMemory: options.themeMemory } : {}),
     ...(options.layoutMemory ? { layoutMemory: options.layoutMemory } : {}),
     ...(options.resume ? { resume: options.resume } : {}),
+    ...(options.notifyMemory ? { notifyMemory: options.notifyMemory } : {}),
   });
   const { unmount } = render(
-    <StoreProvider store={store}>
+    <StoreProvider store={store} notifier={options.notifier ?? null}>
       <App />
     </StoreProvider>,
   );
