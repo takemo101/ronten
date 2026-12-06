@@ -279,3 +279,33 @@ test('狭い幅（320・390）でも、質問の案（3 件）のカードとル
     await page.evaluate(() => window.localStorage.clear());
   }
 });
+
+test('ファビコンは HTML に入れた data: の画像で、画面は外へ通信しない', async ({ page }) => {
+  const { url } = ronten<{ url: string }>(root, ['open', '--no-open']);
+  const origin = new URL(url).origin;
+  const outside: string[] = [];
+  page.on('request', (r) => {
+    const to = r.url();
+    if (!to.startsWith(`${origin}/`) && !to.startsWith('data:')) outside.push(to);
+  });
+  await page.goto(url);
+  await expect(page.getByRole('region', { name: 'いまやること' })).toBeVisible();
+
+  const icon = await page.evaluate(async () => {
+    const href = document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '';
+    const image = new Image();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    image.onload = () => resolve(image.naturalWidth > 0);
+    image.onerror = () => resolve(false);
+    image.src = href;
+    return { href, loaded: await promise };
+  });
+  expect(icon.href).toMatch(/^data:image\/svg\+xml,/);
+  expect(icon.loaded).toBe(true);
+  // HTML の中に、外を指す src・href が無い
+  const links = await page.evaluate(() =>
+    [...document.querySelectorAll('[src], [href]')].map((e) => e.getAttribute('src') ?? e.getAttribute('href') ?? ''),
+  );
+  expect(links.filter((l) => /^(https?:)?\/\//i.test(l))).toEqual([]);
+  expect(outside).toEqual([]);
+});

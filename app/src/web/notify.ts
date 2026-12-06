@@ -6,6 +6,7 @@ import { clip } from '../shared/labels';
 import { plainOf } from '../shared/markdown';
 import type { View, ViewTodo } from '../shared/model';
 import { SAY_CONTINUE } from './aiTurn';
+import { iconPng } from './icon';
 import { issueOfId, titledText } from './idText';
 import { browserMemory, canRemember } from './memory';
 
@@ -185,6 +186,8 @@ export function createNotifier(deps: {
   // まとめている間の、最初の変化（前の view）と最後の変化（今の view）
   let gathering: { readonly from: ViewChange; to: ViewChange; readonly since: number } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // 通知のアイコン（PNG）：初めて通知を出すときに 1 度だけ作る（作れなければ、アイコンなしで出す）
+  let icon: Promise<string | null> | undefined;
 
   const looking = (): boolean => document.visibilityState === 'visible' && document.hasFocus();
   const supported = (): boolean => typeof Notification !== 'undefined';
@@ -208,8 +211,7 @@ export function createNotifier(deps: {
     }
   }
 
-  const popup = (notice: Notice): void => {
-    if (!supported() || Notification.permission !== 'granted') return;
+  const show = (notice: Notice, png: string | null): void => {
     // 案件ごとに同じ tag：前の通知を置き換えて溜めない（renotify で、置き換えても知らせ直す）
     const options: NotificationOptions & { readonly renotify: boolean } = {
       body: notice.body,
@@ -217,6 +219,7 @@ export function createNotifier(deps: {
       renotify: true,
       // 音はこちらで鳴らす（OS の音と重ねない）
       silent: deps.settings().sound,
+      ...(png === null ? {} : { icon: png }),
     };
     const shown = new Notification(notice.title, options);
     shown.onclick = () => {
@@ -224,6 +227,12 @@ export function createNotifier(deps: {
       deps.open(notice.issue);
       shown.close();
     };
+  };
+
+  const popup = (notice: Notice): void => {
+    if (!supported() || Notification.permission !== 'granted') return;
+    icon ??= iconPng();
+    void icon.then((png) => show(notice, png));
   };
 
   const deliver = (notice: Notice): void => {
