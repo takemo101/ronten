@@ -45,7 +45,9 @@ export function App() {
     return (
       <>
         <p className="loading">読み込んでいます…</p>
-        <ErrorBar />
+        <div className="toasts">
+          <ErrorBar />
+        </div>
       </>
     );
   }
@@ -68,8 +70,8 @@ export function App() {
       <div className="toasts">
         <UndoBar />
         <StoppedBar />
+        <ErrorBar />
       </div>
-      <ErrorBar />
     </div>
   );
 }
@@ -85,11 +87,11 @@ function UndoBar() {
   if (!undo) return null;
   return (
     <output className="toast undobar">
-      <span>
+      <span className="toast-text">
         {undo.text}
         {undo.about ? <span className="undo-about">「{undo.about}」</span> : null}
       </span>
-      <button type="button" className="btn quiet" onClick={() => void store.getState().runUndo()}>
+      <button type="button" className="btn second compact" onClick={() => void store.getState().runUndo()}>
         元に戻す
       </button>
     </output>
@@ -103,7 +105,7 @@ function StoppedBar() {
   if (!stopped) return null;
   return (
     <output className="toast stopbar">
-      <span className="stop-text">{stopped}</span>
+      <span className="toast-text">{stopped}</span>
       <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().setStopped(null)}>
         <X className="ic-s" aria-hidden="true" />
@@ -120,7 +122,7 @@ function ErrorBar() {
   if (!error) return null;
   return (
     <div className="toast errbar" role="alert">
-      <span className="pre">{error.text}</span>
+      <span className="toast-text pre">{error.text}</span>
       {offline ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} className="btn second compact" /> : null}
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().clearError()}>
         <X className="ic-s" aria-hidden="true" />
