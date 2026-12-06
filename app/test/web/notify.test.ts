@@ -5,6 +5,10 @@ import type { View, ViewTodo } from '../../src/shared/model';
 import {
   createNotifier,
   GATHER_MS,
+  LOST_BODY,
+  LOST_MS,
+  linkOf,
+  NO_LINK,
   type Notifier,
   type NotifySettings,
   noticeOf,
@@ -51,6 +55,7 @@ describe('知らせるか（noticeOf）', () => {
       title: '経費精算システムの刷新',
       body: 'AI：「交通費の自動計算」の質問の案を出しました',
       issue: 'I-002',
+      stopped: false,
     });
   });
 
@@ -99,8 +104,93 @@ describe('知らせるか（noticeOf）', () => {
       title: '経費精算システムの刷新',
       body: STALL_BODY,
       issue: null,
+      stopped: true,
     });
     expect(noticeOf(change(base, base, { before: { stalled: true }, after: { stalled: true } }))).toBeNull();
+  });
+});
+
+/** 3 秒ごとの読み直し 1 回：時刻（秒）・読んだ view・AI の応答を待っているか */
+interface Poll {
+  readonly at: number;
+  readonly view: View;
+  readonly after?: { readonly stalled: boolean } | null;
+}
+
+/** from 秒から to 秒まで、3 秒ごとに同じ view を読み直す */
+const every = (from: number, to: number, view: View, after: Poll['after'] = null): Poll[] =>
+  Array.from({ length: Math.floor((to - from) / 3) + 1 }, (_, i) => ({ at: from + i * 3, view, after }));
+
+/** 読み直しを順に linkOf に通し、接続が切れたと知らせた時刻（秒）を返す */
+function lostAt(polls: readonly Poll[]): number[] {
+  let link = NO_LINK;
+  let prev: View | null = null;
+  let before: Poll['after'] = null;
+  const told: number[] = [];
+  for (const p of polls) {
+    const after = p.after ?? null;
+    const r = linkOf(link, change(prev, p.view, { before, after }), p.at * 1000);
+    link = r.link;
+    if (r.notice) told.push(p.at);
+    prev = p.view;
+    before = after;
+  }
+  return told;
+}
+
+describe('接続が切れたか（linkOf）', () => {
+  const off = sampleView('live');
+  const waiting: View = { ...off, ai: { live: true } };
+  const LOST = LOST_MS / 1000;
+
+  it('つながっていた AI が「未接続」のまま続いたら、最後につながっていたときから LOST_MS で 1 回。押したら いま', () => {
+    expect(lostAt([...every(0, 30, waiting), ...every(33, 300, off)])).toEqual([30 + LOST]);
+    const r = linkOf({ seen: true, last: 0, told: false }, change(off, off), LOST_MS);
+    expect(r.notice).toEqual({ title: '経費精算システムの刷新', body: LOST_BODY, issue: null, stopped: true });
+  });
+
+  it('短い未接続（pull --wait を出し直す間）・ふつうの往復（受け取って考え、op を続けて書き、また待つ）では知らせない', () => {
+    expect(
+      lostAt([...every(0, 30, waiting), ...every(33, 33 + LOST - 6, off), ...every(33 + LOST, 300, waiting)]),
+    ).toEqual([]);
+    // 受け取る → 考え中 90 秒 → 40 秒ごとに op を 3 回（その間は未接続に見える）→ 50 秒後にまた待つ
+    const a1 = round(off, 'ai', '1 つめ');
+    const a2 = round(a1, 'ai', '2 つめ');
+    const a3 = round(a2, 'ai', '3 つめ');
+    const polls = [
+      ...every(0, 30, waiting),
+      ...every(33, 123, off, { stalled: false }),
+      ...every(126, 165, a1),
+      ...every(166, 205, a2),
+      ...every(206, 255, a3),
+      ...every(258, 400, { ...a3, ai: { live: true } }),
+    ];
+    expect(lostAt(polls)).toEqual([]);
+  });
+
+  it('開いたときから未接続なら知らせない（AI が op を書いても）', () => {
+    expect(lostAt([...every(0, 300, off), ...every(303, 600, round(off, 'ai', '書きました'))])).toEqual([]);
+  });
+
+  it('「応答なし」を知らせたあとは、同じ切れ目で接続が切れたと重ねない', () => {
+    const answered = round(off, 'ai', '遅れて書きました');
+    const polls = [
+      ...every(0, 30, waiting),
+      ...every(33, 150, off, { stalled: false }),
+      ...every(153, 300, off, { stalled: true }),
+      ...every(303, 600, answered),
+    ];
+    expect(lostAt(polls)).toEqual([]);
+  });
+
+  it('つながり直して、また切れたら、もう 1 回', () => {
+    const polls = [
+      ...every(0, 30, waiting),
+      ...every(33, 300, off),
+      ...every(303, 330, waiting),
+      ...every(333, 600, off),
+    ];
+    expect(lostAt(polls)).toEqual([30 + LOST, 330 + LOST]);
   });
 });
 
@@ -277,10 +367,29 @@ describe('知らせ方（createNotifier）', () => {
     expect(FakeNotification.shown[0]?.options).not.toHaveProperty('icon');
   });
 
+  it('接続が切れたら、通知と下がる 2 音（答えたときと聞き分ける）。押したら いま', async () => {
+    const waiting: View = { ...base, ai: { live: true } };
+    notifier.heard(change(base, waiting));
+    for (let t = 0; t <= LOST_MS; t += 3000) {
+      vi.advanceTimersByTime(3000);
+      notifier.heard(change(base, base));
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeNotification.shown.map((n) => n.options.body)).toEqual([LOST_BODY]);
+    const [first, second] = FakeAudioContext.tones;
+    expect(first && second && second.freq < first.freq).toBe(true);
+    FakeNotification.shown[0]?.onclick?.();
+    expect(opened).toEqual([null]);
+  });
+
   it('設定がオフなら、何も出さない・鳴らさない', () => {
     settings = { sound: false, popup: false };
     notifier.heard(change(base, aiSays(base, '届きました')));
     vi.advanceTimersByTime(GATHER_MS * 4);
+    // 接続が切れても
+    notifier.heard(change(base, { ...base, ai: { live: true } }));
+    vi.advanceTimersByTime(LOST_MS * 2);
+    notifier.heard(change(base, base));
     expect(FakeNotification.shown).toHaveLength(0);
     expect(FakeAudioContext.tones).toHaveLength(0);
     expect(document.title).toBe('経費精算システムの刷新');
