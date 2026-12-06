@@ -553,12 +553,13 @@
   .ai-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-4) 0; }
   .ai-log { display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: var(--s-3) var(--s-4); list-style: none; }
   .ai-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
-  .ai-msg { display: grid; gap: 2px; max-width: 92%; padding: var(--s-2) var(--s-3); border-radius: var(--r-m); font-size: var(--fs-note); line-height: 1.7; }
+  .ai-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: 92%; padding: var(--s-2) var(--s-3); border-radius: var(--r-m); font-size: var(--fs-note); line-height: 1.7; }
   .ai-msg[data-side="me"] { justify-self: end; background: var(--accent-soft); border-bottom-right-radius: var(--r-s); }
   .ai-msg[data-side="me"][data-memo] { align-self: flex-end; background: none; border: 1px dashed var(--line-strong); }
   .ai-msg[data-side="ai"] { justify-self: start; border: 1px solid var(--line); background: var(--surface); border-bottom-left-radius: var(--r-s); }
   .ai-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-width: 0; font-size: var(--fs-cap); color: var(--ink-2); }
-  .ai-who .tag { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 札は flex の入れ物なので「…」が出ない。block にして長い題を「…」で切る */
+  .ai-who .tag { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
   .ai-wait, .ai-empty { padding: 0 var(--s-1); }
   .ai-form { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--line); }
@@ -581,7 +582,8 @@
   .ai-chip:hover:not(:disabled) { border-color: var(--ink-3); color: var(--ink); }
   .ai-chip:disabled { opacity: 0.45; }
   .ai-chip[data-now] { color: var(--accent); border-color: var(--accent); }
-  .ai-chips { display: flex; align-items: center; gap: var(--s-1); overflow-x: auto; scrollbar-width: none; }
+  /* 定型の頼みは数が少ないので、隠れた続きを作らず折り返す */
+  .ai-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
   .ai-chips .ai-asked { flex: none; font-size: var(--fs-cap); white-space: nowrap; }
   .ai-suggest { display: grid; justify-items: start; gap: var(--s-2); margin-top: var(--s-3); }
   .ai-suggest .ai-chip { min-height: 40px; padding: 0 var(--s-3); font-size: var(--fs-note); white-space: normal; }
