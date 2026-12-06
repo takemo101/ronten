@@ -159,6 +159,22 @@ class FakeAudioContext {
   }
 }
 
+/** 画像の偽物：src を入れたら読めた（loads が false なら読めなかった）ことにする。作った数を記録する */
+class FakeImage {
+  static loads = true;
+  static made = 0;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() {
+    FakeImage.made += 1;
+  }
+  set src(_: string) {
+    queueMicrotask(() => (FakeImage.loads ? this.onload?.() : this.onerror?.()));
+  }
+}
+
+const ICON_PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
 describe('知らせ方（createNotifier）', () => {
   const base = sampleView('live');
   let settings: NotifySettings;
@@ -172,8 +188,16 @@ describe('知らせ方（createNotifier）', () => {
     FakeNotification.shown.length = 0;
     FakeNotification.permission = 'granted';
     FakeAudioContext.tones.length = 0;
+    FakeImage.loads = true;
+    FakeImage.made = 0;
     vi.stubGlobal('Notification', FakeNotification);
     vi.stubGlobal('AudioContext', FakeAudioContext);
+    vi.stubGlobal('Image', FakeImage);
+    // jsdom の canvas は描けないので偽物に：描いて PNG にする
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(ICON_PNG);
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       get: () => (visible ? 'visible' : 'hidden'),
@@ -197,7 +221,7 @@ describe('知らせ方（createNotifier）', () => {
     vi.useRealTimers();
   });
 
-  it('見ていない間に AI が続けて書いたら、静かになってから通知と音を 1 回。題に未読の印、見に来たら消す', () => {
+  it('見ていない間に AI が続けて書いたら、静かになってから通知と音を 1 回。題に未読の印、見に来たら消す', async () => {
     const first = aiSays(base, '質問の案を出しました', 'I-002');
     const second = aiSays(first, '結論の案も出しました', 'I-001');
     notifier.heard(change(base, first));
@@ -205,7 +229,7 @@ describe('知らせ方（createNotifier）', () => {
     notifier.heard(change(first, second));
     vi.advanceTimersByTime(GATHER_MS - 1000);
     expect(FakeNotification.shown).toHaveLength(0);
-    vi.advanceTimersByTime(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     expect(FakeNotification.shown).toHaveLength(1);
     const [shown] = FakeNotification.shown;
@@ -215,6 +239,7 @@ describe('知らせ方（createNotifier）', () => {
       tag: 'ronten:経費精算システムの刷新',
       renotify: true,
       silent: true,
+      icon: ICON_PNG,
     });
     expect(FakeAudioContext.tones.map((t) => t.freq)).toHaveLength(2);
     expect(document.title).toBe('(1) 経費精算システムの刷新');
@@ -229,6 +254,27 @@ describe('知らせ方（createNotifier）', () => {
     focused = true;
     window.dispatchEvent(new Event('focus'));
     expect(document.title).toBe('経費精算システムの刷新');
+  });
+
+  it('通知のアイコン（PNG）は初めて出すときに 1 度だけ作り、試しの通知にも付ける', async () => {
+    await notifier.test('経費精算システムの刷新');
+    notifier.heard(change(base, aiSays(base, '届きました')));
+    await vi.advanceTimersByTimeAsync(GATHER_MS);
+
+    expect(FakeNotification.shown.map((n) => [n.options.body, n.options.icon])).toEqual([
+      ['AI：試しの知らせです', ICON_PNG],
+      ['AI：届きました', ICON_PNG],
+    ]);
+    expect(FakeImage.made).toBe(1);
+  });
+
+  it('アイコンを作れなければ、アイコンなしで通知する', async () => {
+    FakeImage.loads = false;
+    await notifier.test('経費精算システムの刷新');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(FakeNotification.shown).toHaveLength(1);
+    expect(FakeNotification.shown[0]?.options).not.toHaveProperty('icon');
   });
 
   it('設定がオフなら、何も出さない・鳴らさない', () => {

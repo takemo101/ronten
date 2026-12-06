@@ -1,4 +1,4 @@
-# ronten
+# <img src="docs/images/icon.svg" width="40" height="40" alt="" align="absmiddle"> ronten
 
 資料（会議録・要件・QA 表・設計書・Markdown・Excel・Word・PowerPoint・PDF・draw.io など）と相手との質疑から、AI が**論点**と**確認事項**を根拠つきで洗い出し、相手の返事を受けて**深掘り**し、**結論**の案まで出すスキル（`/ronten`）です。人が確定した結論はタグと関連でつながり、AI がすぐ引ける**ナレッジ**になります。
 

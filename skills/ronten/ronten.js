@@ -29,7 +29,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // src/cli/main.ts
 var import_node_child_process3 = __toESM(require("node:child_process"), 1);
-var import_node_fs11 = __toESM(require("node:fs"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 var import_promises3 = require("node:timers/promises");
 
@@ -66,7 +66,8 @@ function renderPage(template, title, boot) {
 }
 
 // src/server/serve.ts
-var import_node_crypto3 = __toESM(require("node:crypto"), 1);
+var import_node_crypto4 = __toESM(require("node:crypto"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
 
 // node_modules/.pnpm/@hono+node-server@2.1.11_hono@4.13.23/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -31409,6 +31410,17 @@ function createApp(opts) {
   return app;
 }
 
+// src/server/port.ts
+var import_node_crypto3 = __toESM(require("node:crypto"), 1);
+var PORT_MIN = 2e4;
+var PORT_MAX = 32767;
+var SPAN = PORT_MAX - PORT_MIN + 1;
+var PORT_TRIES = 8;
+function portCandidates(realRoot, tries = PORT_TRIES) {
+  const start = import_node_crypto3.default.createHash("sha256").update(realRoot).digest().readUInt32BE(0) % SPAN;
+  return Array.from({ length: tries }, (_, i2) => PORT_MIN + (start + i2) % SPAN);
+}
+
 // src/server/serve.ts
 var systemClock = { now: () => (/* @__PURE__ */ new Date()).toISOString() };
 async function listen(server, port) {
@@ -31421,15 +31433,23 @@ async function listen(server, port) {
   });
   return listening.promise;
 }
+async function listenFirstFree(server, ports) {
+  for (const port of ports) {
+    const ok2 = await listen(server, port).then(
+      () => true,
+      (e) => {
+        if (errnoOf(e) !== "EADDRINUSE") throw e;
+        return false;
+      }
+    );
+    if (ok2) return;
+  }
+  await listen(server, 0);
+}
 async function startServer(opts) {
-  const token = import_node_crypto3.default.randomBytes(24).toString("hex");
+  const token = import_node_crypto4.default.randomBytes(24).toString("hex");
   const server = import_node_http3.default.createServer();
-  if (opts.port === void 0) await listen(server, 0);
-  else
-    await listen(server, opts.port).catch((e) => {
-      if (errnoOf(e) !== "EADDRINUSE") throw e;
-      return listen(server, 0);
-    });
+  await listenFirstFree(server, opts.ports ?? []);
   const { port } = server.address();
   const app = createApp({ root: opts.root, token, port, publicDir: opts.publicDir, clock: opts.clock ?? systemClock });
   const listener = getRequestListener((req) => app.fetch(req));
@@ -31456,7 +31476,11 @@ async function startServer(opts) {
   };
 }
 async function runServer(opts) {
-  const running = await startServer({ ...opts, port: opts.port ?? readLastPort(opts.root) });
+  const last = readLastPort(opts.root);
+  const ports = opts.ports ?? [
+    .../* @__PURE__ */ new Set([...last === void 0 ? [] : [last], ...portCandidates(import_node_fs10.default.realpathSync(opts.root))])
+  ];
+  const running = await startServer({ ...opts, ports });
   writeLastPort(opts.root, running.port);
   writeServerInfo(opts.root, {
     pid: process.pid,
@@ -31536,7 +31560,7 @@ function positiveInt(name, v2) {
 }
 
 // src/cli/commands.ts
-var import_node_fs10 = __toESM(require("node:fs"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var import_node_path7 = __toESM(require("node:path"), 1);
 
 // src/server/serverctl.ts
@@ -31990,8 +32014,8 @@ function build(root, args, ctx) {
   const { config: config2 } = data.value;
   const html = renderPage(loadTemplate(ctx.publicDir), config2.name || "ronten", { mode: "static", view: view.value });
   const file2 = args.flags.out ? import_node_path7.default.resolve(ctx.cwd, args.flags.out) : boardFile(root);
-  import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs10.default.writeFileSync(file2, html);
+  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
+  import_node_fs11.default.writeFileSync(file2, html);
   return { ok: true, file: file2 };
 }
 async function open2(root, args, ctx) {
@@ -32024,8 +32048,8 @@ function facts(root, args, ctx) {
   const r = buildFactsExport(data.value.state, data.value.config, format, args.flags.all);
   if (!args.flags.out) return { ok: true, format, ...r };
   const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
-  import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs10.default.writeFileSync(file2, r.text);
+  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
+  import_node_fs11.default.writeFileSync(file2, r.text);
   return { ok: true, format, count: r.count, file: file2 };
 }
 function report(root, args, ctx) {
@@ -32034,8 +32058,8 @@ function report(root, args, ctx) {
   const text2 = buildReport(data.value.state, data.value.config, { now: ctx.clock.now(), audience: "ai" });
   if (!args.flags.out) return { ok: true, text: text2 };
   const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
-  import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs10.default.writeFileSync(file2, text2);
+  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
+  import_node_fs11.default.writeFileSync(file2, text2);
   return { ok: true, file: file2 };
 }
 
@@ -32100,7 +32124,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.26" : "0.0.0-dev";
+var VERSION = true ? "0.1.27" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
@@ -32191,7 +32215,7 @@ async function main() {
     clock: systemClock,
     publicDir,
     // サーバーは、このファイル（ronten.js）を `serve` で別のプロセスとして起こす
-    launcher: { command: process.execPath, args: [import_node_fs11.default.realpathSync(process.argv[1] ?? __filename)] },
+    launcher: { command: process.execPath, args: [import_node_fs12.default.realpathSync(process.argv[1] ?? __filename)] },
     openUrl,
     serve: async (root) => {
       await runServer({ root, publicDir });
