@@ -81,12 +81,44 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
     ...(all || !issue ? [] : issue.memos.map((m): Entry => ({ kind: 'memo', at: m.at, id: m.id, text: m.text }))),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
-  // 新しい頼み・答えが来たとき・シートを開いたときは、いちばん下（新しいもの）を見せる
+  // 新しい頼み・シートを開いたときは、いちばん下（新しいもの）を見せる
   // biome-ignore lint/correctness/useExhaustiveDependencies: 数が変わったとき・開いたときだけ動かす
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
+    near.current = true;
+    setFresh(false);
   }, [entries.length, ai.open]);
+  // AI の答えが来たとき（頼みの数は変わらない）：下の方を見ていたら、その答えの頭へ動かす（長い答えも頭から読める）。
+  // 上の古いやり取りを読んでいる間は動かさず、「新しい答え」を出す（押すとその答えへ）
+  const answered = entries.filter((e) => e.kind === 'request' && e.r.answer).length;
+  const near = useRef(true);
+  const seenAnswers = useRef(answered);
+  const [fresh, setFresh] = useState(false);
+  const toLatestAnswer = () => {
+    const el = list.current;
+    const answers = el?.querySelectorAll<HTMLElement>('.ai-msg[data-side="ai"]');
+    const last = answers?.[answers.length - 1];
+    if (!el || !last) return;
+    el.scrollTop += last.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+    setFresh(false);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 答えの数が増えたときだけ動かす
+  useEffect(() => {
+    if (answered <= seenAnswers.current) {
+      seenAnswers.current = answered;
+      return;
+    }
+    seenAnswers.current = answered;
+    if (near.current) toLatestAnswer();
+    else setFresh(true);
+  }, [answered]);
+  const onLogScroll = () => {
+    const el = list.current;
+    if (!el) return;
+    near.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (near.current) setFresh(false);
+  };
 
   const setText = (next: string) => {
     setTextState(next);
@@ -181,7 +213,7 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
           </p>
         ) : null}
       </div>
-      <ol ref={list} className="ai-log" aria-label="頼みと答え">
+      <ol ref={list} className="ai-log" aria-label="頼みと答え" onScroll={onLogScroll}>
         {entries.length === 0 ? (
           <li className="small muted ai-empty">
             {all ? '案件の全体について、AI に頼めます。' : 'この論点について、AI に頼めます。'}
@@ -241,6 +273,13 @@ export function AiPanel({ view, issue }: { readonly view: View; readonly issue: 
             </li>
           ),
         )}
+        {fresh ? (
+          <li className="ai-fresh">
+            <button type="button" className="btn second compact" onClick={toLatestAnswer}>
+              新しい答え ↓
+            </button>
+          </li>
+        ) : null}
       </ol>
       {live ? (
         <form
