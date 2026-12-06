@@ -1,6 +1,6 @@
-// 決まり（D-0001）の部品：決まりの 1 行（`FactLine`：文と、その下に小さく 区分・合意・外部の番号・ID。ルーム・決まったこと・候補で同じ形）・
-// 候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・決まりを書く（文・出どころ・区分・合意・合意した日）・
-// 直す（文・区分・合意）・却下／無効にする（理由）・別の論点へ移す（質問と同じ部品）・短い箇条（結論のカード・質問のスレッド）。
+// 決まり（D-0001）の部品：決まりの 1 行（`FactLine`：文と、その下に小さく 区分・合意・外部の番号。ID は画面に出さず title に。
+// ルーム・決まったこと・候補で同じ形）・候補のまとまり（ルーム・いま・決まったことの候補で同じ部品）・決まりを書く（文・出どころ・区分・
+// 合意・合意した日）・直す（文・区分・合意）・却下／決まりを取り消す（理由）・別の論点へ移す（質問と同じ部品）・短い箇条（結論のカード・質問のスレッド）。
 // 候補のまとまりは質問の案を選ぶまとまりと同じ形：チェック（既定はすべて）・「…」に直す・却下・別の論点へ移す・主ボタン 1 つ
 // 「選んだ n 件を決まりにする」（承認のあと 5 秒「元に戻す」）。
 import { MoreHorizontal } from 'lucide-react';
@@ -8,12 +8,12 @@ import { type ReactNode, useState } from 'react';
 import type { FactId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
 import type { View, ViewFact } from '../../shared/model';
-import { useRontenStore } from '../context';
+import { useRonten, useRontenStore } from '../context';
 import { INTERNAL_ONLY } from '../knowledge';
 import { outsideParties } from '../parties';
 import { Menu, MoveForm, useRun, WriteField, WriteForm } from './parts';
 
-/** 決まりの添え書き（文の下の小さい 1 行）：区分・合意（社内だけ）・外部の番号・ID（行の終わり） */
+/** 決まりの添え書き（文の下の小さい 1 行）：区分・合意（社内だけ）・外部の番号（REQ-0001 など。人が使う番号なので出す） */
 export function FactMeta({ fact }: { readonly fact: ViewFact }) {
   return (
     <span className="fact-meta">
@@ -21,7 +21,6 @@ export function FactMeta({ fact }: { readonly fact: ViewFact }) {
         {fact.kind}・{fact.agreedWith === null ? INTERNAL_ONLY : `${fact.agreedWith}と合意`}
       </span>
       {fact.ext ? <span className="id">{fact.ext}</span> : null}
-      <span className="id">{fact.id}</span>
     </span>
   );
 }
@@ -30,13 +29,15 @@ export function FactMeta({ fact }: { readonly fact: ViewFact }) {
 export function ReviewMark({ fact }: { readonly fact: ViewFact }) {
   const store = useRontenStore();
   const issue = fact.reviewIn;
+  const title = useRonten((s) => s.view?.issues.find((i) => i.id === issue)?.title ?? null);
   if (issue === null) return null;
+  const where = title ? `「${clip(title, 20)}」` : 'その論点';
   return (
     <button
       type="button"
       className="flag review-mark"
-      title={`${issue} で見直し中（ルームへ）`}
-      aria-label={`${fact.id} は見直し中（${issue} のルームへ）`}
+      title={`${where}で見直し中（ルームへ）`}
+      aria-label={`見直し中（${where}のルームへ）`}
       onClick={() => store.getState().openIssue(issue)}
     >
       見直し中
@@ -45,12 +46,12 @@ export function ReviewMark({ fact }: { readonly fact: ViewFact }) {
 }
 
 /**
- * 決まりの 1 行：文、その下に添え書き（区分・合意・外部の番号・ID）。`children` は添え書きの下に足すもの（置き換える決まり など）。
- * 決まりを 1 行で出す所は、どこもこの部品
+ * 決まりの 1 行：文、その下に添え書き（区分・合意・外部の番号）。ID は title（ホバー）にだけ。
+ * `children` は添え書きの下に足すもの（置き換える決まり など）。決まりを 1 行で出す所は、どこもこの部品
  */
 export function FactLine({ fact, children }: { readonly fact: ViewFact; readonly children?: ReactNode }) {
   return (
-    <span className="fact-body">
+    <span className="fact-body" title={fact.id}>
       <span className="pre fact-text">{fact.text}</span>
       <FactMeta fact={fact} />
       {children}
@@ -58,7 +59,7 @@ export function FactLine({ fact, children }: { readonly fact: ViewFact; readonly
   );
 }
 
-/** 置き換える候補の添え書き：「D-0003「…」を置き換える」 */
+/** 置き換える候補の添え書き：「「…」を置き換える」（置き換える決まりの文。ID は title に） */
 function SupersedesNote({ fact, view }: { readonly fact: ViewFact; readonly view: View }) {
   if (fact.supersedes.length === 0) return null;
   return (
@@ -66,9 +67,8 @@ function SupersedesNote({ fact, view }: { readonly fact: ViewFact; readonly view
       {fact.supersedes.map((id) => {
         const old = view.facts.find((f) => f.id === id);
         return (
-          <span key={id}>
-            <span className="id">{id}</span>
-            {old ? `「${clip(old.text, 30)}」` : ''}を置き換える
+          <span key={id} title={id}>
+            {old ? `「${clip(old.text, 30)}」` : id}を置き換える
           </span>
         );
       })}
@@ -248,7 +248,7 @@ export function FactWrite({
   );
 }
 
-/** 候補を却下する（`reject_fact`）・有効な決まりを無効にする（`retire_fact`：間違っていた）。理由は任意 */
+/** 候補を却下する（`reject_fact`）・有効な決まりを取り消す（`retire_fact`：間違っていた）。理由は任意 */
 export function FactReasonForm({
   fact,
   op,
@@ -260,10 +260,10 @@ export function FactReasonForm({
 }) {
   const { busy, run } = useRun();
   const [reason, setReason] = useState('');
-  const submit = op === 'reject_fact' ? '却下する' : '無効にする';
+  const submit = op === 'reject_fact' ? '却下する' : '決まりを取り消す';
   return (
     <WriteForm
-      name={`${fact} を${submit}`}
+      name={submit}
       submit={submit}
       ready
       busy={busy}
@@ -274,7 +274,7 @@ export function FactReasonForm({
       onCancel={onDone}
     >
       <WriteField
-        label={`${op === 'reject_fact' ? '却下の理由' : '無効にする理由'}（任意。AI が読みます）`}
+        label={`${op === 'reject_fact' ? '却下の理由' : '取り消す理由'}（任意。AI が読みます）`}
         value={reason}
         onChange={setReason}
       />

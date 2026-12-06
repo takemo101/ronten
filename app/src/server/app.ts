@@ -115,7 +115,9 @@ export function createApp(opts: AppOptions): Hono {
   app.get('/api/report', (c) => {
     const data = readProject(root);
     if (!data.ok) return failure(c, data.errors);
-    return c.json({ ok: true, text: buildReport(data.value.state, data.value.config, { now: clock.now() }) });
+    // 画面のコピー・保存は、そのまま人に送る版（AI 向けの注意・本人あての文・内部の ID を除く）
+    const text = buildReport(data.value.state, data.value.config, { now: clock.now(), audience: 'people' });
+    return c.json({ ok: true, text });
   });
 
   app.post('/api/op', async (c) => {

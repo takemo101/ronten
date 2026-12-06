@@ -4,14 +4,14 @@
 
 import { questionLine } from '../shared/export';
 import type { ItemId } from '../shared/ids';
-import type { LetterState, ViewFact, ViewIssue, ViewItem } from '../shared/model';
+import type { ItemStatus, LetterState, ViewFact, ViewIssue, ViewItem } from '../shared/model';
 import { isPending, wasSent } from '../shared/sending';
 import { groupTimeline, type LetterMessage, type QuestionMessage } from './timeline';
 
 /**
- * 質問のスレッドの状態：案（あなたが確かめる）・AI が書いている・未送・返事待ち・答えあり・やめた・社内で決める。
- * 相手に出す文（L-…）に入れた質問は、文の状態に従う：AI が文を書く・文を確かめる・未送（文で送る）。札は質問の札と同じ語
- * （文を書く・確かめるの間は「案」）。文に入れた質問は文のカードの中に出し、主ボタンは文のカードに 1 つ
+ * 質問のスレッドの状態（並び・主ボタンを決める内側の区別）：案（あなたが確かめる）・AI が書いている・送る前・返事待ち・答えあり・
+ * 聞かない・社内で決める。相手に出す文（L-…）に入れた質問は、文の状態に従う：AI が文を書く・文を確かめる・送る前（文で送る）。
+ * 文に入れた質問は文のカードの中に出し、主ボタンは文のカードに 1 つ。画面の札は 3 つだけ（`QUESTION_LABELS`）
  */
 export type ThreadStatus =
   | 'draft'
@@ -25,19 +25,49 @@ export type ThreadStatus =
   | 'dropped'
   | 'internal';
 
-/** 質問の状態の札（画面のどこでも、この語で言う） */
-export const THREAD_LABELS: Readonly<Record<ThreadStatus, string>> = {
-  draft: '案',
-  writing: '案',
-  unsent: '未送',
-  letterWriting: '案',
-  letterCheck: '案',
-  letterUnsent: '未送',
+/** 画面に出す質問の状態（3 つ）。案・送る前・社内で決める・AI が書いている は「まだ」、答えあり・聞かない は「済み」 */
+export type QuestionState = 'todo' | 'waiting' | 'done';
+
+/** 質問の状態の札（画面のどこでも、この語で言う。絞り込みの札も同じ） */
+export const QUESTION_LABELS: Readonly<Record<QuestionState, string>> = {
+  todo: 'まだ',
   waiting: '返事待ち',
-  answered: '答えあり',
-  dropped: 'やめた',
-  internal: '社内で決める',
+  done: '済み',
 };
+
+const STATE_OF: Readonly<Record<ThreadStatus, QuestionState>> = {
+  draft: 'todo',
+  writing: 'todo',
+  unsent: 'todo',
+  letterWriting: 'todo',
+  letterCheck: 'todo',
+  letterUnsent: 'todo',
+  internal: 'todo',
+  waiting: 'waiting',
+  answered: 'done',
+  dropped: 'done',
+};
+
+/** スレッドの状態の札の語（まだ・返事待ち・済み） */
+export const threadLabel = (status: ThreadStatus): string => QUESTION_LABELS[STATE_OF[status]];
+
+/**
+ * 確認事項の状態（status）の画面の言い方：済み（答えあり・決着）は 1 つ。聞かない（dropped）は「直す」の選ぶ欄で、
+ * 操作の語のまま分ける（カードの札は「済み」で、「聞かないことにしました」を添える）
+ */
+export const ITEM_LABELS: Readonly<Record<ItemStatus, string>> = {
+  open: 'まだ',
+  asking: '返事待ち',
+  answered: '済み',
+  resolved: '済み',
+  dropped: '聞かない',
+};
+
+/** 「直す」の状態の選ぶ欄に出す値（済みは 1 つ：人が選ぶ「済み」は決着 resolved。答えあり answered は、その欄では済みを指す） */
+export const ITEM_CHOICES: readonly ItemStatus[] = ['open', 'asking', 'resolved', 'dropped'];
+
+/** 選ぶ欄の今の値（答えありは「済み」＝ resolved の行に合わせる） */
+export const itemChoice = (status: ItemStatus): ItemStatus => (status === 'answered' ? 'resolved' : status);
 
 /** 質問 1 つ＝スレッド 1 つ：確認事項と、そのやり取りの質問（案・送った質問。文に入れた質問は無い） */
 export interface Thread {
@@ -101,41 +131,16 @@ export const questionCopyText = (t: Thread): string => questionLine(t.text, t.it
 /** 別案を頼んだ案（AI が書き直すのを待つ。AI が書いているものと同じ順に置き、主ボタンにしない） */
 export const redrafting = (t: Thread): boolean => t.status === 'draft' && t.item.draft?.state === 'rejected';
 
-/** 一覧の絞り込み：すべてと、カードの札と同じ語（値は札の状態の名前） */
-export type ThreadFilter = 'all' | 'draft' | 'unsent' | 'internal' | 'waiting' | 'answered' | 'dropped';
+/** 一覧の絞り込み：すべてと、カードの札と同じ 3 つの語 */
+export type ThreadFilter = 'all' | QuestionState;
 
-/** 絞り込みの並び（すべての後ろ。札の語は `THREAD_LABELS`）。主な札（`THREAD_MAIN`）はいつも出して 0 件は薄く、まれな札はあるときだけ */
-export const THREAD_FILTERS: readonly Exclude<ThreadFilter, 'all'>[] = [
-  'draft',
-  'unsent',
-  'internal',
-  'waiting',
-  'answered',
-  'dropped',
-];
-
-/** 主な札（0 件でも出す）。未送・社内で決める・やめたは、まれな札 */
-export const THREAD_MAIN: ReadonlySet<ThreadFilter> = new Set(['all', 'draft', 'waiting', 'answered']);
+/** 絞り込みの並び（すべての後ろ。札の語は `QUESTION_LABELS`）。いつも同じ並びで出し、0 件は薄く */
+export const THREAD_FILTERS: readonly QuestionState[] = ['todo', 'waiting', 'done'];
 
 /** 絞り込みの札を出すカードの数（これを超えたら。少ないうちは札を並べず、全部を見せる） */
 export const THREAD_FILTER_AFTER = 5;
 
-/** 状態がどの絞り込みに入るか（カードの札と同じ語のもの） */
-const FILTER_OF: Readonly<Record<ThreadStatus, Exclude<ThreadFilter, 'all'>>> = {
-  draft: 'draft',
-  writing: 'draft',
-  letterWriting: 'draft',
-  letterCheck: 'draft',
-  unsent: 'unsent',
-  letterUnsent: 'unsent',
-  internal: 'internal',
-  waiting: 'waiting',
-  answered: 'answered',
-  dropped: 'dropped',
-};
-
-export const inFilter = (t: Thread, filter: ThreadFilter): boolean =>
-  filter === 'all' || FILTER_OF[t.status] === filter;
+export const inFilter = (t: Thread, filter: ThreadFilter): boolean => filter === 'all' || STATE_OF[t.status] === filter;
 
 /**
  * 主ボタンの種類（shared の progressOf の「次」と同じ順に並べる）：案（OK）→ 確かめる文 → 送る文 → 送る質問 →
@@ -241,7 +246,7 @@ export interface ThreadLayout {
   readonly counts: Readonly<Record<ThreadFilter, number>>;
   /** 絞り込みに合う行が無い（開いているカードは、合わなくても出す） */
   readonly empty: boolean;
-  /** 案のまとまり（一覧の先頭。「すべて」「案」で絞ったときだけ） */
+  /** 案のまとまり（一覧の先頭。「すべて」「まだ」で絞ったときだけ） */
   readonly bands: readonly DraftBand[];
   /** 案のまとまりに入る質問（カードに「この質問で OK」を出さず、文に入れるかのチェックを出す） */
   readonly grouped: ReadonlySet<string>;
@@ -291,12 +296,9 @@ export function layoutThreads(
   const count = (f: ThreadFilter) => rows.filter((r) => rowThreads(r).some((t) => inFilter(t, f))).length;
   const counts: Record<ThreadFilter, number> = {
     all: rows.length,
-    draft: count('draft'),
-    unsent: count('unsent'),
-    internal: count('internal'),
+    todo: count('todo'),
     waiting: count('waiting'),
-    answered: count('answered'),
-    dropped: count('dropped'),
+    done: count('done'),
   };
   const filtering = counts.all > THREAD_FILTER_AFTER;
   const filter = filtering && counts[at.filter] > 0 ? at.filter : 'all';
@@ -307,7 +309,7 @@ export function layoutThreads(
   );
   const grouped = new Set<string>(groups.flatMap((g) => g.items));
   // 案のまとまり（見出し・その案のカード・選ぶ操作）は一覧の先頭に、カードと隣り合わせで置く
-  const bands = (filter === 'all' || filter === 'draft' ? groups : []).map((g) => ({
+  const bands = (filter === 'all' || filter === 'todo' ? groups : []).map((g) => ({
     ...g,
     cards: g.items.flatMap((id) => list.flatMap((r) => (r.kind === 'thread' && r.t.item.id === id ? [r.t] : []))),
   }));

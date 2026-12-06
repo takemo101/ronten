@@ -21067,6 +21067,13 @@ var RULE_ID = idPattern("rule");
 var LETTER_ID = idPattern("letter");
 var REQUEST_ID = idPattern("request");
 var FACT_ID = idPattern("fact");
+var ID_IN_TEXT = new RegExp(
+  `\\b(${["issue", "item", "answer", "fact", "letter", "intake", "rule"].map(idSource).join("|")})\\b`,
+  "gu"
+);
+var ANSWER_REF = new RegExp(`\\banswer:(${idSource("answer")})\\b`, "gu");
+var INTAKE_REF = new RegExp(`\\bintake:(${idSource("intake")})\\b`, "gu");
+var ISSUE_IN_PARENS = new RegExp(`[\uFF08(](${idSource("issue")})[\uFF09)]`, "gu");
 var issueId = nth("issue");
 var itemId = nth("item");
 var answerId = nth("answer");
@@ -22076,6 +22083,8 @@ var FACT_STATE_LABELS = {
   withdrawn: "\u53D6\u308A\u4E0B\u3052",
   draft: "\u7D50\u8AD6\u306E\u6848\u306E\u884C"
 };
+var MESSAGE_CHANGE = "\u30E1\u30C3\u30BB\u30FC\u30B8\uFF1A";
+var isWide = (c) => c !== void 0 && !/[ -~]/u.test(c);
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
   return one.length > max2 ? `${one.slice(0, max2)}\u2026` : one;
@@ -25953,7 +25962,7 @@ var projectAiSteps = {
       issue: issue2.value?.id ?? null,
       item: item.value?.id ?? null
     });
-    return ok([`\u30E1\u30C3\u30BB\u30FC\u30B8\uFF1A${quotedPlain(op.text)}`]);
+    return ok([`${MESSAGE_CHANGE}${quotedPlain(op.text)}`]);
   }
 };
 var projectHumanSteps = {
@@ -27006,96 +27015,151 @@ function stamp(iso) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 var oneLine2 = (s) => s.replace(/\s+/gu, " ").trim();
-function evidenceLine2(state, e) {
+function idWords(state, id) {
+  const quote = (s) => s ? `\u300C${clip(s, 30)}\u300D` : null;
+  if (ISSUE_ID.test(id)) return quote(state.issues[id]?.title);
+  if (ITEM_ID.test(id)) return quote(state.items[id]?.text);
+  if (ANSWER_ID.test(id)) {
+    const item = state.items[state.answers[id]?.item ?? ""];
+    return item ? `\u300C${clip(item.text, 30)}\u300D\u3078\u306E\u8FD4\u4E8B` : null;
+  }
+  if (FACT_ID.test(id)) return quote(state.facts[id]?.text);
+  if (LETTER_ID.test(id)) {
+    const letter = state.letters[id];
+    return letter ? `${letter.party}\u3078\u306E\u6587` : null;
+  }
+  if (INTAKE_ID.test(id)) {
+    const label = state.intakes[id]?.label.trim();
+    return label ? `\u53D6\u308A\u8FBC\u307F\u300C${clip(label, 30)}\u300D` : "\u53D6\u308A\u8FBC\u3093\u3060\u6587";
+  }
+  if (RULE_ID.test(id)) return quote(state.rules[id]?.text);
+  return null;
+}
+var ID_WITH_TITLE = new RegExp(`( ?)${ID_IN_TEXT.source}(\u300C[^\u300D]*\u300D)?( ?)`, "gu");
+function say(ctx, text2) {
+  if (!ctx.people) return text2;
+  return text2.replace(ANSWER_REF, (_, id) => id).replace(INTAKE_REF, (_, id) => id).replace(ISSUE_IN_PARENS, (whole, id, at2, all) => {
+    const title = ctx.state.issues[id]?.title;
+    return title && all.slice(0, at2).endsWith(title) ? "" : whole;
+  }).replace(
+    ID_WITH_TITLE,
+    (whole, pre, id, written, post, at2, all) => {
+      const words = written ?? idWords(ctx.state, id);
+      if (words === null) return whole;
+      const before = isWide(all[at2 - 1]) ? "" : pre;
+      const after = isWide(all[at2 + whole.length]) ? "" : post;
+      return `${before}${words}${after}`;
+    }
+  );
+}
+var idHead = (ctx, id) => ctx.people ? "" : `${id} `;
+function storyForPeople(text2) {
+  return text2.split("\n").filter((line) => !/^\s*次[：:]/u.test(line)).map((line) => (line.match(/[^。]*(?:。|$)/gu) ?? []).filter((s) => !s.includes("\u3042\u306A\u305F")).join("")).join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+}
+function evidenceLine2(ctx, e) {
+  const { state } = ctx;
   if (withdrawnReplyOf(state, e.path)) return void 0;
   const quote = `\u300C${clip(e.quote, 60)}\u300D${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
   const virtual = parseVirtualPath(e.path);
   if (virtual?.kind === "answer") {
     const answer = state.answers[virtual.id];
     const who = answer?.from ?? (answer ? state.items[answer.item]?.party : null) ?? null;
-    return `- ${virtual.id}\uFF08${who ? `${who}\u306E\u56DE\u7B54` : "\u56DE\u7B54"}\uFF09\uFF1A${quote}`;
+    const whose = who ? `${who}\u306E\u56DE\u7B54` : "\u56DE\u7B54";
+    return ctx.people ? `- ${whose}\uFF1A${quote}` : `- ${virtual.id}\uFF08${whose}\uFF09\uFF1A${quote}`;
   }
   if (virtual?.kind === "intake") {
     const label = state.intakes[virtual.id]?.label;
+    if (ctx.people) return `- ${label ? `\u53D6\u308A\u8FBC\u307F\u300C${oneLine2(label)}\u300D` : "\u53D6\u308A\u8FBC\u3093\u3060\u6587"}\uFF1A${quote}`;
     return `- ${virtual.id}${label ? `\uFF08${oneLine2(label)}\uFF09` : ""}\uFF1A${quote}`;
   }
   const lines = e.lines ? ` L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : "";
   return `- \`${e.path}\`${lines}\uFF1A${quote}`;
 }
-function factLine(fact, withKind = false) {
+function factLine(ctx, fact, withKind = false) {
+  const issue2 = fact.issue ? ctx.people ? idWords(ctx.state, fact.issue) : fact.issue : null;
   const notes = [
     ...withKind ? [fact.kind] : [],
     `\u5408\u610F\uFF1A${agreedLabel(fact)}${fact.agreedAt ? ` ${fact.agreedAt}` : ""}`,
     ...fact.ext ? [fact.ext] : [],
-    ...fact.issue ? [fact.issue] : []
+    ...issue2 ? [issue2] : []
   ];
-  return `- ${fact.id} ${oneLine2(fact.text)}\uFF08${notes.join("\u30FB")}\uFF09`;
+  return `- ${idHead(ctx, fact.id)}${oneLine2(fact.text)}\uFF08${notes.join("\u30FB")}\uFF09`;
 }
 var block = (label, markdown, depth) => markdown.trim() ? [`**${label}**`, "", nestHeadings(markdown.trim(), depth), ""] : [];
 var bullets = (label, lines) => lines.length ? [`**${label}**`, "", ...lines, ""] : [];
-function waitingLines(state, issue2, internalParty) {
-  return liveItems(state).filter((i2) => i2.issue === issue2.id && isPending(i2.status) && !i2.hidden).sort(byId).map((i2) => {
-    const sent = i2.party === internalParty ? "\u793E\u5185\u3067\u6C7A\u3081\u308B" : i2.askedAt ? `\u9001\u3063\u305F ${i2.askedAt.slice(0, 10)}` : "\u672A\u9001";
-    return `- ${i2.id} ${oneLine2(i2.text)}\uFF08${i2.party ?? "\u78BA\u8A8D\u5148\u306A\u3057"}\u30FB${sent}\uFF09`;
+var issueHeading = (ctx, issue2) => `#### ${idHead(ctx, issue2.id)}${oneLine2(issue2.title)}`;
+function waitingLines(ctx, issue2) {
+  const internal = ctx.config.internalParty;
+  return liveItems(ctx.state).filter((i2) => i2.issue === issue2.id && isPending(i2.status) && !i2.hidden).sort(byId).map((i2) => {
+    const sent = i2.party === internal ? "\u793E\u5185\u3067\u6C7A\u3081\u308B" : i2.askedAt ? `\u9001\u3063\u305F ${i2.askedAt.slice(0, 10)}` : ctx.people ? "\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044" : "\u672A\u9001";
+    return `- ${idHead(ctx, i2.id)}${oneLine2(i2.text)}\uFF08${i2.party ?? "\u78BA\u8A8D\u5148\u306A\u3057"}\u30FB${sent}\uFF09`;
   });
 }
-function settledIssue(state, issue2, facts2, internalParty) {
+function settledIssue(ctx, issue2, facts2) {
   const c = issue2.conclusion;
   if (c === null) return [];
   const premises = c.premises.map((id) => {
-    const p = state.issues[id];
-    return `- ${id}${p ? ` ${oneLine2(p.title)}` : ""}`;
+    const p = ctx.state.issues[id];
+    return `- ${idHead(ctx, id)}${p ? oneLine2(p.title) : ""}`.trimEnd();
   });
-  const evidence = c.evidence.flatMap((e) => evidenceLine2(state, e) ?? []);
+  const evidence = c.evidence.flatMap((e) => evidenceLine2(ctx, e) ?? []);
   return [
-    `#### ${issue2.id} ${oneLine2(issue2.title)}`,
+    issueHeading(ctx, issue2),
     "",
-    nestHeadings(c.text.trim(), 4),
+    nestHeadings(say(ctx, c.text.trim()), 4),
     "",
-    ...block("\u7406\u7531", c.why, 4),
+    ...block("\u7406\u7531", say(ctx, c.why), 4),
     ...bullets("\u524D\u63D0", premises),
     ...bullets(
       "\u6B8B\u308B\u30EA\u30B9\u30AF",
-      c.risks.map((r) => `- ${oneLine2(r)}`)
+      c.risks.map((r) => `- ${oneLine2(say(ctx, r))}`)
     ),
-    ...bullets("\u78BA\u5B9A\u306E\u3042\u3068\u306B\u805E\u3044\u3066\u3044\u308B\u3053\u3068", waitingLines(state, issue2, internalParty)),
-    ...facts2.length ? [`**\u6C7A\u307E\u308A**\uFF1A${facts2.join("\u30FB")}`, ""] : [],
+    ...bullets("\u78BA\u5B9A\u306E\u3042\u3068\u306B\u805E\u3044\u3066\u3044\u308B\u3053\u3068", waitingLines(ctx, issue2)),
+    ...facts2.length && !ctx.people ? [`**\u6C7A\u307E\u308A**\uFF1A${facts2.join("\u30FB")}`, ""] : [],
     ...bullets("\u6839\u62E0", evidence)
   ];
 }
-function openIssue(state, issue2, progress, internalParty) {
-  const known = issue2.decided.filter((d) => withdrawnRepliesIn(state, d.evidence).length === 0).map((d) => `- ${oneLine2(d.text)}`);
+function nowLine(ctx, issue2, progress) {
+  if (issue2.status === "parked") return "\u4FDD\u7559\u4E2D";
+  if (!ctx.people) return `${PHASE_LABELS[progress.phase]}\u3002${TURN_LABELS[progress.turn]}\uFF1A${progress.next}`;
+  if (progress.phase === "proposed") return "\u7D50\u8AD6\u306E\u6848\u304C\u51FA\u3066\u3044\u308B\uFF08\u672A\u78BA\u5B9A\uFF09";
+  return progress.turn === "them" ? progress.next : "\u691C\u8A0E\u4E2D";
+}
+function openIssue(ctx, issue2, progress) {
+  const known = issue2.decided.filter((d) => withdrawnRepliesIn(ctx.state, d.evidence).length === 0).map((d) => `- ${oneLine2(say(ctx, d.text))}`);
   const draft = issue2.conclusion?.state === "proposed" ? issue2.conclusion : null;
   const rows = (draft?.facts ?? []).flatMap((id) => {
-    const fact = state.facts[id];
-    return fact?.status === "draft" ? [factLine(fact, true)] : [];
+    const fact = ctx.state.facts[id];
+    return fact?.status === "draft" ? [factLine(ctx, fact, true)] : [];
   });
-  const waiting = waitingLines(state, issue2, internalParty);
   return [
-    `#### ${issue2.id} ${oneLine2(issue2.title)}`,
+    issueHeading(ctx, issue2),
     "",
-    ...issue2.gist ? [`\u554F\u3044\uFF1A${oneLine2(issue2.gist)}`, ""] : [],
-    // 画面と同じ言葉（段階・だれの番・次の一手）。保留は「保留中」だけ
-    `\u4ECA\uFF1A${issue2.status === "parked" ? "\u4FDD\u7559\u4E2D" : `${PHASE_LABELS[progress.phase]}\u3002${TURN_LABELS[progress.turn]}\uFF1A${progress.next}`}`,
+    ...issue2.gist ? [`\u554F\u3044\uFF1A${oneLine2(say(ctx, issue2.gist))}`, ""] : [],
+    `\u4ECA\uFF1A${nowLine(ctx, issue2, progress)}`,
     "",
     ...bullets("\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", known),
-    ...draft ? block("\u6848\uFF08\u672A\u78BA\u5B9A\uFF09", draft.text, 4) : [],
+    ...draft ? block("\u6848\uFF08\u672A\u78BA\u5B9A\uFF09", say(ctx, draft.text), 4) : [],
     ...bullets("\u6848\u306E\u6C7A\u307E\u3063\u305F\u3053\u3068\uFF08\u78BA\u5B9A\u3059\u308B\u3068\u6709\u52B9\uFF09", rows),
-    ...bullets("\u5F85\u3063\u3066\u3044\u308B\u8CEA\u554F", waiting),
+    ...bullets("\u5F85\u3063\u3066\u3044\u308B\u8CEA\u554F", waitingLines(ctx, issue2)),
     ...bullets(
       "\u6B8B\u308B\u30EA\u30B9\u30AF",
-      (draft?.risks ?? []).map((r) => `- ${oneLine2(r)}`)
+      (draft?.risks ?? []).map((r) => `- ${oneLine2(say(ctx, r))}`)
     )
   ];
 }
-function reviewFactLine(state, fact, at2) {
+function reviewFactLine(ctx, fact, at2) {
+  const { state } = ctx;
   const issue2 = state.issues[at2];
   const conflict = issue2 ? openConflicts(issue2).find((c) => c.facts.includes(fact.id)) : void 0;
-  const by = conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : conflict && conflict.facts.length > 1 ? `\u3076\u3064\u304B\u3063\u305F\u6C7A\u307E\u308A ${conflict.facts.filter((id) => id !== fact.id).join("\u30FB")}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
-  const why = conflict?.note ? `${oneLine2(conflict.note)}\uFF08${by}\uFF09` : by;
-  return `${factLine(fact, true)} \u2192 ${at2}${issue2 ? ` ${oneLine2(issue2.title)}` : ""} \u3067\u6C7A\u3081\u308B\uFF1A${why}`;
+  const others = conflict ? conflict.facts.filter((id) => id !== fact.id) : [];
+  const by = ctx.people ? conflict?.answer ? "\u65B0\u3057\u3044\u56DE\u7B54\u3068\u3076\u3064\u304B\u3063\u305F" : conflict?.fact ? "\u65B0\u3057\u3044\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3068\u3076\u3064\u304B\u3063\u305F" : others.length > 0 ? "\u307B\u304B\u306E\u6C7A\u307E\u308A\u3068\u3076\u3064\u304B\u3063\u305F" : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F" : conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : others.length > 0 ? `\u3076\u3064\u304B\u3063\u305F\u6C7A\u307E\u308A ${others.join("\u30FB")}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
+  const why = conflict?.note ? `${oneLine2(say(ctx, conflict.note))}\uFF08${by}\uFF09` : by;
+  const where = ctx.people ? idWords(state, at2) ?? "\u305D\u306E\u8AD6\u70B9" : `${at2}${issue2 ? ` ${oneLine2(issue2.title)}` : ""}`;
+  return `${factLine(ctx, fact, true)} \u2192 ${where}${ctx.people ? "" : " "}\u3067\u6C7A\u3081\u308B\uFF1A${why}`;
 }
 function buildReport(state, config2, opts) {
+  const ctx = { state, config: config2, people: opts.audience === "people" };
   const review = reviewIndex(state);
   const live = liveFacts(state);
   const facts2 = live.filter((f) => !review.has(f.id));
@@ -27113,8 +27177,7 @@ function buildReport(state, config2, opts) {
   const out = [
     `# ${config2.name ? `${config2.name} ` : ""}\u73FE\u72B6\u306E\u307E\u3068\u3081`,
     "",
-    `> ronten \u306E\u72B6\u614B\u304B\u3089\u4F5C\u3063\u305F\u3002${DATA_NOTICE}`,
-    "",
+    ...ctx.people ? [] : [`> ronten \u306E\u72B6\u614B\u304B\u3089\u4F5C\u3063\u305F\u3002${DATA_NOTICE}`, ""],
     `\u4F5C\u6210\uFF1A${stamp(opts.now)}`,
     "",
     [
@@ -27125,17 +27188,17 @@ function buildReport(state, config2, opts) {
     ].join("\u30FB"),
     ""
   ];
-  if (state.story) out.push("## \u3042\u3089\u3059\u3058", "", nestHeadings(state.story.text.trim(), 2), "");
+  const story = state.story ? ctx.people ? say(ctx, storyForPeople(state.story.text)) : state.story.text.trim() : "";
+  if (story) out.push("## \u3042\u3089\u3059\u3058", "", nestHeadings(story, 2), "");
   if (facts2.length || settled.length) {
     out.push("## \u6C7A\u307E\u3063\u305F\u3053\u3068", "");
     for (const kind of [.../* @__PURE__ */ new Set([...config2.factKinds, ...facts2.map((f) => f.kind)])]) {
       const mine = facts2.filter((f) => f.kind === kind);
-      if (mine.length) out.push(`### ${kind}`, "", ...mine.map((f) => factLine(f)), "");
+      if (mine.length) out.push(`### ${kind}`, "", ...mine.map((f) => factLine(ctx, f)), "");
     }
     if (settled.length) {
       out.push("### \u78BA\u5B9A\u3057\u305F\u8AD6\u70B9", "");
-      for (const { issue: issue2 } of settled)
-        out.push(...settledIssue(state, issue2, factsOfIssue(issue2.id), config2.internalParty));
+      for (const { issue: issue2 } of settled) out.push(...settledIssue(ctx, issue2, factsOfIssue(issue2.id)));
     }
   }
   if (undecided.length) {
@@ -27146,22 +27209,22 @@ function buildReport(state, config2, opts) {
     ]) {
       if (list2.length === 0) continue;
       out.push(`### ${label}`, "");
-      for (const { issue: issue2, progress } of list2) out.push(...openIssue(state, issue2, progress, config2.internalParty));
+      for (const { issue: issue2, progress } of list2) out.push(...openIssue(ctx, issue2, progress));
     }
   }
   if (reviewFacts.length || reviewing.length) {
     out.push("## \u898B\u76F4\u3057\u4E2D", "");
     if (reviewFacts.length)
-      out.push("### \u6C7A\u307E\u308A", "", ...reviewFacts.map(({ fact, at: at2 }) => reviewFactLine(state, fact, at2)), "");
+      out.push("### \u6C7A\u307E\u308A", "", ...reviewFacts.map(({ fact, at: at2 }) => reviewFactLine(ctx, fact, at2)), "");
     if (reviewing.length) {
       out.push("### \u8AD6\u70B9", "");
       for (const { issue: issue2, progress } of reviewing) {
         const ids = factsOfIssue(issue2.id);
-        const conclusion = issue2.conclusion ? clip(plainOf(issue2.conclusion.text), 80) : "";
+        const conclusion = issue2.conclusion ? clip(say(ctx, plainOf(issue2.conclusion.text)), 80) : "";
         out.push(
-          `- ${issue2.id} ${oneLine2(issue2.title)}\uFF1A${progress.reviewReasons.join("\u30FB")}`,
+          `- ${idHead(ctx, issue2.id)}${oneLine2(issue2.title)}\uFF1A${say(ctx, progress.reviewReasons.join("\u30FB"))}`,
           ...conclusion ? [`  - \u4ECA\u306E\u7D50\u8AD6\uFF1A${conclusion}`] : [],
-          ...ids.length ? [`  - \u6C7A\u307E\u308A\uFF1A${ids.join("\u30FB")}`] : []
+          ...ids.length && !ctx.people ? [`  - \u6C7A\u307E\u308A\uFF1A${ids.join("\u30FB")}`] : []
         );
       }
       out.push("");
@@ -31327,7 +31390,8 @@ function createApp(opts) {
   app.get("/api/report", (c) => {
     const data = readProject(root);
     if (!data.ok) return failure3(c, data.errors);
-    return c.json({ ok: true, text: buildReport(data.value.state, data.value.config, { now: clock.now() }) });
+    const text2 = buildReport(data.value.state, data.value.config, { now: clock.now(), audience: "people" });
+    return c.json({ ok: true, text: text2 });
   });
   app.post("/api/op", async (c) => {
     const body = await readBody(c);
@@ -31967,7 +32031,7 @@ function facts(root, args, ctx) {
 function report(root, args, ctx) {
   const data = readProject(root);
   if (!data.ok) return failure2(data.errors);
-  const text2 = buildReport(data.value.state, data.value.config, { now: ctx.clock.now() });
+  const text2 = buildReport(data.value.state, data.value.config, { now: ctx.clock.now(), audience: "ai" });
   if (!args.flags.out) return { ok: true, text: text2 };
   const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
   import_node_fs10.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
@@ -32036,7 +32100,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.23" : "0.0.0-dev";
+var VERSION = true ? "0.1.24" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

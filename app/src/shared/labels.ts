@@ -49,6 +49,12 @@ export const FACT_STATE_LABELS: Readonly<Record<FactState, string>> = {
   draft: '結論の案の行',
 };
 
+/** AI のメッセージ（`message`）の変更の文の頭。画面の変化の記録では、メッセージ（ベル・やり取りの履歴）と重ねないために除く */
+export const MESSAGE_CHANGE = 'メッセージ：';
+
+/** 半角（ASCII の印字できる文字）でない文字か（日本語の文字）。ID を題に読み替えたとき、間の半角の空白を詰める相手 */
+export const isWide = (c: string | undefined): boolean => c !== undefined && !/[ -~]/u.test(c);
+
 /** 文に引くときの短い引用 */
 export const clip = (s: string, max = 40): string => {
   const one = s.replace(/\s+/gu, ' ').trim();

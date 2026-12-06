@@ -2,7 +2,7 @@
 //   左（主）：手当てが要ること（札。札ごとに 1 行。食い違いは 2 つの言い分と「新しい方を採る」「今の決まりのままにする」）
 //            → 結論のカード（要点 → 決まったこと（行）→ 理由 → まだ確かでないこと。案なら 確定・直して確定・却下、確定なら
 //            確定を取り消す）と、確定するまでの「わかってきたこと」→ 決まりの候補のまとまり
-//            → 畳んだ「やり取りの履歴」（時間順。見るだけ。決める操作はカードとスレッドに）
+//            → 畳んだ「やり取りの履歴」（時間順。見るだけ。決める操作はカードとスレッドに。最後に、この論点の変化の記録も畳んで）
 //   右（常設）：AI に頼む（狭い幅では下から開くシート）
 // 左の欄は論点ごとに読んでいた位置を覚え、開き直したらそこへ戻す（初めては上から）。
 import { ArrowLeft, ArrowUpRight, Bot, MessageSquare, Pencil, TriangleAlert, User } from 'lucide-react';
@@ -11,14 +11,14 @@ import { clip } from '../../shared/labels';
 import { FLAG_LABELS, type View, type ViewConflict, type ViewIssue, type ViewMessage } from '../../shared/model';
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
-import { FLAG_HINTS, nextStep, roomFlags, roomProgress } from '../rooms';
+import { FLAG_HINTS, issueLog, logRounds, nextStep, roomFlags, roomProgress } from '../rooms';
 import { conclusionRows, type RoomLead, roomLead } from '../threads';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
 import { FactLine, FactMini, FactsChooser } from './Facts';
 import { LetterPoints, LetterReplyNote, LetterText } from './Letter';
-import { AiText, EvidenceFold, StageMark, ThreadTag, TurnMark, useRun } from './parts';
+import { AiText, EvidenceFold, MoreRow, PlainText, RoundDays, StageMark, ThreadTag, TurnMark, useRun } from './parts';
 import { RichText } from './RichText';
 import { RoomSheet, type SheetTab } from './RoomEdit';
 import { ThreadList } from './Thread';
@@ -59,7 +59,7 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
 
   return (
     <article className="room" aria-labelledby="room-title">
-      <RoomHead issue={issue} onSheet={setSheet} />
+      <RoomHead issue={issue} view={view} onSheet={setSheet} />
       <div className="room-body">
         <div ref={main} className="room-main" onScroll={onScroll}>
           <RoomFlags issue={issue} view={view} />
@@ -96,12 +96,20 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
 }
 
 /** ルームの頭：1 行（← ・題・だれの番・次の一手・詳しく・直す）。やることなしの論点は、だれの番と次の一手の代わりに段階（確定・保留） */
-function RoomHead({ issue, onSheet }: { readonly issue: ViewIssue; readonly onSheet: (tab: SheetTab) => void }) {
+function RoomHead({
+  issue,
+  view,
+  onSheet,
+}: {
+  readonly issue: ViewIssue;
+  readonly view: View;
+  readonly onSheet: (tab: SheetTab) => void;
+}) {
   const store = useRontenStore();
   const live = useLive();
   const cameFrom = useRonten((s) => s.cameFrom);
   const backTo = cameFrom === 'home' ? 'いまへ' : cameFrom === 'knowledge' ? '決まったことへ' : '一覧へ';
-  const next = nextStep(issue);
+  const next = nextStep(view, issue);
   return (
     <header className="room-head">
       <div className="room-line">
@@ -221,8 +229,9 @@ function ConflictSides({ conflict, view }: { readonly conflict: ViewConflict; re
             ) : (
               <p className="small">{a.about}</p>
             )}
-            <blockquote className="pre reply-text">{a.text}</blockquote>
-            <span className="id">{a.id}</span>
+            <blockquote className="pre reply-text" title={a.id}>
+              {a.text}
+            </blockquote>
           </li>
         ) : fresh ? (
           <li>
@@ -251,9 +260,7 @@ function ConflictDecide({ issue, conflict }: { readonly issue: ViewIssue; readon
   const { live, busy, run } = useRun();
   if (conflict.stage === 'taking')
     return (
-      <p className="small muted">
-        新しい方を採りました。{conflict.facts.join('・')} を置き換える結論の案を確定すると、決着します。
-      </p>
+      <p className="small muted">新しい方を採りました。今の決まりを置き換える結論の案を確定すると、決着します。</p>
     );
   if (!live) return null;
   const decide = async (take: 'new' | 'keep') => {
@@ -374,26 +381,55 @@ function ConclusionCard({
   );
 }
 
-/** やり取りの履歴（時間順。見るだけ）。畳んで置く（やり取りが無ければ出さない） */
+/** 変化の記録を一度に見せる数（最後の「さらに n 件」で、次の分を足す） */
+const LOG_STEP = 8;
+
+/**
+ * やり取りの履歴（時間順。見るだけ）。畳んで置く（やり取りも変化の記録も無ければ出さない）。論点の経緯を読む所はここ 1 つ：
+ * 最後に、この論点の変化の記録（ベルの変化の記録と同じ形：日ごと・だれと時刻・文の頭の自分の題は外す・8 件ずつ）を畳んで置く
+ */
 function History({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
-  if (issue.timeline.length === 0) return null;
+  const [count, setCount] = useState(LOG_STEP);
+  const log = issueLog(issue).length;
+  if (issue.timeline.length === 0 && log === 0) return null;
   return (
     <details className="fold history">
       <summary>やり取りの履歴（{issue.timeline.length}）</summary>
-      <ol className="bubbles" aria-label="やり取り">
-        {issue.timeline.map((m, i) => {
-          const prev = issue.timeline[i - 1];
-          return (
-            <Bubble
-              key={messageKey(m, i)}
-              m={m}
-              issue={issue}
-              view={view}
-              cont={prev !== undefined && prev.side === m.side}
-            />
-          );
-        })}
-      </ol>
+      {issue.timeline.length > 0 ? (
+        <ol className="bubbles" aria-label="やり取り">
+          {issue.timeline.map((m, i) => {
+            const prev = issue.timeline[i - 1];
+            return (
+              <Bubble
+                key={messageKey(m, i)}
+                m={m}
+                issue={issue}
+                view={view}
+                cont={prev !== undefined && prev.side === m.side}
+              />
+            );
+          })}
+        </ol>
+      ) : null}
+      {log > 0 ? (
+        <details className="fold room-log">
+          <summary>この論点の変化の記録（{log}）</summary>
+          <RoundDays
+            view={view}
+            now={new Date()}
+            level={4}
+            rounds={logRounds(issue, count).map((r) => ({
+              key: r.key,
+              label: `往復 ${r.round}`,
+              by: r.by,
+              at: r.at,
+              fresh: false,
+              changes: r.texts,
+            }))}
+          />
+          <MoreRow rest={log - count} step={LOG_STEP} onMore={() => setCount(count + LOG_STEP)} />
+        </details>
+      ) : null}
     </details>
   );
 }
@@ -424,7 +460,9 @@ const CONCLUSION_LABEL: Readonly<Record<'proposed' | 'approved' | 'rejected', st
 
 /** 質問の状態の一言（履歴の吹き出し。決める操作はカードで） */
 function questionMark(m: Extract<ViewMessage, { kind: 'question' }>): string {
-  if (!isPending(m.itemStatus) && m.state === 'rejected') return 'この質問はやめました';
+  // 聞かないにした質問は、送る前の案のままでも、そう言う（「案（カードで確かめる）」と言わない）
+  if (m.state !== 'sent' && (m.itemStatus === 'dropped' || (!isPending(m.itemStatus) && m.state === 'rejected')))
+    return '聞かないことにしました';
   switch (m.state) {
     case 'todo':
       return 'AI が質問の文を書く';
@@ -475,7 +513,11 @@ function Bubble({
           tag={<ThreadTag item={m.item} about={m.about} />}
         >
           <p className="bubble-text pre">{m.text}</p>
-          {m.source ? <p className="bubble-foot">{m.source}</p> : null}
+          {m.source ? (
+            <p className="bubble-foot">
+              <PlainText view={view} text={m.source} />
+            </p>
+          ) : null}
         </Frame>
       );
     case 'memo':

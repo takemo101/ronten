@@ -448,7 +448,7 @@ export function CopyButton({
  * ブラウザ標準の `<dialog>`（Esc・フォーカスの閉じ込め・背面の無効化は、標準に任せる）。ヘッダなどの中で開いても、
  * そこの CSS に当たらないよう body の直下に描く。閉じるのは右上の ×（幅に関係なく 40×40）。
  * `variant="sheet"` は右から出るシート（狭い幅では全画面）。`dismissOutside` は外側（背面）を押しても閉じる（書く欄の無い、見るだけのもの）。
- * `titleId` は題の横に小さく出す ID（論点の I-002 など）
+ * `titleId` は題の ID（論点の I-002 など。画面には出さず、題の title にだけ）
  */
 export function Dialog({
   title,
@@ -492,14 +492,7 @@ export function Dialog({
       }
     >
       <div className="dlg-head">
-        {titleId ? (
-          <div className="dlg-title">
-            <h2>{title}</h2>
-            <span className="id">{titleId}</span>
-          </div>
-        ) : (
-          <h2>{title}</h2>
-        )}
+        <h2 title={titleId}>{title}</h2>
         <button
           type="button"
           className="icon-btn"
@@ -561,7 +554,8 @@ export function RoundDays({
   readonly rounds: readonly RoundEntry[];
   readonly now: Date;
   readonly level: 3 | 4;
-  readonly onOpen: () => void;
+  /** ID のリンクを押したとき（置いた所を閉じる。シートの中など） */
+  readonly onOpen?: () => void;
 }) {
   const Heading = level === 3 ? 'h3' : 'h4';
   return byDay(rounds, (r) => r.at, now).map((d) => (
@@ -721,7 +715,10 @@ export function AiText({
   );
 }
 
-/** 文の中の ID を、題に読み替えて押せるリンクに（外側の要素は作らない） */
+/**
+ * 文の中の ID を、人が読む言い方（題・文の頭）に読み替えて、開く先があれば押せるリンクに（外側の要素は作らない）。
+ * ID は画面の文に出さず、title（ホバー）にだけ残す。読み替えられない ID（見つからない）は、そのまま
+ */
 export function IdLinks({
   view,
   text,
@@ -736,10 +733,18 @@ export function IdLinks({
   return (
     <>
       {parts.map((part, i) => {
-        const target = part.kind === 'id' ? issueOfId(view, part.id) : null;
-        if (part.kind === 'text' || !target) {
+        if (part.kind === 'text') {
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
-          return <span key={i}>{part.kind === 'text' ? part.text : part.id}</span>;
+          return <span key={i}>{part.text}</span>;
+        }
+        const target = issueOfId(view, part.id);
+        if (!target || part.label === null) {
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
+            <span key={i} title={part.label === null ? undefined : part.id}>
+              {part.label ?? part.id}
+            </span>
+          );
         }
         // ボタンは inline にならない（inline-block になり、長い題で行が崩れる）ので、文の中では a で流す
         return (
@@ -748,15 +753,14 @@ export function IdLinks({
             key={i}
             href={`#${part.id}`}
             className="jump jump-inline"
-            aria-label={`${part.id} を開く`}
+            title={part.id}
             onClick={(e) => {
               e.preventDefault();
               store.getState().openIssue(target.issue, target.item);
               onOpen?.();
             }}
           >
-            {part.title ? `「${part.title}」` : null}
-            <span className="id">{part.id}</span>
+            {part.label}
           </a>
         );
       })}
@@ -764,25 +768,21 @@ export function IdLinks({
   );
 }
 
-/**
- * 記録の文（経緯・最近の変化・AI の注意）：ID を題に読み替えて見せる（押せない。データは変えない）。
- * ID のすぐ後に「題」が書いてあれば、読み替えずに ID を小さく出すだけ（同じ題が 2 度並ばないように）
- */
+/** 記録の文（AI の注意など）：ID を人が読む言い方に読み替えて見せる（押せない。データは変えない。ID は title に） */
 export function PlainText({ view, text }: { readonly view: View; readonly text: string }) {
   return (
     <>
-      {idParts(view, text).map((part, i) => {
-        if (part.kind === 'text') {
+      {idParts(view, text).map((part, i) =>
+        part.kind === 'text' ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
-          return <span key={i}>{part.text}</span>;
-        }
-        return (
+          <span key={i}>{part.text}</span>
+        ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
-          <span key={i} title={part.id}>
-            {part.title ? `「${part.title}」` : <span className="id">{part.id}</span>}
+          <span key={i} title={part.label === null ? undefined : part.id}>
+            {part.label ?? part.id}
           </span>
-        );
-      })}
+        ),
+      )}
     </>
   );
 }
@@ -871,13 +871,12 @@ export function ThreadTag({
   );
 }
 
-/** 論点への移動（題。ID は小さく） */
-export function IssueJump({ id, title }: { readonly id: string; readonly title?: string }) {
+/** 論点への移動（題。ID は title にだけ） */
+export function IssueJump({ id, title }: { readonly id: string; readonly title: string }) {
   const store = useRontenStore();
   return (
-    <button type="button" className="jump" onClick={() => store.getState().openIssue(id)}>
-      {title ? <span>{title}</span> : null}
-      <span className="id">{id}</span>
+    <button type="button" className="jump" title={id} onClick={() => store.getState().openIssue(id)}>
+      {title}
     </button>
   );
 }
@@ -949,7 +948,7 @@ export function MoveForm({
           {current !== null ? <option value="none">どの論点にも入れない</option> : null}
           {others.map((i) => (
             <option key={i.id} value={i.id}>
-              {i.title}（{i.id}）
+              {i.title}
             </option>
           ))}
         </select>

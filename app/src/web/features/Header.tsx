@@ -2,10 +2,11 @@
 // ベル（お知らせ：AI のメッセージと変化の記録）。ダイアログは body の直下に描く（parts の Dialog）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
 import { Bell, Bot, ChevronRight, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
-import { clip } from '../../shared/labels';
+import { clip, MESSAGE_CHANGE } from '../../shared/labels';
 import { plainOf } from '../../shared/markdown';
 import type { Message, View } from '../../shared/model';
 import { useLive, useRonten, useRontenStore } from '../context';
+import { titledText } from '../idText';
 import type { Page } from '../store';
 import { THEME_LABELS, THEMES } from '../theme';
 import { byDay, formatAt, formatClock, formatWhen } from '../when';
@@ -111,6 +112,13 @@ const ROUND_STEP = 5;
 
 type BellTab = 'messages' | 'changes';
 
+/** 変化の記録の往復（AI のメッセージ「メッセージ：…」は、メッセージの切り替えで読むので重ねない。それだけの往復は出さない） */
+const changeRounds = (view: View): View['recent'] =>
+  view.recent.flatMap((r) => {
+    const changes = r.changes.filter((c) => !c.startsWith(MESSAGE_CHANGE));
+    return changes.length > 0 ? [{ ...r, changes }] : [];
+  });
+
 /**
  * ベル（題は「お知らせ」）：右から出るシート（600px 以下は全画面。Esc・外側・× で閉じる）。頭の切り替えで「メッセージ」と「変化の記録」
  * （既定はメッセージ。新しいものがあれば数の札）。開くと未読を既読にする（この回は「新しい」のまま見せる）
@@ -130,7 +138,7 @@ function MessageBell({ view }: { readonly view: View }) {
     {
       value: 'changes',
       label: '変化の記録',
-      count: since === null ? 0 : view.recent.filter((r) => r.n > since).length,
+      count: since === null ? 0 : changeRounds(view).filter((r) => r.n > since).length,
     },
   ];
   const now = new Date();
@@ -295,7 +303,7 @@ function MessageItem({
           <time className="msg-at num" dateTime={m.at} title={formatAt(m.at)}>
             {when}
           </time>
-          {shown ? null : <span className="msg-preview">{clip(plainOf(m.text), 120)}</span>}
+          {shown ? null : <span className="msg-preview">{clip(titledText(view, plainOf(m.text)), 120)}</span>}
         </summary>
         <div className="msg-body">
           <AiText view={view} text={m.text} onOpen={onLeave} />
@@ -334,7 +342,8 @@ function ChangeTab({
   readonly onLeave: () => void;
 }) {
   const [count, setCount] = useState(ROUND_STEP);
-  if (view.recent.length === 0) return <p className="muted">変化の記録は、まだありません。</p>;
+  const recent = changeRounds(view);
+  if (recent.length === 0) return <p className="muted">変化の記録は、まだありません。</p>;
   return (
     <section className="msg-group" aria-label="変化の記録">
       <RoundDays
@@ -342,7 +351,7 @@ function ChangeTab({
         now={now}
         level={3}
         onOpen={onLeave}
-        rounds={view.recent.slice(0, count).map((r) => ({
+        rounds={recent.slice(0, count).map((r) => ({
           key: String(r.n),
           label: `往復 ${r.n}`,
           by: r.by,
@@ -351,7 +360,7 @@ function ChangeTab({
           changes: r.changes,
         }))}
       />
-      <MoreRow rest={view.recent.length - count} step={ROUND_STEP} onMore={() => setCount(count + ROUND_STEP)} />
+      <MoreRow rest={recent.length - count} step={ROUND_STEP} onMore={() => setCount(count + ROUND_STEP)} />
     </section>
   );
 }

@@ -9,10 +9,9 @@ import { useRontenStore } from '../context';
 import { layoutGraph, type Point } from '../graphLayout';
 import { knowledgeMap, type MapEdge, type MapNode } from '../knowledge';
 import { type Box, type LabelCandidate, pickLabels, type Transform, toScreen } from '../mapView';
-import { STAGE_LABELS, STAGES, stageOf, stageText } from '../rooms';
+import { STAGE_LABELS, STAGES, stageOf, stageText, stageWords } from '../rooms';
 import type { MapTarget } from '../store';
-import { Dialog } from './parts';
-import { RichText } from './RichText';
+import { AiText, Dialog } from './parts';
 
 /** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、1 単位を画面の 1 px にする） */
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;
@@ -387,6 +386,7 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
       {issue ? (
         <MapDetail
           issue={issue}
+          view={view}
           onOpen={(id) => leave({ kind: 'issue', id })}
           onClose={() => {
             // 閉じたら、押した点へフォーカスを戻す
@@ -397,6 +397,7 @@ export function KnowledgeMap({ view }: { readonly view: View }) {
         />
       ) : null}
       <p className="map-legend small muted">
+        <span className="legend-item">結論</span>
         {STAGES.map((s) => (
           <span key={s} className="legend-item">
             <span className="legend-dot" data-stage={s} />
@@ -435,7 +436,7 @@ function MapPoint({
 }) {
   const label =
     node.kind === 'issue'
-      ? `${node.id} ${node.label}（${STAGE_LABELS[node.stage]}${node.parked ? '・保留' : ''}）`
+      ? `${node.label}（${stageWords(node.stage, node.parked)}）`
       : `タグ ${node.label} の論点を見る（${node.weight}）`;
   const r = node.kind === 'issue' ? issueRadius(node.weight) : 0;
   const w = node.kind === 'tag' ? tagWidth(node.label) : 0;
@@ -493,13 +494,15 @@ function MapPoint({
   );
 }
 
-/** 選んだ論点の中身（小窓。題の横に ID）：段階・ひとこと・結論・タグと「ルームで見る ›」 */
+/** 選んだ論点の中身（小窓。ID は題の title に）：結論の進み具合・ひとこと・結論・タグと「ルームで見る ›」 */
 function MapDetail({
   issue,
+  view,
   onOpen,
   onClose,
 }: {
   readonly issue: ViewIssue;
+  readonly view: View;
   readonly onOpen: (id: string) => void;
   readonly onClose: () => void;
 }) {
@@ -512,11 +515,11 @@ function MapDetail({
           <span className="legend-dot" data-stage={stage} />
           {stageText(issue)}
         </p>
-        {issue.gist ? <RichText text={issue.gist} className="small muted" /> : null}
+        {issue.gist ? <AiText view={view} text={issue.gist} className="small muted" /> : null}
         {c && c.state !== 'rejected' ? (
           <div className="map-detail-conclusion">
             <p className="tcard-over">{c.state === 'approved' ? '結論' : '結論の案'}</p>
-            <RichText text={c.text} className="conclusion-text" />
+            <AiText view={view} text={c.text} className="conclusion-text" />
           </div>
         ) : null}
         {issue.tags.length > 0 ? (

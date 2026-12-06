@@ -1,16 +1,16 @@
-// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（カードが 5 枚を超えたときだけ。すべてと、カードの札と同じ語。主な札＝すべて・案・返事待ち・答えありはいつも同じ並びで出し 0 件は薄く、
-// まれな札＝未送・社内で決める・やめたはあるときだけ。質問が 0 件なら見出しも出さず「＋ 質問を足す」だけ）。
+// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（カードが 5 枚を超えたときだけ。すべてと、カードの札と同じ 3 つの語
+// （まだ・返事待ち・済み）。いつも同じ並びで出し 0 件は薄く。質問が 0 件なら見出しも出さず「＋ 質問を足す」だけ）。
 // カードの頭：質問の文（2 行。下にその質問の札）・状態の札・コピー（下に送るボタンがあるときは出さない）・主ボタン 1 つ
 // （案：この質問で OK／未送：コピー → 送り済みにする／返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・
-// 聞かない／やっぱり聞く・削除）。
+// 聞かない／「聞かない」を取り消す・削除）。
 // カードを押す（ボタン以外）と開閉し、開くとスレッド：関係する決まり（未決の質問だけ）→ 送った日 → 相手の返事（原文）→ AI の注意
 // → AI への依頼と答え → 返事から生まれた追加の質問。返事を貼る欄もここ。
 // 相手に出す文（L-…）に入れた質問は、文のカードの中の 1 行だけに出す（質問のカードにしない）。行を押すと、その質問のスレッドが
 // 行の下に開き、そこで答えを見る・この質問だけに返事を貼る・AI に頼む・追加で聞く。
 // 並びは、いまやること順：同じ確認先の案（2 件以上）のまとまり（見出し → 左にチェックのある案のカード → 選ぶ操作）
 // → 確かめる文 → 送る（未送）→ 社内で決める → 返事待ち → AI が書いている。済んだもの（答えあり・やめた）は
-// 最後の「済んだ質問（n）」に畳む（「答えあり」「やめた」で絞ると開く。開いているカード・AI に頼む対象は畳まない）。
-// 削除は一覧から外す（5 秒「元に戻す」。一覧の最後の「削除した質問」の「一覧に戻す」でも戻せる）。最後に「＋ 質問を足す」。
+// 最後の「済んだ質問（n）」に畳む（「済み」で絞ると開く。開いているカード・AI に頼む対象は畳まない）。
+// 削除は一覧から外す（5 秒「元に戻す」。一覧の最後の「削除した質問」の「削除を取り消す」でも戻せる）。最後に「＋ 質問を足す」。
 // 主ボタンは 1 画面に 1 つ：頭の「次：」と同じ順の先のもの（threads.ts の layoutThreads）だけ塗り、ほかは枠。聞く相手が未定なら「聞く相手」の「決める」。
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -27,15 +27,15 @@ import {
   derivedFrom,
   layoutThreads,
   leadKind,
+  QUESTION_LABELS,
   questionCopyText,
   redrafting,
   sameGist,
   THREAD_FILTERS,
-  THREAD_LABELS,
-  THREAD_MAIN,
   type Thread,
   type ThreadFilter,
   type ThreadRow,
+  threadLabel,
 } from '../threads';
 import { type LetterMessage, leftoverDrafts, sendNote } from '../timeline';
 import { formatDay } from '../when';
@@ -96,10 +96,8 @@ export function ThreadList({
   );
   const layout = layoutThreads(issue, view.internalParty, { filter: picked, opened, aiItem });
   const { hidden, filter, counts, bands, grouped, doing, done } = layout;
-  // 絞り込みは、カードが 5 枚を超えたときだけ。主な札はいつも同じ並び（0 件は薄く）、まれな札はあるときだけ
-  const filters: readonly ThreadFilter[] = layout.filtering
-    ? ['all', ...THREAD_FILTERS.filter((f) => THREAD_MAIN.has(f) || counts[f] > 0)]
-    : [];
+  // 絞り込みは、カードが 5 枚を超えたときだけ。札はいつも同じ並び（0 件は薄く）
+  const filters: readonly ThreadFilter[] = layout.filtering ? ['all', ...THREAD_FILTERS] : [];
   const lead = !leadFree || !live || writing.size > 0 ? null : layout.lead;
   const toggle = (item: string) => {
     const next = new Set(off);
@@ -158,7 +156,7 @@ export function ThreadList({
                     data-empty={counts[f] === 0 ? '' : undefined}
                     onClick={() => setFilter(f)}
                   >
-                    {f === 'all' ? 'すべて' : THREAD_LABELS[f]}
+                    {f === 'all' ? 'すべて' : QUESTION_LABELS[f]}
                     <span className="num seg-count">{counts[f]}</span>
                   </button>
                 ))}
@@ -185,8 +183,8 @@ export function ThreadList({
           </ol>
         ) : null}
         {done.length > 0 ? (
-          // 札「答えあり」「やめた」で絞ったときは開いて出す（絞り込みを替えたら、既定の開閉に戻す）
-          <details key={filter} className="fold done" open={filter === 'answered' || filter === 'dropped'}>
+          // 札「済み」で絞ったときは開いて出す（絞り込みを替えたら、既定の開閉に戻す）
+          <details key={filter} className="fold done" open={filter === 'done'}>
             <summary>済んだ質問（{done.length}）</summary>
             <ol className="tcards">{done.map(row)}</ol>
           </details>
@@ -245,7 +243,7 @@ function DraftsGroup({
 /** カードを押して開閉しない所（ボタン・入力・開いた中身。文を選んでいるときも） */
 const KEEP_CLICK = 'button, a, input, select, textarea, label, form, summary, .menu, .tbody';
 
-/** 質問の「…」の後ろの方（追加で聞く・聞かない／やっぱり聞く・削除）。質問のカードと、文の中の質問の行で同じ */
+/** 質問の「…」の後ろの方（追加で聞く・聞かない／「聞かない」を取り消す・削除）。質問のカードと、文の中の質問の行で同じ */
 function laterChoices(
   t: Thread,
   store: RontenStore,
@@ -254,7 +252,7 @@ function laterChoices(
 ): MenuChoice[] {
   const id = t.item.id;
   const remove = async () => {
-    // 「元に戻す」は削除を外すだけ（削除で「やめた」にした質問は、shared が送ったかどうかで返事待ち・未決に戻す）
+    // 「元に戻す」は削除を外すだけ（削除で聞かないにした質問は、shared が送ったかどうかで返事待ち・未決に戻す）
     if (await run({ op: 'hide_item', item: id, hidden: true })) {
       store.getState().offerUndo('質問を一覧から外しました', [{ op: 'hide_item', item: id, hidden: false }], t.text);
     }
@@ -273,12 +271,12 @@ function laterChoices(
         ? [
             {
               key: 'reopen',
-              label: 'やっぱり聞く',
+              label: '「聞かない」を取り消す',
               onSelect: () => void run({ op: 'set_item_status', item: id, status: 'open' }),
             },
           ]
         : []),
-    // 「聞かない」（札「やめた」で一覧に残る）と分ける：削除は一覧から外す（記録は残り、「削除した質問」から戻せる）
+    // 「聞かない」（札「済み」で一覧に残る）と分ける：削除は一覧から外す（記録は残り、「削除した質問」から戻せる）
     { key: 'hide', label: '削除（一覧から外す）', onSelect: () => void remove() },
   ];
 }
@@ -408,14 +406,14 @@ function ThreadCard({
           type="button"
           className="tcard-title"
           aria-expanded={open}
-          aria-label={`${clip(t.text, 40)}（${THREAD_LABELS[t.status]}）`}
+          aria-label={`${clip(t.text, 40)}（${threadLabel(t.status)}）`}
           onClick={toggleOpen}
         >
           <span className="tcard-text">{t.text}</span>
         </button>
         <div className="tcard-side">
           <span className="tstate" data-status={t.status}>
-            {THREAD_LABELS[t.status]}
+            {threadLabel(t.status)}
           </span>
           {sending && live ? null : (
             <CopyButton
@@ -444,6 +442,7 @@ function ThreadCard({
         <p className="small waiting tcard-note">返事が遅れています（もう一度送るなら、コピー）</p>
       ) : null}
       {t.status === 'dropped' ? <p className="small muted tcard-note">聞かないことにしました</p> : null}
+      {t.status === 'internal' ? <p className="small muted tcard-note">社内で決める質問です</p> : null}
       {rejected ? (
         <p className="small muted tcard-note">別案を頼みました：{t.item.draft?.reason ?? '（理由なし）'}</p>
       ) : null}
@@ -550,7 +549,7 @@ function LetterCard({
 /**
  * 文に入れた質問の 1 行：印（✓ 答えあり・○ まだ・× やめた）と何を確かめるか。押すと、その質問のスレッド（答え・AI の注意・依頼）が開く。
  * 開いた行の操作：送る前は「AI に頼む」だけ（文の操作は文のカードに）。送ったあとは「…」に この質問だけに返事を貼る・AI に頼む・
- * 追加で聞く・聞かない／やっぱり聞く・削除
+ * 追加で聞く・聞かない／「聞かない」を取り消す・削除
  */
 function LetterPoint({
   t,
@@ -599,7 +598,7 @@ function LetterPoint({
           type="button"
           className="tcard-title"
           aria-expanded={open}
-          aria-label={`${clip(about, 40)}（${THREAD_LABELS[t.status]}）`}
+          aria-label={`${clip(about, 40)}（${threadLabel(t.status)}）`}
           onClick={() => store.getState().showThread(open ? null : id)}
         >
           <span className="tcard-text">
@@ -792,7 +791,7 @@ function AddQuestion({ issue, view }: { readonly issue: ViewIssue; readonly view
   );
 }
 
-/** 削除した質問（畳んで出す。「一覧に戻す」は削除を外す：削除で「やめた」にした質問は、shared が返事待ち・未決に戻す） */
+/** 削除した質問（畳んで出す。「削除を取り消す」は削除を外す：削除で聞かないにした質問は、shared が返事待ち・未決に戻す） */
 function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
   const { live, busy, run } = useRun();
   return (
@@ -806,11 +805,11 @@ function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
               <button
                 type="button"
                 className="btn quiet compact"
-                aria-label={`${t.item.id} を一覧に戻す`}
+                aria-label={`「${clip(t.text, 20)}」の削除を取り消す`}
                 disabled={busy}
                 onClick={() => void run({ op: 'hide_item', item: t.item.id, hidden: false })}
               >
-                一覧に戻す
+                削除を取り消す
               </button>
             ) : null}
           </li>

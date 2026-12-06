@@ -3,17 +3,17 @@
 // ほかはあるときだけ）・区分・合意の相手（社内だけも、ここの 1 項目）・タグ）は「絞り込む」1 つに畳み、決まりが 10 件を超えるまで出さない。
 // 候補・見直し中があるときは、それを見る札を頭に出す（絞り込みを出さないときも、あることが分かるように）。付いている条件は「条件：… ×」と「条件を外す」。
 // 何も無いときは 1 文だけ。
-// 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る ›」。有効な行の「…」に 直す・無効にする。
+// 決まりの行を押すと、その場で開く：根拠・置き換えの履歴（新しい → 古い）・「ルームで見る ›」。有効な行の「…」に 直す・決まりを取り消す。
 // 札「候補」では、論点ごとに候補のまとまり（ルーム・いまと同じ部品）を出す。
 // 頭の「一覧｜図」で、論点とタグのつながりの図（KnowledgeMap）に切り替える（選んだ方をブラウザに覚える）。図は確定した論点が 3 つ以上になるまで出さない。
-// 題の横の「現状のまとめ」（live だけ）：押したときにサーバーから取り、Markdown をコピー・ファイルに保存。
+// 題の横の「現状のまとめ」（live だけ。Report.tsx）：押したときにサーバーから取り、Markdown をコピー・ファイルに保存。
 // その横の「決まりを書く」（live だけ）：右から出るシート（狭い幅では全画面）で書く。一覧はシートの横に見えたまま。
 // 書いたらシートを閉じ、一覧の書いた決まりの行へ移って短く光らせる。
-import { Check, ChevronDown, ChevronRight, FileText, ListFilter, MoreHorizontal, PenLine, Search } from 'lucide-react';
+import { ChevronRight, ListFilter, MoreHorizontal, PenLine, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { FactId } from '../../shared/ids';
 import { FACT_STATE_LABELS } from '../../shared/labels';
-import type { View, ViewFact } from '../../shared/model';
+import type { FactState, View, ViewFact } from '../../shared/model';
 import { tagKey } from '../../shared/tags';
 import { useLive, useRonten, useRontenStore } from '../context';
 import {
@@ -34,7 +34,11 @@ import { sameTag, tagGroups } from '../tags';
 import { formatWhen } from '../when';
 import { FactEdit, FactLine, FactMove, FactReasonForm, FactsChooser, FactWrite, ReviewMark } from './Facts';
 import { KnowledgeMap } from './KnowledgeMap';
-import { AiText, type Condition, Conditions, Dialog, EvidenceFold, Menu, useCopy } from './parts';
+import { AiText, type Condition, Conditions, Dialog, EvidenceFold, Menu, PlainText } from './parts';
+import { ReportMenu } from './Report';
+
+/** 置き換えの履歴の状態の語（無効は、操作の語に合わせて「取り消した」） */
+const factStateText = (s: FactState): string => (s === 'retired' ? '取り消した' : FACT_STATE_LABELS[s]);
 
 const VIEWS: readonly { readonly value: KnowledgeView; readonly label: string }[] = [
   { value: 'list', label: '一覧' },
@@ -313,66 +317,6 @@ export function KnowledgePage({ view }: { readonly view: View }) {
   );
 }
 
-/**
- * 現状のまとめ（`GET /api/report`）：文字の小さなボタンのメニューで「Markdown をコピー」「ファイルに保存（.md）」。
- * 取るのは押したとき。static（サーバーが無い）では出さず、サーバーにつながらない間は押せない
- */
-function ReportMenu() {
-  const store = useRontenStore();
-  const live = useLive();
-  const offline = useRonten((s) => s.offline);
-  const [busy, setBusy] = useState(false);
-  const { copied, copy, manual } = useCopy();
-  if (!live) return null;
-  const fetched = async (use: (text: string) => unknown) => {
-    setBusy(true);
-    try {
-      const text = await store.getState().report();
-      if (text !== null) await use(text);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const save = (text: string) => {
-    const d = new Date();
-    const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `現状のまとめ-${day}.md`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
-  return (
-    <>
-      <Menu
-        label={copied ? 'コピーしました' : '現状のまとめ'}
-        className="btn quiet compact report-btn"
-        disabled={busy || offline}
-        button={
-          copied ? (
-            <>
-              <Check className="ic-s" aria-hidden="true" />
-              コピーしました
-            </>
-          ) : (
-            <>
-              <FileText className="ic-s" aria-hidden="true" />
-              現状のまとめ
-              <ChevronDown className="ic-s" aria-hidden="true" />
-            </>
-          )
-        }
-        choices={[
-          { key: 'copy', label: 'Markdown をコピー', onSelect: () => void fetched(copy) },
-          { key: 'save', label: 'ファイルに保存（.md）', onSelect: () => void fetched(save) },
-        ]}
-      />
-      {manual}
-    </>
-  );
-}
-
 /** 論点 1 つのまとまり：題・結論の要点 1 行・決まりの行（決まりがまだなら結論）。論点なしは見出しだけ */
 function SettledEntry({
   group,
@@ -398,9 +342,13 @@ function SettledEntry({
   return (
     <li className="settled" data-phase={issue?.phase} aria-label={name}>
       {issue ? (
-        <button type="button" className="jump settled-title" onClick={() => store.getState().openIssue(issue.id)}>
-          <span>{issue.title}</span>
-          <span className="id">{issue.id}</span>
+        <button
+          type="button"
+          className="jump settled-title"
+          title={issue.id}
+          onClick={() => store.getState().openIssue(issue.id)}
+        >
+          {issue.title}
         </button>
       ) : (
         <p className="settled-title muted">論点なし（資料・既存の一覧から）</p>
@@ -416,9 +364,14 @@ function SettledEntry({
           ) : null}
         </>
       ) : shown ? (
-        <p className="settled-gist">{conclusionGist(shown.text)}</p>
+        <p className="settled-gist">{conclusionGist(view, shown.text)}</p>
       ) : null}
-      {issue?.phase === 'review' && review ? <p className="small warn-text pre">見直し：{review.note}</p> : null}
+      {issue?.phase === 'review' && review ? (
+        <p className="small warn-text pre">
+          見直し：
+          <PlainText view={view} text={review.note} />
+        </p>
+      ) : null}
       {facts.length === 0 && c?.decidedAt ? (
         <p className="small muted num">{formatWhen(c.decidedAt, new Date())} に確定</p>
       ) : null}
@@ -473,7 +426,7 @@ function FactRow({ fact, view, lit }: { readonly fact: ViewFact; readonly view: 
               ...(fact.state === 'active'
                 ? [
                     { key: 'edit', label: '直す', onSelect: () => setMode('edit') },
-                    { key: 'retire', label: '無効にする', onSelect: () => setMode('retire') },
+                    { key: 'retire', label: '決まりを取り消す', onSelect: () => setMode('retire') },
                   ]
                 : []),
               {
@@ -496,9 +449,9 @@ function FactRow({ fact, view, lit }: { readonly fact: ViewFact; readonly view: 
               <p className="tcard-over">置き換えの履歴（新しい順）</p>
               <ol aria-label={`${fact.id} の置き換えの履歴`}>
                 {history.map((h) => (
-                  <li key={h.id} data-state={h.state} aria-current={h.id === fact.id ? 'true' : undefined}>
+                  <li key={h.id} data-state={h.state} title={h.id} aria-current={h.id === fact.id ? 'true' : undefined}>
                     {h.text}
-                    <span className="muted">（{FACT_STATE_LABELS[h.state]}）</span> <span className="id">{h.id}</span>
+                    <span className="muted">（{factStateText(h.state)}）</span>
                   </li>
                 ))}
               </ol>

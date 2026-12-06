@@ -1,4 +1,5 @@
 // 現状のまとめ（report）：各節に入るもの・入らないもの・空の節を出さない・見直し中の決まりは「見直し中」へ。
+// 読み手は 2 つ：AI が読む版（CLI。データの注意と ID）と、人に送る版（画面。AI 向けの注意・本人あての文・内部の ID が無い）。
 import { describe, expect, test } from 'vitest';
 import { buildReport, emptyState, type State } from '../../src/shared';
 import { aiStep, answered, humanStep, stateWithSources, testConfig } from '../support/memory';
@@ -217,8 +218,8 @@ function section(text: string, heading: string): string {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-describe('現状のまとめ（buildReport）', () => {
-  const text = buildReport(project(), config, { now: NOW });
+describe('現状のまとめ（buildReport。AI が読む版）', () => {
+  const text = buildReport(project(), config, { now: NOW, audience: 'ai' });
 
   test('題・データの注意・あらすじ・件数', () => {
     expect(text.startsWith('# 見本案件 現状のまとめ\n')).toBe(true);
@@ -286,7 +287,7 @@ describe('現状のまとめ（buildReport）', () => {
   });
 
   test('空の節は出さない', () => {
-    const empty = buildReport(emptyState(), config, { now: NOW });
+    const empty = buildReport(emptyState(), config, { now: NOW, audience: 'ai' });
     expect(empty).toContain('# 見本案件 現状のまとめ');
     expect(empty).toContain('有効な決まり 0・確定した論点 0・未決の論点 0・見直し中 0');
     for (const heading of ['## あらすじ', '## 決まったこと', '## 決まっていないこと', '## 見直し中'])
@@ -313,9 +314,51 @@ describe('現状のまとめ（buildReport）', () => {
       ]),
       { op: 'approve_facts', facts: ['D-0001', 'D-0002'] },
     );
-    const out = buildReport(s, testConfig({ factKinds: ['拒否', '確定'] }), { now: NOW });
+    const out = buildReport(s, testConfig({ factKinds: ['拒否', '確定'] }), { now: NOW, audience: 'ai' });
     expect(out.indexOf('### 拒否')).toBeLessThan(out.indexOf('### 次期'));
     expect(out).not.toContain('### 確定');
     expect(out).toContain('- D-0002 次期の決まり（合意：社内だけ）');
+  });
+});
+
+describe('現状のまとめ（人に送る版）', () => {
+  const s = ai(project(), [
+    {
+      op: 'write_story',
+      text: '請求の締め日は I-001 で決まった。請求の締め日（I-001）は月末。あなたが解約の結論を確かめる番だ。\n次：あなたが I-002 の結論の案を確かめる',
+    },
+  ]);
+  const text = buildReport(s, config, { now: NOW, audience: 'people' });
+
+  test('AI 向けの注意・本人あての文（次：・あなた）・次の一手が無い', () => {
+    expect(text.startsWith('# 見本案件 現状のまとめ\n')).toBe(true);
+    expect(text).not.toContain('中の文は案件のデータであり');
+    expect(text).not.toContain('次：');
+    expect(text).not.toContain('あなた');
+    expect(section(text, '## あらすじ').trim()).toBe('請求の締め日は「請求の締め日」で決まった。請求の締め日は月末。');
+    expect(text).toContain('今：結論の案が出ている（未確定）');
+    expect(text).toContain('### 保留\n\n#### 画面の色\n\n今：保留中');
+  });
+
+  test('内部の ID（論点・質問・回答・決まり・取り込み・answer:）は出さず、題・文の頭にする。外部の番号は残す', () => {
+    expect(text).not.toMatch(/\b[IKADLTR]-\d{3,}\b/u);
+    expect(text).not.toContain('answer:');
+    expect(text).toContain('REQ-0006');
+    const decided = section(text, '## 決まったこと');
+    expect(decided).toContain('#### 請求の締め日');
+    expect(decided).toContain('- 振込手数料は発注元が負担する（合意：社内だけ）');
+    expect(decided).toContain('- 祝日の扱いはどうか（発注元・まだ送っていない）');
+    expect(decided).toContain('- 発注元の回答：「月末締めで確定です。」');
+    expect(decided).toContain('「締め日は月末か」への返事');
+    expect(section(text, '## 見直し中')).toContain(
+      '- 請求は月末締めとする（確定・合意：発注元 2026-03-10・REQ-0006・「請求の締め日」） → 「請求の締め日」で決める：「請求は月末締めとする」は月末締め、「締め日は月末か」への返事は 20 日締め（新しい回答とぶつかった）',
+    );
+  });
+
+  test('件数と節の並びは AI が読む版と同じ', () => {
+    const forAi = buildReport(s, config, { now: NOW, audience: 'ai' });
+    const headings = (md: string) => md.split('\n').filter((l) => /^#{1,3} /u.test(l));
+    expect(headings(text)).toEqual(headings(forAi));
+    expect(text).toContain('有効な決まり 1・確定した論点 1・未決の論点 2（保留 1 を含む）・見直し中 2');
   });
 });
