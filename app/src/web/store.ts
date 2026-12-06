@@ -81,6 +81,11 @@ export interface RontenState {
    * 新しい op を送ったら消す（前の操作の帯を、今の操作の帯と取り違えない）
    */
   readonly undo: { readonly text: string; readonly about: string | null; readonly ops: readonly HumanOp[] } | null;
+  /**
+   * AI が止まった（応答なし・接続が切れた）の画面の中の知らせ（その文）。消えるのは、AI がつながり直したとき（待機中・考え中）か × だけ。
+   * 出し入れは知らせ（web/notify.ts）が決める
+   */
+  readonly stopped: string | null;
   /** AI に頼む欄：対象（この論点か全体・質問）と、狭い幅・ほかのページで開いているか */
   readonly ai: AiPanel;
 
@@ -141,6 +146,8 @@ export interface RontenState {
   /** 「元に戻す」を押した：戻す op を送る */
   runUndo(): Promise<void>;
   dropUndo(): void;
+  /** AI が止まった知らせを出す・消す（null） */
+  setStopped(text: string | null): void;
 }
 
 export type RontenStore = StoreApi<RontenState>;
@@ -294,6 +301,7 @@ export function createRontenStore(options: {
       offline: false,
       pending: 0,
       undo: null,
+      stopped: null,
       ai: { open: false, all: false, item: null, focus: 0 },
       ...(options.view ? restore(options.view) : {}),
 
@@ -440,6 +448,9 @@ export function createRontenStore(options: {
         if (undo) await get().runAll(undo.ops);
       },
       dropUndo: () => set({ undo: null }),
+      setStopped: (text) => {
+        if (get().stopped !== text) set({ stopped: text });
+      },
 
       refresh: async () => {
         if (!api || get().pending > 0) return;

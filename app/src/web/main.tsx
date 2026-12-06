@@ -41,7 +41,8 @@ async function boot(): Promise<void> {
   }
   const { mode, view } = read.boot;
   const api = mode === 'live' ? createHttpApi() : null;
-  // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。通知を押したら、その論点か いま を開く
+  // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。AI が答えた通知を押したら、その論点か いま を開く。
+  // AI が止まった（応答なし・接続が切れた）ことは、画面の下の帯でも知らせる（開いている画面はそのまま）
   const notifier =
     mode === 'live'
       ? createNotifier({
@@ -51,6 +52,7 @@ async function boot(): Promise<void> {
             if (issue !== null && s.view?.issues.some((i) => i.id === issue)) s.openIssue(issue);
             else s.go('home');
           },
+          stopped: (body) => store.getState().setStopped(body),
         })
       : null;
   const store = createRontenStore({
