@@ -517,6 +517,9 @@
   .thread-tag:hover { color: var(--ink); border-color: var(--ink-3); }
   .thread-tag[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
   .state-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  /* ラベルつきの選ぶ欄の横のボタンは、欄の下の縁にそろえ、欄と同じ高さにする */
+  .state-line:has(> .pick) { align-items: flex-end; }
+  .state-line:has(> .pick) > .btn { min-height: 36px; }
   .state-mark { font-size: var(--fs-note); color: var(--ink-2); }
   /* 質問のまとまり（案 n 点・1 通・送った 1 通）：見出しの 1 行・点ごとの札・点の並び */
   .group-head { font-size: var(--fs-note); font-weight: 600; color: var(--ink-2); }
