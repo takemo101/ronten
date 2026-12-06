@@ -8,10 +8,13 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { View, ViewFact, ViewFlag, ViewMessage } from '../../src/shared/model';
 import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
+import { createNotifier, LOST_BODY, LOST_MS, NOTIFY_OFF, type Notifier } from '../../src/web/notify';
 import { lastLine } from '../../src/web/rooms';
+import type { RontenStore } from '../../src/web/store';
 import { browserThemeMemory } from '../../src/web/theme';
 import { answerIdOf, factIdOf, issueIdOf, itemIdOf, letterIdOf } from '../support/ids';
 import {
+  type FakeServer,
   fakeServer,
   installBrowserFakes,
   memoryFirstVisit,
@@ -3123,5 +3126,87 @@ describe('返事の取り消し', () => {
     await user.click(within(room()).getByRole('button', { name: '詳しく' }));
     const part = within(screen.getByRole('dialog', { name: '申請の承認経路' })).getByRole('region', { name: '根拠' });
     expect(part).toHaveTextContent('取り消した返事あり');
+  });
+});
+
+describe('AI が止まった知らせ（画面の下の帯）', () => {
+  let clock: number;
+  let notifier: Notifier;
+  let opened: (string | null)[];
+
+  beforeEach(() => {
+    clock = Date.parse('2026-12-01T00:00:00Z');
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    opened = [];
+  });
+  afterEach(() => notifier.stop());
+
+  /** 知らせ（設定はオフ）をストアにつないだ live の画面。AI は待機中から始まる */
+  function linked() {
+    const view = sampleView('live');
+    const server = fakeServer({ ...view, ai: { ...view.ai, live: true } });
+    let store: RontenStore | null = null;
+    notifier = createNotifier({
+      settings: () => NOTIFY_OFF,
+      open: (issue) => opened.push(issue),
+      stopped: (body) => store?.getState().setStopped(body),
+    });
+    const rendered = renderApp({ view: server.view, server, onView: notifier.heard });
+    store = rendered.store;
+    return { server, store: rendered.store };
+  }
+
+  /** AI が待つのをやめて、LOST_MS 読み直しが続く */
+  async function lose(server: FakeServer, store: RontenStore) {
+    server.view = { ...server.view, ai: { ...server.view.ai, live: false } };
+    await act(() => store.getState().refresh());
+    clock += LOST_MS;
+    await act(() => store.getState().refresh());
+  }
+
+  it('接続が切れたら、開いているルームのまま帯を出す。『続けて』をコピーでき、つながり直したら消える', async () => {
+    const user = userEvent.setup();
+    const { server, store } = linked();
+    await act(() => store.getState().refresh());
+    await openRoom(user, /出張の日当/);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    await lose(server, store);
+    const bar = screen.getByRole('status');
+    expect(bar).toHaveTextContent(LOST_BODY);
+    expect(room()).toBeVisible();
+    expect(store.getState().page).toBe('issues');
+    expect(opened).toEqual([]);
+
+    await user.click(within(bar).getByRole('button', { name: '『続けて』をコピー' }));
+    expect(await copied()).toBe('続けて');
+    expect(within(bar).getByRole('button', { name: 'コピーしました' })).toBeVisible();
+
+    // 時間では消えない
+    clock += LOST_MS * 5;
+    await act(() => store.getState().refresh());
+    expect(screen.getByRole('status')).toHaveTextContent(LOST_BODY);
+
+    server.view = { ...server.view, ai: { ...server.view.ai, live: true } };
+    await act(() => store.getState().refresh());
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(room()).toBeVisible();
+  });
+
+  it('× で消える（同じ切れ目では出し直さない）。「元に戻す」と同時なら、元に戻すを上に積む', async () => {
+    const user = userEvent.setup();
+    const { server, store } = linked();
+    await act(() => store.getState().refresh());
+    await lose(server, store);
+    act(() => store.getState().offerUndo('送り済みにしました', [], null));
+    const [undo, bar] = screen.getAllByRole('status');
+    expect(undo).toHaveTextContent('送り済みにしました');
+    expect(bar).toHaveTextContent(LOST_BODY);
+
+    await user.click(within(bar as HTMLElement).getByRole('button', { name: '閉じる' }));
+    expect(screen.getByRole('status')).toHaveTextContent('送り済みにしました');
+    clock += LOST_MS;
+    await act(() => store.getState().refresh());
+    expect(screen.queryByText(LOST_BODY)).toBeNull();
   });
 });

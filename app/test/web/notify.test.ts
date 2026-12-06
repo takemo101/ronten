@@ -143,7 +143,7 @@ describe('接続が切れたか（linkOf）', () => {
   const waiting: View = { ...off, ai: { live: true } };
   const LOST = LOST_MS / 1000;
 
-  it('つながっていた AI が「未接続」のまま続いたら、最後につながっていたときから LOST_MS で 1 回。押したら いま', () => {
+  it('つながっていた AI が「未接続」のまま続いたら、最後につながっていたときから LOST_MS で 1 回（AI が止まった知らせ）', () => {
     expect(lostAt([...every(0, 30, waiting), ...every(33, 300, off)])).toEqual([30 + LOST]);
     const r = linkOf({ seen: true, last: 0, told: false }, change(off, off), LOST_MS);
     expect(r.notice).toEqual({ title: '経費精算システムの刷新', body: LOST_BODY, issue: null, stopped: true });
@@ -271,6 +271,7 @@ describe('知らせ方（createNotifier）', () => {
   let visible: boolean;
   let focused: boolean;
   let opened: (string | null)[];
+  let stopped: (string | null)[];
   let notifier: Notifier;
 
   beforeEach(() => {
@@ -299,7 +300,12 @@ describe('知らせ方（createNotifier）', () => {
     visible = false;
     focused = false;
     opened = [];
-    notifier = createNotifier({ settings: () => settings, open: (issue) => opened.push(issue) });
+    stopped = [];
+    notifier = createNotifier({
+      settings: () => settings,
+      open: (issue) => opened.push(issue),
+      stopped: (body) => stopped.push(body),
+    });
     // 人が一度画面を触った（音の準備）
     document.dispatchEvent(new Event('pointerdown'));
   });
@@ -367,7 +373,7 @@ describe('知らせ方（createNotifier）', () => {
     expect(FakeNotification.shown[0]?.options).not.toHaveProperty('icon');
   });
 
-  it('接続が切れたら、通知と下がる 2 音（答えたときと聞き分ける）。押したら いま', async () => {
+  it('接続が切れたら、通知と下がる 2 音（答えたときと聞き分ける）。押してもタブに戻すだけ（画面は切り替えない）', async () => {
     const waiting: View = { ...base, ai: { live: true } };
     notifier.heard(change(base, waiting));
     for (let t = 0; t <= LOST_MS; t += 3000) {
@@ -379,7 +385,9 @@ describe('知らせ方（createNotifier）', () => {
     const [first, second] = FakeAudioContext.tones;
     expect(first && second && second.freq < first.freq).toBe(true);
     FakeNotification.shown[0]?.onclick?.();
-    expect(opened).toEqual([null]);
+    expect(window.focus).toHaveBeenCalled();
+    expect(opened).toEqual([]);
+    expect(FakeNotification.shown[0]?.closed).toBe(true);
   });
 
   it('設定がオフなら、何も出さない・鳴らさない', () => {
@@ -393,6 +401,37 @@ describe('知らせ方（createNotifier）', () => {
     expect(FakeNotification.shown).toHaveLength(0);
     expect(FakeAudioContext.tones).toHaveLength(0);
     expect(document.title).toBe('経費精算システムの刷新');
+  });
+
+  it('AI が止まった（接続が切れた・応答なし）ら、設定がオフでも画面の中の知らせを出し、つながり直したら消す', () => {
+    settings = { sound: false, popup: false };
+    const waiting: View = { ...base, ai: { live: true } };
+    notifier.heard(change(base, waiting));
+    vi.advanceTimersByTime(LOST_MS);
+    notifier.heard(change(waiting, base));
+    expect(stopped.filter((s) => s !== null)).toEqual([LOST_BODY]);
+    // 一度出したら、同じ切れ目では出し直さない
+    vi.advanceTimersByTime(LOST_MS);
+    notifier.heard(change(base, base));
+    expect(stopped.filter((s) => s !== null)).toEqual([LOST_BODY]);
+    notifier.heard(change(base, waiting));
+    expect(stopped.at(-1)).toBeNull();
+
+    // 応答なし（自分の操作の返りでも）
+    stopped.length = 0;
+    notifier.heard(change(base, base, { before: { stalled: false }, after: { stalled: true }, own: true }));
+    expect(stopped).toEqual([STALL_BODY]);
+    notifier.heard(change(base, base, { before: { stalled: true }, after: null }));
+    expect(stopped).toEqual([STALL_BODY]);
+    notifier.heard(change(base, waiting));
+    expect(stopped.at(-1)).toBeNull();
+  });
+
+  it('開いたときから未接続なら、画面の中の知らせも出さない', () => {
+    notifier.heard(change(null, base));
+    vi.advanceTimersByTime(LOST_MS * 2);
+    notifier.heard(change(base, base));
+    expect(stopped.filter((s) => s !== null)).toEqual([]);
   });
 
   it('自分の操作の返り・開いた直後は知らせない（まとめていた AI の往復も、人が触ったら捨てる）', () => {
@@ -425,7 +464,11 @@ describe('知らせ方（createNotifier）', () => {
   it('通知を許可していなければ、通知は出さず音とタブの題だけ。画面を触る前は音を出せない（失敗にしない）', () => {
     FakeNotification.permission = 'denied';
     notifier.stop();
-    notifier = createNotifier({ settings: () => settings, open: (issue) => opened.push(issue) });
+    notifier = createNotifier({
+      settings: () => settings,
+      open: (issue) => opened.push(issue),
+      stopped: (body) => stopped.push(body),
+    });
     notifier.heard(change(base, aiSays(base, '届きました')));
     vi.advanceTimersByTime(GATHER_MS);
     expect(FakeNotification.shown).toHaveLength(0);

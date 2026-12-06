@@ -84,6 +84,15 @@ const said = (view: View, text: string): string => clip(titledText(view, plainOf
 
 export const STALL_BODY = `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください`;
 
+/** AI の応答を待っていて、この読み直しで「応答なし」になったか（その知らせ。AI の新しい往復が届いていれば null） */
+export function stallOf(change: ViewChange): Notice | null {
+  const { prev, next, before, after } = change;
+  if (!prev || after?.stalled !== true || before?.stalled === true) return null;
+  const last = prev.recent[0]?.n ?? 0;
+  if (next.recent.some((r) => r.by === 'ai' && r.n > last)) return null;
+  return { title: next.project || 'ronten', body: STALL_BODY, issue: null, stopped: true };
+}
+
 /**
  * 知らせるか（知らせるなら、その文）。前の view より新しい AI の往復があり、そこで人に向いたもの
  * （メッセージ・依頼への答え・AI が作った人のやること。AI の応答を待っていたなら、その往復の一言）が生まれたときだけ。
@@ -95,11 +104,7 @@ export function noticeOf(change: ViewChange): Notice | null {
   const title = next.project || 'ronten';
   const last = prev.recent[0]?.n ?? 0;
   const rounds = next.recent.filter((r) => r.by === 'ai' && r.n > last);
-  if (rounds.length === 0) {
-    return change.after?.stalled === true && change.before?.stalled !== true
-      ? { title, body: STALL_BODY, issue: null, stopped: true }
-      : null;
-  }
+  if (rounds.length === 0) return stallOf(change);
   const answeredBefore = new Set(prev.requests.flatMap((r) => (r.answer === null ? [] : [r.id])));
   const todoBefore = new Set(prev.todo.map(todoKey));
   const news: { readonly text: string; readonly issue: string | null }[] = [
@@ -157,6 +162,10 @@ export const LOST_MS = 60_000;
 
 export const LOST_BODY = `AI との接続が切れました。エージェントに『${SAY_CONTINUE}』と言ってください`;
 
+/** AI が画面とつながっている（待機中・考え中。考え中は、応答なしになっていないもの） */
+export const linked = (change: ViewChange): boolean =>
+  change.next.ai.live || (change.after !== null && !change.after.stalled);
+
 /**
  * 接続が切れたと知らせるか（読み直すたびに、そのときの時刻で呼ぶ）。開いてから一度でも AI がつながっていた
  * （待機中・考え中）のに「未接続」になり、AI の往復も届かないまま `LOST_MS` 続いたときに 1 回。つながり直したら、また 1 回。
@@ -168,7 +177,7 @@ export function linkOf(
   now: number,
 ): { readonly link: Link; readonly notice: Notice | null } {
   const { prev, next, after } = change;
-  if (next.ai.live || (after !== null && !after.stalled)) {
+  if (linked(change)) {
     return { link: { seen: true, last: now, told: false }, notice: null };
   }
   if (!link.seen || link.told) return { link, notice: null };
@@ -230,8 +239,10 @@ function playTones(audio: AudioContext, volume: number, tones: readonly number[]
 
 export function createNotifier(deps: {
   readonly settings: () => NotifySettings;
-  /** 通知を押した：その論点を開く（null は いま） */
+  /** AI が答えた通知を押した：その論点を開く（null は いま）。AI が止まった通知は、タブに戻すだけ（画面の中の知らせがある） */
   readonly open: (issue: string | null) => void;
+  /** 画面の中の知らせ（AI が止まった：応答なし・接続が切れた）を出す。つながり直したら null で消す。設定に関わらず呼ぶ */
+  readonly stopped: (body: string | null) => void;
 }): Notifier {
   const baseTitle = document.title;
   let unread = 0;
@@ -278,7 +289,7 @@ export function createNotifier(deps: {
     const shown = new Notification(notice.title, options);
     shown.onclick = () => {
       window.focus();
-      deps.open(notice.issue);
+      if (!notice.stopped) deps.open(notice.issue);
       shown.close();
     };
   };
@@ -337,14 +348,18 @@ export function createNotifier(deps: {
     heard: (change) => {
       const settings = deps.settings();
       // つながりは、知らせないときも追う（オンにしたあとに、前からの切れ目を知らせない）
-      const linked = linkOf(link, change, Date.now());
-      link = linked.link;
+      const lost = linkOf(link, change, Date.now());
+      link = lost.link;
+      // 画面の中の知らせは、設定がオフでも・自分の操作の返りでも出す（つながり直したら消す）
+      const halt = lost.notice ?? stallOf(change);
+      if (halt) deps.stopped(halt.body);
+      else if (linked(change)) deps.stopped(null);
       // 自分の操作の返り（人が画面を触っている）・設定がオフ：知らせない（まとめていたものも捨てる）
       if (change.own || (!settings.sound && !settings.popup)) {
         drop();
         return;
       }
-      if (linked.notice) deliver(linked.notice);
+      if (lost.notice) deliver(lost.notice);
       if (!gathering) {
         if (!noticeOf(change)) return;
         gathering = { from: change, to: change, since: Date.now() };

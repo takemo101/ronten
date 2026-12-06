@@ -607,6 +607,8 @@
   /* ルームの中では、AI に頼む入口はルームの欄だけ（ヘッダの「AI に頼む」は出さない。全幅で） */
   .shell[data-room][data-pane="detail"] .hd-ai { display: none; }
   .shell:has(.errbar) .room-main { padding-bottom: calc(var(--s-12) + 64px); }
+  /* AI が止まった知らせは時間で消えないので、出ている間はページの欄の下も広げる（積んだ帯の上まで読める） */
+  .shell:has(.stopbar) .room-main, .shell:has(.stopbar) .body > .scroll { padding-bottom: calc(var(--s-12) + 64px + 128px); }
   @media (max-width: 1099px) {
     /* 下の 1 行がすぐ下にあるので、一覧の下の余白は控えめに */
     .room-main { padding-bottom: var(--s-6); }
@@ -897,13 +899,20 @@
   .more-row:hover { background: var(--hover); color: var(--ink); }
   .tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 
-  /* 下に重ねて出すもの：エラー・「元に戻す」 */
+  /* 下に重ねて出すもの：エラー・「元に戻す」・AI が止まった知らせ */
   .toast { position: fixed; left: 50%; bottom: var(--s-4); z-index: 10; display: flex; align-items: center; gap: var(--s-3); max-width: min(640px, calc(100vw - 2 * var(--s-4))); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); transform: translateX(-50%); font-size: var(--fs-note); animation: appear var(--t) var(--ease) backwards; }
   .errbar { border-left: 3px solid var(--warn); }
-  /* 左 50% から中央に寄せると、幅が画面の半分で折れる：中身の幅にする（上限は .toast の max-width） */
-  .undobar { bottom: calc(var(--s-4) + 64px); width: max-content; border-left: 3px solid var(--ink-2); }
+  /* 「元に戻す」と AI が止まった知らせは、エラーの帯の上に積む（元に戻すが上）。左 50% から中央に寄せると、幅が画面の半分で折れる：中身の幅にする */
+  .toasts { position: fixed; left: 50%; bottom: calc(var(--s-4) + 64px); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); width: max-content; max-width: min(640px, calc(100vw - 2 * var(--s-4))); transform: translateX(-50%); pointer-events: none; }
+  .toasts > .toast { position: static; max-width: 100%; transform: none; pointer-events: auto; }
+  .undobar { width: max-content; border-left: 3px solid var(--ink-2); }
   .undo-about { color: var(--ink-2); }
   .undobar > .btn { flex: none; white-space: nowrap; }
+  /* 狭い幅では、文の下にボタンを回す（× は右端） */
+  .stopbar { flex-wrap: wrap; row-gap: var(--s-1); border-left: 3px solid var(--warn); }
+  .stop-text { flex: 1 1 16em; min-width: 0; }
+  .stopbar > .btn { flex: none; white-space: nowrap; }
+  .stopbar > .icon-btn { margin-left: auto; }
 
   /* ---------- 中くらいの幅（〜1023px）：ヘッダは 2 段、一覧の行は題とだれの番だけ ---------- */
   @media (max-width: 1023px) {
