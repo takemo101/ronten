@@ -1,11 +1,12 @@
 // 決まりの op：AI は候補を出す（propose_fact）・自分の候補を承認の前に取り下げる（withdraw_fact。理由つき）・別の論点へ移す（move_fact）。
 // 人が承認すると有効になり、直す・却下・取り消し・承認を元に戻すのは人。移すのは人もできる。
 // 人が画面で書いた決まり（add_fact）は、そのまま有効（出どころと文を取り込みに残し、その全文を根拠にする）。
+// 結論の案の行（propose_conclusion の facts）も、ここの addFactLine で同じ検査をして作る（確定・却下は結論の op）。
 
 import { factStateOf, supersededIndex, writtenFactSource } from '../facts';
 import { factId, type IssueId } from '../ids';
 import { clip, FACT_STATE_LABELS, issueLabel } from '../labels';
-import type { Evidence, Fact, FactStatus, HumanOp, Issue, State } from '../model';
+import type { Evidence, Fact, FactLineInput, FactStatus, HumanOp, Issue, State } from '../model';
 import { fail, ok, type Result } from '../result';
 import { intakePath, parseVirtualPath, wholeTextEvidence } from '../virtual';
 import { addIntake } from './answer';
@@ -117,50 +118,67 @@ function movedAt(s: State, ids: readonly string[], at: string): Moved {
 const moveChange = (s: State, from: IssueId | null, ids: readonly string[], to: string | null): string =>
   `決まり ${ids.join('・')} を${factPlace(from === null ? null : mustIssue(s, from))}から${factPlace(to === null ? null : mustIssue(s, to))}へ移した`;
 
+/**
+ * 決まりの 1 行を検査して足す（propose_fact と結論の案の行で同じ）：区分・置き換える決まり（今効いているものだけ）・根拠・合意。
+ * status は候補（proposed）か結論の案の行（draft）。issue は生まれた論点（null は論点なし）
+ */
+export function addFactLine(
+  run: AiRun,
+  line: FactLineInput,
+  issue: Issue | null,
+  status: 'proposed' | 'draft',
+  ref?: string,
+): Result<Fact, string> {
+  const { s, ctx } = run;
+  const kind = kindOf(line.kind, ctx);
+  if (!kind.ok) return kind;
+  const superseded = supersededIndex(s);
+  for (const id of line.supersedes) {
+    const old = s.facts[id];
+    if (!old) return fail(`置き換える決まり ${id} がありません`);
+    const state = factStateOf(old, superseded);
+    if (state !== 'active')
+      return fail(`置き換えられるのは有効な決まりだけです（${id} は${FACT_STATE_LABELS[state]}）`);
+  }
+  const evidence = resolveAll(run, line.evidence);
+  if (!evidence.ok) return evidence;
+  const agreed =
+    line.agreedWith === undefined ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(line.agreedWith, ctx);
+  if (!agreed.ok) return agreed;
+  const id = factId(s.seq.fact + 1);
+  const defined = defineRef(run.refs, ref, id);
+  if (!defined.ok) return defined;
+  s.seq.fact += 1;
+  const fact: Fact = {
+    id,
+    text: line.text,
+    ext: line.ext ?? null,
+    kind: kind.value,
+    agreedWith: agreed.value,
+    agreedAt: line.agreedAt ?? null,
+    issue: issue?.id ?? null,
+    movedFrom: [],
+    tags: replaceTags(s, line.tags ?? []),
+    evidence: evidence.value,
+    supersedes: [...new Set(line.supersedes)],
+    status,
+    by: 'ai',
+    reason: null,
+    created: ctx.now,
+    updated: ctx.now,
+    decidedAt: null,
+  };
+  s.facts[id] = fact;
+  return ok(fact);
+}
+
 export const factAiSteps: Pick<AiSteps, 'propose_fact' | 'move_fact' | 'withdraw_fact'> = {
   propose_fact: (run, op) => {
-    const { s, ctx } = run;
-    const issue = op.issue ? findIssue(s, op.issue, true, run.refs) : ok(null);
+    const issue = op.issue ? findIssue(run.s, op.issue, true, run.refs) : ok(null);
     if (!issue.ok) return issue;
-    const kind = kindOf(op.kind, ctx);
-    if (!kind.ok) return kind;
-    const superseded = supersededIndex(s);
-    for (const id of op.supersedes) {
-      const old = s.facts[id];
-      if (!old) return fail(`置き換える決まり ${id} がありません`);
-      const state = factStateOf(old, superseded);
-      if (state !== 'active')
-        return fail(`置き換えられるのは有効な決まりだけです（${id} は${FACT_STATE_LABELS[state]}）`);
-    }
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    const agreed =
-      op.agreedWith === undefined ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(op.agreedWith, ctx);
-    if (!agreed.ok) return agreed;
-    const id = factId(s.seq.fact + 1);
-    const ref = defineRef(run.refs, op.ref, id);
-    if (!ref.ok) return ref;
-    s.seq.fact += 1;
-    s.facts[id] = {
-      id,
-      text: op.text,
-      ext: op.ext ?? null,
-      kind: kind.value,
-      agreedWith: agreed.value,
-      agreedAt: op.agreedAt ?? null,
-      issue: issue.value?.id ?? null,
-      movedFrom: [],
-      tags: replaceTags(s, op.tags ?? []),
-      evidence: evidence.value,
-      supersedes: [...new Set(op.supersedes)],
-      status: 'proposed',
-      by: 'ai',
-      reason: null,
-      created: ctx.now,
-      updated: ctx.now,
-      decidedAt: null,
-    };
-    const change = `${issue.value ? issueLabel(issue.value) : '論点なし'}に決まりの候補 ${id} を出した：${quoted(op.text)}`;
+    const added = addFactLine(run, op, issue.value, 'proposed', op.ref);
+    if (!added.ok) return added;
+    const change = `${issue.value ? issueLabel(issue.value) : '論点なし'}に決まりの候補 ${added.value.id} を出した：${quoted(op.text)}`;
     if (issue.value) touch(run, issue.value, change);
     return ok([change]);
   },

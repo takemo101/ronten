@@ -122,7 +122,7 @@ export function messageLine(m: ViewMessage): string {
     case 'memo':
       return `${SIDE_NAME[m.side]}：${clip(plainOf(m.text), 30)}`;
     case 'decided':
-      return `わかっていること：${clip(plainOf(m.text), 26)}`;
+      return `わかってきたこと：${clip(plainOf(m.text), 26)}`;
     case 'conclusion':
       return `結論${m.state === 'approved' ? '（確定）' : m.state === 'proposed' ? 'の案' : '（却下）'}：${clip(plainOf(m.text), 26)}`;
     case 'want_conclusion':

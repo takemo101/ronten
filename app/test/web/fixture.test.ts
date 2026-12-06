@@ -107,9 +107,16 @@ describe('view-sample.json', () => {
       if (!c) continue;
       for (const id of [...c.facts, ...(c.fact ? [c.fact] : [])]) expect(factIds).toContain(id);
       if (c.answer) expect(answerById.get(c.answer.id)).toMatchObject({ item: c.answer.item, text: c.answer.text });
+      for (const e of c.evidence) expect(evidenceSchema.parse(e)).toEqual(e);
     }
     for (const f of view.facts)
       if (f.reviewIn) expect(view.issues.find((i) => i.id === f.reviewIn)?.conflict?.facts).toContain(f.id);
+    // 結論の行：見本の決まりにあり、結論の案の行（draft）は案の結論の行だけ
+    const rows = new Set(
+      view.issues.flatMap((i) => (i.conclusion?.state === 'proposed' ? (i.conclusion.facts ?? []) : [])),
+    );
+    for (const issue of view.issues) for (const id of issue.conclusion?.facts ?? []) expect(factIds).toContain(id);
+    for (const f of view.facts) expect(rows.has(f.id)).toBe(f.state === 'draft');
   });
 
   it('画面で確かめたいもの（全段階・全だれの番・回答と派生・結論の 3 状態・メモと AI への依頼・関連・取り込み・todo・相手に出す質問・recent）を含む', () => {
@@ -138,14 +145,18 @@ describe('view-sample.json', () => {
     expect(new Set(view.todo.map((t) => t.kind))).toEqual(
       new Set(['conclusion', 'facts', 'draft', 'send', 'nudge', 'internal', 'assign', 'rule']),
     );
-    // 決まり：有効・候補・置き換え済み・却下、社内だけ、論点なし、関係する決まり
-    expect(new Set(view.facts.map((f) => f.state))).toEqual(new Set(['active', 'proposed', 'superseded', 'rejected']));
+    // 決まり：有効・候補・置き換え済み・却下・結論の案の行、社内だけ、論点なし、関係する決まり
+    expect(new Set(view.facts.map((f) => f.state))).toEqual(
+      new Set(['active', 'proposed', 'superseded', 'rejected', 'draft']),
+    );
     expect(view.facts.some((f) => f.state === 'active' && f.agreedWith === null)).toBe(true);
     expect(view.facts.some((f) => f.issue === null)).toBe(true);
     expect(items.some((i) => i.relatedFacts.length > 0)).toBe(true);
-    // 食い違いの論点（ぶつけた回答つき）と、見直し中の決まり
+    // 食い違い（ぶつけた回答つき）と、見直し中の決まり。前の版の結論（行を持たない）と、行を持つ結論
     expect(view.issues.some((i) => i.conflict?.answer)).toBe(true);
     expect(view.facts.some((f) => f.reviewIn !== null)).toBe(true);
+    expect(view.issues.some((i) => i.conclusion?.facts === null)).toBe(true);
+    expect(view.issues.some((i) => (i.conclusion?.facts?.length ?? 0) > 0)).toBe(true);
     expect(view.outbox.length).toBeGreaterThan(0);
     expect(items.some((i) => i.askedAt !== null && (i.status === 'open' || i.status === 'asking'))).toBe(true);
     expect(view.recent.length).toBeGreaterThan(1);

@@ -12,7 +12,7 @@ import { type AiRun, type AiSteps, type HumanSteps, moveItem, replaceTags, resol
 export function addIssue(
   run: AiRun,
   ref: string | undefined,
-  fields: Pick<Issue, 'title' | 'gist' | 'tags' | 'due' | 'from' | 'conflict'>,
+  fields: Pick<Issue, 'title' | 'gist' | 'tags' | 'due' | 'from' | 'conflicts'>,
 ): Result<Issue, string> {
   const { s, ctx } = run;
   const id = issueId(s.seq.issue + 1);
@@ -75,7 +75,7 @@ export const issueAiSteps: Pick<
       tags: replaceTags(run.s, op.tags ?? []),
       due: op.due ?? null,
       from: from.value ? from.value.id : null,
-      conflict: null,
+      conflicts: [],
     });
     if (!added.ok) return added;
     const issue = added.value;
@@ -156,21 +156,24 @@ export const issueAiSteps: Pick<
         other.links = other.links.filter((l) => l.to !== from.id);
         for (const link of moved) addLink(other, link);
       }
-      // 結論：まとめた先に無ければ移す。あれば、まとめた先の結論を残す
+      // 結論：まとめた先に無ければ移す。あれば、まとめた先の結論を残す（残らなかった案の行は、案が外れたので取り下げる）
       if (target.conclusion === null && from.conclusion !== null) {
         target.conclusion = from.conclusion;
         from.conclusion = null;
-      }
+      } else if (from.conclusion?.state === 'proposed')
+        for (const id of from.conclusion.facts ?? []) {
+          const fact = s.facts[id];
+          if (fact?.status !== 'draft') continue;
+          fact.status = 'withdrawn';
+          fact.reason = `${target.id} にまとめた（まとめた先の結論を残した）`;
+          fact.updated = now;
+        }
       // 「結論を出して」の頼みは、まとめた先が引き継ぐ（先に頼まれていれば、その時刻を残す）
       if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
       from.wantConclusion = null;
-      // 食い違い：まとめた先に無ければ移す。両方にあれば、ぶつかっている決まりを足す（回答・候補はまとめた先のもの）
-      if (from.conflict !== null)
-        target.conflict =
-          target.conflict === null
-            ? from.conflict
-            : { ...target.conflict, facts: [...new Set([...target.conflict.facts, ...from.conflict.facts])] };
-      from.conflict = null;
+      // 食い違い：まとめた先へ移す（付けた順）
+      target.conflicts = [...target.conflicts, ...from.conflicts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      from.conflicts = [];
       // 相手に出す文・論点が対象のメッセージ・依頼・決まりも、まとめた先へ（閉じた論点に残すと、送れず見えない）
       for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
       for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;

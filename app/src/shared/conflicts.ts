@@ -1,7 +1,7 @@
 // 食い違いの確認：新しい回答・決まりの候補・人が書いた決まりに近い、今効いている決まりを並べる（apply の返り値・pull の digest）。
 // 近さは recall の決まりの点数（タグ・文字の近さ）。ぶつかるかどうかは AI が判断する（CLI は意味を見ない）。保存しない。
 import { isWithdrawnAnswer } from './answers';
-import { liveFacts, writtenFactSource } from './facts';
+import { conflictSides, liveFacts, writtenFactSource } from './facts';
 import { type AnswerId, byId, type FactId, type IssueId } from './ids';
 import { nearFactsFinder } from './knowledge/recall';
 import type { Answer, Fact, RoundRecord, State } from './model';
@@ -18,17 +18,18 @@ export interface Near {
   readonly facts: readonly NearFact[];
 }
 
-/** もう食い違いを立てた組：ぶつけた回答・候補 → 決まり（論点が決着していても、立て直さない） */
+/** もう食い違いを付けた組：ぶつけた回答・候補・新しい決まり → 古い決まり（決着していても、付け直さない） */
 function raisedPairs(state: State): Map<string, Set<FactId>> {
   const out = new Map<string, Set<FactId>>();
-  for (const issue of Object.values(state.issues)) {
-    const c = issue.conflict;
-    const target = c?.answer ?? c?.fact;
-    if (!c || !target) continue;
-    const set = out.get(target) ?? new Set<FactId>();
-    for (const id of c.facts) set.add(id);
-    out.set(target, set);
-  }
+  for (const issue of Object.values(state.issues))
+    for (const c of issue.conflicts) {
+      const sides = conflictSides(c);
+      const target = c.answer ?? sides.fact;
+      if (!target) continue;
+      const set = out.get(target) ?? new Set<FactId>();
+      for (const id of sides.old) set.add(id);
+      out.set(target, set);
+    }
   return out;
 }
 

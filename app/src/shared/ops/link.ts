@@ -21,7 +21,7 @@ export const linkAiSteps: Pick<AiSteps, 'link' | 'unlink'> = {
     return ok([change]);
   },
 
-  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いの論点が立てた「食い違い」の関連は外さない
+  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いが付いた論点の「食い違い」の関連は外さない
   unlink: (run, op) => {
     const from = findIssue(run.s, op.issue, true, run.refs);
     if (!from.ok) return from;
@@ -36,8 +36,8 @@ export const linkAiSteps: Pick<AiSteps, 'link' | 'unlink'> = {
       return fail(
         `${issue.id} から ${to.value.id} への関連が ${hits.length} つあります（type で選ぶ：${hits.map((l) => l.type).join('・')}）`,
       );
-    if (issue.conflict !== null && link.type === 'conflicts')
-      return fail(`${issue.id} の「${LINK_LABELS.conflicts}」は食い違いの論点が立てた関連です（外さない）`);
+    if (issue.conflicts.length > 0 && link.type === 'conflicts')
+      return fail(`${issue.id} の「${LINK_LABELS.conflicts}」は食い違いが付けた関連です（外さない）`);
     issue.links = issue.links.filter((l) => l !== link);
     issue.withdrawn.links.push({ ...link, withdrawn: { at: run.ctx.now, reason: op.reason } });
     const change = `AI が${issueLabel(issue)} → ${issueLabel(to.value)}の${LINK_LABELS[link.type]}を外した：${clip(op.reason, 80)}`;

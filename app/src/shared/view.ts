@@ -4,7 +4,7 @@
 import { answerIndex, isWithdrawnAnswer, liveItems, unexplored } from './answers';
 import { inboxChanges, inboxIssues } from './apply';
 import { buildExport } from './export';
-import { viewFacts } from './facts';
+import { conflictSides, conflictStageOf, openConflicts, viewFacts } from './facts';
 import { byId, type IssueId } from './ids';
 import { type RelatedFacts, relatedFactsFinder } from './knowledge/recall';
 import { clip } from './labels';
@@ -13,7 +13,7 @@ import { plainOf } from './markdown';
 import type {
   Answer,
   Config,
-  Conflict,
+  Issue,
   Item,
   RoundRecord,
   State,
@@ -75,13 +75,22 @@ function withdrawnPaths(state: State): string[] {
   ];
 }
 
-/** 食い違いの論点の、ぶつかっているもの：ぶつけた回答は、原文とどの質問への回答かを添える */
-function viewConflict(state: State, conflict: Conflict | null): ViewConflict | null {
-  if (conflict === null) return null;
+/**
+ * 論点の、決着していない食い違い（人が決めるものを先に。無ければ新しい方を採って結論を待つもの）：古い方の決まりと新しい方
+ * （ぶつけた回答は、原文とどの質問への回答かを添える）
+ */
+function viewConflict(state: State, issue: Issue): ViewConflict | null {
+  const open = openConflicts(issue);
+  const conflict = open.find((c) => conflictStageOf(issue, c) === 'pending') ?? open[0];
+  if (conflict === undefined) return null;
+  const sides = conflictSides(conflict);
   const answer = conflict.answer === null ? undefined : state.answers[conflict.answer];
   const item = answer ? state.items[answer.item] : undefined;
   return {
-    facts: conflict.facts,
+    stage: conflict.resolved ? 'taking' : 'pending',
+    note: conflict.note,
+    evidence: conflict.evidence,
+    facts: sides.old,
     answer:
       answer && item
         ? {
@@ -95,7 +104,7 @@ function viewConflict(state: State, conflict: Conflict | null): ViewConflict | n
             withdrawn: isWithdrawnAnswer(state, answer),
           }
         : null,
-    fact: conflict.fact,
+    fact: sides.fact,
   };
 }
 
@@ -122,7 +131,14 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .filter((issue) => issue.status !== 'closed')
     .sort(byId)
     .map((issue) => {
-      const { created: _created, flags: _flags, links: _links, conflict, withdrawn: _withdrawn, ...rest } = issue;
+      const {
+        created: _created,
+        flags: _flags,
+        links: _links,
+        conflicts: _conflicts,
+        withdrawn: _withdrawn,
+        ...rest
+      } = issue;
       const parts = partsByIssue.get(issue.id) ?? [];
       const progress = progressOf(state, issue, config.internalParty);
       const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now);
@@ -138,7 +154,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         turn: progress.turn,
         next: progress.next,
         links: links.get(issue.id) ?? [],
-        conflict: viewConflict(state, conflict),
+        conflict: viewConflict(state, issue),
         counts: {
           unexplored: items.reduce((n, i) => n + unexplored(i.answers.filter((a) => !a.withdrawn)).length, 0),
           facts: liveFacts.get(issue.id) ?? 0,
@@ -228,8 +244,9 @@ interface TodoInput {
 }
 
 /**
- * あなたの番（押せば済むものだけ）：結論の案 → 決まりの候補 → 質問の案 → 相手に送る → 返事が来ていない → 社内で決める →
- * 確認先を決める → 提案中のルール。同じ種類の中は、期限の近い論点を先に（論点なしの決まりの候補は、論点のものの後）。保留の論点は出さない
+ * あなたの番（押せば済むものだけ）：食い違い → 結論の案 → 決まりの候補 → 質問の案 → 相手に送る → 返事が来ていない → 社内で決める →
+ * 確認先を決める → 提案中のルール。同じ種類の中は、期限の近い論点を先に（論点なしの決まりの候補は、論点のものの後）。保留の論点は出さない。
+ * 食い違いを決める前の結論の案・新しい方を採る前に出ていた結論の案は、結論の案に入れない（食い違いを先に決める・AI が出し直す）
  */
 function buildTodo(input: TodoInput): ViewTodo[] {
   const { issues, unassigned, proposedRules, proposedFacts, outbox, now, replyDays, internalParty } = input;
@@ -244,7 +261,26 @@ function buildTodo(input: TodoInput): ViewTodo[] {
   todo.push(
     ...byDue(
       active.flatMap((issue): ViewTodo[] =>
-        issue.conclusion?.state === 'proposed'
+        issue.conflict?.stage === 'pending'
+          ? [
+              {
+                kind: 'conflict',
+                issue: issue.id,
+                item: null,
+                party: null,
+                text: `「${issue.title}」の食い違い：どちらを採るか決める（${clip(issue.conflict.note, 60)}）`,
+              },
+            ]
+          : [],
+      ),
+    ),
+  );
+  todo.push(
+    ...byDue(
+      active.flatMap((issue): ViewTodo[] =>
+        issue.conclusion?.state === 'proposed' &&
+        issue.conflict?.stage !== 'pending' &&
+        !(issue.conflict?.stage === 'taking' && issue.turn === 'ai')
           ? [
               {
                 kind: 'conclusion',

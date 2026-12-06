@@ -335,16 +335,17 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
       checkEvidence(issue.id, issue.conclusion.evidence);
       for (const p of issue.conclusion.premises)
         if (!state.issues[p]) errors.push(`${issue.id} の結論の前提 ${p} がありません`);
+      for (const id of issue.conclusion.facts ?? [])
+        if (!state.facts[id]) errors.push(`${issue.id} の結論の行 ${id} がありません`);
     }
     for (const l of issue.links) if (!state.issues[l.to]) errors.push(`${issue.id} の関連の先 ${l.to} がありません`);
     // 食い違い：ぶつかっている決まり・ぶつけた回答・候補がある
-    if (issue.conflict) {
-      for (const id of issue.conflict.facts)
-        if (!state.facts[id]) errors.push(`${issue.id} の食い違いの決まり ${id} がありません`);
-      if (issue.conflict.answer !== null && !state.answers[issue.conflict.answer])
-        errors.push(`${issue.id} の食い違いの回答 ${issue.conflict.answer} がありません`);
-      if (issue.conflict.fact !== null && !state.facts[issue.conflict.fact])
-        errors.push(`${issue.id} の食い違いの候補 ${issue.conflict.fact} がありません`);
+    for (const c of issue.conflicts) {
+      for (const id of c.facts) if (!state.facts[id]) errors.push(`${issue.id} の食い違いの決まり ${id} がありません`);
+      if (c.answer !== null && !state.answers[c.answer])
+        errors.push(`${issue.id} の食い違いの回答 ${c.answer} がありません`);
+      if (c.fact !== null && !state.facts[c.fact]) errors.push(`${issue.id} の食い違いの候補 ${c.fact} がありません`);
+      checkEvidence(issue.id, c.evidence);
     }
   }
   // 依頼：対象の論点・質問がある（質問はあとで移せるので、論点との組は見ない）

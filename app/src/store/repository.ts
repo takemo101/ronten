@@ -156,6 +156,29 @@ function upgradeFrom7(s: JsonObject): JsonObject {
   return s;
 }
 
+/**
+ * 版 8 → 9：結論に行（facts）を足す（前の版の結論は行を持たない＝null。確定していれば「結論を決まりに分ける」のまま）。
+ * 食い違いは論点に付けたものの並び（conflicts）にする：前の版の食い違いの論点（conflict）は、その論点に付いた 1 つの未決の食い違い
+ * （note は札の note かひとこと・根拠はわかっていることに残っているので空・付けた時刻は論点を作った時刻）。結論が確定すれば決着する（前の版どおり）。
+ * 決まりの状態の語（draft）が増えたのは、移行が要らない
+ */
+function upgradeFrom8(s: JsonObject): JsonObject {
+  for (const issue of objectsIn(s.issues)) {
+    if (isObject(issue.conclusion)) fill(issue.conclusion, { facts: null });
+    const old = issue.conflict;
+    if (isObject(old)) {
+      const flag = objectsIn(issue.flags).find((f) => f.type === 'conflict');
+      const note = typeof flag?.note === 'string' && flag.note ? flag.note : issue.gist;
+      issue.conflicts = [
+        { ...old, note: typeof note === 'string' ? note : '', evidence: [], at: issue.created, resolved: null },
+      ];
+    } else fill(issue, { conflicts: [] });
+    delete issue.conflict;
+  }
+  s.version = 9;
+  return s;
+}
+
 /** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す */
 const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
   2: upgradeFrom2,
@@ -164,6 +187,7 @@ const UPGRADES: Readonly<Record<number, (s: JsonObject) => JsonObject>> = {
   5: upgradeFrom5,
   6: upgradeFrom6,
   7: upgradeFrom7,
+  8: upgradeFrom8,
 };
 
 /**

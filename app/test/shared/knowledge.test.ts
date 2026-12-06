@@ -16,6 +16,7 @@ const conclude = (issue: string, text: string, quote: string) => ({
   text,
   why: '資料のとおり',
   evidence: [{ path: 'spec.md', quote }],
+  facts: [],
 });
 
 /** I-001 口座振替（確定）・I-002 口座振替の古い案（I-003 に置き換えられた・確定）・I-003 口座振替の日（確定）・I-004 解約（未着手） */
@@ -85,6 +86,7 @@ describe('knowledge', () => {
         text: '**毎月 27 日に引き落とす**\n\n# 例外\n\n- 休日は翌営業日\n\n```\n# そのまま\n```',
         why: '- 資料のとおり\n## 補足',
         evidence: [{ path: 'spec.md', quote: '毎月 27 日' }],
+        facts: [],
       },
     ]);
     s = person(s, { op: 'approve_conclusion', issue: 'I-001' });

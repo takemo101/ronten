@@ -397,19 +397,27 @@
   .clamp > p[data-clamp="1"] { -webkit-line-clamp: 1; }
   .clamp > p[data-clamp="2"] { -webkit-line-clamp: 2; }
   .clamp-btn { flex: none; min-height: 24px; padding: 0 var(--s-1); font-size: var(--fs-note); }
-  /* 結論のカード（案・確定）と、わかっていること */
+  /* 結論のカード（案・確定）と、わかってきたこと */
   .conclusion-part { display: grid; gap: var(--s-4); }
   .ccard { display: grid; gap: var(--s-2); justify-items: start; padding: var(--s-4) var(--s-5); border: 2px solid var(--ink-2); border-radius: var(--r-l); background: var(--surface); }
   .ccard > * { max-width: 100%; }
   .ccard .actions { margin-top: var(--s-1); }
   .decided-list { margin: 0; padding-left: 1.2em; list-style: disc; font-size: var(--fs-note); line-height: 1.7; }
+  /* 直して確定の欄の、結論の行（決まったこと）：「入れる」のチェックと文。外した行は薄く打ち消し線 */
+  .row-edits { display: grid; gap: var(--s-2); }
+  .row-edit { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-2); }
+  .row-keep { display: inline-flex; align-items: center; gap: 4px; margin-top: 1.7em; font-size: var(--fs-note); color: var(--ink-2); white-space: nowrap; }
+  .row-keep input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .row-edit[data-off] textarea { color: var(--ink-3); text-decoration: line-through; }
   /* ルームの頭の札：淡い朱の地と左の線（AI の注意と同じ）。札ごとに 1 行（印・名前・案内）、下に説明と関係する質問 */
   .room-flags { padding: var(--s-2) var(--s-4); border-left: 3px solid var(--warn); border-radius: var(--r-s); background: var(--warn-soft); }
-  /* 食い違いの両側（札「食い違い」の行の中）：決まりと、相手の回答か候補の決まり。取り消した返事の回答は打ち消し線 */
-  .conflict-sides { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  /* 食い違いの両側（札「食い違い」の行の中）：今の決まりと、新しい方（相手の回答・候補・新しい決まり・資料）。広ければ横に 2 つ。
+     取り消した返事の回答は打ち消し線。どちらを採るかの 2 つのボタンは同じ重さの枠（どちらも塗らない） */
+  .conflict-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
   .conflict-sides > li { display: grid; gap: 2px; min-width: 0; padding: var(--s-2) var(--s-3); border-left: 3px solid var(--line-strong); background: var(--sunken); }
   .conflict-sides blockquote { margin: 0; }
   .conflict-sides > li[data-withdrawn] .reply-text { color: var(--ink-3); text-decoration: line-through; }
+  .flag-row .conflict-actions { margin-top: var(--s-2); }
   .review-mark { flex: none; border: 0; cursor: pointer; }
   .flag-list { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
   .flag-row { display: grid; gap: 2px; min-width: 0; padding-left: calc(16px + var(--s-2)); }
@@ -690,6 +698,7 @@
   .fact-history ol, .fact-mini ul { margin: 0; padding-left: 1.2em; line-height: 1.7; }
   .fact-history li[aria-current] { font-weight: 600; }
   .fact-mini .id, .fact-history .id { margin-right: 2px; }
+  .fact-mini li + li { margin-top: var(--s-2); }
   /* 候補のまとまり（ルーム・いま・決まったこと）：質問の案のまとまりと同じ形。行は文・添え書き・置き換える決まり */
   .fact-body { display: grid; gap: 2px; min-width: 0; }
   .fact-note { display: grid; }
@@ -880,6 +889,7 @@
   /* 左 50% から中央に寄せると、幅が画面の半分で折れる：中身の幅にする（上限は .toast の max-width） */
   .undobar { bottom: calc(var(--s-4) + 64px); width: max-content; border-left: 3px solid var(--ink-2); }
   .undo-about { color: var(--ink-2); }
+  .undobar > .btn { flex: none; white-space: nowrap; }
 
   /* ---------- 中くらいの幅（〜1023px）：ヘッダは 2 段、一覧の行は題とだれの番だけ ---------- */
   @media (max-width: 1023px) {

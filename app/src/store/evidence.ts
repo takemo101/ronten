@@ -124,6 +124,7 @@ export function relocateEvidence(state: State, read: SourceReader): Relocation {
   for (const issue of Object.values(state.issues)) {
     for (const d of issue.decided) for (const e of d.evidence) fix(issue.id, e);
     for (const e of issue.conclusion?.evidence ?? []) fix(issue.id, e);
+    for (const c of issue.conflicts) for (const e of c.evidence) fix(issue.id, e);
   }
   for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
   return { relocated, outdated: [...outdated] };

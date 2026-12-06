@@ -51,6 +51,7 @@ function project(): State {
       text: '月末締めにする',
       why: '発注元が確定と答えた',
       evidence: [{ path: 'answer:A-0001', quote: '月末で確定です' }],
+      facts: [],
     },
   ]);
   s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
@@ -62,6 +63,7 @@ function project(): State {
       why: '月末締めが前提',
       evidence: [{ path: 'spec.md', quote: '請求は月末締め' }],
       premises: ['I-001'],
+      facts: [],
     },
     { op: 'add_issue', ref: 'x', title: '請求書の様式' },
     { op: 'link', issue: '@x', to: 'I-001', type: 'relates', note: '同じ請求の話' },

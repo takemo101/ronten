@@ -2,7 +2,15 @@
 // view・digest・recall・書き出しは、すべてここを通す。
 
 import { issueAnswers, itemsOf, withdrawnRepliesIn } from './answers';
-import { factsOf, needsFacts, replacedElsewhere } from './facts';
+import {
+  conflictSides,
+  conflictToPropose,
+  factsOf,
+  needsFacts,
+  openConflicts,
+  pendingConflict,
+  replacedElsewhere,
+} from './facts';
 import type { ItemId } from './ids';
 import type { Answer, Evidence, Issue, Item, Phase, State, Turn, ViewFlag } from './model';
 import { openRequests } from './requests';
@@ -67,8 +75,13 @@ function reviewReasonsOf(state: State, issue: Issue, parts: Parts): string[] {
       .map((f) => f.id),
   ];
   if (withdrawn.length) reasons.push(`根拠の返事が取り消された（${withdrawn.join('・')}）`);
-  // 確定のあとに聞き足した問い（追加で聞く・残るリスクの確かめ）だけでは見直しにしない。新しい返事が来たら見直す
-  const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
+  // 確定のあとに聞き足した問い（追加で聞く・残るリスクの確かめ）だけでは見直しにしない。新しい返事が来たら見直す。
+  // 食い違いに付けた回答は数えない：決めるまでは食い違いが手当てし（札「見直し」と同じ回答を 2 度出さない）、
+  // 「今の決まりのまま」なら人が採らないと決め、「新しい方を採る」なら置き換える結論の確定で決着する
+  const conflicted = new Set(issue.conflicts.flatMap((k) => (k.answer ? [k.answer] : [])));
+  const newAnswers = parts.answers
+    .filter((a) => isAfter(a.recorded, decidedAt) && !conflicted.has(a.id))
+    .map((a) => a.id);
   if (newAnswers.length) reasons.push(`確定のあとに回答が入った（${newAnswers.join('・')}）`);
   // 確定のあとに、この論点の決まりを別の論点の決まりが置き換えた（承認した）：結論が古い。確定し直せば外れる
   for (const { fact, by, byIssue } of replacedElsewhere(state, issue.id))
@@ -93,8 +106,8 @@ function phaseFrom(issue: Issue, parts: Parts, reasons: readonly string[]): Phas
     !parts.answers.some((a) => !a.explored)
   )
     return 'ready';
-  // 食い違いの論点は、ぶつかっているもの（わかっていること）から始まる：深掘り中
-  return parts.answers.length > 0 || issue.conflict !== null ? 'digging' : 'fresh';
+  // 食い違いが付いた論点は、ぶつかっているものから始まる：深掘り中
+  return parts.answers.length > 0 || issue.conflicts.length > 0 ? 'digging' : 'fresh';
 }
 
 export function phaseOf(state: State, issue: Issue): Phase {
@@ -117,13 +130,17 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   // 人が画面で頼んだこと（依頼）は、AI の番の最優先（人が待っている）
   const requests = openRequests(state, issue.id).length;
   if (requests) return at('ai', `依頼に応える（${requests} 件）`);
+  // 食い違い：どちらを採るかは人。新しい方を採ったら、AI が古い決まりを置き換える結論の案を出す（採る前の案は出し直す）
+  if (pendingConflict(issue)) return at('you', '食い違い：どちらを採るか決める');
+  const toPropose = conflictToPropose(issue);
+  if (toPropose) return at('ai', `結論の案を出す（${conflictSides(toPropose).old.join('・')} を置き換える）`);
   if (issue.conclusion?.state === 'proposed') return at('you', '結論の案を確かめる');
-  // 決まりの候補（AI が出した）は、人が承認するまで効かない。結論を決まりに分ける（AI の番）より先
+  // 決まりの候補（AI が結論とは別に出した）は、人が承認するまで効かない。前の版の結論を決まりに分ける（AI の番）より先
   const facts = factsOf(state, issue.id);
   const proposedFacts = facts.filter((f) => f.status === 'proposed').length;
   if (proposedFacts) return at('you', `決まりの候補を確かめる（${proposedFacts} 件）`);
   if (phase === 'review') return at('ai', '結論を見直す');
-  // 確定した結論を、まだ決まりに分けていない（確定のあとに作った決まりが無い）
+  // 前の版の確定した結論（行を持たない）を、まだ決まりに分けていない（確定のあとに作った決まりが無い）
   if (phase === 'settled' && needsFacts(state, issue)) return at('ai', '結論を決まりに分ける');
   // 人が「結論を出して」と頼んだ：質問が残っていても、今ある情報で案を出す
   if (issue.wantConclusion !== null) return at('ai', '結論の案を出す（頼まれた）');
@@ -167,20 +184,21 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   }
   if (phase === 'ready') return at('ai', '結論の案を出す');
   if (phase === 'settled') return at('none', '確定');
-  // 食い違い：相手に聞く確認事項か、どちらを採るかの結論の案を出す（決めるのは人）
-  if (issue.conflict !== null) return at('ai', '食い違いを確かめる（聞くことか、どちらを採るかの結論の案）');
   return at('ai', '聞くことを洗い出す');
 }
 
 // ---------- AI の札（保存したもの。手当てが要るものだけを出す） ----------
 
 /**
- * 手当てが要る AI の札：食い違いの論点（`conflict` あり）は、結論を確定した・閉じた（まとめられた）ら「食い違い」を出さない（決着した）。
- * 確定を取り消せば戻る。保存した札（記録）は消さない
+ * 手当てが要る AI の札：食い違いが付いた論点は、保存した札「食い違い」の代わりに、決着していない食い違いごとに札を導く
+ * （note は食い違いの note。決着したら出さない。確定を取り消せば戻る）。食い違いが付いていない論点は、保存した札のまま
  */
 export function aiFlagsOf(issue: Issue): Issue['flags'] {
-  const settled = issue.conflict !== null && (issue.status === 'closed' || issue.conclusion?.state === 'approved');
-  return settled ? issue.flags.filter((f) => f.type !== 'conflict') : issue.flags;
+  if (issue.conflicts.length === 0) return issue.flags;
+  return [
+    ...openConflicts(issue).map((c) => ({ type: 'conflict' as const, note: c.note, items: [] })),
+    ...issue.flags.filter((f) => f.type !== 'conflict'),
+  ];
 }
 
 // ---------- 機械の札（保存しない） ----------

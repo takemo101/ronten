@@ -1,7 +1,7 @@
-// 決まり（facts）：置き換え済み・見直し中の導き方（保存しない）・論点の決まり・結論を決まりに分けたか・書き出し（facts コマンド）。
-// 書き出しはチーム（社内）向け：メモ・notes は入れない。相手に渡す export には決まりを入れない（設計原則 F）。
-import { byId, type FactId, type IssueId } from './ids';
-import type { Config, Fact, FactState, Issue, State, ViewFact } from './model';
+// 決まり（facts）：置き換え済み・見直し中の導き方（保存しない）・食い違いの決着（導く）・論点の決まり・前の版の結論を決まりに分けたか・
+// 書き出し（facts コマンド）。書き出しはチーム（社内）向け：メモ・notes は入れない。相手に渡す export には決まりを入れない（設計原則 F）。
+import { byId, type FactId, type IssueId, idNumber } from './ids';
+import type { Config, Conflict, Fact, FactState, Issue, State, ViewFact } from './model';
 import { DATA_NOTICE } from './notice';
 
 /** 決まり → 置き換えた先：有効な決まりの supersedes に入っているもの（入れた決まりが複数なら、いちばん新しいもの） */
@@ -16,15 +16,61 @@ export function supersededIndex(state: State): Map<FactId, FactId> {
 export const factStateOf = (fact: Fact, superseded: ReadonlyMap<FactId, FactId>): FactState =>
   fact.status === 'active' && superseded.has(fact.id) ? 'superseded' : fact.status;
 
-/** 未決の食い違いの論点：raise_conflict が立て、まだ確定していない・閉じていない・保留でない */
-export const isOpenConflict = (issue: Issue): boolean =>
-  issue.conflict !== null && issue.status === 'open' && issue.conclusion?.state !== 'approved';
+// ---------- 食い違い（論点に付いたもの。決着は導く） ----------
 
-/** 見直し中の決まり → その食い違いの論点（未決の食い違いの論点の決まり。複数なら ID の若い論点）。有効かどうかは見ない */
+/** 食い違いの今：pending＝人がどちらを採るか決める・taking＝新しい方を採り、置き換える結論の確定を待つ・done＝決着 */
+export type ConflictStage = 'pending' | 'taking' | 'done';
+
+/**
+ * 決着：今の決まりのまま（keep）か、付けた時刻（新しい方を採ったなら、その時刻）よりあとに、この論点の結論が確定した。
+ * 確定を取り消す・元に戻すと、また決着していない（前の版の食い違いの論点も、結論の確定で決着する）
+ */
+export function conflictStageOf(issue: Issue, c: Conflict): ConflictStage {
+  if (c.resolved?.take === 'keep') return 'done';
+  const k = issue.conclusion;
+  const since = Date.parse(c.resolved?.at ?? c.at);
+  if (k?.state === 'approved' && k.decidedAt !== null && Date.parse(k.decidedAt) > since) return 'done';
+  return c.resolved ? 'taking' : 'pending';
+}
+
+/** 論点の決着していない食い違い（付けた順）。保留・閉じた論点には無い（保留を戻すと、また出る） */
+export const openConflicts = (issue: Issue): Conflict[] =>
+  issue.status === 'open' ? issue.conflicts.filter((c) => conflictStageOf(issue, c) !== 'done') : [];
+
+/** 人がどちらを採るか決める食い違い（いちばん古いもの） */
+export const pendingConflict = (issue: Issue): Conflict | undefined =>
+  openConflicts(issue).find((c) => conflictStageOf(issue, c) === 'pending');
+
+/** 新しい方を採り、それを置き換える結論の確定を待っている食い違い（いちばん古いもの） */
+export const takingConflict = (issue: Issue): Conflict | undefined =>
+  openConflicts(issue).find((c) => conflictStageOf(issue, c) === 'taking');
+
+/**
+ * 新しい方を採ったのに、そのあとの結論の案がまだ無い食い違い（AI の番：古い方を置き換える結論の案を出す）。
+ * 採る前に出ていた案は、出し直してもらう
+ */
+export function conflictToPropose(issue: Issue): Conflict | undefined {
+  const c = takingConflict(issue);
+  const k = issue.conclusion;
+  if (c === undefined || c.resolved === null) return undefined;
+  return k?.state === 'proposed' && Date.parse(k.at) >= Date.parse(c.resolved.at) ? undefined : c;
+}
+
+/**
+ * 食い違いの両側：古い方（新しい方を採ると置き換えられる決まり）と、新しい方の決まり（候補か、有効な決まりどうしなら
+ * いちばん新しい決まり。回答・資料なら null）。回答・候補があれば facts はみな古い方
+ */
+export function conflictSides(c: Conflict): { readonly old: readonly FactId[]; readonly fact: FactId | null } {
+  if (c.answer !== null || c.fact !== null || c.facts.length < 2) return { old: c.facts, fact: c.fact };
+  const newest = c.facts.reduce((a, b) => (idNumber(b) > idNumber(a) ? b : a));
+  return { old: c.facts.filter((id) => id !== newest), fact: newest };
+}
+
+/** 見直し中の決まり → その食い違いの論点（決着していない食い違いの決まり。複数なら ID の若い論点）。有効かどうかは見ない */
 export function reviewIndex(state: State): Map<FactId, IssueId> {
   const out = new Map<FactId, IssueId>();
   for (const issue of Object.values(state.issues).sort(byId))
-    if (isOpenConflict(issue)) for (const id of issue.conflict?.facts ?? []) if (!out.has(id)) out.set(id, issue.id);
+    for (const c of openConflicts(issue)) for (const id of c.facts) if (!out.has(id)) out.set(id, issue.id);
   return out;
 }
 
@@ -109,8 +155,9 @@ export function replacedElsewhere(
 }
 
 /**
- * 確定した結論を、まだ決まりに分けていない：結論を確定した時刻から、その論点で決まりに何も起きていない
+ * 前の版の確定した結論（行 `facts` を持たない）を、まだ決まりに分けていない：結論を確定した時刻から、その論点で決まりに何も起きていない
  * （候補・有効・却下・取り消しのどれでも、作った・移してきた・よそへ移したものが無い。AI が取り下げた候補は数えない）。
+ * 結論が行を持てば、確定で行が有効になるので分けない（版 9 から）。
  * 人が候補を全部却下したら、この結論から決まりは要らないとみなす（AI の番に戻さない。出し直してほしければ人が AI に頼む）。
  * 確定のあとに決まりを別の論点へ移した（論点を分けた）なら、分け直しは求めない（移した決まりを出し直させない）。
  * 確定し直す（見直し・直して確定）と、また分ける（置き換える決まりの候補を出す）。ただし、この論点で最後に決まりに何か起きたあとに
@@ -118,7 +165,7 @@ export function replacedElsewhere(
  */
 export function needsFacts(state: State, issue: Issue): boolean {
   const c = issue.conclusion;
-  if (c?.state !== 'approved' || c.decidedAt === null) return false;
+  if (c?.state !== 'approved' || c.decidedAt === null || c.facts !== null) return false;
   const at = Date.parse(c.decidedAt);
   const events = factEventsIn(state, issue.id);
   if (events.some((t) => t >= at)) return false;

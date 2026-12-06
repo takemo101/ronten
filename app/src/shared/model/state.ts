@@ -7,6 +7,7 @@ import {
   ANSWER_VIAS,
   answerIdSchema,
   CONCLUSION_STATES,
+  CONFLICT_TAKES,
   FACT_STATUSES,
   factIdSchema,
   ISSUE_STATUSES,
@@ -155,7 +156,7 @@ export const letterSchema = z.object({
 export type Letter = z.infer<typeof letterSchema>;
 
 export const conclusionSchema = z.object({
-  /** 結論。1〜2 文 */
+  /** 結論。要点（太字の 1 文）と、決まったこと（facts の行）で言えない補足 */
   text: z.string().min(1),
   why: z.string(),
   evidence: z.array(evidenceSchema),
@@ -163,6 +164,11 @@ export const conclusionSchema = z.object({
   premises: z.array(issueIdSchema),
   /** 残る不確か・成り立つ条件 */
   risks: z.array(z.string()),
+  /**
+   * 結論の行（決まりの ID。並びのまま）：案の間は draft、確定すると有効、却下すると却下。空は決まりにする行が無い結論。
+   * null は前の版（版 8 まで）の結論か、行を持たない結論：確定したら「結論を決まりに分ける」（AI の番）で候補に分ける
+   */
+  facts: z.array(factIdSchema).nullable(),
   state: z.enum(CONCLUSION_STATES),
   /** human：人が手直しした */
   by: z.enum(['ai', 'human']),
@@ -208,13 +214,20 @@ export const requestSchema = z.object({
 export type AiRequest = z.infer<typeof requestSchema>;
 
 /**
- * 食い違い（raise_conflict が立てた論点だけ）：ぶつかっている有効な決まり（facts）と、ぶつけた新しい回答（answer）か
- * 決まりの候補（fact）。どちらも無いのは資料とぶつかったとき。論点が未決（確定・閉じる・保留でない）の間、facts は「見直し中」（導く）
+ * 論点に付いた食い違い（raise_conflict）：ぶつかっている有効な決まり（facts）と、ぶつけた新しい回答（answer）か決まりの候補（fact）。
+ * どちらも無いのは、有効な決まりどうし（いちばん新しい決まりが新しい方）か資料とぶつかったとき。note は何と何がぶつかっているか、
+ * evidence は両方の根拠、at は付けた時刻。resolved は人の決め（`resolve_conflict`。null は未決）。
+ * 決着は導く：今の決まりのまま（keep）か、付けた（新しい方を採った）時刻よりあとに、この論点の結論が確定した。
+ * 論点が開いていて決着していない間、facts は「見直し中」（導く）
  */
 export const conflictSchema = z.object({
   facts: z.array(factIdSchema).min(1),
   answer: answerIdSchema.nullable(),
   fact: factIdSchema.nullable(),
+  note: z.string(),
+  evidence: z.array(evidenceSchema),
+  at: z.string(),
+  resolved: z.object({ at: z.string(), take: z.enum(CONFLICT_TAKES) }).nullable(),
 });
 export type Conflict = z.infer<typeof conflictSchema>;
 
@@ -244,8 +257,8 @@ export const issueSchema = z.object({
     decided: z.array(decidedSchema.extend({ withdrawn: withdrawalSchema })),
     links: z.array(linkSchema.extend({ withdrawn: withdrawalSchema })),
   }),
-  /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
-  conflict: conflictSchema.nullable(),
+  /** 付いた食い違い（付けた順。決着したものも記録として残す） */
+  conflicts: z.array(conflictSchema),
   flags: z.array(z.object({ type: z.enum(AI_FLAGS), note: z.string(), items: z.array(itemIdSchema) })),
   memos: z.array(memoSchema),
   log: z.array(z.object({ at: z.string(), by: z.enum(['ai', 'human']), text: z.string(), round: z.number().int() })),
@@ -265,8 +278,8 @@ export const ruleSchema = z.object({
 export type Rule = z.infer<typeof ruleSchema>;
 
 /**
- * 決まり（D-0001）：論点から独立した 1 行の決まったこと。根拠の引用つき。AI が候補（proposed）を出し、人が承認すると有効（active）。
- * 置き換え済みは保存しない（ほかの有効な決まりの supersedes から導く）
+ * 決まり（D-0001）：論点から独立した 1 行の決まったこと。根拠の引用つき。ふだんは結論の案の行（draft）として生まれ、人が結論を確定すると
+ * 有効（active）。結論とは別の AI の候補（proposed）は、人が承認すると有効。置き換え済みは保存しない（ほかの有効な決まりの supersedes から導く）
  */
 export const factSchema = z.object({
   id: factIdSchema,
@@ -339,7 +352,7 @@ export type Story = z.infer<typeof storySchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

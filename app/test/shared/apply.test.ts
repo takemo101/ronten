@@ -317,6 +317,7 @@ describe('結論', () => {
         text: '請求は月末締めにする',
         why: '発注元が月末で確定と答えた',
         evidence: [{ path: 'answer:A-0001', quote: '月末で確定です' }],
+        facts: [],
       },
     ]);
     return person(s, { op: 'approve_conclusion', issue: 'I-001' });
@@ -336,6 +337,7 @@ describe('結論', () => {
             text: '請求は 20 日締めにする',
             why: '回答が変わった',
             evidence: [{ path: 'spec.md', quote: '月末締め' }],
+            facts: [],
           },
         ]),
         ctx,
@@ -362,6 +364,7 @@ describe('結論', () => {
             text,
             why: '- 発注元が月末で確定と答えた',
             evidence: [{ path: 'answer:A-0001', quote: '月末で確定です' }],
+            facts: [],
           },
         ]),
         ctx,
@@ -399,6 +402,7 @@ describe('結論', () => {
             why: '締めが月末と決まったため',
             evidence: [{ path: 'spec.md', quote: '翌月払い' }],
             premises: ['I-001'],
+            facts: [],
           },
         ]),
         ctx,
@@ -415,6 +419,7 @@ describe('結論', () => {
             why: 'y',
             evidence: [{ path: 'spec.md', quote: '翌月払い' }],
             premises: ['I-003'],
+            facts: [],
           },
         ]),
         ctx,
@@ -675,6 +680,7 @@ describe('人の op', () => {
         text: '月末締めにする',
         why: '資料のとおり',
         evidence: [{ path: 'spec.md', quote: '月末締め' }],
+        facts: [],
       },
     ]);
     expect(s.issues['I-001']?.wantConclusion).toBeNull();

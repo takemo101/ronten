@@ -62,7 +62,10 @@ const fact = (issue: string | null, text: string, quote: string, extra: Record<s
   ...extra,
 });
 
-/** I-001 請求（1 日に確定）・I-002 解約（未着手）。2 日に I-001 の決まり D-0001・D-0002 を出し、人が承認した */
+/**
+ * I-001 請求（1 日に確定。前の版（版 8 まで）の結論なので行を持たない＝移行で facts: null）・I-002 解約（未着手）。
+ * 2 日に I-001 の決まり D-0001・D-0002 を「結論を決まりに分ける」で出し、人が承認した
+ */
 function settled(): State {
   let s = ai(stateWithSources(['spec.md']), [
     { op: 'add_issue', title: '請求と解約' },
@@ -84,9 +87,12 @@ function settled(): State {
       text: '請求は月末締め・翌月払い。解約は 30 日前まで。',
       why: '発注元の回答',
       evidence: [{ path: 'answer:A-0001', quote: '月末締めで確定です。' }],
+      facts: [],
     },
   ]);
   s = person(s, { op: 'approve_conclusion', issue: 'I-001' }, day(1));
+  const c = s.issues['I-001']?.conclusion;
+  if (c) c.facts = null;
   s = ai(
     s,
     [fact('I-001', '請求は月末締めとする', '月末締め'), fact('I-001', '解約は 30 日前までとする', '解約は 30 日前')],
@@ -209,7 +215,7 @@ describe('移しても、導く状態は変わらない', () => {
     expect(review(ai(s, [{ op: 'move_fact', facts: ['D-0003'], issue: 'I-001' }], day(4)))).toEqual(reasons);
   });
 
-  test('食い違いの見直し中は決まりの番号で決まり、移しても変わらない', () => {
+  test('食い違いの見直し中は決まりの番号で決まり、移しても変わらない（食い違いは回答の質問の論点に付く）', () => {
     let s = answered(settled(), 'K-0001', '締め日は 20 日に変わりました。', day(3));
     s = ai(
       s,
@@ -226,10 +232,10 @@ describe('移しても、導く状態は変わらない', () => {
       day(3),
     );
     const reviewIn = (st: State) => viewFacts(st).find((f) => f.id === 'D-0001')?.reviewIn;
-    expect(reviewIn(s)).toBe('I-003');
+    expect(reviewIn(s)).toBe('I-001');
     s = ai(s, [{ op: 'move_fact', facts: ['D-0001'], issue: 'I-002' }], day(4));
-    expect(reviewIn(s)).toBe('I-003');
-    expect(s.issues['I-003']?.conflict?.facts).toEqual(['D-0001']);
+    expect(reviewIn(s)).toBe('I-001');
+    expect(s.issues['I-001']?.conflicts.map((c) => c.facts)).toEqual([['D-0001']]);
   });
 });
 
@@ -494,17 +500,24 @@ describe('AI の取り下げ：人がまだ手を付けていない、AI 自身�
     expect(s.issues['I-002']?.log.at(-1)?.text).toBe(change);
     const links = buildView(s, config, { mode: 'live', now: day(5) }).issues.find((i) => i.id === 'I-001')?.links;
     expect(links?.filter((l) => l.issue === 'I-002').map((l) => l.type)).toEqual(['relates']);
-    // 食い違いの論点が立てた「食い違い」の関連は外さない
+    // 食い違いが付けた「食い違い」の関連は外さない（候補の論点 I-002 に付き、決まりの論点 I-001 へ関連）
     s = ai(s, [
       {
+        op: 'propose_fact',
+        ref: 'new',
+        issue: 'I-002',
+        text: '請求は 20 日締めとする',
+        evidence: [{ path: 'spec.md', quote: '月末締め' }],
+      },
+      {
         op: 'raise_conflict',
-        title: '締め日',
         note: 'D-0001 とぶつかる',
         facts: ['D-0001'],
+        with: { fact: '@new' },
         evidence: [{ path: 'spec.md', quote: '月末締め' }],
       },
     ]);
-    expect(errorsOf(tryAi(s, [{ op: 'unlink', issue: 'I-003', to: 'I-001', reason: '誤り' }]))).toContain('外さない');
+    expect(errorsOf(tryAi(s, [{ op: 'unlink', issue: 'I-002', to: 'I-001', reason: '誤り' }]))).toContain('外さない');
     // 人の unlink は今のまま（種類が要る）
     expect(humanOpSchema.safeParse({ op: 'unlink', issue: 'I-001', to: 'I-002', reason: 'x' }).success).toBe(false);
   });

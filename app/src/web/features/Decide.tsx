@@ -1,11 +1,11 @@
 // 決める操作（質問のカード・結論のカード・いまのカードで使う）：その場のボタンで済ませる。済んだら view が変わり、静かに次へ。
-// 質問の案（この質問で OK・直す・やめる）／結論の案（確定する・直して確定・却下。確定のあと 5 秒「元に戻す」、確定した結論は
-// いつでも「確定を取り消す」）／送る（コピー → 送り済みにする → 5 秒「元に戻す」）。「結論の案を頼む」は AI に頼む欄にある。
-// 1 つのカードに主ボタンは 1 つ。
+// 質問の案（この質問で OK・直す・やめる）／結論の案（確定する・直して確定・却下。確定すると結論の行も決まったことになる。
+// 確定のあと 5 秒「元に戻す」、確定した結論はいつでも「確定を取り消す」）／送る（コピー → 送り済みにする → 5 秒「元に戻す」）。
+// 「結論の案を頼む」は AI に頼む欄にある。1 つのカードに主ボタンは 1 つ。
 
 import { useState } from 'react';
 import { type IssueId, ITEM_ID, type ItemId, LETTER_ID, type LetterId } from '../../shared/ids';
-import type { HumanOp, View, ViewIssue } from '../../shared/model';
+import type { HumanOp, View, ViewFact, ViewIssue } from '../../shared/model';
 import { useLive, useRontenStore } from '../context';
 import { partyChoices } from '../parties';
 import type { RontenStore } from '../store';
@@ -294,22 +294,34 @@ export function RejectConclusionForm({
   );
 }
 
-/** 確定したあと 5 秒の「元に戻す」（案に戻す。送り済みにしたときと同じ部品） */
+/** 確定したあと 5 秒の「元に戻す」（案に戻す。行も案に戻る。送り済みにしたときと同じ部品） */
 const offerUnconfirm = (store: RontenStore, issue: ViewIssue) =>
   store.getState().offerUndo('結論を確定しました', [{ op: 'undo_conclusion', issue: issue.id }], issue.title);
 
-/** 結論の案：確定する・直して確定・却下（理由）。確定したら 5 秒「元に戻す」 */
-export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
+/**
+ * 結論の案：確定する（結論と行が一度に決まったことになる）・直して確定・却下（理由。行も採らない）。確定したら 5 秒「元に戻す」。
+ * `lead` でないとき（先に食い違いを決める）は「確定する」を塗らない。`rows` は案の行（直して確定の欄で、文を直す・外す）
+ */
+export function ConclusionActions({
+  issue,
+  rows,
+  lead,
+}: {
+  readonly issue: ViewIssue;
+  readonly rows: readonly ViewFact[];
+  readonly lead: boolean;
+}) {
   const store = useRontenStore();
   const { live, busy, run } = useRun();
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   if (!live) return null;
-  if (mode === 'edit') return <ConclusionForm issue={issue} submit="直して確定" onCancel={() => setMode('view')} />;
+  if (mode === 'edit')
+    return <ConclusionForm issue={issue} rows={rows} submit="直して確定" onCancel={() => setMode('view')} />;
   if (mode === 'reject') {
     return (
       <RejectConclusionForm
         issue={issue}
-        label="却下の理由（任意。AI が読みます）"
+        label={rows.length ? '却下の理由（任意。AI が読みます。行も採りません）' : '却下の理由（任意。AI が読みます）'}
         submit="却下する"
         onDone={() => setMode('view')}
       />
@@ -319,7 +331,7 @@ export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
     <div className="actions">
       <button
         type="button"
-        className="btn primary compact"
+        className={lead ? 'btn primary compact' : 'btn second compact'}
         disabled={busy}
         aria-busy={busy}
         onClick={async () => {
@@ -338,7 +350,7 @@ export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
   );
 }
 
-/** 確定した結論：いつでも「確定を取り消す」（控えめなリンク。理由は任意。取り消した記録は残る） */
+/** 確定した結論：いつでも「確定を取り消す」（控えめなリンク。理由は任意。取り消した記録は残る。この確定で有効になった行は無効になる） */
 export function CancelConclusion({ issue }: { readonly issue: ViewIssue }) {
   const live = useLive();
   const [open, setOpen] = useState(false);
@@ -347,7 +359,11 @@ export function CancelConclusion({ issue }: { readonly issue: ViewIssue }) {
     return (
       <RejectConclusionForm
         issue={issue}
-        label="取り消す理由（任意。AI が読みます）"
+        label={
+          issue.conclusion?.facts?.length
+            ? '取り消す理由（任意。AI が読みます。この結論で決まったことも無効になります）'
+            : '取り消す理由（任意。AI が読みます）'
+        }
         submit="確定を取り消す"
         onDone={() => setOpen(false)}
       />
@@ -364,14 +380,17 @@ export function CancelConclusion({ issue }: { readonly issue: ViewIssue }) {
 
 /**
  * 結論を書いて（直して）確定する（`edit_conclusion`）。案から確定したときは 5 秒「元に戻す」。
- * 直さずに押しても確定できる（案はそのまま確定、確定した結論は確定し直す）ので、結論が空でなければ押せる
+ * 直さずに押しても確定できる（案はそのまま確定、確定した結論は確定し直す）ので、結論が空でなければ押せる。
+ * 案の行（`rows`）があれば、行ごとに文を直す・「入れる」を外す（外した行は採らない）。区分・合意は、確定のあと決まりの「直す」で
  */
 export function ConclusionForm({
   issue,
+  rows,
   submit,
   onCancel,
 }: {
   readonly issue: ViewIssue;
+  readonly rows: readonly ViewFact[];
   readonly submit: string;
   readonly onCancel: () => void;
 }) {
@@ -381,11 +400,15 @@ export function ConclusionForm({
   const [text, setText] = useState(c?.text ?? '');
   const [why, setWhy] = useState(c?.why ?? '');
   const [risks, setRisks] = useState(c?.risks.join('\n') ?? '');
+  const [lines, setLines] = useState(() => rows.map((f) => ({ id: f.id, text: f.text, keep: true })));
+  const setLine = (i: number, next: Partial<{ text: string; keep: boolean }>) =>
+    setLines((all) => all.map((l, n) => (n === i ? { ...l, ...next } : l)));
+  const kept = lines.filter((l) => l.keep);
   return (
     <WriteForm
       name="結論を直す"
       submit={submit}
-      ready={text.trim() !== ''}
+      ready={text.trim() !== '' && kept.every((l) => l.text.trim() !== '')}
       busy={busy}
       onSubmit={async () => {
         const list = risks
@@ -393,7 +416,15 @@ export function ConclusionForm({
           .map((r) => r.trim())
           .filter(Boolean);
         const wasSettled = c?.state === 'approved';
-        if (await run({ op: 'edit_conclusion', issue: issue.id, text: text.trim(), why: why.trim(), risks: list })) {
+        const op: HumanOp = {
+          op: 'edit_conclusion',
+          issue: issue.id,
+          text: text.trim(),
+          why: why.trim(),
+          risks: list,
+          ...(lines.length ? { facts: kept.map((l) => ({ id: l.id, text: l.text.trim() })) } : {}),
+        };
+        if (await run(op)) {
           // もう確定していた結論を直したときは、案に戻す「元に戻す」は出さない（直す前の確定には戻せない）
           if (!wasSettled) offerUnconfirm(store, issue);
           onCancel();
@@ -403,10 +434,24 @@ export function ConclusionForm({
     >
       <WriteField
         label="結論"
-        hint="**要点** 1 文＋「- 」の箇条。Markdown で書けます"
+        hint="**要点** 1 文＋決まったことで言えない補足。Markdown で書けます"
         value={text}
         onChange={setText}
       />
+      {lines.length ? (
+        <fieldset className="field row-edits">
+          <legend>決まったこと（文を直す・「入れる」を外すと採らない）</legend>
+          {lines.map((l, i) => (
+            <div key={l.id} className="row-edit" data-off={l.keep ? undefined : ''}>
+              <label className="row-keep">
+                <input type="checkbox" checked={l.keep} onChange={(e) => setLine(i, { keep: e.target.checked })} />
+                入れる
+              </label>
+              <WriteField label={`行 ${i + 1}（${l.id}）`} value={l.text} onChange={(v) => setLine(i, { text: v })} />
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
       <WriteField label="理由" hint="Markdown で書けます" value={why} onChange={setWhy} />
       <WriteField label="まだ確かでないこと（1 行に 1 つ）" value={risks} onChange={setRisks} />
     </WriteForm>

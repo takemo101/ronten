@@ -26,7 +26,7 @@ export function FactMeta({ fact }: { readonly fact: ViewFact }) {
   );
 }
 
-/** 見直し中の印：食い違いの論点で見直している有効な決まり。押すとその論点のルームへ（見直し中でなければ出さない） */
+/** 見直し中の印：食い違いが付いた論点で見直している有効な決まり。押すとその論点のルームへ（見直し中でなければ出さない） */
 export function ReviewMark({ fact }: { readonly fact: ViewFact }) {
   const store = useRontenStore();
   const issue = fact.reviewIn;
@@ -76,19 +76,31 @@ function SupersedesNote({ fact, view }: { readonly fact: ViewFact; readonly view
   );
 }
 
-/** 決まりの短い箇条（結論のカード・質問のスレッド）：カードの中の見出し（n）と、決まりの 1 行の並び */
-export function FactMini({ facts, title }: { readonly facts: readonly ViewFact[]; readonly title: string }) {
+/**
+ * 決まりの短い箇条（結論のカード・質問のスレッド）：カードの中の見出し（n）と、決まりの 1 行の並び。
+ * `view` を渡すと、置き換える決まりも添える（結論の案の行）。`note` は見出しの下の小さな 1 行
+ */
+export function FactMini({
+  facts,
+  title,
+  view,
+  note,
+}: {
+  readonly facts: readonly ViewFact[];
+  readonly title: string;
+  readonly view?: View;
+  readonly note?: string;
+}) {
   if (facts.length === 0) return null;
   return (
     <div className="small fact-mini">
       <p className="tcard-over">
         {title}（{facts.length}）
       </p>
+      {note ? <p className="muted">{note}</p> : null}
       <ul aria-label={title}>
         {facts.map((f) => (
-          <li key={f.id}>
-            <FactLine fact={f} />
-          </li>
+          <li key={f.id}>{view ? <FactBody fact={f} view={view} /> : <FactLine fact={f} />}</li>
         ))}
       </ul>
     </div>

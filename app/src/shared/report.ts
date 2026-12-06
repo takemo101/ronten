@@ -2,7 +2,7 @@
 // 読み手はチーム（社内）と、それを土台に何かを作る AI。メモ・notes・札・取り消した返事・却下した候補・置き換え済みの決まり・
 // AI への依頼は入れない（決まったことと、決まっていないことだけ）。空の節は出さない。順と中身は docs/design.md「現状のまとめ」。
 import { liveItems, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
-import { agreedLabel, liveFacts, reviewIndex } from './facts';
+import { agreedLabel, liveFacts, openConflicts, reviewIndex } from './facts';
 import { byId, type IssueId } from './ids';
 import { clip, PHASE_LABELS, TURN_LABELS } from './labels';
 import { nestHeadings, plainOf } from './markdown';
@@ -99,12 +99,16 @@ function settledIssue(state: State, issue: Issue, facts: readonly string[], inte
   ];
 }
 
-/** 決まっていない論点：題・ひとこと・今の状態・わかっていること・案（未確定）・待っている質問・残るリスク */
+/** 決まっていない論点：題・ひとこと・今の状態・わかっていること・案（未確定）とその行・待っている質問・残るリスク */
 function openIssue(state: State, issue: Issue, progress: Progress, internalParty: string): string[] {
   const known = issue.decided
     .filter((d) => withdrawnRepliesIn(state, d.evidence).length === 0)
     .map((d) => `- ${oneLine(d.text)}`);
   const draft = issue.conclusion?.state === 'proposed' ? issue.conclusion : null;
+  const rows = (draft?.facts ?? []).flatMap((id) => {
+    const fact = state.facts[id];
+    return fact?.status === 'draft' ? [factLine(fact, true)] : [];
+  });
   const waiting = waitingLines(state, issue, internalParty);
   return [
     `#### ${issue.id} ${oneLine(issue.title)}`,
@@ -115,6 +119,7 @@ function openIssue(state: State, issue: Issue, progress: Progress, internalParty
     '',
     ...bullets('わかっていること', known),
     ...(draft ? block('案（未確定）', draft.text, 4) : []),
+    ...bullets('案の決まったこと（確定すると有効）', rows),
     ...bullets('待っている質問', waiting),
     ...bullets(
       '残るリスク',
@@ -123,16 +128,18 @@ function openIssue(state: State, issue: Issue, progress: Progress, internalParty
   ];
 }
 
-/** 見直し中の決まりの 1 行：どの論点で決めるかと、その理由 */
+/** 見直し中の決まりの 1 行：どの論点で決めるかと、その食い違い（何と何か・何とぶつかったか） */
 function reviewFactLine(state: State, fact: Fact, at: IssueId): string {
   const issue = state.issues[at];
-  const conflict = issue?.conflict;
+  const conflict = issue ? openConflicts(issue).find((c) => c.facts.includes(fact.id)) : undefined;
   const by = conflict?.answer
     ? `ぶつかった回答 ${conflict.answer}`
     : conflict?.fact
       ? `ぶつかった候補 ${conflict.fact}`
-      : '資料とぶつかった';
-  const why = issue?.gist ? `${oneLine(issue.gist)}（${by}）` : by;
+      : conflict && conflict.facts.length > 1
+        ? `ぶつかった決まり ${conflict.facts.filter((id) => id !== fact.id).join('・')}`
+        : '資料とぶつかった';
+  const why = conflict?.note ? `${oneLine(conflict.note)}（${by}）` : by;
   return `${factLine(fact, true)} → ${at}${issue ? ` ${oneLine(issue.title)}` : ''} で決める：${why}`;
 }
 

@@ -162,6 +162,7 @@ describe('返事の取り消し', () => {
         text: '請求は月末締め',
         why: '相手の返事',
         evidence: [{ path: 'answer:A-0001', quote: '月末で確定です。' }],
+        facts: [],
       },
     ]);
     s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
