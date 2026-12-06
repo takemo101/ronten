@@ -1,6 +1,6 @@
 // AI が答えたときの知らせ（判断 22）：開いている画面から、OS の通知（Notification API）と、その場で合成する短い音（Web Audio）。
 // 外へは何も送らない（Web Push・Service Worker は使わない）ので、画面を開いている間だけ効く。
-// 知らせるかと文は noticeOf（純粋な関数）。続けて届いた往復を 1 回にまとめ、出し方を選ぶ（見ていないときは通知と音、
+// 知らせるかと文は noticeOf（純粋な関数）。AI との接続が切れた（「未接続」が続いた）知らせは linkOf（純粋な関数。時刻を渡す）。続けて届いた往復を 1 回にまとめ、出し方を選ぶ（見ていないときは通知と音、
 // 見ているときは小さな音だけ。タブの題に未読の印）のは createNotifier。設定はこのブラウザに覚える（案件ごとではない）。
 import { clip } from '../shared/labels';
 import { plainOf } from '../shared/markdown';
@@ -54,11 +54,15 @@ export function browserNotifyMemory(): NotifyMemory {
   };
 }
 
-/** 1 回の知らせ：題は案件名、本文は「AI：…」（ID は出さず題で）、押したら開く論点（null は いま） */
+/**
+ * 1 回の知らせ：題は案件名、本文は「AI：…」（ID は出さず題で）、押したら開く論点（null は いま）。
+ * AI が止まった知らせ（応答なし・接続が切れた）か（音を、答えたときの上がる 2 音でなく、下がる 2 音にする）
+ */
 export interface Notice {
   readonly title: string;
   readonly body: string;
   readonly issue: string | null;
+  readonly stopped: boolean;
 }
 
 /** AI が作る、人のやることか（送る・返事の催促は人の操作や日にちで生まれるので、AI の応答としては知らせない） */
@@ -93,7 +97,7 @@ export function noticeOf(change: ViewChange): Notice | null {
   const rounds = next.recent.filter((r) => r.by === 'ai' && r.n > last);
   if (rounds.length === 0) {
     return change.after?.stalled === true && change.before?.stalled !== true
-      ? { title, body: STALL_BODY, issue: null }
+      ? { title, body: STALL_BODY, issue: null, stopped: true }
       : null;
   }
   const answeredBefore = new Set(prev.requests.flatMap((r) => (r.answer === null ? [] : [r.id])));
@@ -122,13 +126,61 @@ export function noticeOf(change: ViewChange): Notice | null {
       title,
       body: `AI：${first.text}${news.length > 1 ? `（ほか ${news.length - 1} 件）` : ''}`,
       issue: first.issue,
+      stopped: false,
     };
   }
   // 人に向いたものは無いが、人が AI の応答を待っていた：その往復の一言
   if (!change.before) return null;
   const round = rounds[0];
   const text = round?.message ?? round?.changes[0];
-  return { title, body: `AI：${text ? said(next, text) : '答えました'}`, issue: null };
+  return { title, body: `AI：${text ? said(next, text) : '答えました'}`, issue: null, stopped: false };
+}
+
+/**
+ * AI と画面のつながり（接続が切れた知らせのため）：開いてから一度でもつながったか・最後につながっていた（か、AI の往復が届いた）時刻・
+ * この切れ目をもう知らせたか
+ */
+export interface Link {
+  readonly seen: boolean;
+  readonly last: number;
+  readonly told: boolean;
+}
+
+export const NO_LINK: Link = { seen: false, last: 0, told: false };
+
+/**
+ * 「未接続」がこれだけ続いたら、接続が切れたと知らせる。AI は応えたあと、次に `pull --wait` で待ち始めるまで
+ * （op を続けて書く間・待ち時間が過ぎて出し直す間）も「未接続」に見える。その間は AI の往復が届くたびに数え直すので、
+ * 往復と往復の間（ふつう数十秒まで）より長くとる。受け取ってから最初に応えるまでは「考え中」（2 分で応答なし）で、ここでは数えない
+ */
+export const LOST_MS = 60_000;
+
+export const LOST_BODY = `AI との接続が切れました。エージェントに『${SAY_CONTINUE}』と言ってください`;
+
+/**
+ * 接続が切れたと知らせるか（読み直すたびに、そのときの時刻で呼ぶ）。開いてから一度でも AI がつながっていた
+ * （待機中・考え中）のに「未接続」になり、AI の往復も届かないまま `LOST_MS` 続いたときに 1 回。つながり直したら、また 1 回。
+ * 開いたときから未接続なら知らせない。「応答なし」になったら、その知らせ（noticeOf）で足りるので、この切れ目では知らせない
+ */
+export function linkOf(
+  link: Link,
+  change: ViewChange,
+  now: number,
+): { readonly link: Link; readonly notice: Notice | null } {
+  const { prev, next, after } = change;
+  if (next.ai.live || (after !== null && !after.stalled)) {
+    return { link: { seen: true, last: now, told: false }, notice: null };
+  }
+  if (!link.seen || link.told) return { link, notice: null };
+  if (after?.stalled) return { link: { ...link, told: true }, notice: null };
+  // AI が op を書いている（新しい往復が届いた）：まだ切れていない。数え直す
+  const latest = prev?.recent[0]?.n ?? 0;
+  if (next.recent.some((r) => r.by === 'ai' && r.n > latest)) return { link: { ...link, last: now }, notice: null };
+  if (now - link.last < LOST_MS) return { link, notice: null };
+  return {
+    link: { ...link, told: true },
+    notice: { title: next.project || 'ronten', body: LOST_BODY, issue: null, stopped: true },
+  };
 }
 
 /** 続けて届いた往復を待つ長さ（最後の往復からこれだけ静かなら知らせる）と、最初の往復からの上限 */
@@ -138,8 +190,9 @@ export const GATHER_MAX_MS = 20_000;
 /** 音の大きさ（0〜1）：見ていないとき・見ているとき（小さく） */
 const VOLUME_AWAY = 0.12;
 const VOLUME_HERE = 0.04;
-/** 柔らかい 2 音（ミ → ラ） */
-const TONES = [659.25, 880] as const;
+/** 柔らかい 2 音：AI が答えた（上がる。ミ → ラ）・AI が止まった（応答なし・接続が切れた。下がる。ミ → ド） */
+const TONES_UP = [659.25, 880] as const;
+const TONES_DOWN = [659.25, 523.25] as const;
 
 export type NotifyPermission = NotificationPermission | 'unsupported';
 
@@ -157,9 +210,9 @@ export interface Notifier {
 }
 
 /** 2 音を鳴らす（音のファイルは使わず、その場で作る） */
-function playTones(audio: AudioContext, volume: number): void {
+function playTones(audio: AudioContext, volume: number, tones: readonly number[]): void {
   const start = audio.currentTime + 0.02;
-  TONES.forEach((freq, i) => {
+  tones.forEach((freq, i) => {
     const at = start + i * 0.18;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -186,6 +239,7 @@ export function createNotifier(deps: {
   // まとめている間の、最初の変化（前の view）と最後の変化（今の view）
   let gathering: { readonly from: ViewChange; to: ViewChange; readonly since: number } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let link = NO_LINK;
   // 通知のアイコン（PNG）：初めて通知を出すときに 1 度だけ作る（作れなければ、アイコンなしで出す）
   let icon: Promise<string | null> | undefined;
 
@@ -195,15 +249,15 @@ export function createNotifier(deps: {
   const unlock = (): void => {
     if (typeof AudioContext === 'undefined') return;
     audio ??= new AudioContext();
-    if (audio.state === 'suspended') void chime(0);
+    if (audio.state === 'suspended') void chime(0, TONES_UP);
   };
 
   /** 鳴らす（volume 0 は開くだけ）。開いていない・ブラウザが止めたら false */
-  async function chime(volume: number): Promise<boolean> {
+  async function chime(volume: number, tones: readonly number[]): Promise<boolean> {
     if (!audio) return false;
     try {
       if (audio.state !== 'running') await audio.resume();
-      if (volume > 0) playTones(audio, volume);
+      if (volume > 0) playTones(audio, volume, tones);
       return true;
     } catch {
       // ブラウザが音を止めた（自動再生の制限など）：鳴らさないだけ（知らせは通知とタブの題に残る）
@@ -243,7 +297,7 @@ export function createNotifier(deps: {
       document.title = `(${unread}) ${baseTitle}`;
       if (settings.popup) popup(notice);
     }
-    if (settings.sound) void chime(here ? VOLUME_HERE : VOLUME_AWAY);
+    if (settings.sound) void chime(here ? VOLUME_HERE : VOLUME_AWAY, notice.stopped ? TONES_DOWN : TONES_UP);
   };
 
   const flush = (): void => {
@@ -282,11 +336,15 @@ export function createNotifier(deps: {
   return {
     heard: (change) => {
       const settings = deps.settings();
+      // つながりは、知らせないときも追う（オンにしたあとに、前からの切れ目を知らせない）
+      const linked = linkOf(link, change, Date.now());
+      link = linked.link;
       // 自分の操作の返り（人が画面を触っている）・設定がオフ：知らせない（まとめていたものも捨てる）
       if (change.own || (!settings.sound && !settings.popup)) {
         drop();
         return;
       }
+      if (linked.notice) deliver(linked.notice);
       if (!gathering) {
         if (!noticeOf(change)) return;
         gathering = { from: change, to: change, since: Date.now() };
@@ -302,8 +360,8 @@ export function createNotifier(deps: {
     test: async (title) => {
       unlock();
       const settings = deps.settings();
-      if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null });
-      return chime(VOLUME_AWAY);
+      if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null, stopped: false });
+      return chime(VOLUME_AWAY, TONES_UP);
     },
     permission: () => (supported() ? Notification.permission : 'unsupported'),
     ask: async () => (supported() ? Notification.requestPermission() : 'unsupported'),

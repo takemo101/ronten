@@ -65,7 +65,8 @@ export function NotifySetup({ project }: { readonly project: string }) {
         ) : null}
         {permission === 'unsupported' ? <p className="small muted">このブラウザでは通知を出せません。</p> : null}
         <p className="small muted">
-          この画面を開いている間だけ知らせます（タブを閉じると届きません）。見ていないときは通知と音、見ているときは小さな音だけです。
+          AI との接続が切れたとき（「AI 未接続」が 1
+          分続いたとき）も知らせます。この画面を開いている間だけ知らせます（タブを閉じると届きません）。見ていないときは通知と音、見ているときは小さな音だけです。
         </p>
         <div className="notify-test">
           <button
