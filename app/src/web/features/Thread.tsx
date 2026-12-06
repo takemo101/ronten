@@ -450,7 +450,11 @@ function ThreadCard({
         <p className="small muted tcard-note">別案を頼んでいます（{aiDoing(active, 'AI が作業中', '別案を書く')}）</p>
       ) : null}
       {t.status === 'writing' ? (
-        <p className="small muted tcard-note">{aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}</p>
+        <p className="small muted tcard-note">
+          {pickParty
+            ? '聞く相手を決めると、AI が質問の文を書きます'
+            : aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}
+        </p>
       ) : null}
       {pickParty ? <PartyPick item={id} view={view} lead={partyLeads && mode === 'none'} /> : null}
       {preNote && mode === 'none' ? <AiNote title="送る前に（AI）" text={preNote} view={view} /> : null}

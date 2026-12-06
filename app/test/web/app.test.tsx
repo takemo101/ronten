@@ -2822,6 +2822,16 @@ describe('AI の番の言い方（AI が動いているときだけ「作業中�
     expect(tcard('K-0008')).not.toHaveTextContent('文を書');
     expect(tcard('K-0009')).toHaveTextContent('AI の番：質問の文を書く（エージェントに『続けて』と言うと進みます）');
   });
+
+  it('聞く相手が未定の質問は、AI の番ではなく「聞く相手を決めると、AI が質問の文を書きます」', async () => {
+    const user = userEvent.setup();
+    renderApp({
+      view: editQuestions('I-005', (m) => (m.item === 'K-0009' ? { ...m, state: 'todo', party: null } : m)),
+    });
+    await openRoom(user, /経費の科目の対応表/);
+    expect(tcard('K-0009')).toHaveTextContent('聞く相手を決めると、AI が質問の文を書きます');
+    expect(tcard('K-0009')).not.toHaveTextContent('AI の番');
+  });
 });
 
 describe('遅れている返事（いまのカード）', () => {
