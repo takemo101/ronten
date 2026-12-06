@@ -1,4 +1,4 @@
-// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（すべてと、カードの札と同じ語。主な札＝すべて・案・返事待ち・答えありはいつも同じ並びで出し 0 件は薄く、
+// 論点のルームの左「聞くこと」：質問 1 つ＝スレッド 1 つのカードの一覧。上に絞り込み（カードが 5 枚を超えたときだけ。すべてと、カードの札と同じ語。主な札＝すべて・案・返事待ち・答えありはいつも同じ並びで出し 0 件は薄く、
 // まれな札＝未送・社内で決める・やめたはあるときだけ。質問が 0 件なら見出しも出さず「＋ 質問を足す」だけ）。
 // カードの頭：質問の文（2 行。下にその質問の札）・状態の札・コピー（下に送るボタンがあるときは出さない）・主ボタン 1 つ
 // （案：この質問で OK／未送：コピー → 送り済みにする／返事待ち：返事を貼る）・「…」（直す・AI に直してもらう・別案を頼む・追加で聞く・
@@ -11,7 +11,7 @@
 // → 確かめる文 → 送る（未送）→ 社内で決める → 返事待ち → AI が書いている。済んだもの（答えあり・やめた）は
 // 最後の「済んだ質問（n）」に畳む（「答えあり」「やめた」で絞ると開く。開いているカード・AI に頼む対象は畳まない）。
 // 削除は一覧から外す（5 秒「元に戻す」。一覧の最後の「削除した質問」の「一覧に戻す」でも戻せる）。最後に「＋ 質問を足す」。
-// 主ボタンは 1 画面に 1 つ：先にすること（選ぶまとまり → 文 → 開いたカード → 先頭のカード）だけ塗り、ほかは枠。
+// 主ボタンは 1 画面に 1 つ：頭の「次：」と同じ順の先のもの（threads.ts の layoutThreads）だけ塗り、ほかは枠。聞く相手が未定なら「聞く相手」の「決める」。
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { IssueId, ItemId } from '../../shared/ids';
@@ -26,8 +26,10 @@ import type { RontenStore } from '../store';
 import {
   derivedFrom,
   layoutThreads,
+  leadKind,
   questionCopyText,
   redrafting,
+  sameGist,
   THREAD_FILTERS,
   THREAD_LABELS,
   THREAD_MAIN,
@@ -94,12 +96,10 @@ export function ThreadList({
   );
   const layout = layoutThreads(issue, view.internalParty, { filter: picked, opened, aiItem });
   const { hidden, filter, counts, bands, grouped, doing, done } = layout;
-  // 絞り込みは、札の種類が 2 つ以上あるときだけ（0 件の札は出さない）
-  // 主な札はいつも同じ並び（0 件は薄く）、まれな札はあるときだけ
-  const filters: readonly ThreadFilter[] = [
-    'all',
-    ...THREAD_FILTERS.filter((f) => THREAD_MAIN.has(f) || counts[f] > 0),
-  ];
+  // 絞り込みは、カードが 5 枚を超えたときだけ。主な札はいつも同じ並び（0 件は薄く）、まれな札はあるときだけ
+  const filters: readonly ThreadFilter[] = layout.filtering
+    ? ['all', ...THREAD_FILTERS.filter((f) => THREAD_MAIN.has(f) || counts[f] > 0)]
+    : [];
   const lead = !leadFree || !live || writing.size > 0 ? null : layout.lead;
   const toggle = (item: string) => {
     const next = new Set(off);
@@ -146,7 +146,7 @@ export function ThreadList({
             <h3 id="threads-h" className="part-h">
               聞くこと（{counts.all}）
             </h3>
-            {counts.all > 0 ? (
+            {filters.length > 0 ? (
               <fieldset className="segments thread-filter">
                 <legend className="sr-only">絞り込み</legend>
                 {filters.map((f) => (
@@ -256,7 +256,7 @@ function laterChoices(
   const remove = async () => {
     // 「元に戻す」は削除を外すだけ（削除で「やめた」にした質問は、shared が送ったかどうかで返事待ち・未決に戻す）
     if (await run({ op: 'hide_item', item: id, hidden: true })) {
-      store.getState().offerUndo('質問を一覧から外しました', [{ op: 'hide_item', item: id, hidden: false }]);
+      store.getState().offerUndo('質問を一覧から外しました', [{ op: 'hide_item', item: id, hidden: false }], t.text);
     }
   };
   return [
@@ -312,8 +312,10 @@ function ThreadCard({
   // 別案を AI に頼んで、まだ答えが無い（AI に頼む欄の依頼。まとまりで頼んだ別案も）
   const asked = redraftAsked(view, id);
   const rejected = redrafting(t);
-  // 聞く相手を選ぶ欄（出すなら「だれ待ち不明」の札は出さない）
-  const pickParty = live && t.item.party === null && pending && t.status !== 'writing';
+  // 聞く相手を選ぶ欄（未定で、まだ決着していない質問。案がまだ無くても出す。出すなら「だれ待ち不明」の札は出さない）
+  const pickParty = live && t.item.party === null && pending;
+  // 塗るのは、このカードの主ボタンか「聞く相手」の「決める」のどちらか（threads.ts の leadKind）
+  const partyLeads = lead && leadKind(t) === 'party';
   // 下に送るボタン（コピー → 送り済みにする）があるか。あれば右上のコピーは出さない
   const sending = t.status === 'unsent' && t.item.party !== null;
   // この質問の札（題の下に。狭い幅でも題を縮めない）
@@ -323,7 +325,7 @@ function ThreadCard({
     if (open) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [open]);
 
-  const tone = lead ? 'btn primary compact' : 'btn second compact';
+  const tone = lead && !partyLeads ? 'btn primary compact' : 'btn second compact';
   const reply = () => {
     store.getState().showThread(id);
     setMode('reply');
@@ -345,9 +347,10 @@ function ThreadCard({
       <SendFlow
         text={questionCopyText(t)}
         name={id}
+        about={t.text}
         mark={[{ op: 'mark_sent_item', item: id }]}
         unmark={[{ op: 'unmark_sent_item', item: id }]}
-        tone={lead ? 'primary' : 'second'}
+        tone={lead && !partyLeads ? 'primary' : 'second'}
         compact
       />
     ) : t.status === 'internal' ? (
@@ -450,7 +453,7 @@ function ThreadCard({
       {t.status === 'writing' ? (
         <p className="small muted tcard-note">{aiDoing(active, 'AI が質問の文を書いています', '質問の文を書く')}</p>
       ) : null}
-      {pickParty ? <PartyPick item={id} view={view} /> : null}
+      {pickParty ? <PartyPick item={id} view={view} lead={partyLeads && mode === 'none'} /> : null}
       {preNote && mode === 'none' ? <AiNote title="送る前に（AI）" text={preNote} view={view} /> : null}
       {live && primary && mode === 'none' ? <div className="tcard-actions">{primary}</div> : null}
       {mode === 'edit' ? (
@@ -469,7 +472,13 @@ function ThreadCard({
       ) : null}
       {open ? <ThreadBody t={t} issue={issue} view={view} /> : null}
       {mode === 'reply' ? (
-        <ReplyForm item={id} party={t.item.party} internal={t.status === 'internal'} onDone={() => setMode('none')} />
+        <ReplyForm
+          item={id}
+          about={t.text}
+          party={t.item.party}
+          internal={t.status === 'internal'}
+          onDone={() => setMode('none')}
+        />
       ) : null}
     </li>
   );
@@ -622,7 +631,7 @@ function LetterPoint({
       ) : null}
       {open ? <ThreadBody t={t} issue={issue} view={view} /> : null}
       {mode === 'reply' ? (
-        <ReplyForm item={id} party={t.item.party} internal={false} onDone={() => setMode('none')} />
+        <ReplyForm item={id} about={about} party={t.item.party} internal={false} onDone={() => setMode('none')} />
       ) : null}
       {mode === 'followup' ? (
         <FollowupForm issue={issue} view={view} about={id} onDone={() => setMode('none')} />
@@ -653,7 +662,7 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
   const derived = derivedFrom(issue, t.item);
   const sentAt = t.q?.sentAt ?? t.item.askedAt;
   const related = t.item.relatedFacts.flatMap((id) => view.facts.find((f) => f.id === id) ?? []);
-  // 案の文が元の問いを言い直しただけ（どちらかがもう一方を含む）なら、ねらいは出さない
+  // 案の文が元の問いを言い直しただけ（ほぼ同じ）なら、ねらいは出さない
   const aim = t.q && !sameGist(t.q.about, t.text) ? t.q.about : null;
   const logged = Boolean(sentAt) || t.item.answers.length + notes.length + asks.length + derived.length > 0;
   if (!aim && related.length === 0 && !logged) return null;
@@ -721,14 +730,6 @@ function ThreadBody({ t, issue, view }: { readonly t: Thread; readonly issue: Vi
       ) : null}
     </div>
   );
-}
-
-/** 2 つの文が同じ中身か（空白・句読点を除いて、どちらかがもう一方を含む） */
-function sameGist(a: string, b: string): boolean {
-  const bare = (s: string) => s.replace(/[\s、。，．,.？?！!「」（）()]/gu, '');
-  const x = bare(a);
-  const y = bare(b);
-  return x.includes(y) || y.includes(x);
 }
 
 /** 追加で聞く（`ask_followup`）。`about` を渡すとその質問への追加、無ければこの論点への新しい質問（確認先を選ぶ） */
@@ -819,8 +820,16 @@ function Deleted({ threads }: { readonly threads: readonly Thread[] }) {
   );
 }
 
-/** だれに聞くか（`set_item_party`。設定の確認先と社内） */
-function PartyPick({ item, view }: { readonly item: ViewIssue['items'][number]['id']; readonly view: View }) {
+/** だれに聞くか（`set_item_party`。設定の確認先と社内）。`lead` なら「決める」を塗る（「次：聞く相手を決める」のとき） */
+function PartyPick({
+  item,
+  view,
+  lead,
+}: {
+  readonly item: ViewIssue['items'][number]['id'];
+  readonly view: View;
+  readonly lead: boolean;
+}) {
   const { busy, run } = useRun();
   const [party, setParty] = useState('');
   return (
@@ -837,7 +846,12 @@ function PartyPick({ item, view }: { readonly item: ViewIssue['items'][number]['
           <PartyOptions view={view} none="あとで決める" />
         </select>
       </label>
-      <button type="submit" className="btn second compact" disabled={busy || !party} aria-busy={busy}>
+      <button
+        type="submit"
+        className={lead ? 'btn primary compact' : 'btn second compact'}
+        disabled={busy || !party}
+        aria-busy={busy}
+      >
         決める
       </button>
     </form>

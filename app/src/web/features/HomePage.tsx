@@ -34,7 +34,9 @@ export function HomePage({ view }: { readonly view: View }) {
   // ほかのやることの送る行を押したら、その相手の送るカードをここに出す（送り終えたら、ふつうの順に戻る）
   const [focus, setFocus] = useState<string | null>(null);
   const focused = focus ? view.outbox.find((o) => o.party === focus) : undefined;
-  const card: HomeCard = focused ? { kind: 'send', out: focused } : pickCard(view, thinking !== null);
+  const card: HomeCard = focused
+    ? { kind: 'send', out: focused }
+    : pickCard(view, thinking !== null && !thinking.stalled);
   const counts = homeCounts(view, (issue) => aiWorkingOn(view, thinking, issue));
   return (
     <div className="page home">
@@ -126,6 +128,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
             <SendFlow
               text={linesOf(card.qs)}
               name={`${card.party} への質問`}
+              about={card.issue.title}
               mark={items.map((item): HumanOp => ({ op: 'mark_sent_item', item }))}
               unmark={items.map((item): HumanOp => ({ op: 'unmark_sent_item', item }))}
             />
@@ -223,6 +226,7 @@ function NowCard({ view, card }: { readonly view: View; readonly card: HomeCard 
             <SendFlow
               text={out.text}
               name={`${out.party} への質問`}
+              about={`${out.party}への質問`}
               unmark={outboxUnmark(out)}
               mark={[{ op: 'mark_sent', party: out.party }]}
             />
@@ -410,7 +414,10 @@ function Awaiting({ view }: { readonly view: View }) {
   );
 }
 
-/** あらすじ：2 行で切る。次の一手は上のカードだけ（本文の「次：」の行は出さない）。古いときは薄く「（古い）」 */
+/**
+ * あらすじ：2 行で切る。次の一手は上のカードだけ（本文の「次：」の行は出さない）。
+ * 古いとき（書いたあとに変化がある）は畳んで「AI が書き直すまで、上のカードを見てください」の 1 行だけ（開けば古い文と書いた時刻）
+ */
 function Story({ view }: { readonly view: View }) {
   if (!view.story) return null;
   const text = view.story.text
@@ -418,17 +425,30 @@ function Story({ view }: { readonly view: View }) {
     .filter((line) => !/^\s*次[：:]/u.test(line))
     .join('\n')
     .trim();
-  const old = view.storyBehind > 0;
+  const at = formatWhen(view.story.at, new Date());
+  if (view.storyBehind > 0) {
+    return (
+      <section className="story" aria-labelledby="story-h" data-old="">
+        <h2 id="story-h" className="part-h">
+          あらすじ
+        </h2>
+        <details className="fold story-old">
+          <summary>AI が書き直すまで、上のカードを見てください</summary>
+          <p className="story-text pre">{text}</p>
+          <p className="story-at num">
+            {at} に AI が書いた・このあと {view.storyBehind} 件の変化
+          </p>
+        </details>
+      </section>
+    );
+  }
   return (
-    <section className="story" aria-labelledby="story-h" data-old={old ? '' : undefined}>
+    <section className="story" aria-labelledby="story-h">
       <h2 id="story-h" className="part-h">
         あらすじ
       </h2>
-      <Clamp className="story-text" text={old ? `（古い）${text}` : text} />
-      <p className="story-at num">
-        {formatWhen(view.story.at, new Date())} に AI が書いた
-        {old ? `・このあと ${view.storyBehind} 件の変化` : ''}
-      </p>
+      <Clamp className="story-text" text={text} />
+      <p className="story-at num">{at} に AI が書いた</p>
     </section>
   );
 }

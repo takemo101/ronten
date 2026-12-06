@@ -266,8 +266,8 @@ function MessageTab({
 }
 
 /**
- * メッセージ 1 件：頭（どの論点の話かの札・時刻）を押すと開閉。新しいものは開いて、これまでのものは閉じて始める
- * （閉じている間は本文の頭 2 行）。対象の論点があれば「ルームで見る ›」でそこへ（ダイアログを閉じる）
+ * メッセージ 1 件：頭（どの論点の話かの札・時刻）を押すと開閉。札は論点があるときだけ（案件の全体の話には付けない）。
+ * 新しいものは開いて、これまでのものは閉じて始める（閉じている間は本文の頭 2 行）。対象の論点があれば「ルームで見る ›」でそこへ（ダイアログを閉じる）
  */
 function MessageItem({
   view,
@@ -291,7 +291,7 @@ function MessageItem({
       <details open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
         <summary className="msg-head">
           <ChevronRight className="ic-s msg-chev" aria-hidden="true" />
-          <span className="msg-about">{about}</span>
+          {m.issue === null ? null : <span className="msg-about">{about}</span>}
           <time className="msg-at num" dateTime={m.at} title={formatAt(m.at)}>
             {when}
           </time>

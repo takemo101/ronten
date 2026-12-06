@@ -1,6 +1,7 @@
 // 画面の状態（Zustand）。view はサーバー（か埋め込み）の値をそのまま持ち、開いている画面・論点・絞り込みなどの画面の状態は、view の入れ替えで壊さない。
 // 公開するのは意図を表す操作（開く・絞る・色を選ぶ・op を送る）。AI へ渡すのはエージェントの pull（画面は受信箱に積むだけ。判断 16）。
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { clip } from '../shared/labels';
 import type { HumanOp, View } from '../shared/model';
 import type { Reply, RontenApi } from './api';
 import { type KnowledgeFilter, NO_KNOWLEDGE_FILTER } from './knowledge';
@@ -23,10 +24,15 @@ export interface Thinking {
   readonly since: number;
   /** AI に渡した受信箱の op が触った論点（この論点だけ「AI が作業中」にする） */
   readonly issues: readonly string[];
+  /** 渡してから `THINKING_STALL_MS` のあいだ応答が無い（止まっているかもしれない：「考え中」をやめ、『続けて』を促す） */
+  readonly stalled: boolean;
 }
 
-/** AI の応答を待つ長さの上限（これを過ぎたら「考えています」を出さない。AI が途中で止まったときに出しっぱなしにしない） */
-const THINKING_LIMIT_MS = 10 * 60 * 1000;
+/**
+ * AI の応答を待つ長さ（これを過ぎたら「考え中」「AI が作業中」をやめて「応答なし」にする）。AI は受け取ったあと、ふつうは 1〜2 分で
+ * 最初の op を返すか、また画面を待つ。止まったまま「考え中」を出し続けると、利用者が待ち続けてしまう
+ */
+export const THINKING_STALL_MS = 2 * 60 * 1000;
 
 export interface RontenState {
   readonly mode: 'static' | 'live';
@@ -65,8 +71,11 @@ export interface RontenState {
   readonly offline: boolean;
   /** 送っている op の数 */
   readonly pending: number;
-  /** 押したあと少しのあいだ出す「元に戻す」（送り済みにした など。確認のダイアログの代わり） */
-  readonly undo: { readonly text: string; readonly ops: readonly HumanOp[] } | null;
+  /**
+   * 押したあと少しのあいだ出す「元に戻す」（送り済みにした など。確認のダイアログの代わり）。`about` はどの操作か（論点の題・質問の頭）。
+   * 新しい op を送ったら消す（前の操作の帯を、今の操作の帯と取り違えない）
+   */
+  readonly undo: { readonly text: string; readonly about: string | null; readonly ops: readonly HumanOp[] } | null;
   /** AI に頼む欄：対象（この論点か全体・質問）と、狭い幅・ほかのページで開いているか */
   readonly ai: AiPanel;
 
@@ -119,8 +128,8 @@ export interface RontenState {
   runAll(ops: readonly HumanOp[]): Promise<boolean>;
   /** 現状のまとめ（Markdown）を、いまサーバーから取る。失敗はほかの失敗と同じに出し、null */
   report(): Promise<string | null>;
-  /** 「元に戻す」を出す（text は何をしたか、ops は戻す op） */
-  offerUndo(text: string, ops: readonly HumanOp[]): void;
+  /** 「元に戻す」を出す（text は何をしたか、ops は戻す op、about はどの論点・質問か） */
+  offerUndo(text: string, ops: readonly HumanOp[], about: string | null): void;
   /** 「元に戻す」を押した：戻す op を送る */
   runUndo(): Promise<void>;
   dropUndo(): void;
@@ -154,11 +163,12 @@ const leaving = (s: RontenState, page: Page): Partial<RontenState> =>
  */
 export function nextThinking(prev: View | null, next: View, current: Thinking | null, now: number): Thinking | null {
   if (prev && prev.inbox.count > 0 && next.inbox.count === 0) {
-    return { after: next.recent[0]?.n ?? 0, since: now, issues: prev.inbox.issues };
+    return { after: next.recent[0]?.n ?? 0, since: now, issues: prev.inbox.issues, stalled: false };
   }
   if (!current) return null;
   const answered = next.recent.some((r) => r.by === 'ai' && r.n > current.after);
-  if (answered || next.ai.live || now - current.since > THINKING_LIMIT_MS) return null;
+  if (answered || next.ai.live) return null;
+  if (!current.stalled && now - current.since > THINKING_STALL_MS) return { ...current, stalled: true };
   return current;
 }
 
@@ -398,7 +408,7 @@ export function createRontenStore(options: {
         set({ intro: false });
       },
       clearError: () => set({ error: null }),
-      offerUndo: (text, ops) => set({ undo: { text, ops } }),
+      offerUndo: (text, ops, about) => set({ undo: { text, about: about === null ? null : clip(about, 20), ops } }),
       runUndo: async () => {
         const undo = get().undo;
         set({ undo: null });
@@ -416,7 +426,8 @@ export function createRontenStore(options: {
       run: async (op) => {
         if (!api) return false;
         const seq = ++issued;
-        set((s) => ({ pending: s.pending + 1 }));
+        // 新しい操作を送ったら、前の操作の「元に戻す」は消す（戻せない操作でも。戻すのは、押した直後の操作だけ）
+        set((s) => ({ pending: s.pending + 1, undo: null }));
         try {
           return accept(seq, await api.op(op), 'op');
         } finally {

@@ -505,7 +505,7 @@ export function Unassigned({ view }: { readonly view: View }) {
             </p>
             <TagList tags={item.tags} />
             {live && isPending(item.status) && item.party === view.internalParty ? (
-              <ReplyForm item={item.id} party={item.party} internal />
+              <ReplyForm item={item.id} about={item.text} party={item.party} internal />
             ) : null}
             {live ? <QuestionEdit item={item} view={view} /> : null}
           </li>

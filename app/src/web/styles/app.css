@@ -260,6 +260,8 @@
   .ai-mark { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink-2); }
   .ai-state[data-kind="waiting"] .ai-mark { border-color: var(--ink); background: var(--ink); transform: scale(0.75); }
   .ai-state[data-kind="busy"] .ai-mark { border-color: var(--ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+  .ai-state[data-kind="quiet"] { color: var(--warn); }
+  .ai-state[data-kind="quiet"] .ai-mark { border-color: var(--warn); }
   .ai-count { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: var(--fs-cap); font-weight: 600; line-height: 18px; text-align: center; color: var(--paper); background: var(--ink); }
   .ai-count-wrap { display: inline-flex; align-items: center; gap: var(--s-1); }
   .ai-count-label { font-size: var(--fs-cap); color: var(--ink-2); }
@@ -298,6 +300,7 @@
   .story-at { margin-top: var(--s-1); font-size: var(--fs-cap); color: var(--ink-3); }
   .story-text { color: var(--ink-2); line-height: 1.8; }
   .story[data-old] .story-text { color: var(--ink-3); }
+  .story-old > summary { color: var(--ink-2); }
 
   /* ---------- 論点 ---------- */
   /* 一覧（幅は --side-w。広い画面でも半分まで）とルームの 2 列。境は一覧の右の線 1 本で、つまみはその線に重ねる（列を持たない） */
@@ -667,6 +670,8 @@
   .fact-filter > .fact-shows { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; border: 0; min-width: 0; }
   .fact-shows .chip[data-empty]:not([aria-pressed="true"]) { color: var(--ink-3); }
   .fact-filter .pick { flex: 0 1 11em; }
+  /* 「絞り込む」と、候補・見直し中を見る札（決まりが少ないときは札だけ） */
+  .knowledge-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
   .settled-gist { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.65; }
   .fact-rows { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
   .fact-row { border-bottom: 1px solid var(--line); }
@@ -848,7 +853,7 @@
   .msg-chev { color: var(--ink-3); transition: transform var(--t) var(--ease); }
   details[open] > .msg-head .msg-chev { transform: rotate(90deg); }
   .msg-about { justify-self: start; max-width: 100%; overflow: hidden; padding: 0 var(--s-2); border-radius: var(--r-s); background: var(--sunken); font-size: var(--fs-note); font-weight: 600; line-height: 1.8; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
-  .msg-at { font-size: var(--fs-note); color: var(--ink-2); white-space: nowrap; }
+  .msg-at { grid-column: 3; font-size: var(--fs-note); color: var(--ink-2); white-space: nowrap; }
   .msg-preview { grid-column: 2 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--fs-note); line-height: 1.6; }
   .msg-body { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-1) var(--s-4) var(--s-4); }
   .msg-body > .md { justify-self: stretch; }
@@ -874,6 +879,7 @@
   .errbar { border-left: 3px solid var(--warn); }
   /* 左 50% から中央に寄せると、幅が画面の半分で折れる：中身の幅にする（上限は .toast の max-width） */
   .undobar { bottom: calc(var(--s-4) + 64px); width: max-content; border-left: 3px solid var(--ink-2); }
+  .undo-about { color: var(--ink-2); }
 
   /* ---------- 中くらいの幅（〜1023px）：ヘッダは 2 段、一覧の行は題とだれの番だけ ---------- */
   @media (max-width: 1023px) {
@@ -903,14 +909,14 @@
     .card-lead { font-size: 20px; }
   }
 
-  /* ---------- 〜600px：ルームを開いたらヘッダは道具だけ・頭は 1 行（次の一手は「詳しく」の中） ---------- */
+  /* ---------- 〜600px：ルームを開いたらヘッダは道具だけ・頭は 2 行（題、だれの番と次の一手） ---------- */
   @media (max-width: 600px) {
     .shell[data-page="issues"][data-pane="detail"] .hd-title,
     .shell[data-page="issues"][data-pane="detail"] .hd-nav { display: none; }
     .shell[data-page="issues"][data-pane="detail"] .hd { grid-template-areas: "title tools"; }
     .hd-note-text, .hd-ai-label, .ai-count-long { display: none; }
-    /* 次の一手は「詳しく」の概要に（ヘッダ＋頭を 120px 以内に、1 行で）。「直す」は鉛筆の印だけで残す（ほかに入口が無い） */
-    .room-next, .room-edit-label { display: none; }
+    /* 次の一手は狭い幅でも出す（だれの番の横に 1 行。長ければ切る）。「直す」は鉛筆の印だけで残す（ほかに入口が無い） */
+    .room-edit-label { display: none; }
     .room-title { font-size: var(--fs-body); }
     .dlg[data-variant="sheet"] { width: 100vw; }
     .fact-write-picks { grid-template-columns: minmax(0, 1fr); }

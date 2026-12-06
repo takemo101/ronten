@@ -1,5 +1,6 @@
 // AI の状態の印（ヘッダの右、1 か所だけ。live だけ）。状態が変わっても幅も画面の縦も変えない（帯を出さない）。
-//   考え中（届けている・考えている）：回る印＋「考え中」／待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「AI に伝えること n」。狭い幅は「伝える n」）／
+//   考え中（届けている・考えている）：回る印＋「考え中」／応答なし（渡してから 2 分応答が無い）：白抜きの点＋「応答なし」／
+//   待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「AI に伝えること n」。狭い幅は「伝える n」）／
 //   画面のサーバーにつながらない：「画面のサーバー停止」（エージェントに『論点ボードを開いて』）。
 // 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
@@ -8,19 +9,27 @@ import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
 import { CopyButton, PlainText, useDismiss } from './parts';
 
-type AiKind = 'busy' | 'waiting' | 'off' | 'down';
+type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
 
 const SHORT: Readonly<Record<AiKind, string>> = {
   busy: '考え中',
+  quiet: '応答なし',
   waiting: 'AI 待機中',
   off: 'AI 未接続',
   down: '画面のサーバー停止',
 };
 
 /** 今の状態と、その全文（読み上げ・title・重ね表示の 1 行目） */
-function aiState(view: View, thinking: boolean, offline: boolean): { readonly kind: AiKind; readonly text: string } {
+function aiState(
+  view: View,
+  thinking: { readonly stalled: boolean } | null,
+  offline: boolean,
+): { readonly kind: AiKind; readonly text: string } {
   if (offline) return { kind: 'down', text: '画面のサーバーにつながりません（止まっています）' };
   if (view.inbox.count > 0 && view.ai.live) return { kind: 'busy', text: '決めたことを AI に届けています' };
+  if (thinking?.stalled) {
+    return { kind: 'quiet', text: `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください` };
+  }
   if (thinking) return { kind: 'busy', text: 'AI が考えています' };
   if (view.ai.live) return { kind: 'waiting', text: 'AI は画面を待っています。決めると、すぐ AI が続けます' };
   return { kind: 'off', text: 'AI は画面を待っていません' };
@@ -28,13 +37,15 @@ function aiState(view: View, thinking: boolean, offline: boolean): { readonly ki
 
 export function AiStatus({ view }: { readonly view: View }) {
   const store = useRontenStore();
-  const thinking = useRonten((s) => s.thinking !== null);
+  const thinking = useRonten((s) => s.thinking);
   const offline = useRonten((s) => s.offline);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const { kind, text } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
-  const name = `${text}${count > 0 && kind === 'off' ? `（AI に伝えること ${count} 件）` : ''}`;
+  // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
+  const stopped = kind === 'off' || kind === 'quiet';
+  const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;
 
   // 外を押す・Esc で閉じる
   useDismiss(wrap, open, setOpen);
@@ -52,7 +63,7 @@ export function AiStatus({ view }: { readonly view: View }) {
       >
         <span className="ai-mark" aria-hidden="true" />
         <span className="ai-label">{SHORT[kind]}</span>
-        {count > 0 && kind === 'off' ? (
+        {count > 0 && stopped ? (
           <span className="ai-count-wrap" aria-hidden="true">
             {/* 狭い幅は「伝える n」（ai-count-long を隠す） */}
             <span className="ai-count-label">
@@ -100,7 +111,10 @@ export function AiStatus({ view }: { readonly view: View }) {
               </details>
             </>
           ) : null}
-          {kind === 'off' && view.issues.some((i) => i.turn === 'ai') ? (
+          {kind === 'quiet' && count === 0 ? (
+            <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
+          ) : null}
+          {stopped && view.issues.some((i) => i.turn === 'ai') ? (
             <>
               <p>AI の番の論点（止まっています）：</p>
               <ul className="change-list">

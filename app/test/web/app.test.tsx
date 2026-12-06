@@ -341,15 +341,19 @@ describe('いま', () => {
     expect(first.seen).toBe(true);
   });
 
-  it('あらすじは「次：」の行を出さず、古いときは「（古い）」と付ける', () => {
+  it('あらすじは「次：」の行を出さない。古いときは畳んで「AI が書き直すまで、上のカードを見てください」の 1 行（開けば古い文）', () => {
     const view = sampleView('static');
     renderApp({
       view: { ...view, storyBehind: 3, story: view.story && { ...view.story, text: '前の流れ。\n次：あなたが送る' } },
     });
     const story = region('あらすじ');
-    expect(story).toHaveTextContent('（古い）前の流れ。');
+    const fold = story.querySelector('details');
+    expect(fold).not.toHaveAttribute('open');
+    expect(fold?.querySelector('summary')).toHaveTextContent('AI が書き直すまで、上のカードを見てください');
+    expect(fold).toHaveTextContent('前の流れ。');
+    expect(fold).toHaveTextContent('このあと 3 件の変化');
     expect(story).not.toHaveTextContent('次：あなたが送る');
-    expect(story).toHaveTextContent('このあと 3 件の変化');
+    expect(story).not.toHaveTextContent('（古い）');
   });
 });
 
@@ -545,27 +549,44 @@ describe('論点の一覧', () => {
 });
 
 describe('論点のルーム', () => {
-  it('聞くことは質問 1 つにカード 1 枚。絞り込みはカードの札と同じ語で件数つき（主な札はいつも同じ並びで 0 件は薄く、まれな札はあるときだけ）', async () => {
+  it('聞くことは質問 1 つにカード 1 枚。絞り込みはカードが 5 枚を超えたときだけ、カードの札と同じ語で件数つき（主な札はいつも同じ並びで 0 件は薄く、まれな札はあるときだけ）', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
-    await openRoom(user, /経費の科目の対応表/);
     const ids = () =>
       within(threads())
         .queryAllByRole('listitem')
         .flatMap((li) => (li.getAttribute('aria-label')?.startsWith('質問 ') ? [li.getAttribute('aria-label')] : []));
+    const { unmount } = renderApp({ view: sampleView('static') });
+    await openRoom(user, /経費の科目の対応表/);
     expect(ids()).toHaveLength(3);
+    expect(within(threads()).queryByRole('group', { name: '絞り込み' })).toBeNull();
+    unmount();
+
+    // 返事待ちの質問（K-0007 の写し）を 3 つ足して 6 枚にすると、絞り込みが出る
+    const view = sampleView('static');
+    renderApp({
+      view: {
+        ...view,
+        issues: view.issues.map((i) => {
+          const waiting = i.items.find((it) => it.id === 'K-0007');
+          if (i.id !== 'I-005' || !waiting) return i;
+          const copies = ['K-0107', 'K-0108', 'K-0109'].map((id) => ({ ...waiting, id: itemIdOf(id) }));
+          return { ...i, items: [...i.items, ...copies] };
+        }),
+      },
+    });
+    await openRoom(user, /経費の科目の対応表/);
     const filter = within(threads()).getByRole('group', { name: '絞り込み' });
     expect(
       within(filter)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['すべて3', '案1', '未送1', '返事待ち1', '答えあり0']);
+    ).toEqual(['すべて6', '案1', '未送1', '返事待ち4', '答えあり0']);
     const chip = (name: RegExp) => within(filter).getByRole('button', { name });
     expect(chip(/^答えあり/)).toHaveAttribute('data-empty');
     expect(chip(/^返事待ち/)).not.toHaveAttribute('data-empty');
     expect(chip(/^すべて/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(chip(/^返事待ち/));
-    expect(ids()).toEqual(['質問 K-0007']);
+    expect(ids()).toEqual(['質問 K-0007', '質問 K-0107', '質問 K-0108', '質問 K-0109']);
     await user.click(chip(/^未送/));
     expect(ids()).toEqual(['質問 K-0008']);
     expect(threads()).not.toHaveTextContent('絞り込みに合う');
@@ -683,15 +704,66 @@ describe('論点のルーム', () => {
     expect(await copied()).toBe('今の会計の科目と、新しい科目の対応表をお持ちですか。（K-0007）');
   });
 
-  it('聞く相手が決まっていない質問は、送る代わりに「だれに聞くか」を選ぶ', async () => {
+  it('聞く相手が決まっていない質問は、送る代わりに「だれに聞くか」を選ぶ（次が「聞く相手を決める」なら「決める」が主ボタン）', async () => {
     const user = userEvent.setup();
     const { server } = live(withParty('K-0008', null));
     await openRoom(user, /経費の科目の対応表/);
     const q = tcard('K-0008');
     expect(within(q).queryByRole('button', { name: 'K-0008 を送り済みにする' })).toBeNull();
+    expect(within(q).getByRole('button', { name: '決める' })).toHaveClass('primary');
+    expect(primaries(room())).toHaveLength(1);
     await user.selectOptions(within(q).getByRole('combobox', { name: 'K-0008 の聞く相手' }), 'ベンダ');
     await user.click(within(q).getByRole('button', { name: '決める' }));
     expect(server.ops).toEqual([{ op: 'set_item_party', item: 'K-0008', party: 'ベンダ' }]);
+  });
+
+  it('聞く相手が未定の質問は、質問の案がまだ無くても（AI が書く前でも）聞く相手を選べる', async () => {
+    const user = userEvent.setup();
+    live();
+    await openRoom(user, /交通費の自動計算/);
+    expect(within(tcard('K-0005')).getByRole('combobox', { name: 'K-0005 の聞く相手' })).toBeInTheDocument();
+    // 先にすること（案を確かめる）があるので、塗るのは案の「この質問で OK」
+    expect(within(tcard('K-0005')).getByRole('button', { name: '決める' })).not.toHaveClass('primary');
+    expect(within(tcard('K-0003')).getByRole('button', { name: 'この質問で OK' })).toHaveClass('primary');
+  });
+
+  it('開いたカードでも、先にすることがほかにあれば塗らない（送った直後の返事待ちのカードより、残りの案の「この質問で OK」）', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    live({
+      ...view,
+      issues: view.issues.map((i) =>
+        i.id !== 'I-005'
+          ? i
+          : {
+              ...i,
+              items: i.items.map((it) =>
+                it.id === 'K-0009' && it.draft ? { ...it, draft: { ...it.draft, state: 'proposed' as const } } : it,
+              ),
+              timeline: i.timeline.map((m) =>
+                m.kind === 'question' && m.item === 'K-0009' ? { ...m, state: 'proposed' as const } : m,
+              ),
+            },
+      ),
+    });
+    await openRoom(user, /経費の科目の対応表/);
+    await user.click(within(tcard('K-0007')).getByRole('button', { name: /（返事待ち）$/ }));
+    expect(within(tcard('K-0007')).getByRole('button', { name: 'K-0007 の返事を貼る' })).not.toHaveClass('primary');
+    expect(within(tcard('K-0009')).getByRole('button', { name: 'この質問で OK' })).toHaveClass('primary');
+    expect(primaries(room())).toHaveLength(1);
+  });
+
+  it('新しい操作を押したら、前の操作の「元に戻す」は消す（戻せない操作でも）。帯には、どの質問かを添える', async () => {
+    const user = userEvent.setup();
+    live();
+    await openRoom(user, /経費の科目の対応表/);
+    await user.click(within(tcard('K-0008')).getByRole('button', { name: 'K-0008 を送り済みにする' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '送り済みにしました「来年度に科目を増やす予定はありますか。」',
+    );
+    await openRoom(user, /交通費の自動計算/);
+    await user.click(within(tcard('K-0003')).getByRole('button', { name: 'この質問で OK' }));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('同じ確認先の案が 2 件以上なら、案のカードの左にチェック（既定は全部）と、選ぶ操作 1 つ。外した案を除いて choose_drafts。全部外すと押せない', async () => {
@@ -710,9 +782,6 @@ describe('論点のルーム', () => {
       expect(within(tcard(item)).getByRole('checkbox', { name: `${item} を入れる` })).toBeChecked();
       expect(within(tcard(item)).queryByRole('button', { name: 'この質問で OK' })).toBeNull();
     }
-    // 案の絞り込みでも帯は出る
-    await user.click(within(threads()).getByRole('button', { name: /^案/ }));
-    expect(band()).toBeInTheDocument();
     await user.click(within(tcard('K-0009')).getByRole('checkbox', { name: 'K-0009 を入れる' }));
     expect(band()).toHaveTextContent('選ばなかった 1 件は、案のまま残ります');
     await user.click(within(band()).getByRole('button', { name: '選んだ 1 件で文を作ってもらう' }));
@@ -740,7 +809,7 @@ describe('論点のルーム', () => {
     expect(tcard('K-0009').compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('並びはいまやること順（案 → 確かめる文 → … → AI が書いている）。済んだ質問は最後に畳み、「答えあり」で絞ると開いて出す', async () => {
+  it('並びはいまやること順（案 → 確かめる文 → … → AI が書いている）。済んだ質問は最後に畳む（開いたカードは畳まない）', async () => {
     const user = userEvent.setup();
     live();
     await openRoom(user, /交通費の自動計算/);
@@ -752,20 +821,41 @@ describe('論点のルーム', () => {
     const done = () => within(threads()).getByText('済んだ質問（1）').closest('details');
     expect(done()).not.toHaveAttribute('open');
     expect(done()).toContainElement(tcard('K-0004'));
-    // 「すべて」の件数は、畳んだものも数える（文に入れた 2 点は、文で 1 つ）
-    expect(within(threads()).getByRole('button', { name: /^すべて/ })).toHaveTextContent('すべて4');
-    await user.click(within(threads()).getByRole('button', { name: /^答えあり/ }));
-    expect(done()).toHaveAttribute('open');
-    expect(ids()).toEqual(['質問 K-0004']);
     // 開いたカードは畳まない
-    await user.click(within(threads()).getByRole('button', { name: /^すべて/ }));
-    expect(done()).not.toHaveAttribute('open');
     await user.click(within(tcard('K-0004')).getByRole('button', { name: /（答えあり）$/ }));
     expect(within(threads()).queryByText(/^済んだ質問/)).toBeNull();
     expect(within(tcard('K-0004')).getByRole('button', { name: /（答えあり）$/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
+  });
+
+  it('「すべて」は畳んだものも数え（文に入れた点は文で 1 つ）、「答えあり」で絞ると済んだ質問を開いて出す', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    // 答えありの質問（K-0004 の写し）を 2 つ足して、カードを 6 枚にする（絞り込みが出る）
+    live({
+      ...view,
+      issues: view.issues.map((i) => {
+        const answered = i.items.find((it) => it.id === 'K-0004');
+        if (i.id !== 'I-002' || !answered) return i;
+        const copies = ['K-0104', 'K-0105'].map((id) => ({ ...answered, id: itemIdOf(id) }));
+        return { ...i, items: [...i.items, ...copies] };
+      }),
+    });
+    await openRoom(user, /交通費の自動計算/);
+    const ids = () =>
+      within(threads())
+        .getAllByRole('listitem')
+        .flatMap((li) => (li.getAttribute('aria-label')?.startsWith('質問 ') ? [li.getAttribute('aria-label')] : []));
+    const done = () => within(threads()).getByText('済んだ質問（3）').closest('details');
+    expect(within(threads()).getByRole('button', { name: /^すべて/ })).toHaveTextContent('すべて6');
+    expect(done()).not.toHaveAttribute('open');
+    await user.click(within(threads()).getByRole('button', { name: /^答えあり/ }));
+    expect(done()).toHaveAttribute('open');
+    expect(ids()).toEqual(['質問 K-0004', '質問 K-0104', '質問 K-0105']);
+    await user.click(within(threads()).getByRole('button', { name: /^すべて/ }));
+    expect(done()).not.toHaveAttribute('open');
   });
 
   it('カードはボタン以外の所を押しても開閉する（チェック・コピー・「…」は開閉しない）', async () => {
@@ -830,7 +920,9 @@ describe('論点のルーム', () => {
     }
     expect(threads()).not.toHaveTextContent('に入れた');
     expect(letter()).toHaveTextContent('お世話になっております。');
-    expect(within(letter()).getByRole('button', { name: 'この文で OK' })).toHaveClass('primary');
+    // 頭の「次：」は「質問の案を確かめる」：塗るのは案の「この質問で OK」で、文の OK は枠
+    expect(within(letter()).getByRole('button', { name: 'この文で OK' })).not.toHaveClass('primary');
+    expect(within(tcard('K-0003')).getByRole('button', { name: 'この質問で OK' })).toHaveClass('primary');
     expect(primaries(room())).toHaveLength(1);
     await user.click(within(letter()).getByRole('button', { name: 'この文で OK' }));
     await user.click(within(letter()).getByRole('button', { name: '直す' }));
@@ -1383,7 +1475,7 @@ describe('論点のルーム', () => {
   it('質問のカードの札（題の下）：聞く相手を選ぶ欄が無いときだけ「だれ待ち不明」、前提が古いはいつでも。どれもルームで 1 回だけ', async () => {
     const user = userEvent.setup();
     const base = withParty('K-0003', null);
-    live(
+    const { unmount } = live(
       withFlags(base, 'I-002', {
         items: {
           'K-0003': [flag('no_owner', '確認先が決まっていません', ['K-0003'])],
@@ -1392,11 +1484,18 @@ describe('論点のルーム', () => {
       }),
     );
     await openRoom(user, /交通費の自動計算/);
-    // 案：聞く相手を選ぶ欄があるので札は無し。AI が書いている質問は欄が無いので札
-    expect(within(tcard('K-0003')).getByRole('combobox', { name: 'K-0003 の聞く相手' })).toBeInTheDocument();
-    expect(flagNames(tcard('K-0003'))).toEqual([]);
-    expect(flagNames(tcard('K-0005'))).toEqual(['だれ待ち不明']);
+    // 聞く相手を選ぶ欄があれば札は無し（案でも、AI が書く前の質問でも欄を出す）
+    for (const item of ['K-0003', 'K-0005']) {
+      expect(within(tcard(item)).getByRole('combobox', { name: `${item} の聞く相手` })).toBeInTheDocument();
+      expect(flagNames(tcard(item))).toEqual([]);
+    }
     expect(flagNames(tcard('K-0016'))).toEqual(['前提が古い']);
+    expect(within(room()).queryAllByText('だれ待ち不明')).toHaveLength(0);
+    unmount();
+    // 見るだけの画面では欄を出さないので札
+    renderApp({ view: sampleView('static') });
+    await openRoom(user, /交通費の自動計算/);
+    expect(flagNames(tcard('K-0005'))).toEqual(['だれ待ち不明']);
     expect(within(room()).getAllByText('だれ待ち不明')).toHaveLength(1);
   });
 
@@ -1636,6 +1735,9 @@ describe('ベル・ダイアログ', () => {
       '案件の全体',
     ]);
     expect(past[0]?.querySelector('details')).not.toHaveAttribute('open');
+    // 論点のあるメッセージだけに論点の名札（案件の全体には付けない）
+    expect(past[0]?.querySelector('.msg-about')).toHaveTextContent('経費の科目の対応表');
+    expect(past[1]?.querySelector('.msg-about')).toBeNull();
     expect(past[0]).toHaveTextContent('K-0008 は、発注元では答えられないかもしれません。');
   });
 
@@ -1936,6 +2038,62 @@ describe('決まったこと', () => {
   const groupNames = () => [...settled().children].map((li) => li.getAttribute('aria-label'));
   const factRow = (id: string) => within(settled()).getByRole('listitem', { name: `決まり ${id}` });
   const openKnowledge = (user: UserEvent) => user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
+  /** 「絞り込む」を出す見本：置き換え済みの決まり（D-0003 の写し）を 6 件足して 10 件を超える（有効・候補・見直し中の数は変えない） */
+  const manyFacts = (view: View = sampleView('static')): View => {
+    const old = view.facts.find((f) => f.id === 'D-0003') as ViewFact;
+    const copies = Array.from({ length: 6 }, (_, i) => ({ ...old, id: factIdOf(`D-01${i + 10}`) }));
+    return { ...view, facts: [...view.facts, ...copies] };
+  };
+  /** 図を出す見本：確定した論点を 3 つにする（出張の日当 I-008 も確定） */
+  const settledThree = (view: View = sampleView('static')): View => ({
+    ...view,
+    issues: view.issues.map((i) => (i.id === 'I-008' ? { ...i, phase: 'settled' as const } : i)),
+  });
+  const openFilter = (user: UserEvent) => user.click(screen.getByRole('button', { name: /^絞り込む/ }));
+
+  it('決まりが 10 件以下なら「絞り込む」を出さない（候補・見直し中は、それを見る札で分かる）。超えたら「絞り込む」1 つに畳み、条件の数と「条件を外す」', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderApp({ view: sampleView('static') });
+    await openKnowledge(user);
+    expect(screen.queryByRole('button', { name: /^絞り込む/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: '決まりの状態' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '区分で絞る' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '候補 1 件を見る' }));
+    expect(groupNames()).toEqual(['論点なし']);
+    // 絞り込み中は「条件：候補 ×」。外すと有効に戻る
+    await user.click(screen.getByRole('button', { name: '条件「候補」を外す' }));
+    expect(groupNames()).toEqual(['領収書の電子保存', '経費の上限額', '論点なし']);
+    unmount();
+
+    renderApp({ view: manyFacts() });
+    await openKnowledge(user);
+    const toggle = screen.getByRole('button', { name: '絞り込む' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: '区分で絞る' })).toBeNull();
+    await user.click(toggle);
+    await user.selectOptions(screen.getByRole('combobox', { name: '区分で絞る' }), '今回対応');
+    await user.selectOptions(screen.getByRole('combobox', { name: '合意の相手で絞る' }), '社内だけ');
+    // 畳んでも、条件の数と条件の札で絞り込み中と分かる
+    await user.click(screen.getByRole('button', { name: '絞り込む（条件 2）' }));
+    expect(screen.queryByRole('combobox', { name: '区分で絞る' })).toBeNull();
+    expect(groupNames()).toEqual(['論点なし']);
+    expect(screen.getByRole('button', { name: '条件「区分 今回対応」を外す' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '条件を外す' }));
+    expect(screen.getByRole('button', { name: '絞り込む' })).toBeInTheDocument();
+  });
+
+  it('図は、確定した論点が 3 つになるまで出さない（「一覧｜図」ごと。覚えた見せ方が図でも一覧）', async () => {
+    const user = userEvent.setup();
+    const { store, unmount } = renderApp({ view: sampleView('static') });
+    act(() => store.getState().setKnowledgeView('map'));
+    await openKnowledge(user);
+    expect(screen.queryByRole('group', { name: '見せ方' })).toBeNull();
+    expect(screen.getByRole('list', { name: '決まったことの一覧' })).toBeInTheDocument();
+    unmount();
+    renderApp({ view: settledThree() });
+    await openKnowledge(user);
+    expect(screen.getByRole('group', { name: '見せ方' })).toBeInTheDocument();
+  });
 
   it('頭の「現状のまとめ」：前もって取らず、押したときに /api/report を取ってコピーする', async () => {
     const user = userEvent.setup();
@@ -2049,22 +2207,23 @@ describe('決まったこと', () => {
 
   it('決まりにだけ付いたタグも、タグの札に出す（件数つき）', async () => {
     const user = userEvent.setup();
-    const view = sampleView('static');
+    const view = manyFacts();
     renderApp({
       view: { ...view, facts: view.facts.map((f) => (f.id === 'D-0002' ? { ...f, tags: [...f.tags, '経路'] } : f)) },
     });
     await openKnowledge(user);
+    await openFilter(user);
     const tag = screen.getByRole('button', { name: 'タグ 経路' });
     expect(tag).toHaveTextContent('1');
     await user.click(tag);
     expect(groupNames()).toEqual(['論点なし']);
   });
 
-  it('見直し中の決まり：行に「見直し中」の印（押すと食い違いの論点のルーム）と、まれな札「見直し中 n」', async () => {
+  it('見直し中の決まり：行に「見直し中」の印（押すと食い違いの論点のルーム）と、頭の札「見直し中 n」', async () => {
     const user = userEvent.setup();
     renderApp({ view: sampleView('static') });
     await openKnowledge(user);
-    await user.click(screen.getByRole('button', { name: /^見直し中1/ }));
+    await user.click(screen.getByRole('button', { name: '見直し中 1 件を見る' }));
     expect(groupNames()).toEqual(['論点なし']);
     await user.click(within(factRow('D-0002')).getByRole('button', { name: 'D-0002 は見直し中（I-002 のルームへ）' }));
     expect(room()).toHaveTextContent('交通費の自動計算');
@@ -2072,8 +2231,9 @@ describe('決まったこと', () => {
 
   it('状態（有効・候補・置き換え済み。件数つき。0 件は出さない）は 1 つ選ぶ。区分・相手（社内だけも）・タグ・文字で絞り、「条件を外す」で戻す', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: manyFacts() });
     await openKnowledge(user);
+    await openFilter(user);
     const shows = screen.getByRole('group', { name: '決まりの状態' });
     const show = (name: string) => within(shows).getByRole('button', { name: new RegExp(`^${name}`) });
     expect(show('有効')).toHaveAttribute('aria-pressed', 'true');
@@ -2081,7 +2241,7 @@ describe('決まったこと', () => {
       '有効3',
       '見直し中1',
       '候補1',
-      '置き換え済み1',
+      '置き換え済み7',
     ]);
     await user.click(show('置き換え済み'));
     expect(show('有効')).toHaveAttribute('aria-pressed', 'false');
@@ -2126,7 +2286,7 @@ describe('決まったこと', () => {
 
   it('有効な決まりの「…」：直す（文・区分・合意。edit_fact）・無効にする（理由。retire_fact）', async () => {
     const user = userEvent.setup();
-    const { server } = live();
+    const { server } = live(manyFacts(sampleView('live')));
     await openKnowledge(user);
     await user.click(within(factRow('D-0004')).getByRole('button', { name: 'D-0004 の操作' }));
     await user.click(screen.getByRole('menuitem', { name: '直す' }));
@@ -2153,6 +2313,7 @@ describe('決まったこと', () => {
       { op: 'retire_fact', fact: 'D-0001', reason: '原本は 3 か月残すことになった' },
     ]);
     // 置き換え済みの決まりは直せない（「…」は別の論点へ移すだけ）
+    await openFilter(user);
     await user.click(
       within(screen.getByRole('group', { name: '決まりの状態' })).getByRole('button', { name: /^置き換え済み/ }),
     );
@@ -2198,9 +2359,7 @@ describe('決まったこと', () => {
     const user = userEvent.setup();
     const { server } = live();
     await openKnowledge(user);
-    await user.click(
-      within(screen.getByRole('group', { name: '決まりの状態' })).getByRole('button', { name: /^候補/ }),
-    );
+    await user.click(screen.getByRole('button', { name: '候補 1 件を見る' }));
     expect(groupNames()).toEqual(['論点なし']);
     const approve = within(settled()).getByRole('button', { name: '選んだ 1 件を決まりにする' });
     expect(approve).toHaveClass('primary');
@@ -2216,7 +2375,7 @@ describe('決まったこと', () => {
 
   it('「一覧｜図」で切り替える（線が少なくても図を出す）。選んだ方をブラウザに覚える', async () => {
     const user = userEvent.setup();
-    const { store } = renderApp({ view: sampleView('static') });
+    const { store } = renderApp({ view: settledThree() });
     await user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
     const views = screen.getByRole('group', { name: '見せ方' });
     expect(within(views).getByRole('button', { name: '一覧' })).toHaveAttribute('aria-pressed', 'true');
@@ -2237,13 +2396,14 @@ describe('決まったこと', () => {
 
   it('「一覧｜図」は一覧でも図でも同じ部品・同じ並び（題 → 切り替え → 同じ説明）。状態の絞り込みは札で、切り替えと別の形', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: manyFacts(settledThree()) });
     await user.click(within(nav()).getByRole('button', { name: '決まったこと' }));
     const head = () => screen.getByRole('heading', { name: '決まったこと' }).closest('header') as HTMLElement;
     const shape = () => [...head().children].map((el) => `${el.tagName}.${el.className}|${el.textContent}`);
     const views = screen.getByRole('group', { name: '見せ方' });
     const listShape = shape();
     expect(views.parentElement).toBe(head());
+    await openFilter(user);
     expect(within(screen.getByRole('group', { name: '決まりの状態' })).getAllByRole('button')[0]).toHaveClass('chip');
     expect(screen.getByRole('group', { name: '決まりの状態' })).not.toHaveClass('segments');
     await user.click(within(views).getByRole('button', { name: '図' }));
@@ -2253,7 +2413,7 @@ describe('決まったこと', () => {
 
   it('図の点は ID の順に、段階つきの名前で並ぶ。「確定だけ」で確定していない論点（とそのタグ）が消える', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: settledThree() });
     const map = await mapView(user);
     const names = () =>
       within(map)
@@ -2267,18 +2427,28 @@ describe('決まったこと', () => {
     expect(names()).toContain('I-007 紙の領収書の原本保管（結論待ち・保留）');
     expect(names()).toContain('タグ 交通費 の論点を見る（2）');
     await user.click(screen.getByRole('button', { name: '確定だけ' }));
-    expect(names()).toEqual([
+    expect(names().filter((n) => n?.startsWith('I-'))).toEqual([
       'I-004 領収書の電子保存（確定）',
       'I-006 経費の上限額（見直し）',
-      'タグ 業務:保存 の論点を見る（1）',
-      'タグ 金額 の論点を見る（1）',
-      'タグ 法令:電子帳簿保存法 の論点を見る（1）',
+      'I-008 出張の日当（確定）',
     ]);
+    expect(
+      names()
+        .filter((n) => n?.startsWith('タグ'))
+        .sort(),
+    ).toEqual(
+      [
+        'タグ 業務:保存 の論点を見る（1）',
+        'タグ 金額 の論点を見る（1）',
+        'タグ 法令:電子帳簿保存法 の論点を見る（1）',
+        'タグ 交通費 の論点を見る（1）',
+      ].sort(),
+    );
   });
 
   it('論点の点を押す（Enter でも）と、ダイアログに中身（後ろの点は明るいまま）。閉じるとフォーカスは点へ。「ルームで見る」でルーム、戻るで図へ', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: settledThree() });
     const map = await mapView(user);
     expect(screen.queryByRole('dialog')).toBeNull();
     const upper = within(map).getByRole('button', { name: 'I-006 経費の上限額（見直し）' });
@@ -2303,7 +2473,7 @@ describe('決まったこと', () => {
 
   it('タグの点を押すと、その札で絞った論点の一覧へ', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: settledThree() });
     const map = await mapView(user);
     await user.click(within(map).getByRole('button', { name: 'タグ 交通費 の論点を見る（2）' }));
     expect(rowIds()).toEqual(['I-002', 'I-008']);
@@ -2312,7 +2482,7 @@ describe('決まったこと', () => {
 
   it('拡大しても丸の大きさは変わらず、点の間だけが開く（図全体を拡大しない）', async () => {
     const user = userEvent.setup();
-    renderApp({ view: sampleView('static') });
+    renderApp({ view: settledThree() });
     const map = await mapView(user);
     const disc = (name: string) => {
       const c = within(map).getByRole('button', { name }).querySelector('.map-disc');
@@ -2448,8 +2618,8 @@ describe('決まりの候補・関係する決まり（ルーム・いま・質�
     expect(line.querySelector('.line-note')).toHaveTextContent('決まりの候補を確かめる（1 件）');
     await user.click(line);
     expect(screen.getByRole('heading', { level: 2, name: '決まったこと' })).toBeInTheDocument();
-    const shows = screen.getByRole('group', { name: '決まりの状態' });
-    expect(within(shows).getByRole('button', { name: /^候補/ })).toHaveAttribute('aria-pressed', 'true');
+    // 決まりが少ない（10 件以下）ので絞り込みは出さない：候補で絞っていることは条件の札で分かる
+    expect(screen.getByRole('button', { name: '条件「候補」を外す' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: '決まったことの一覧' })).toHaveTextContent(
       '立替金は、月 2 回まとめて振り込む。',
     );

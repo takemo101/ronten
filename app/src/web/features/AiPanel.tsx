@@ -19,7 +19,7 @@ import { AiText, useRun } from './parts';
 import { RichText } from './RichText';
 
 /** 定型の頼み（押すと入力に入る）。対象（この論点・全体）ごとに、同じ場所・同じ形で出す */
-const PRESETS = ['この論点の質問を考えて', '資料から確認事項を足して'] as const;
+const PRESETS = ['この論点の質問を考えて', '資料から聞くことを足して'] as const;
 const PRESETS_ALL = ['まだ聞いていないことを教えて', '似た論点や食い違いを探して'] as const;
 /** 幅のつまみの ← → の 1 回 */
 const STEP = 16;

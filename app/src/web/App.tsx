@@ -82,7 +82,10 @@ function UndoBar() {
   if (!undo) return null;
   return (
     <output className="toast undobar">
-      <span>{undo.text}</span>
+      <span>
+        {undo.text}
+        {undo.about ? <span className="undo-about">「{undo.about}」</span> : null}
+      </span>
       <button type="button" className="btn quiet" onClick={() => void store.getState().runUndo()}>
         元に戻す
       </button>

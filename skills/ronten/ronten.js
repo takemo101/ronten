@@ -24325,7 +24325,7 @@ function progressOf(state, issue2, internalParty) {
   if (phase === "ready") return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059");
   if (phase === "settled") return at2("none", "\u78BA\u5B9A");
   if (issue2.conflict !== null) return at2("ai", "\u98DF\u3044\u9055\u3044\u3092\u78BA\u304B\u3081\u308B\uFF08\u805E\u304F\u3053\u3068\u304B\u3001\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u306E\u7D50\u8AD6\u306E\u6848\uFF09");
-  return at2("ai", "\u78BA\u8A8D\u4E8B\u9805\u3092\u6D17\u3044\u51FA\u3059");
+  return at2("ai", "\u805E\u304F\u3053\u3068\u3092\u6D17\u3044\u51FA\u3059");
 }
 function aiFlagsOf(issue2) {
   const settled = issue2.conflict !== null && (issue2.status === "closed" || issue2.conclusion?.state === "approved");
@@ -31711,7 +31711,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.21" : "0.0.0-dev";
+var VERSION = true ? "0.1.22" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
