@@ -565,6 +565,9 @@
   .ai-who .tag { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
   .ai-wait, .ai-empty { padding: 0 var(--s-1); }
+  /* 上の古いやり取りを読んでいる間に来た答え：下に貼りついた「新しい答え ↓」（押すとその答えの頭へ） */
+  .ai-fresh { position: sticky; bottom: 0; display: flex; justify-content: center; padding-top: var(--s-1); pointer-events: none; }
+  .ai-fresh > .btn { pointer-events: auto; box-shadow: var(--shadow-float); }
   .ai-form { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--line); }
   /* 入力の箱：書く欄と、下の縁の道具（メモの切り替え・送る印）。メモのときは線が点線 */
   .ai-box { display: grid; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface); }
