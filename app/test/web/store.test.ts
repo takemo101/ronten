@@ -2,8 +2,9 @@
 // live の同期：遅れて届いた古い state で、op の結果を戻さない。3 秒ごとに読み直す。前に開いた往復を覚える。AI の応答を待っているかを見分ける。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { View } from '../../src/shared/model';
+import { aiWorkingOn } from '../../src/web/aiTurn';
 import type { Reply, RontenApi } from '../../src/web/api';
-import { createRontenStore, nextThinking, startPolling } from '../../src/web/store';
+import { createRontenStore, nextThinking, startPolling, THINKING_STALL_MS } from '../../src/web/store';
 import { issueIdOf } from '../support/ids';
 import { memorySeen, sampleView } from './support';
 
@@ -142,15 +143,25 @@ describe('AI の応答待ち', () => {
 
   it('受信箱が空になったら待ち始め（渡した受信箱が触った論点を覚える）、AI の往復が届いたら終わる', () => {
     const thinking = nextThinking(withInbox(2, false, ['I-002']), withInbox(0), null, 1000);
-    expect(thinking).toEqual({ after: 7, since: 1000, issues: ['I-002'] });
+    expect(thinking).toEqual({ after: 7, since: 1000, issues: ['I-002'], stalled: false });
     expect(nextThinking(withInbox(0), withInbox(0), thinking, 2000)).toBe(thinking);
     expect(nextThinking(withInbox(0), aiRound(withInbox(0), 8), thinking, 3000)).toBeNull();
   });
 
-  it('AI がまた画面を待ち始めた・長く応答が無いときも終わる。受信箱が空のままなら待ち始めない', () => {
+  it('AI がまた画面を待ち始めたら終わる。受信箱が空のままなら待ち始めない', () => {
     const thinking = nextThinking(withInbox(1), withInbox(0), null, 0);
     expect(nextThinking(withInbox(0), withInbox(0, true), thinking, 10)).toBeNull();
-    expect(nextThinking(withInbox(0), withInbox(0), thinking, 11 * 60 * 1000)).toBeNull();
     expect(nextThinking(withInbox(0), withInbox(0), null, 0)).toBeNull();
+  });
+
+  it('渡してから 2 分応答が無ければ「応答なし」（作業中にしない）。そのあと AI の往復が届くか、また待ち始めたら終わる', () => {
+    const thinking = nextThinking(withInbox(1, false, ['I-002']), withInbox(0), null, 0);
+    expect(nextThinking(withInbox(0), withInbox(0), thinking, THINKING_STALL_MS)).toBe(thinking);
+    const stalled = nextThinking(withInbox(0), withInbox(0), thinking, THINKING_STALL_MS + 1);
+    expect(stalled).toEqual({ after: 7, since: 0, issues: ['I-002'], stalled: true });
+    expect(aiWorkingOn(withInbox(0), stalled, issueIdOf('I-002'))).toBe(false);
+    expect(aiWorkingOn(withInbox(0), thinking, issueIdOf('I-002'))).toBe(true);
+    expect(nextThinking(withInbox(0), withInbox(0), stalled, 60 * 60 * 1000)).toBe(stalled);
+    expect(nextThinking(withInbox(0), aiRound(withInbox(0), 8), stalled, 60 * 60 * 1000)).toBeNull();
   });
 });

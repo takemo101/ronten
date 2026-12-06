@@ -11,6 +11,7 @@ import { FLAG_LABELS, type View, type ViewConflict, type ViewIssue, type ViewMes
 import { isPending } from '../../shared/sending';
 import { useLive, useRonten, useRontenStore } from '../context';
 import { FLAG_HINTS, nextStep, roomFlags, roomProgress } from '../rooms';
+import { roomLead } from '../threads';
 import { formatAt, formatDay } from '../when';
 import { AiPanel } from './AiPanel';
 import { CancelConclusion, ConclusionActions } from './Decide';
@@ -51,8 +52,8 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
     saving.current = setTimeout(flush, 300);
   };
 
-  // 主ボタンは 1 つ：結論の案 → 決まりの候補 → 聞くこと の順に先のもの
-  const conclusionLeads = issue.conclusion?.state === 'proposed';
+  // 主ボタンは 1 つ：結論の案 → 決まりの候補 → 聞くこと の順に先のもの（threads.ts の roomLead）
+  const lead = roomLead(issue, view.facts);
   const candidates = view.facts.filter((f) => f.issue === issue.id && f.state === 'proposed');
 
   return (
@@ -68,10 +69,10 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
                 <h3 className="part-h">決まりの候補（{candidates.length}）</h3>
                 <p className="small muted">チェックした候補を、決まりにする</p>
               </div>
-              <FactsChooser facts={candidates} view={view} lead={!conclusionLeads} />
+              <FactsChooser facts={candidates} view={view} lead={lead === 'facts'} />
             </section>
           ) : null}
-          <ThreadList issue={issue} view={view} leadFree={!conclusionLeads && candidates.length === 0} />
+          <ThreadList issue={issue} view={view} leadFree={lead === 'threads'} />
           <History issue={issue} view={view} />
         </div>
         <AiPanel view={view} issue={issue} />
@@ -85,7 +86,7 @@ export function Room({ issue, view }: { readonly issue: ViewIssue; readonly view
           onClick={() => store.getState().openAi({ all: false })}
         >
           <Bot className="ic-s" aria-hidden="true" />
-          <span className="ai-bar-text">AI に頼む…（質問の言い回し・確認事項・結論の案）</span>
+          <span className="ai-bar-text">AI に頼む…（質問の言い回し・聞くこと・結論の案）</span>
         </button>
       </div>
       {sheet ? <RoomSheet issue={issue} view={view} tab={sheet} onClose={() => setSheet(null)} /> : null}

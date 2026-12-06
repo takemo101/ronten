@@ -169,7 +169,7 @@ export function progressOf(state: State, issue: Issue, internalParty?: string): 
   if (phase === 'settled') return at('none', '確定');
   // 食い違い：相手に聞く確認事項か、どちらを採るかの結論の案を出す（決めるのは人）
   if (issue.conflict !== null) return at('ai', '食い違いを確かめる（聞くことか、どちらを採るかの結論の案）');
-  return at('ai', '確認事項を洗い出す');
+  return at('ai', '聞くことを洗い出す');
 }
 
 // ---------- AI の札（保存したもの。手当てが要るものだけを出す） ----------

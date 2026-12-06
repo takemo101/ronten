@@ -295,8 +295,8 @@ export function RejectConclusionForm({
 }
 
 /** 確定したあと 5 秒の「元に戻す」（案に戻す。送り済みにしたときと同じ部品） */
-const offerUnconfirm = (store: RontenStore, issue: IssueId) =>
-  store.getState().offerUndo('結論を確定しました', [{ op: 'undo_conclusion', issue }]);
+const offerUnconfirm = (store: RontenStore, issue: ViewIssue) =>
+  store.getState().offerUndo('結論を確定しました', [{ op: 'undo_conclusion', issue: issue.id }], issue.title);
 
 /** 結論の案：確定する・直して確定・却下（理由）。確定したら 5 秒「元に戻す」 */
 export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
@@ -323,7 +323,7 @@ export function ConclusionActions({ issue }: { readonly issue: ViewIssue }) {
         disabled={busy}
         aria-busy={busy}
         onClick={async () => {
-          if (await run({ op: 'approve_conclusion', issue: issue.id })) offerUnconfirm(store, issue.id);
+          if (await run({ op: 'approve_conclusion', issue: issue.id })) offerUnconfirm(store, issue);
         }}
       >
         確定する
@@ -395,7 +395,7 @@ export function ConclusionForm({
         const wasSettled = c?.state === 'approved';
         if (await run({ op: 'edit_conclusion', issue: issue.id, text: text.trim(), why: why.trim(), risks: list })) {
           // もう確定していた結論を直したときは、案に戻す「元に戻す」は出さない（直す前の確定には戻せない）
-          if (!wasSettled) offerUnconfirm(store, issue.id);
+          if (!wasSettled) offerUnconfirm(store, issue);
           onCancel();
         }
       }}
@@ -421,6 +421,7 @@ export function ConclusionForm({
 export function SendFlow({
   text,
   name,
+  about,
   unmark,
   mark,
   tone = 'primary',
@@ -432,6 +433,8 @@ export function SendFlow({
   readonly text: string;
   /** 読み上げの名前の頭（「K-0008」「発注元への文」） */
   readonly name: string;
+  /** 「元に戻す」の帯に添える、どれを送ったか（論点の題・質問の頭） */
+  readonly about: string;
   /** 元に戻す op（送り済みにしたものを戻す） */
   readonly unmark: readonly HumanOp[];
   /** 送り済みにする op（質問ごと・相手ごと） */
@@ -467,7 +470,7 @@ export function SendFlow({
             setSending(true);
             const done = await store.getState().runAll(mark);
             setSending(false);
-            if (done) store.getState().offerUndo('送り済みにしました', unmark);
+            if (done) store.getState().offerUndo('送り済みにしました', unmark, about);
           }}
         >
           {markLabel}
@@ -483,11 +486,14 @@ export function SendFlow({
  */
 export function ReplyForm({
   item,
+  about,
   party,
   internal,
   onDone,
 }: {
   readonly item: ItemId;
+  /** 「元に戻す」の帯に添える、どの質問か（質問の文） */
+  readonly about: string;
   readonly party: string | null;
   /** 社内の質問（「答えを書く」。いつも出ている欄は「答えを残す」） */
   readonly internal: boolean;
@@ -512,7 +518,7 @@ export function ReplyForm({
           if (intake)
             store
               .getState()
-              .offerUndo(internal ? '答えを残しました' : '返事を貼りました', [{ op: 'withdraw_reply', intake }]);
+              .offerUndo(internal ? '答えを残しました' : '返事を貼りました', [{ op: 'withdraw_reply', intake }], about);
           onDone?.();
         }
       }}

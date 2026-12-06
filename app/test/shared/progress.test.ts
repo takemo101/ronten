@@ -19,7 +19,7 @@ const evidence = [{ path: 'spec.md', quote: '月末締め' }];
 describe('段階・だれの番・次の一手', () => {
   test('論点の流れ：洗い出す → 質問の案 → 相手待ち → 深掘り → 結論待ち → 案 → 確定', () => {
     let s = ai(stateWithSources(['spec.md']), [{ op: 'add_issue', title: '請求の締め日' }]);
-    expect(progress(s)).toEqual({ phase: 'fresh', turn: 'ai', next: '確認事項を洗い出す' });
+    expect(progress(s)).toEqual({ phase: 'fresh', turn: 'ai', next: '聞くことを洗い出す' });
 
     s = ai(s, [{ op: 'add_item', issue: 'I-001', text: '締め日は月末か', party: '発注元', evidence }]);
     expect(progress(s)).toEqual({ phase: 'fresh', turn: 'ai', next: '質問の案を書く（1 件）' });

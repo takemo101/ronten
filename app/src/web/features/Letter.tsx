@@ -110,6 +110,7 @@ export function LetterActions({
           <SendFlow
             text={m.text}
             name={name}
+            about={issue.title}
             mark={[{ op: 'mark_letter_sent', letter: m.letter }]}
             unmark={[{ op: 'unmark_letter_sent', letter: m.letter }]}
             tone={lead ? 'primary' : 'second'}
@@ -134,7 +135,9 @@ export function LetterActions({
               />
             </div>
           ) : null}
-          {live && waiting && mode === 'reply' ? <LetterReply m={m} onDone={() => setMode('view')} /> : null}
+          {live && waiting && mode === 'reply' ? (
+            <LetterReply m={m} about={issue.title} onDone={() => setMode('view')} />
+          ) : null}
           {live && waiting && mode !== 'reply' ? (
             <div className="actions">
               <button type="button" className={main} onClick={() => setMode('reply')}>
@@ -175,7 +178,16 @@ function LetterEdit({ m, onDone }: { readonly m: LetterMessage; readonly onDone:
 }
 
 /** 送った文への返事を貼る（`reply_letter`）。どの点の答えかは選ばない（AI が振り分ける） */
-function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone: () => void }) {
+function LetterReply({
+  m,
+  about,
+  onDone,
+}: {
+  readonly m: LetterMessage;
+  /** 「元に戻す」の帯に添える論点の題 */
+  readonly about: string;
+  readonly onDone: () => void;
+}) {
   const store = useRontenStore();
   const { busy, run } = useRun();
   const [text, setText] = useState('');
@@ -190,7 +202,7 @@ function LetterReply({ m, onDone }: { readonly m: LetterMessage; readonly onDone
         if (await run({ op: 'reply_letter', letter: m.letter, text: text.trim() })) {
           setText('');
           const intake = addedIntake(before, store.getState().view?.intakes ?? []);
-          if (intake) store.getState().offerUndo('返事を貼りました', [{ op: 'withdraw_reply', intake }]);
+          if (intake) store.getState().offerUndo('返事を貼りました', [{ op: 'withdraw_reply', intake }], about);
           onDone();
         }
       }}

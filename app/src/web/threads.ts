@@ -1,10 +1,10 @@
 // 質問のスレッド（ルームの左「聞くこと」）：質問 1 つ＝スレッド 1 つの状態と札、絞り込み、
-// 並び（いまやること順・案のまとまり・文のまとまり・済んだもの）、主ボタンを置く 1 つ。
+// 並び（いまやること順・案のまとまり・文のまとまり・済んだもの）、主ボタンを置く 1 つ（ルームの中の結論の案・決まりの候補も含めて、ここで決める）。
 // 相手に出す文（L-…）に入れた質問は、文のカードの中だけに出す（質問のカードにしない。数えるのも文で 1 つ）。
 
 import { questionLine } from '../shared/export';
 import type { ItemId } from '../shared/ids';
-import type { LetterState, ViewIssue, ViewItem } from '../shared/model';
+import type { LetterState, ViewFact, ViewIssue, ViewItem } from '../shared/model';
 import { isPending, wasSent } from '../shared/sending';
 import { groupTimeline, type LetterMessage, type QuestionMessage } from './timeline';
 
@@ -117,6 +117,9 @@ export const THREAD_FILTERS: readonly Exclude<ThreadFilter, 'all'>[] = [
 /** 主な札（0 件でも出す）。未送・社内で決める・やめたは、まれな札 */
 export const THREAD_MAIN: ReadonlySet<ThreadFilter> = new Set(['all', 'draft', 'waiting', 'answered']);
 
+/** 絞り込みの札を出すカードの数（これを超えたら。少ないうちは札を並べず、全部を見せる） */
+export const THREAD_FILTER_AFTER = 5;
+
 /** 状態がどの絞り込みに入るか（カードの札と同じ語のもの） */
 const FILTER_OF: Readonly<Record<ThreadStatus, Exclude<ThreadFilter, 'all'>>> = {
   draft: 'draft',
@@ -134,15 +137,43 @@ const FILTER_OF: Readonly<Record<ThreadStatus, Exclude<ThreadFilter, 'all'>>> = 
 export const inFilter = (t: Thread, filter: ThreadFilter): boolean =>
   filter === 'all' || FILTER_OF[t.status] === filter;
 
-/** カードに主ボタンがあるか（ある状態のうち、先頭のものだけを塗る） */
-const hasAction = (t: Thread): boolean =>
-  t.status === 'draft' ||
-  (t.status === 'unsent' && t.item.party !== null) ||
-  t.status === 'waiting' ||
-  t.status === 'internal';
+/**
+ * 主ボタンの種類（shared の progressOf の「次」と同じ順に並べる）：案（OK）→ 確かめる文 → 送る文 → 送る質問 →
+ * 社内で決める（答えを書く）→ 聞く相手を決める → 返事待ち（返事を貼る）
+ */
+export type LeadKind = 'draft' | 'letterCheck' | 'letterSend' | 'send' | 'internal' | 'party' | 'waiting';
 
-/** 主ボタンを先に置く状態（あなたがすぐできること → 相手の返事しだいのこと） */
-const LEAD_ORDER: readonly ThreadStatus[] = ['draft', 'unsent', 'internal', 'waiting'];
+const LEAD_ORDER: readonly LeadKind[] = ['draft', 'letterCheck', 'letterSend', 'send', 'internal', 'party', 'waiting'];
+
+/**
+ * 質問のカードの主ボタン（無ければ null）。聞く相手が未定の質問は、案がまだ無くても・送る前でも「聞く相手」を選ぶのが主
+ * （案があれば、先に案を OK する）。別案を頼んだ案は、AI が書き直すのを待つ（主ボタンにしない）
+ */
+export function leadKind(t: Thread): LeadKind | null {
+  const noParty = t.item.party === null;
+  switch (t.status) {
+    case 'draft':
+      return redrafting(t) ? (noParty ? 'party' : null) : 'draft';
+    case 'unsent':
+      return noParty ? 'party' : 'send';
+    case 'writing':
+      return noParty ? 'party' : null;
+    case 'internal':
+      return 'internal';
+    case 'waiting':
+      return 'waiting';
+    default:
+      return null;
+  }
+}
+
+/** ルームの主ボタンを置く所（progressOf の「次」の順）：結論の案 → 決まりの候補 → 聞くこと */
+export type RoomLead = 'conclusion' | 'facts' | 'threads';
+
+export function roomLead(issue: ViewIssue, facts: readonly ViewFact[]): RoomLead {
+  if (issue.conclusion?.state === 'proposed') return 'conclusion';
+  return facts.some((f) => f.issue === issue.id && f.state === 'proposed') ? 'facts' : 'threads';
+}
 
 /**
  * 一覧の並び（いまやること順）：案 → 確かめる文 → 送る（未送）→ 社内で決める（あなたがすぐ書ける）→ 返事待ち → AI が書いている → 済んだもの。
@@ -184,6 +215,8 @@ const rowThreads = (r: ThreadRow): readonly Thread[] => (r.kind === 'thread' ? [
 
 /** 聞くことの一覧の並び */
 export interface ThreadLayout {
+  /** 絞り込みの札を出すか（カードが `THREAD_FILTER_AFTER` 枚を超えたら） */
+  readonly filtering: boolean;
   /** 削除したスレッド（一覧の最後の「削除した質問」） */
   readonly hidden: readonly Thread[];
   /** 効いている絞り込み（選んだ絞り込みが 0 件になったら「すべて」） */
@@ -202,7 +235,8 @@ export interface ThreadLayout {
   readonly done: readonly ThreadRow[];
   /**
    * 主ボタンを置く 1 つ（置いてよいときに）：`group`（先頭の案のまとまり）・`letter:L-…`・`item:K-…`。
-   * 選ぶまとまり → 確かめる・送る文 → 開いたカード → 先にすること（案 → 未送 → 社内 → 返事待ち）の先頭
+   * 頭の「次：」と同じ順（`LEAD_ORDER`）の先頭。同じ順のものが並ぶときは、開いているカード → 一覧の先のもの
+   * （開いたカードでも、先にすることがほかにあれば塗らない：送った直後の返事待ちのカードなど）
    */
   readonly lead: string;
 }
@@ -248,7 +282,8 @@ export function layoutThreads(
     answered: count('answered'),
     dropped: count('dropped'),
   };
-  const filter = counts[at.filter] > 0 ? at.filter : 'all';
+  const filtering = counts.all > THREAD_FILTER_AFTER;
+  const filter = filtering && counts[at.filter] > 0 ? at.filter : 'all';
   const list = rows.filter((r) => rowThreads(r).some((t) => inFilter(t, filter) || t.item.id === opened));
 
   const groups = groupTimeline(issue.timeline).flatMap((e) =>
@@ -273,16 +308,43 @@ export function layoutThreads(
   const doing = rest.filter((r) => !finished(r) || keep(r)).sort((a, b) => rowRank(a) - rowRank(b));
   const done = rest.filter((r) => finished(r) && !keep(r));
 
-  const actionable = doing.find((r) => r.kind === 'letter' && (r.m.state === 'proposed' || r.m.state === 'approved'));
-  const cards = (rs: readonly ThreadRow[]) => rs.flatMap((r) => (r.kind === 'thread' ? [r.t] : []));
-  const canLead = (t: Thread) => hasAction(t) && !grouped.has(t.item.id) && !redrafting(t);
-  const openThread = cards(list).find((t) => t.item.id === opened && canLead(t));
-  const first = LEAD_ORDER.flatMap((s) => cards(doing).filter((t) => t.status === s && canLead(t)))[0];
-  const lead = bands[0]
-    ? 'group'
-    : actionable?.kind === 'letter'
-      ? `letter:${actionable.m.letter}`
-      : `item:${(openThread ?? first)?.item.id ?? ''}`;
+  // 主ボタン：先頭の案のまとまり・文・カード（まとまりに入る案は除く）のうち、「次」の順の先のもの
+  const leads = [
+    ...(bands[0] ? [{ key: 'group', kind: 'draft' as LeadKind, open: false }] : []),
+    ...doing.flatMap((r) => {
+      if (r.kind === 'letter') {
+        const kind: LeadKind | null =
+          r.m.state === 'proposed' ? 'letterCheck' : r.m.state === 'approved' ? 'letterSend' : null;
+        return kind ? [{ key: `letter:${r.m.letter}`, kind, open: false }] : [];
+      }
+      const kind = grouped.has(r.t.item.id) ? null : leadKind(r.t);
+      return kind ? [{ key: `item:${r.t.item.id}`, kind, open: r.t.item.id === opened }] : [];
+    }),
+  ];
+  const best = Math.min(...leads.map((l) => LEAD_ORDER.indexOf(l.kind)));
+  const firsts = leads.filter((l) => LEAD_ORDER.indexOf(l.kind) === best);
+  const lead = (firsts.find((l) => l.open) ?? firsts[0])?.key ?? 'item:';
 
-  return { hidden, filter, counts, empty: list.length === 0, bands, grouped, doing, done, lead };
+  return { filtering, hidden, filter, counts, empty: list.length === 0, bands, grouped, doing, done, lead };
+}
+
+/** 2 つの文がほぼ同じ中身か：空白・句読点を除いて、どちらかがもう一方を含むか、2 文字ずつの重なり（Dice 係数）が半分以上 */
+export function sameGist(a: string, b: string): boolean {
+  const bare = (s: string) => s.replace(/[\s、。，．,.？?！!「」（）()]/gu, '');
+  const x = bare(a);
+  const y = bare(b);
+  if (x.includes(y) || y.includes(x)) return true;
+  const pairs = (s: string) => {
+    const m = new Map<string, number>();
+    for (let i = 0; i < s.length - 1; i += 1) {
+      const p = s.slice(i, i + 2);
+      m.set(p, (m.get(p) ?? 0) + 1);
+    }
+    return m;
+  };
+  const px = pairs(x);
+  const py = pairs(y);
+  let both = 0;
+  for (const [p, n] of px) both += Math.min(n, py.get(p) ?? 0);
+  return (2 * both) / (x.length - 1 + y.length - 1) >= 0.5;
 }

@@ -63,7 +63,8 @@ export function ReplyWithdraw({ intake }: { readonly intake: IntakeId }) {
         if (await run({ op: 'withdraw_reply', intake, ...(why ? { reason: why } : {}) })) {
           setOpen(false);
           setReason('');
-          store.getState().offerUndo('返事を取り消しました', [{ op: 'restore_reply', intake }]);
+          // どの返事か（返事の文の頭）
+          store.getState().offerUndo('返事を取り消しました', [{ op: 'restore_reply', intake }], t.text);
         }
       }}
       onCancel={() => setOpen(false)}

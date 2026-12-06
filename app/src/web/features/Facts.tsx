@@ -378,7 +378,10 @@ export function FactsChooser({
             aria-busy={busy}
             onClick={async () => {
               if (await run({ op: 'approve_facts', facts: chosen })) {
-                store.getState().offerUndo('決まりにしました', [{ op: 'undo_facts', facts: chosen }]);
+                // どの論点の候補か（論点なしの候補は、最初の決まりの文）
+                const first = facts.find((f) => f.id === chosen[0]);
+                const about = view.issues.find((i) => i.id === first?.issue)?.title ?? first?.text ?? null;
+                store.getState().offerUndo('決まりにしました', [{ op: 'undo_facts', facts: chosen }], about);
               }
             }}
           >

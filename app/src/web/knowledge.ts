@@ -34,12 +34,35 @@ export interface KnowledgeFilter {
 
 export const NO_KNOWLEDGE_FILTER: KnowledgeFilter = { text: '', tags: [], show: 'active', kind: null, party: null };
 
+/** 「絞り込む」を出す決まりの数（これを超えたら。少ないうちは絞り込みを出さず、全部を見せる） */
+export const FACT_FILTER_AFTER = 10;
+
+/** 図を出す確定した論点の数（これ以上で。少ないうちの図は、決まっていない論点の点だけになる） */
+export const MAP_FROM = 3;
+
+/** 付いている条件の数（文字・有効以外の状態・区分・合意の相手・タグ） */
+export const knowledgeFilterCount = (f: KnowledgeFilter): number =>
+  (f.text.trim() ? 1 : 0) +
+  (f.show === 'active' ? 0 : 1) +
+  (f.kind === null ? 0 : 1) +
+  (f.party === null ? 0 : 1) +
+  f.tags.length;
+
 /** 決まりがその札に入るか（見直し中は、有効のうちの一部） */
 const inShow = (f: ViewFact, show: FactShow): boolean =>
   show === 'review' ? f.state === 'active' && f.reviewIn !== null : f.state === show;
 
 /** 確定した論点（見直し中も、確定した結論を持つ）：ナレッジに入る段階 */
 const inKnowledge = (issue: ViewIssue): boolean => isKnowledgePhase(issue.phase);
+
+/**
+ * 決まったことの頭に出すもの：「絞り込む」（一覧に出る決まりが `FACT_FILTER_AFTER` 件を超えたら）と、
+ * 「一覧｜図」の切り替え（確定した論点が `MAP_FROM` 以上）
+ */
+export function knowledgeTools(view: View): { readonly filter: boolean; readonly map: boolean } {
+  const facts = view.facts.filter((f) => FACT_SHOWS.some((s) => inShow(f, s.value))).length;
+  return { filter: facts > FACT_FILTER_AFTER, map: view.issues.filter(inKnowledge).length >= MAP_FROM };
+}
 
 /** 合意の表示（null は社内だけ）。合意の相手で絞るときの「社内だけ」も、この語 */
 export const INTERNAL_ONLY = '社内だけ';
