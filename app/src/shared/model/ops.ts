@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { refPattern } from '../ids';
 import {
   AI_FLAGS,
+  CONFLICT_TAKES,
   factIdSchema,
   ITEM_KINDS,
   ITEM_STATUSES,
@@ -39,6 +40,22 @@ const agreedAtSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/u, '合意した日は YYYY-MM-DD で書いてください')
   .nullable()
   .optional();
+
+/**
+ * 決まりの 1 行（`propose_fact` と、結論の案の行 `propose_conclusion.facts` で同じ形・同じ検査）。kind を省くと設定の factKinds の先頭。
+ * agreedWith を省くと、根拠が回答（answer:）ならその確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
+ */
+const factLineSchema = z.object({
+  text,
+  ext: z.string().trim().min(1).nullable().optional(),
+  kind: text.optional(),
+  agreedWith: z.string().nullable().optional(),
+  agreedAt: agreedAtSchema,
+  tags: tagList.optional(),
+  evidence: z.array(evidenceInputSchema).min(1),
+  supersedes: z.array(factIdSchema).default([]),
+});
+export type FactLineInput = z.infer<typeof factLineSchema>;
 
 export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({
@@ -118,6 +135,9 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   }),
   /** 回答から足すことが無い：深掘り済みにする */
   z.object({ op: z.literal('explore'), answer: answerRef, note: text }),
+  /**
+   * 結論の案。facts は結論の行（決まったこと。必須・空も可）：人が「確定する」と、結論と一緒に有効になる（候補として 1 件ずつ承認しない）
+   */
   z.object({
     op: z.literal('propose_conclusion'),
     issue: issueRef,
@@ -126,6 +146,7 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     evidence: z.array(evidenceInputSchema).min(1),
     premises: z.array(issueIdSchema).default([]),
     risks: z.array(text).default([]),
+    facts: z.array(factLineSchema),
   }),
   z.object({ op: z.literal('link'), issue: issueRef, to: issueRef, type: z.enum(LINK_TYPES), note: text }),
   /**
@@ -150,32 +171,24 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   z.object({ op: z.literal('write_letter'), letter: letterIdSchema, text }),
   /**
-   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む・利用者が会話で言った決まったこと）。人が承認するまで効かない。
-   * issue：生まれた論点（省く・null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
-   * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
+   * 決まりの候補を出す（既存の要件の一覧を取り込む・利用者が会話で言った決まったこと・前の版の確定した結論を分ける）。人が承認するまで効かない。
+   * 結論の行は、ここでなく propose_conclusion の facts に書く。issue：生まれた論点（省く・null は論点なし）
    */
-  z.object({
+  factLineSchema.extend({
     op: z.literal('propose_fact'),
     ref: ref.optional(),
     issue: issueRef.nullable().optional(),
-    text,
-    ext: z.string().trim().min(1).nullable().optional(),
-    kind: text.optional(),
-    agreedWith: z.string().nullable().optional(),
-    agreedAt: agreedAtSchema,
-    tags: tagList.optional(),
-    evidence: z.array(evidenceInputSchema).min(1),
-    supersedes: z.array(factIdSchema).default([]),
   }),
   /**
-   * 決まりの食い違いを、新しい論点にして立てる（札「食い違い」・決まりの論点へ関連「食い違い」）。どちらを採るかは人。
+   * 決まりの食い違いを、新しい情報が入った論点に付ける（回答の確認事項の論点 → 候補の論点 → 古い決まりの論点の順。どれにも論点が
+   * 無ければ新しい論点を立てる。title はそのときだけ要る）。どちらを採るかは人（`resolve_conflict`）。
    * facts：ぶつかっている有効な決まり（人が書いた有効な決まりとぶつかるときは、両方）。with：ぶつけた新しい回答（answer）か
-   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags を省くと決まりのタグ
+   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags は新しい論点のときだけ（省くと決まりのタグ）
    */
   z.object({
     op: z.literal('raise_conflict'),
     ref: ref.optional(),
-    title: text,
+    title: text.optional(),
     note: text,
     facts: z.array(factIdSchema).min(1),
     with: z.object({ answer: answerRef.optional(), fact: factRef.optional() }).optional(),
@@ -215,12 +228,22 @@ export type AiOp = z.infer<typeof aiOpSchema>;
 
 /**
  * 前の版にあり、もう使わない op。往復の記録（rounds/）を読むためだけに残す（設計原則 7）。
- * reply_memo は依頼（answer_request）に、ask_redraft・redraft_letter（別案を頼む）は ask_ai に置き換えた
+ * reply_memo は依頼（answer_request）に、ask_redraft・redraft_letter（別案を頼む）は ask_ai に置き換えた。
+ * propose_conclusion は版 9 で結論の行（facts）が必須になった：前の版の記録（facts なし）は、この形で読む
  */
 export const retiredOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('reply_memo'), memo: z.string(), text: z.string() }),
   z.object({ op: z.literal('ask_redraft'), issue: z.string(), items: z.array(z.string()), note: z.string() }),
   z.object({ op: z.literal('redraft_letter'), letter: z.string(), note: z.string() }),
+  z.object({
+    op: z.literal('propose_conclusion'),
+    issue: z.string(),
+    text: z.string(),
+    why: z.string(),
+    evidence: z.array(z.unknown()),
+    premises: z.array(z.string()).default([]),
+    risks: z.array(z.string()).default([]),
+  }),
 ]);
 export type RetiredOp = z.infer<typeof retiredOpSchema>;
 
@@ -268,17 +291,25 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   /** 相手に出した文への返事を書く。どの質問が解決したかは、AI が返事を読んで振り分ける */
   z.object({ op: z.literal('reply_letter'), letter: letterIdSchema, text }),
   z.object({ op: z.literal('approve_conclusion'), issue: issueIdSchema }),
-  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す。却下・取り消しとは違い、理由は要らない */
+  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す（その確定で有効になった行も案の行に）。理由は要らない */
   z.object({ op: z.literal('undo_conclusion'), issue: issueIdSchema }),
   z.object({ op: z.literal('reject_conclusion'), issue: issueIdSchema, reason: z.string().optional() }),
-  /** 直して確定する */
+  /**
+   * 直して確定する。facts は案の行のうち残すもの（文を直せる）。書かなかった行は外す（却下）。facts を省くと、行はそのまま確定する。
+   * 区分・合意は、確定のあと決まりの「直す」で
+   */
   z.object({
     op: z.literal('edit_conclusion'),
     issue: issueIdSchema,
     text,
     why: z.string().optional(),
     risks: z.array(text).optional(),
+    facts: z.array(z.object({ id: factIdSchema, text })).optional(),
   }),
+  /** 食い違いを決める：新しい方を採る（AI が置き換える結論の案を出す）か、今の決まりのまま（食い違いを閉じる） */
+  z.object({ op: z.literal('resolve_conflict'), issue: issueIdSchema, take: z.enum(CONFLICT_TAKES) }),
+  /** 食い違いの決めを元に戻す（押し間違い）：いちばん新しく決めた食い違いを、未決に戻す */
+  z.object({ op: z.literal('undo_conflict'), issue: issueIdSchema }),
   /**
    * 返事を取り消す（押し間違い）：画面で書いた返事（write_reply・reply_letter の取り込み）に「取り消した」の印を付ける（消さない）。
    * その返事を引用した回答は答えとして数えず、ほかに答えが無ければ質問は未決（返事待ち）に戻る。AI はもう引用できない

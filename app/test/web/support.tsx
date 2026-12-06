@@ -1,7 +1,7 @@
 // 画面のテストの道具：見本の view・jsdom に無いブラウザの機能・偽のサーバー・画面の組み立て。
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { factId, intakeId } from '../../src/shared/ids';
+import { factId, idNumber, intakeId } from '../../src/shared/ids';
 import type { HumanOp, View, ViewFact } from '../../src/shared/model';
 import { App } from '../../src/web/App';
 import type { Reply, RontenApi } from '../../src/web/api';
@@ -93,12 +93,12 @@ export function fakeServer(initial: View): FakeServer {
                 },
               ]
             : [];
-        // 決まりを書く op は、有効な決まりを 1 つ増やす（書いたあと、その行へ移って光らせる）
+        // 決まりを書く op は、有効な決まりを 1 つ増やす（書いたあと、その行へ移って光らせる）。番号は今ある最大の次
         const written: ViewFact[] =
           op.op === 'add_fact'
             ? [
                 {
-                  id: factId(server.view.facts.length + 1),
+                  id: factId(Math.max(0, ...server.view.facts.map((f) => idNumber(f.id))) + 1),
                   text: op.text,
                   ext: null,
                   kind: op.kind ?? server.view.factKinds[0] ?? '',

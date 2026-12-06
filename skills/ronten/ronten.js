@@ -21199,7 +21199,8 @@ var FLAG_LABELS = {
   review: "\u898B\u76F4\u3057"
 };
 var RULE_STATUSES = ["proposed", "active", "rejected", "retired"];
-var FACT_STATUSES = ["proposed", "active", "rejected", "retired", "withdrawn"];
+var FACT_STATUSES = ["proposed", "active", "rejected", "retired", "withdrawn", "draft"];
+var CONFLICT_TAKES = ["new", "keep"];
 var issueIdSchema = external_exports.string().regex(idPattern("issue")).brand();
 var itemIdSchema = external_exports.string().regex(idPattern("item")).brand();
 var answerIdSchema = external_exports.string().regex(idPattern("answer")).brand();
@@ -21277,6 +21278,16 @@ var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
 var tagList = external_exports.array(text);
 var agreedAtSchema = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "\u5408\u610F\u3057\u305F\u65E5\u306F YYYY-MM-DD \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").nullable().optional();
+var factLineSchema = external_exports.object({
+  text,
+  ext: external_exports.string().trim().min(1).nullable().optional(),
+  kind: text.optional(),
+  agreedWith: external_exports.string().nullable().optional(),
+  agreedAt: agreedAtSchema,
+  tags: tagList.optional(),
+  evidence: external_exports.array(evidenceInputSchema).min(1),
+  supersedes: external_exports.array(factIdSchema).default([])
+});
 var aiOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({
     op: external_exports.literal("add_issue"),
@@ -21355,6 +21366,9 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   }),
   /** 回答から足すことが無い：深掘り済みにする */
   external_exports.object({ op: external_exports.literal("explore"), answer: answerRef, note: text }),
+  /**
+   * 結論の案。facts は結論の行（決まったこと。必須・空も可）：人が「確定する」と、結論と一緒に有効になる（候補として 1 件ずつ承認しない）
+   */
   external_exports.object({
     op: external_exports.literal("propose_conclusion"),
     issue: issueRef,
@@ -21362,7 +21376,8 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     why: text,
     evidence: external_exports.array(evidenceInputSchema).min(1),
     premises: external_exports.array(issueIdSchema).default([]),
-    risks: external_exports.array(text).default([])
+    risks: external_exports.array(text).default([]),
+    facts: external_exports.array(factLineSchema)
   }),
   external_exports.object({ op: external_exports.literal("link"), issue: issueRef, to: issueRef, type: external_exports.enum(LINK_TYPES), note: text }),
   /**
@@ -21387,32 +21402,24 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
   external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text }),
   /**
-   * 決まりの候補を出す（結論から分ける・既存の要件の一覧を取り込む・利用者が会話で言った決まったこと）。人が承認するまで効かない。
-   * issue：生まれた論点（省く・null は論点なし）。kind を省くと設定の factKinds の先頭。agreedWith を省くと、根拠が回答（answer:）なら
-   * その確認事項の確認先、ほかは null（社内だけ）。supersedes は置き換える有効な決まり
+   * 決まりの候補を出す（既存の要件の一覧を取り込む・利用者が会話で言った決まったこと・前の版の確定した結論を分ける）。人が承認するまで効かない。
+   * 結論の行は、ここでなく propose_conclusion の facts に書く。issue：生まれた論点（省く・null は論点なし）
    */
-  external_exports.object({
+  factLineSchema.extend({
     op: external_exports.literal("propose_fact"),
     ref: ref.optional(),
-    issue: issueRef.nullable().optional(),
-    text,
-    ext: external_exports.string().trim().min(1).nullable().optional(),
-    kind: text.optional(),
-    agreedWith: external_exports.string().nullable().optional(),
-    agreedAt: agreedAtSchema,
-    tags: tagList.optional(),
-    evidence: external_exports.array(evidenceInputSchema).min(1),
-    supersedes: external_exports.array(factIdSchema).default([])
+    issue: issueRef.nullable().optional()
   }),
   /**
-   * 決まりの食い違いを、新しい論点にして立てる（札「食い違い」・決まりの論点へ関連「食い違い」）。どちらを採るかは人。
+   * 決まりの食い違いを、新しい情報が入った論点に付ける（回答の確認事項の論点 → 候補の論点 → 古い決まりの論点の順。どれにも論点が
+   * 無ければ新しい論点を立てる。title はそのときだけ要る）。どちらを採るかは人（`resolve_conflict`）。
    * facts：ぶつかっている有効な決まり（人が書いた有効な決まりとぶつかるときは、両方）。with：ぶつけた新しい回答（answer）か
-   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags を省くと決まりのタグ
+   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags は新しい論点のときだけ（省くと決まりのタグ）
    */
   external_exports.object({
     op: external_exports.literal("raise_conflict"),
     ref: ref.optional(),
-    title: text,
+    title: text.optional(),
     note: text,
     facts: external_exports.array(factIdSchema).min(1),
     with: external_exports.object({ answer: answerRef.optional(), fact: factRef.optional() }).optional(),
@@ -21451,7 +21458,16 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
 var retiredOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("reply_memo"), memo: external_exports.string(), text: external_exports.string() }),
   external_exports.object({ op: external_exports.literal("ask_redraft"), issue: external_exports.string(), items: external_exports.array(external_exports.string()), note: external_exports.string() }),
-  external_exports.object({ op: external_exports.literal("redraft_letter"), letter: external_exports.string(), note: external_exports.string() })
+  external_exports.object({ op: external_exports.literal("redraft_letter"), letter: external_exports.string(), note: external_exports.string() }),
+  external_exports.object({
+    op: external_exports.literal("propose_conclusion"),
+    issue: external_exports.string(),
+    text: external_exports.string(),
+    why: external_exports.string(),
+    evidence: external_exports.array(external_exports.unknown()),
+    premises: external_exports.array(external_exports.string()).default([]),
+    risks: external_exports.array(external_exports.string()).default([])
+  })
 ]);
 var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("rename_issue"), issue: issueIdSchema, title: text }),
@@ -21497,17 +21513,25 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   /** 相手に出した文への返事を書く。どの質問が解決したかは、AI が返事を読んで振り分ける */
   external_exports.object({ op: external_exports.literal("reply_letter"), letter: letterIdSchema, text }),
   external_exports.object({ op: external_exports.literal("approve_conclusion"), issue: issueIdSchema }),
-  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す。却下・取り消しとは違い、理由は要らない */
+  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す（その確定で有効になった行も案の行に）。理由は要らない */
   external_exports.object({ op: external_exports.literal("undo_conclusion"), issue: issueIdSchema }),
   external_exports.object({ op: external_exports.literal("reject_conclusion"), issue: issueIdSchema, reason: external_exports.string().optional() }),
-  /** 直して確定する */
+  /**
+   * 直して確定する。facts は案の行のうち残すもの（文を直せる）。書かなかった行は外す（却下）。facts を省くと、行はそのまま確定する。
+   * 区分・合意は、確定のあと決まりの「直す」で
+   */
   external_exports.object({
     op: external_exports.literal("edit_conclusion"),
     issue: issueIdSchema,
     text,
     why: external_exports.string().optional(),
-    risks: external_exports.array(text).optional()
+    risks: external_exports.array(text).optional(),
+    facts: external_exports.array(external_exports.object({ id: factIdSchema, text })).optional()
   }),
+  /** 食い違いを決める：新しい方を採る（AI が置き換える結論の案を出す）か、今の決まりのまま（食い違いを閉じる） */
+  external_exports.object({ op: external_exports.literal("resolve_conflict"), issue: issueIdSchema, take: external_exports.enum(CONFLICT_TAKES) }),
+  /** 食い違いの決めを元に戻す（押し間違い）：いちばん新しく決めた食い違いを、未決に戻す */
+  external_exports.object({ op: external_exports.literal("undo_conflict"), issue: issueIdSchema }),
   /**
    * 返事を取り消す（押し間違い）：画面で書いた返事（write_reply・reply_letter の取り込み）に「取り消した」の印を付ける（消さない）。
    * その返事を引用した回答は答えとして数えず、ほかに答えが無ければ質問は未決（返事待ち）に戻る。AI はもう引用できない
@@ -21690,7 +21714,7 @@ var letterSchema = external_exports.object({
   updated: external_exports.string()
 });
 var conclusionSchema = external_exports.object({
-  /** 結論。1〜2 文 */
+  /** 結論。要点（太字の 1 文）と、決まったこと（facts の行）で言えない補足 */
   text: external_exports.string().min(1),
   why: external_exports.string(),
   evidence: external_exports.array(evidenceSchema),
@@ -21698,6 +21722,11 @@ var conclusionSchema = external_exports.object({
   premises: external_exports.array(issueIdSchema),
   /** 残る不確か・成り立つ条件 */
   risks: external_exports.array(external_exports.string()),
+  /**
+   * 結論の行（決まりの ID。並びのまま）：案の間は draft、確定すると有効、却下すると却下。空は決まりにする行が無い結論。
+   * null は前の版（版 8 まで）の結論か、行を持たない結論：確定したら「結論を決まりに分ける」（AI の番）で候補に分ける
+   */
+  facts: external_exports.array(factIdSchema).nullable(),
   state: external_exports.enum(CONCLUSION_STATES),
   /** human：人が手直しした */
   by: external_exports.enum(["ai", "human"]),
@@ -21730,7 +21759,11 @@ var requestSchema = external_exports.object({
 var conflictSchema = external_exports.object({
   facts: external_exports.array(factIdSchema).min(1),
   answer: answerIdSchema.nullable(),
-  fact: factIdSchema.nullable()
+  fact: factIdSchema.nullable(),
+  note: external_exports.string(),
+  evidence: external_exports.array(evidenceSchema),
+  at: external_exports.string(),
+  resolved: external_exports.object({ at: external_exports.string(), take: external_exports.enum(CONFLICT_TAKES) }).nullable()
 });
 var issueSchema = external_exports.object({
   id: issueIdSchema,
@@ -21758,8 +21791,8 @@ var issueSchema = external_exports.object({
     decided: external_exports.array(decidedSchema.extend({ withdrawn: withdrawalSchema })),
     links: external_exports.array(linkSchema.extend({ withdrawn: withdrawalSchema }))
   }),
-  /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
-  conflict: conflictSchema.nullable(),
+  /** 付いた食い違い（付けた順。決着したものも記録として残す） */
+  conflicts: external_exports.array(conflictSchema),
   flags: external_exports.array(external_exports.object({ type: external_exports.enum(AI_FLAGS), note: external_exports.string(), items: external_exports.array(itemIdSchema) })),
   memos: external_exports.array(memoSchema),
   log: external_exports.array(external_exports.object({ at: external_exports.string(), by: external_exports.enum(["ai", "human"]), text: external_exports.string(), round: external_exports.number().int() })),
@@ -21833,7 +21866,7 @@ var storySchema = external_exports.object({
   at: external_exports.string(),
   round: external_exports.number().int()
 });
-var STATE_VERSION = 8;
+var STATE_VERSION = 9;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -22040,7 +22073,8 @@ var FACT_STATE_LABELS = {
   superseded: "\u7F6E\u304D\u63DB\u3048\u6E08\u307F",
   rejected: "\u5374\u4E0B",
   retired: "\u7121\u52B9",
-  withdrawn: "\u53D6\u308A\u4E0B\u3052"
+  withdrawn: "\u53D6\u308A\u4E0B\u3052",
+  draft: "\u7D50\u8AD6\u306E\u6848\u306E\u884C"
 };
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
@@ -24065,13 +24099,31 @@ function supersededIndex(state) {
   return out;
 }
 var factStateOf = (fact, superseded) => fact.status === "active" && superseded.has(fact.id) ? "superseded" : fact.status;
-var isOpenConflict = (issue2) => issue2.conflict !== null && issue2.status === "open" && issue2.conclusion?.state !== "approved";
+function conflictStageOf(issue2, c) {
+  if (c.resolved?.take === "keep") return "done";
+  const k = issue2.conclusion;
+  const since = Date.parse(c.resolved?.at ?? c.at);
+  if (k?.state === "approved" && k.decidedAt !== null && Date.parse(k.decidedAt) > since) return "done";
+  return c.resolved ? "taking" : "pending";
+}
+var openConflicts = (issue2) => issue2.status === "open" ? issue2.conflicts.filter((c) => conflictStageOf(issue2, c) !== "done") : [];
+var pendingConflict = (issue2) => openConflicts(issue2).find((c) => conflictStageOf(issue2, c) === "pending");
+var takingConflict = (issue2) => openConflicts(issue2).find((c) => conflictStageOf(issue2, c) === "taking");
+function conflictToPropose(issue2) {
+  const c = takingConflict(issue2);
+  const k = issue2.conclusion;
+  if (c === void 0 || c.resolved === null) return void 0;
+  return k?.state === "proposed" && Date.parse(k.at) >= Date.parse(c.resolved.at) ? void 0 : c;
+}
+function conflictSides(c) {
+  if (c.answer !== null || c.fact !== null || c.facts.length < 2) return { old: c.facts, fact: c.fact };
+  const newest = c.facts.reduce((a, b3) => idNumber(b3) > idNumber(a) ? b3 : a);
+  return { old: c.facts.filter((id) => id !== newest), fact: newest };
+}
 function reviewIndex(state) {
   const out = /* @__PURE__ */ new Map();
   for (const issue2 of Object.values(state.issues).sort(byId))
-    if (isOpenConflict(issue2)) {
-      for (const id of issue2.conflict?.facts ?? []) if (!out.has(id)) out.set(id, issue2.id);
-    }
+    for (const c of openConflicts(issue2)) for (const id of c.facts) if (!out.has(id)) out.set(id, issue2.id);
   return out;
 }
 function viewFacts(state) {
@@ -24124,7 +24176,7 @@ function replacedElsewhere(state, issue2) {
 }
 function needsFacts(state, issue2) {
   const c = issue2.conclusion;
-  if (c?.state !== "approved" || c.decidedAt === null) return false;
+  if (c?.state !== "approved" || c.decidedAt === null || c.facts !== null) return false;
   const at2 = Date.parse(c.decidedAt);
   const events = factEventsIn(state, issue2.id);
   if (events.some((t) => t >= at2)) return false;
@@ -24247,7 +24299,8 @@ function reviewReasonsOf(state, issue2, parts) {
     ...factsOf(state, issue2.id).filter((f) => f.status === "active" && withdrawnSince(state, f.evidence, decidedAt)).map((f) => f.id)
   ];
   if (withdrawn.length) reasons.push(`\u6839\u62E0\u306E\u8FD4\u4E8B\u304C\u53D6\u308A\u6D88\u3055\u308C\u305F\uFF08${withdrawn.join("\u30FB")}\uFF09`);
-  const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt)).map((a) => a.id);
+  const conflicted = new Set(issue2.conflicts.flatMap((k) => k.answer ? [k.answer] : []));
+  const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt) && !conflicted.has(a.id)).map((a) => a.id);
   if (newAnswers.length) reasons.push(`\u78BA\u5B9A\u306E\u3042\u3068\u306B\u56DE\u7B54\u304C\u5165\u3063\u305F\uFF08${newAnswers.join("\u30FB")}\uFF09`);
   for (const { fact, by, byIssue } of replacedElsewhere(state, issue2.id))
     if (by.decidedAt !== null && isAfter(by.decidedAt, decidedAt))
@@ -24266,7 +24319,7 @@ function phaseFrom(issue2, parts, reasons) {
   if (c?.state === "proposed") return "proposed";
   if (parts.items.length > 0 && !parts.items.some((i2) => isPending(i2.status)) && !parts.answers.some((a) => !a.explored))
     return "ready";
-  return parts.answers.length > 0 || issue2.conflict !== null ? "digging" : "fresh";
+  return parts.answers.length > 0 || issue2.conflicts.length > 0 ? "digging" : "fresh";
 }
 function phaseOf(state, issue2) {
   const parts = partsOf(state, issue2);
@@ -24282,6 +24335,9 @@ function progressOf(state, issue2, internalParty) {
   if (issue2.status === "parked") return at2("none", "\u4FDD\u7559\u4E2D");
   const requests = openRequests(state, issue2.id).length;
   if (requests) return at2("ai", `\u4F9D\u983C\u306B\u5FDC\u3048\u308B\uFF08${requests} \u4EF6\uFF09`);
+  if (pendingConflict(issue2)) return at2("you", "\u98DF\u3044\u9055\u3044\uFF1A\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u6C7A\u3081\u308B");
+  const toPropose = conflictToPropose(issue2);
+  if (toPropose) return at2("ai", `\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF08${conflictSides(toPropose).old.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF09`);
   if (issue2.conclusion?.state === "proposed") return at2("you", "\u7D50\u8AD6\u306E\u6848\u3092\u78BA\u304B\u3081\u308B");
   const facts2 = factsOf(state, issue2.id);
   const proposedFacts = facts2.filter((f) => f.status === "proposed").length;
@@ -24324,12 +24380,14 @@ function progressOf(state, issue2, internalParty) {
   }
   if (phase === "ready") return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059");
   if (phase === "settled") return at2("none", "\u78BA\u5B9A");
-  if (issue2.conflict !== null) return at2("ai", "\u98DF\u3044\u9055\u3044\u3092\u78BA\u304B\u3081\u308B\uFF08\u805E\u304F\u3053\u3068\u304B\u3001\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u306E\u7D50\u8AD6\u306E\u6848\uFF09");
   return at2("ai", "\u805E\u304F\u3053\u3068\u3092\u6D17\u3044\u51FA\u3059");
 }
 function aiFlagsOf(issue2) {
-  const settled = issue2.conflict !== null && (issue2.status === "closed" || issue2.conclusion?.state === "approved");
-  return settled ? issue2.flags.filter((f) => f.type !== "conflict") : issue2.flags;
+  if (issue2.conflicts.length === 0) return issue2.flags;
+  return [
+    ...openConflicts(issue2).map((c) => ({ type: "conflict", note: c.note, items: [] })),
+    ...issue2.flags.filter((f) => f.type !== "conflict")
+  ];
 }
 var DAY_MS = 864e5;
 var OUTDATED_NOTE = "\u6839\u62E0\u306E\u5F15\u7528\u304C\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u3042\u308A\u307E\u305B\u3093";
@@ -24372,446 +24430,6 @@ function issueFlags(state, issue2, items, progress, staleDays, now) {
   if (progress.phase === "review") flags.push({ type: "review", note: progress.reviewReasons.join("\u30FB"), items: [] });
   return { issue: flags, items: byItem };
 }
-
-// src/shared/ops/conclusion.ts
-var conclusionAiSteps = {
-  propose_conclusion: (run, op) => {
-    const { s, ctx } = run;
-    const found = findIssue(s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    if (issue2.conclusion?.state === "approved" && phaseOf(s, issue2) !== "review")
-      return fail(`${issue2.id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u6E08\u307F\u3067\u3059\uFF08\u898B\u76F4\u3057\u306E\u8AD6\u70B9\u3067\u306A\u3051\u308C\u3070\u7F6E\u304D\u63DB\u3048\u3089\u308C\u307E\u305B\u3093\uFF09`);
-    for (const id of op.premises) {
-      if (id === issue2.id) return fail("\u81EA\u5206\u81EA\u8EAB\u3092\u524D\u63D0\u306B\u306F\u3067\u304D\u307E\u305B\u3093");
-      const premise = s.issues[id];
-      if (!premise) return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (premise.conclusion?.state !== "approved") return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u3057\u3066\u3044\u307E\u305B\u3093`);
-    }
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    issue2.conclusion = {
-      text: op.text,
-      why: op.why,
-      evidence: evidence.value,
-      premises: [...new Set(op.premises)],
-      risks: [...op.risks],
-      state: "proposed",
-      by: "ai",
-      reason: null,
-      at: ctx.now,
-      decidedAt: null
-    };
-    issue2.wantConclusion = null;
-    const change = `${issueLabel(issue2)}\u306E\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3057\u305F\uFF1A${quotedPlain(op.text)}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  }
-};
-var conclusionText = (c) => quotedPlain(c?.text ?? "");
-var conclusionHumanSteps = {
-  // 結論を出して：質問が残っていても、今ある情報で案を出すよう AI に頼む
-  request_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state === "proposed") return fail(`${op.issue} \u306B\u306F\u3082\u3046\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u3059\uFF08\u78BA\u5B9A\u30FB\u5374\u4E0B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
-      found.value.wantConclusion = ctx.now;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u51FA\u3059\u3088\u3046\u983C\u3093\u3060\uFF08\u4ECA\u3042\u308B\u60C5\u5831\u3067\u6848\u3092\u51FA\u3059\uFF09`,
-    issue: (_s, op) => op.issue
-  },
-  approve_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "proposed") return fail(`${op.issue} \u306B\u78BA\u304B\u3081\u308B\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.conclusion = { ...c, state: "approved", reason: null, decidedAt: ctx.now };
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u78BA\u5B9A\u3057\u305F\uFF1A${conclusionText(mustIssue(s, op.issue).conclusion)}`,
-    issue: (_s, op) => op.issue
-  },
-  // 確定の押し間違い：案に戻す（確定した時刻を消す。前提にしていた論点は、確定でなくなるので見直しになる）
-  undo_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "approved") return fail(`${op.issue} \u306B\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.conclusion = { ...c, state: "proposed", reason: null, decidedAt: null };
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u306E\u78BA\u5B9A\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u6848\u306B\u623B\u3057\u305F\uFF09`,
-    issue: (_s, op) => op.issue
-  },
-  // 案の却下と、確定した結論の取り消し（間違っていた）。取り消すと、前提にしていた論点は見直しになる
-  reject_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "proposed" && c?.state !== "approved")
-        return fail(`${op.issue} \u306B\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3067\u304D\u308B\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.conclusion = { ...c, state: "rejected", reason: op.reason?.trim() || null, decidedAt: ctx.now };
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3057\u305F${op.reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(op.reason, 60)}\uFF09` : ""}`,
-    issue: (_s, op) => op.issue
-  },
-  edit_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      found.value.conclusion = {
-        text: op.text,
-        why: op.why ?? c?.why ?? "",
-        evidence: c?.evidence ?? [],
-        premises: c?.premises ?? [],
-        risks: op.risks ?? c?.risks ?? [],
-        state: "approved",
-        by: "human",
-        reason: null,
-        at: ctx.now,
-        decidedAt: ctx.now
-      };
-      found.value.wantConclusion = null;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u76F4\u3057\u3066\u78BA\u5B9A\u3057\u305F\uFF1A${quotedPlain(op.text)}`,
-    issue: (_s, op) => op.issue
-  }
-};
-
-// src/shared/ops/issue.ts
-function addIssue(run, ref2, fields) {
-  const { s, ctx } = run;
-  const id = issueId(s.seq.issue + 1);
-  const defined = defineRef(run.refs, ref2, id);
-  if (!defined.ok) return defined;
-  s.seq.issue += 1;
-  const issue2 = {
-    id,
-    ...fields,
-    status: "open",
-    mergedInto: null,
-    decided: [],
-    conclusion: null,
-    wantConclusion: null,
-    links: [],
-    withdrawn: { decided: [], links: [] },
-    flags: [],
-    memos: [],
-    log: [],
-    created: ctx.now,
-    updated: ctx.now
-  };
-  s.issues[id] = issue2;
-  return ok(issue2);
-}
-function decidedByText(issue2, text2) {
-  const hits = issue2.decided.filter((d) => d.text === text2);
-  const [hit] = hits;
-  if (hit !== void 0 && hits.length === 1) return ok(hit);
-  if (hits.length > 1)
-    return fail(`${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u540C\u3058\u3082\u306E\u304C ${hits.length} \u4EF6\u3042\u308A\u30011 \u4EF6\u306B\u6C7A\u3081\u3089\u308C\u307E\u305B\u3093`);
-  const texts = issue2.decided.map((d) => JSON.stringify(d.text)).join("\u30FB");
-  return fail(
-    `${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u5B8C\u5168\u306B\u4E00\u81F4\u3059\u308B\u3082\u306E\u304C\u3042\u308A\u307E\u305B\u3093\uFF08${texts ? `\u4ECA\u3042\u308B\u6587\uFF1A${texts}\u3002text \u306F\u3053\u306E\u307E\u307E\u5199\u3059` : "\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306F\u3001\u307E\u3060\u3042\u308A\u307E\u305B\u3093"}\uFF09`
-  );
-}
-var issueAiSteps = {
-  add_issue: (run, op) => {
-    const from = op.from === void 0 ? ok(null) : findAnswer(run.s, op.from, run.refs);
-    if (!from.ok) return from;
-    const added = addIssue(run, op.ref, {
-      title: op.title,
-      gist: op.gist?.trim() ?? "",
-      tags: replaceTags(run.s, op.tags ?? []),
-      due: op.due ?? null,
-      from: from.value ? from.value.id : null,
-      conflict: null
-    });
-    if (!added.ok) return added;
-    const issue2 = added.value;
-    if (from.value) from.value.explored = true;
-    const change = `${issueLabel(issue2)}\u3092\u8DB3\u3057\u305F${from.value ? `\uFF08${from.value.id} \u304B\u3089\uFF09` : ""}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  update_issue: (run, op) => {
-    const found = findIssue(run.s, op.id, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    const what = [];
-    if (op.title !== void 0) {
-      issue2.title = op.title;
-      what.push("\u984C");
-    }
-    if (op.gist !== void 0) {
-      issue2.gist = op.gist.trim();
-      what.push("\u3072\u3068\u3053\u3068");
-    }
-    if (op.tags !== void 0) {
-      issue2.tags = replaceTags(run.s, op.tags);
-      what.push("\u30BF\u30B0");
-    }
-    if (op.due !== void 0) {
-      issue2.due = op.due;
-      what.push("\u671F\u9650");
-    }
-    if (what.length === 0) return fail("\u76F4\u3059\u6B04\u304C\u3042\u308A\u307E\u305B\u3093");
-    const change = `${issueLabel(issue2)}\u306E${what.join("\u30FB")}\u3092\u76F4\u3057\u305F`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  merge_issues: (run, op) => {
-    const { s } = run;
-    const now = run.ctx.now;
-    const into = findIssue(s, op.into, true, run.refs);
-    if (!into.ok) return into;
-    const froms = [];
-    for (const id of op.from) {
-      const f = findIssue(s, id, true, run.refs);
-      if (!f.ok) return f;
-      if (f.value.id === into.value.id) return fail(`${id} \u3092\u81EA\u5206\u81EA\u8EAB\u306B\u306F\u307E\u3068\u3081\u3089\u308C\u307E\u305B\u3093`);
-      if (froms.includes(f.value)) return fail(`from \u306B ${id} \u304C 2 \u5EA6\u3042\u308A\u307E\u3059`);
-      froms.push(f.value);
-    }
-    const target = into.value;
-    const changes = [];
-    for (const from of froms) {
-      for (const item of Object.values(s.items)) if (item.issue === from.id) moveItem(s, item, target, now);
-      target.decided.push(...from.decided);
-      for (const flag of from.flags) {
-        const same = target.flags.find((f) => f.type === flag.type);
-        if (same) {
-          same.items = [.../* @__PURE__ */ new Set([...same.items, ...flag.items])];
-          if (flag.note && !same.note.includes(flag.note))
-            same.note = same.note ? `${same.note} / ${flag.note}` : flag.note;
-        } else target.flags.push(flag);
-      }
-      target.memos = [...target.memos, ...from.memos].sort(
-        (a, b3) => a.at.localeCompare(b3.at) || a.id.localeCompare(b3.id)
-      );
-      target.tags = mergeTags(target.tags, from.tags, knownTags(s));
-      const addLink = (owner, link) => {
-        if (link.to === owner.id) return;
-        if (owner.links.some((l3) => l3.to === link.to && l3.type === link.type)) return;
-        owner.links.push(link);
-      };
-      for (const link of from.links) addLink(target, link);
-      for (const other of Object.values(s.issues)) {
-        if (other === from || !other.links.some((l3) => l3.to === from.id)) continue;
-        const moved = other.links.filter((l3) => l3.to === from.id).map((l3) => ({ ...l3, to: target.id }));
-        other.links = other.links.filter((l3) => l3.to !== from.id);
-        for (const link of moved) addLink(other, link);
-      }
-      if (target.conclusion === null && from.conclusion !== null) {
-        target.conclusion = from.conclusion;
-        from.conclusion = null;
-      }
-      if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
-      from.wantConclusion = null;
-      if (from.conflict !== null)
-        target.conflict = target.conflict === null ? from.conflict : { ...target.conflict, facts: [.../* @__PURE__ */ new Set([...target.conflict.facts, ...from.conflict.facts])] };
-      from.conflict = null;
-      for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
-      for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
-      for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
-      for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
-      from.decided = [];
-      target.withdrawn.decided.push(...from.withdrawn.decided);
-      from.withdrawn.decided = [];
-      from.flags = [];
-      from.memos = [];
-      from.links = [];
-      from.status = "closed";
-      from.mergedInto = target.id;
-      const change = `${issueLabel(from)}\u3092${issueLabel(target)}\u306B\u307E\u3068\u3081\u305F`;
-      touch(run, from, change);
-      touch(run, target, change);
-      changes.push(change);
-    }
-    return ok(changes);
-  },
-  flag: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    for (const id of op.items) if (!run.s.items[id]) return fail(`\u78BA\u8A8D\u4E8B\u9805 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    const issue2 = found.value;
-    const same = issue2.flags.find((f) => f.type === op.type);
-    if (same) {
-      same.note = op.note;
-      same.items = [...op.items];
-    } else issue2.flags.push({ type: op.type, note: op.note, items: [...op.items] });
-    const change = `${issueLabel(issue2)}\u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u4ED8\u3051\u305F${op.note ? `\uFF1A${clip(op.note)}` : ""}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  unflag: (run, op) => {
-    const found = findIssue(run.s, op.issue, false, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    if (!issue2.flags.some((f) => f.type === op.type))
-      return fail(`${issue2.id} \u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
-    issue2.flags = issue2.flags.filter((f) => f.type !== op.type);
-    const change = `${issueLabel(issue2)}\u306E\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u5916\u3057\u305F`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  decide: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
-    const change = `${issueLabel(found.value)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u8DB3\u3057\u305F\uFF1A${quotedPlain(op.text, 40)}`;
-    touch(run, found.value, change);
-    return ok([change]);
-  },
-  // 論点を分けたとき：わかっていることを出し直さずに移す（ID が無いので文で引く。完全に一致する 1 件だけ）。根拠と足した時刻はそのまま
-  move_decided: (run, op) => {
-    const from = findIssue(run.s, op.from, true, run.refs);
-    if (!from.ok) return from;
-    const to = findIssue(run.s, op.to, true, run.refs);
-    if (!to.ok) return to;
-    if (from.value === to.value) return fail(`from \u3068 to \u304C\u540C\u3058\u8AD6\u70B9 ${to.value.id} \u3067\u3059`);
-    const hit = decidedByText(from.value, op.text);
-    if (!hit.ok) return hit;
-    from.value.decided = from.value.decided.filter((d) => d !== hit.value);
-    to.value.decided = [...to.value.decided, hit.value].sort((a, b3) => Date.parse(a.at) - Date.parse(b3.at));
-    const change = `\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092${issueLabel(from.value)}\u304B\u3089${issueLabel(to.value)}\u3078\u79FB\u3057\u305F`;
-    touch(run, from.value, change);
-    touch(run, to.value, change);
-    return ok([change]);
-  },
-  // 自分の書いたわかっていることを取り下げる（わかっていることを人が作る道は無いので、どれも取り下げてよい）。消さずに印を付けて脇へ
-  withdraw_decided: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    const hit = decidedByText(issue2, op.text);
-    if (!hit.ok) return hit;
-    issue2.decided = issue2.decided.filter((d) => d !== hit.value);
-    issue2.withdrawn.decided.push({ ...hit.value, withdrawn: { at: run.ctx.now, reason: op.reason } });
-    const change = `AI \u304C${issueLabel(issue2)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF1A${clip(op.reason, 80)}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  log: (run, op) => {
-    const found = findIssue(run.s, op.issue, false, run.refs);
-    if (!found.ok) return found;
-    touch(run, found.value, op.text);
-    return ok([`${issueLabel(found.value)}\u306E\u7D4C\u7DEF\uFF1A${quoted(op.text, 40)}`]);
-  }
-};
-var issueHumanSteps = {
-  rename_issue: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      found.value.title = op.title;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.issue} \u306E\u984C\u3092${quoted(op.title)}\u306B\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  },
-  set_due: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      found.value.due = op.due;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => op.due === null ? `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092\u5916\u3057\u305F` : `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092 ${op.due} \u306B\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  },
-  park: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const issue2 = found.value;
-      if (issue2.status === "parked" === op.parked)
-        return fail(`${issue2.id} \u306F${op.parked ? "\u3082\u3046\u4FDD\u7559\u3067\u3059" : "\u4FDD\u7559\u3067\u306F\u3042\u308A\u307E\u305B\u3093"}`);
-      issue2.status = op.parked ? "parked" : "open";
-      issue2.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u3092${op.parked ? "\u4FDD\u7559\u306B\u3057\u305F" : "\u4FDD\u7559\u304B\u3089\u623B\u3057\u305F"}`,
-    issue: (_s, op) => op.issue
-  }
-};
-
-// src/shared/ops/conflict.ts
-var conflictAiSteps = {
-  raise_conflict: (run, op) => {
-    const { s, ctx } = run;
-    const errors = [];
-    const superseded = supersededIndex(s);
-    const facts2 = [];
-    for (const id of new Set(op.facts)) {
-      const found = findFact(s, id);
-      if (!found.ok) {
-        errors.push(...found.errors);
-        continue;
-      }
-      const state = factStateOf(found.value, superseded);
-      if (state === "active") facts2.push(found.value);
-      else errors.push(`\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3068\u3060\u3051\u3067\u3059\uFF08${id} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
-    }
-    const answer = op.with?.answer === void 0 ? ok(null) : findAnswer(s, op.with.answer, run.refs);
-    if (!answer.ok) errors.push(...answer.errors);
-    const candidate = op.with?.fact === void 0 ? ok(null) : findFact(s, op.with.fact, run.refs);
-    if (!candidate.ok) errors.push(...candidate.errors);
-    else if (candidate.value && candidate.value.status !== "proposed")
-      errors.push(
-        `with.fact \u306F\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3060\u3051\u3067\u3059\uFF08${candidate.value.id} \u306F${FACT_STATE_LABELS[candidate.value.status]}\u3002\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3069\u3046\u3057\u306A\u3089 facts \u306B\u5165\u308C\u308B\uFF09`
-      );
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) errors.push(...evidence.errors);
-    if (errors.length || !answer.ok || !candidate.ok || !evidence.ok) return fail(...errors);
-    const added = addIssue(run, op.ref, {
-      title: op.title,
-      gist: op.note,
-      tags: replaceTags(s, op.tags ?? facts2.flatMap((f) => f.tags)),
-      due: null,
-      from: null,
-      conflict: {
-        facts: facts2.map((f) => f.id),
-        answer: answer.value?.id ?? null,
-        fact: candidate.value?.id ?? null
-      }
-    });
-    if (!added.ok) return added;
-    const issue2 = added.value;
-    issue2.decided.push({ text: op.note, evidence: evidence.value, at: ctx.now });
-    issue2.flags.push({ type: "conflict", note: op.note, items: [] });
-    const other = answer.value ? `${answer.value.id}${quoted(answer.value.text, 40)}` : candidate.value ? `\u5019\u88DC ${candidate.value.id}${quoted(candidate.value.text, 40)}` : facts2.length > 1 ? null : "\u8CC7\u6599";
-    const listed = facts2.map((f) => `${f.id}${quoted(f.text, 40)}`);
-    const change = `${issueLabel(issue2)}\u306B\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u305F\uFF1A${other === null ? listed.join(" \u2194 ") : `${listed.join("\u30FB")} \u2194 ${other}`}`;
-    touch(run, issue2, change);
-    const linked = /* @__PURE__ */ new Set();
-    for (const f of [...facts2, ...candidate.value ? [candidate.value] : []])
-      if (f.issue !== null && f.issue !== issue2.id) linked.add(f.issue);
-    for (const id of linked) {
-      issue2.links.push({ to: id, type: "conflicts", note: op.note });
-      touch(run, mustIssue(s, id), change);
-    }
-    return ok([change]);
-  }
-};
 
 // src/shared/ops/fact.ts
 function agreedOf(v2, ctx) {
@@ -24877,49 +24495,55 @@ function movedAt(s, ids, at2) {
   return out;
 }
 var moveChange = (s, from, ids, to) => `\u6C7A\u307E\u308A ${ids.join("\u30FB")} \u3092${factPlace(from === null ? null : mustIssue(s, from))}\u304B\u3089${factPlace(to === null ? null : mustIssue(s, to))}\u3078\u79FB\u3057\u305F`;
+function addFactLine(run, line, issue2, status2, ref2) {
+  const { s, ctx } = run;
+  const kind = kindOf(line.kind, ctx);
+  if (!kind.ok) return kind;
+  const superseded = supersededIndex(s);
+  for (const id2 of line.supersedes) {
+    const old = s.facts[id2];
+    if (!old) return fail(`\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id2} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    const state = factStateOf(old, superseded);
+    if (state !== "active")
+      return fail(`\u7F6E\u304D\u63DB\u3048\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\u3067\u3059\uFF08${id2} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
+  }
+  const evidence = resolveAll(run, line.evidence);
+  if (!evidence.ok) return evidence;
+  const agreed = line.agreedWith === void 0 ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(line.agreedWith, ctx);
+  if (!agreed.ok) return agreed;
+  const id = factId(s.seq.fact + 1);
+  const defined = defineRef(run.refs, ref2, id);
+  if (!defined.ok) return defined;
+  s.seq.fact += 1;
+  const fact = {
+    id,
+    text: line.text,
+    ext: line.ext ?? null,
+    kind: kind.value,
+    agreedWith: agreed.value,
+    agreedAt: line.agreedAt ?? null,
+    issue: issue2?.id ?? null,
+    movedFrom: [],
+    tags: replaceTags(s, line.tags ?? []),
+    evidence: evidence.value,
+    supersedes: [...new Set(line.supersedes)],
+    status: status2,
+    by: "ai",
+    reason: null,
+    created: ctx.now,
+    updated: ctx.now,
+    decidedAt: null
+  };
+  s.facts[id] = fact;
+  return ok(fact);
+}
 var factAiSteps = {
   propose_fact: (run, op) => {
-    const { s, ctx } = run;
-    const issue2 = op.issue ? findIssue(s, op.issue, true, run.refs) : ok(null);
+    const issue2 = op.issue ? findIssue(run.s, op.issue, true, run.refs) : ok(null);
     if (!issue2.ok) return issue2;
-    const kind = kindOf(op.kind, ctx);
-    if (!kind.ok) return kind;
-    const superseded = supersededIndex(s);
-    for (const id2 of op.supersedes) {
-      const old = s.facts[id2];
-      if (!old) return fail(`\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id2} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      const state = factStateOf(old, superseded);
-      if (state !== "active")
-        return fail(`\u7F6E\u304D\u63DB\u3048\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\u3067\u3059\uFF08${id2} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
-    }
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    const agreed = op.agreedWith === void 0 ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(op.agreedWith, ctx);
-    if (!agreed.ok) return agreed;
-    const id = factId(s.seq.fact + 1);
-    const ref2 = defineRef(run.refs, op.ref, id);
-    if (!ref2.ok) return ref2;
-    s.seq.fact += 1;
-    s.facts[id] = {
-      id,
-      text: op.text,
-      ext: op.ext ?? null,
-      kind: kind.value,
-      agreedWith: agreed.value,
-      agreedAt: op.agreedAt ?? null,
-      issue: issue2.value?.id ?? null,
-      movedFrom: [],
-      tags: replaceTags(s, op.tags ?? []),
-      evidence: evidence.value,
-      supersedes: [...new Set(op.supersedes)],
-      status: "proposed",
-      by: "ai",
-      reason: null,
-      created: ctx.now,
-      updated: ctx.now,
-      decidedAt: null
-    };
-    const change = `${issue2.value ? issueLabel(issue2.value) : "\u8AD6\u70B9\u306A\u3057"}\u306B\u6C7A\u307E\u308A\u306E\u5019\u88DC ${id} \u3092\u51FA\u3057\u305F\uFF1A${quoted(op.text)}`;
+    const added = addFactLine(run, op, issue2.value, "proposed", op.ref);
+    if (!added.ok) return added;
+    const change = `${issue2.value ? issueLabel(issue2.value) : "\u8AD6\u70B9\u306A\u3057"}\u306B\u6C7A\u307E\u308A\u306E\u5019\u88DC ${added.value.id} \u3092\u51FA\u3057\u305F\uFF1A${quoted(op.text)}`;
     if (issue2.value) touch(run, issue2.value, change);
     return ok([change]);
   },
@@ -25101,6 +24725,639 @@ var factHumanSteps = {
     describe: (s, op, at2) => [...movedAt(s, op.facts, at2)].map(([from, ids]) => moveChange(s, from, ids, op.issue)).join("\u3002"),
     // 経緯は、移す前の論点と移した先の両方に書く
     issue: (s, op, at2) => [.../* @__PURE__ */ new Set([...movedAt(s, op.facts, at2).keys(), op.issue])]
+  }
+};
+
+// src/shared/ops/conclusion.ts
+var REASONS = {
+  rejected: "\u7D50\u8AD6\u306E\u6848\u3092\u5374\u4E0B\u3057\u305F",
+  revoked: "\u78BA\u5B9A\u3092\u53D6\u308A\u6D88\u3057\u305F",
+  dropped: "\u76F4\u3057\u3066\u78BA\u5B9A\u3067\u5916\u3057\u305F",
+  redone: "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3057\u76F4\u3057\u305F"
+};
+var rowsOf = (s, c) => (c?.facts ?? []).flatMap((id) => {
+  const fact = s.facts[id];
+  return fact ? [fact] : [];
+});
+function setRow(fact, status2, now, reason) {
+  fact.status = status2;
+  fact.reason = reason;
+  fact.updated = now;
+  fact.decidedAt = status2 === "active" ? now : null;
+}
+function activateRows(s, c, now) {
+  for (const fact of rowsOf(s, c)) if (fact.status === "draft") setRow(fact, "active", now, null);
+}
+var conclusionAiSteps = {
+  propose_conclusion: (run, op) => {
+    const { s, ctx } = run;
+    const found = findIssue(s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    const issue2 = found.value;
+    const taking = takingConflict(issue2);
+    if (issue2.conclusion?.state === "approved" && phaseOf(s, issue2) !== "review" && taking === void 0)
+      return fail(`${issue2.id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u6E08\u307F\u3067\u3059\uFF08\u898B\u76F4\u3057\u306E\u8AD6\u70B9\u3067\u306A\u3051\u308C\u3070\u7F6E\u304D\u63DB\u3048\u3089\u308C\u307E\u305B\u3093\uFF09`);
+    for (const id of op.premises) {
+      if (id === issue2.id) return fail("\u81EA\u5206\u81EA\u8EAB\u3092\u524D\u63D0\u306B\u306F\u3067\u304D\u307E\u305B\u3093");
+      const premise = s.issues[id];
+      if (!premise) return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      if (premise.conclusion?.state !== "approved") return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u3057\u3066\u3044\u307E\u305B\u3093`);
+    }
+    if (taking) {
+      const superseded = supersededIndex(s);
+      const replaced = new Set(op.facts.flatMap((f) => f.supersedes));
+      const missing = conflictSides(taking).old.filter(
+        (id) => s.facts[id]?.status === "active" && !superseded.has(id) && !replaced.has(id)
+      );
+      if (missing.length)
+        return fail(
+          `${issue2.id} \u306F\u98DF\u3044\u9055\u3044\u3067\u65B0\u3057\u3044\u65B9\u3092\u63A1\u308A\u307E\u3057\u305F\u3002facts \u306E\u884C\u306E supersedes \u3067 ${missing.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u3066\u304F\u3060\u3055\u3044`
+        );
+    }
+    const evidence = resolveAll(run, op.evidence);
+    if (!evidence.ok) return evidence;
+    if (issue2.conclusion?.state === "proposed") {
+      for (const fact of rowsOf(s, issue2.conclusion))
+        if (fact.status === "draft") setRow(fact, "withdrawn", ctx.now, REASONS.redone);
+    }
+    const rows = [];
+    for (const line of op.facts) {
+      const added = addFactLine(run, line, issue2, "draft");
+      if (!added.ok) return added;
+      rows.push(added.value);
+    }
+    issue2.conclusion = {
+      text: op.text,
+      why: op.why,
+      evidence: evidence.value,
+      premises: [...new Set(op.premises)],
+      risks: [...op.risks],
+      facts: rows.map((f) => f.id),
+      state: "proposed",
+      by: "ai",
+      reason: null,
+      at: ctx.now,
+      decidedAt: null
+    };
+    issue2.wantConclusion = null;
+    const lines = rows.length ? `\uFF08\u6C7A\u307E\u3063\u305F\u3053\u3068 ${rows.length} \u884C\uFF1A${rows.map((f) => f.id).join("\u30FB")}\uFF09` : "";
+    const change = `${issueLabel(issue2)}\u306E\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3057\u305F\uFF1A${quotedPlain(op.text)}${lines}`;
+    touch(run, issue2, change);
+    return ok([change]);
+  }
+};
+var conclusionText = (c) => quotedPlain(c?.text ?? "");
+var rowsNote = (s, issue2, status2, at2, label) => {
+  const ids = rowsOf(s, issue2.conclusion).filter((f) => f.status === status2 && f.updated === at2).map((f) => f.id);
+  return ids.length ? `\uFF08${label}\uFF1A${ids.join("\u30FB")}\uFF09` : "";
+};
+function editRows(s, c, edits, now) {
+  if (edits === void 0) return ok(null);
+  const rows = rowsOf(s, c).filter((f) => f.status === "draft");
+  if (c?.state !== "proposed" || rows.length === 0) return fail("\u76F4\u305B\u308B\u7D50\u8AD6\u306E\u6848\u306E\u884C\u304C\u3042\u308A\u307E\u305B\u3093");
+  const byId2 = new Map(rows.map((f) => [f.id, f]));
+  const errors = edits.flatMap((e) => byId2.has(e.id) ? [] : [`${e.id} \u306F\u3053\u306E\u7D50\u8AD6\u306E\u6848\u306E\u884C\u3067\u306F\u3042\u308A\u307E\u305B\u3093`]);
+  if (errors.length) return fail(...errors);
+  const kept = new Map(edits.map((e) => [e.id, e.text]));
+  for (const fact of rows) {
+    const text2 = kept.get(fact.id);
+    if (text2 === void 0) setRow(fact, "rejected", now, REASONS.dropped);
+    else if (text2 !== fact.text) {
+      fact.text = text2;
+      fact.by = "human";
+    }
+  }
+  return ok(null);
+}
+var conclusionHumanSteps = {
+  // 結論を出して：質問が残っていても、今ある情報で案を出すよう AI に頼む
+  request_conclusion: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = found.value.conclusion;
+      if (c?.state === "proposed") return fail(`${op.issue} \u306B\u306F\u3082\u3046\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u3059\uFF08\u78BA\u5B9A\u30FB\u5374\u4E0B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
+      found.value.wantConclusion = ctx.now;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u51FA\u3059\u3088\u3046\u983C\u3093\u3060\uFF08\u4ECA\u3042\u308B\u60C5\u5831\u3067\u6848\u3092\u51FA\u3059\uFF09`,
+    issue: (_s, op) => op.issue
+  },
+  // 確定する：結論と、案の行（決まったこと）が一度に有効になる
+  approve_conclusion: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = found.value.conclusion;
+      if (c?.state !== "proposed") return fail(`${op.issue} \u306B\u78BA\u304B\u3081\u308B\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
+      found.value.conclusion = { ...c, state: "approved", reason: null, decidedAt: ctx.now };
+      activateRows(s, c, ctx.now);
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op, at2) => {
+      const issue2 = mustIssue(s, op.issue);
+      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u78BA\u5B9A\u3057\u305F\uFF1A${conclusionText(issue2.conclusion)}${rowsNote(s, issue2, "active", at2, "\u6C7A\u307E\u3063\u305F\u3053\u3068")}`;
+    },
+    issue: (_s, op) => op.issue
+  },
+  // 確定の押し間違い：案に戻す（確定した時刻を消す。その確定で有効になった行・外した行も案の行に。前提にしていた論点は見直しになる）
+  undo_conclusion: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = found.value.conclusion;
+      if (c?.state !== "approved") return fail(`${op.issue} \u306B\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
+      for (const fact of rowsOf(s, c))
+        if (fact.status === "active" || fact.status === "rejected" && fact.updated === c.decidedAt)
+          setRow(fact, "draft", ctx.now, null);
+      found.value.conclusion = { ...c, state: "proposed", reason: null, decidedAt: null };
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u306E\u78BA\u5B9A\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u6848\u306B\u623B\u3057\u305F\uFF09`,
+    issue: (_s, op) => op.issue
+  },
+  // 案の却下（行も採らない）と、確定した結論の取り消し（間違っていた。その確定で有効になった行は無効）。取り消すと、前提にしていた論点は見直しになる
+  reject_conclusion: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = found.value.conclusion;
+      if (c?.state !== "proposed" && c?.state !== "approved")
+        return fail(`${op.issue} \u306B\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3067\u304D\u308B\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
+      for (const fact of rowsOf(s, c)) {
+        if (c.state === "proposed" && fact.status === "draft") setRow(fact, "rejected", ctx.now, REASONS.rejected);
+        if (c.state === "approved" && fact.status === "active") setRow(fact, "retired", ctx.now, REASONS.revoked);
+      }
+      found.value.conclusion = { ...c, state: "rejected", reason: op.reason?.trim() || null, decidedAt: ctx.now };
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op, at2) => {
+      const issue2 = mustIssue(s, op.issue);
+      const rows = `${rowsNote(s, issue2, "rejected", at2, "\u63A1\u3089\u306A\u304B\u3063\u305F\u884C")}${rowsNote(s, issue2, "retired", at2, "\u7121\u52B9\u306B\u3057\u305F\u6C7A\u307E\u308A")}`;
+      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3057\u305F${op.reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(op.reason, 60)}\uFF09` : ""}${rows}`;
+    },
+    issue: (_s, op) => op.issue
+  },
+  // 直して確定：案なら、行の文を直す・行を外す（区分・合意は確定のあと決まりの「直す」で）。確定した結論は確定し直す（行はそのまま）。
+  // 案が無い（却下のあと・人が書く）結論は、行を持たない
+  edit_conclusion: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = found.value.conclusion;
+      const rows = editRows(s, c, op.facts, ctx.now);
+      if (!rows.ok) return rows;
+      const keep = c?.state === "proposed" || c?.state === "approved";
+      if (c?.state === "proposed") activateRows(s, c, ctx.now);
+      found.value.conclusion = {
+        text: op.text,
+        why: op.why ?? c?.why ?? "",
+        evidence: c?.evidence ?? [],
+        premises: c?.premises ?? [],
+        risks: op.risks ?? c?.risks ?? [],
+        facts: keep ? c?.facts ?? null : [],
+        state: "approved",
+        by: "human",
+        reason: null,
+        at: ctx.now,
+        decidedAt: ctx.now
+      };
+      found.value.wantConclusion = null;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op, at2) => {
+      const issue2 = mustIssue(s, op.issue);
+      const rows = `${rowsNote(s, issue2, "active", at2, "\u6C7A\u307E\u3063\u305F\u3053\u3068")}${rowsNote(s, issue2, "rejected", at2, "\u5916\u3057\u305F\u884C")}`;
+      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u76F4\u3057\u3066\u78BA\u5B9A\u3057\u305F\uFF1A${quotedPlain(op.text)}${rows}`;
+    },
+    issue: (_s, op) => op.issue
+  }
+};
+
+// src/shared/ops/issue.ts
+function addIssue(run, ref2, fields) {
+  const { s, ctx } = run;
+  const id = issueId(s.seq.issue + 1);
+  const defined = defineRef(run.refs, ref2, id);
+  if (!defined.ok) return defined;
+  s.seq.issue += 1;
+  const issue2 = {
+    id,
+    ...fields,
+    status: "open",
+    mergedInto: null,
+    decided: [],
+    conclusion: null,
+    wantConclusion: null,
+    links: [],
+    withdrawn: { decided: [], links: [] },
+    flags: [],
+    memos: [],
+    log: [],
+    created: ctx.now,
+    updated: ctx.now
+  };
+  s.issues[id] = issue2;
+  return ok(issue2);
+}
+function decidedByText(issue2, text2) {
+  const hits = issue2.decided.filter((d) => d.text === text2);
+  const [hit] = hits;
+  if (hit !== void 0 && hits.length === 1) return ok(hit);
+  if (hits.length > 1)
+    return fail(`${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u540C\u3058\u3082\u306E\u304C ${hits.length} \u4EF6\u3042\u308A\u30011 \u4EF6\u306B\u6C7A\u3081\u3089\u308C\u307E\u305B\u3093`);
+  const texts = issue2.decided.map((d) => JSON.stringify(d.text)).join("\u30FB");
+  return fail(
+    `${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u5B8C\u5168\u306B\u4E00\u81F4\u3059\u308B\u3082\u306E\u304C\u3042\u308A\u307E\u305B\u3093\uFF08${texts ? `\u4ECA\u3042\u308B\u6587\uFF1A${texts}\u3002text \u306F\u3053\u306E\u307E\u307E\u5199\u3059` : "\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306F\u3001\u307E\u3060\u3042\u308A\u307E\u305B\u3093"}\uFF09`
+  );
+}
+var issueAiSteps = {
+  add_issue: (run, op) => {
+    const from = op.from === void 0 ? ok(null) : findAnswer(run.s, op.from, run.refs);
+    if (!from.ok) return from;
+    const added = addIssue(run, op.ref, {
+      title: op.title,
+      gist: op.gist?.trim() ?? "",
+      tags: replaceTags(run.s, op.tags ?? []),
+      due: op.due ?? null,
+      from: from.value ? from.value.id : null,
+      conflicts: []
+    });
+    if (!added.ok) return added;
+    const issue2 = added.value;
+    if (from.value) from.value.explored = true;
+    const change = `${issueLabel(issue2)}\u3092\u8DB3\u3057\u305F${from.value ? `\uFF08${from.value.id} \u304B\u3089\uFF09` : ""}`;
+    touch(run, issue2, change);
+    return ok([change]);
+  },
+  update_issue: (run, op) => {
+    const found = findIssue(run.s, op.id, true, run.refs);
+    if (!found.ok) return found;
+    const issue2 = found.value;
+    const what = [];
+    if (op.title !== void 0) {
+      issue2.title = op.title;
+      what.push("\u984C");
+    }
+    if (op.gist !== void 0) {
+      issue2.gist = op.gist.trim();
+      what.push("\u3072\u3068\u3053\u3068");
+    }
+    if (op.tags !== void 0) {
+      issue2.tags = replaceTags(run.s, op.tags);
+      what.push("\u30BF\u30B0");
+    }
+    if (op.due !== void 0) {
+      issue2.due = op.due;
+      what.push("\u671F\u9650");
+    }
+    if (what.length === 0) return fail("\u76F4\u3059\u6B04\u304C\u3042\u308A\u307E\u305B\u3093");
+    const change = `${issueLabel(issue2)}\u306E${what.join("\u30FB")}\u3092\u76F4\u3057\u305F`;
+    touch(run, issue2, change);
+    return ok([change]);
+  },
+  merge_issues: (run, op) => {
+    const { s } = run;
+    const now = run.ctx.now;
+    const into = findIssue(s, op.into, true, run.refs);
+    if (!into.ok) return into;
+    const froms = [];
+    for (const id of op.from) {
+      const f = findIssue(s, id, true, run.refs);
+      if (!f.ok) return f;
+      if (f.value.id === into.value.id) return fail(`${id} \u3092\u81EA\u5206\u81EA\u8EAB\u306B\u306F\u307E\u3068\u3081\u3089\u308C\u307E\u305B\u3093`);
+      if (froms.includes(f.value)) return fail(`from \u306B ${id} \u304C 2 \u5EA6\u3042\u308A\u307E\u3059`);
+      froms.push(f.value);
+    }
+    const target = into.value;
+    const changes = [];
+    for (const from of froms) {
+      for (const item of Object.values(s.items)) if (item.issue === from.id) moveItem(s, item, target, now);
+      target.decided.push(...from.decided);
+      for (const flag of from.flags) {
+        const same = target.flags.find((f) => f.type === flag.type);
+        if (same) {
+          same.items = [.../* @__PURE__ */ new Set([...same.items, ...flag.items])];
+          if (flag.note && !same.note.includes(flag.note))
+            same.note = same.note ? `${same.note} / ${flag.note}` : flag.note;
+        } else target.flags.push(flag);
+      }
+      target.memos = [...target.memos, ...from.memos].sort(
+        (a, b3) => a.at.localeCompare(b3.at) || a.id.localeCompare(b3.id)
+      );
+      target.tags = mergeTags(target.tags, from.tags, knownTags(s));
+      const addLink = (owner, link) => {
+        if (link.to === owner.id) return;
+        if (owner.links.some((l3) => l3.to === link.to && l3.type === link.type)) return;
+        owner.links.push(link);
+      };
+      for (const link of from.links) addLink(target, link);
+      for (const other of Object.values(s.issues)) {
+        if (other === from || !other.links.some((l3) => l3.to === from.id)) continue;
+        const moved = other.links.filter((l3) => l3.to === from.id).map((l3) => ({ ...l3, to: target.id }));
+        other.links = other.links.filter((l3) => l3.to !== from.id);
+        for (const link of moved) addLink(other, link);
+      }
+      if (target.conclusion === null && from.conclusion !== null) {
+        target.conclusion = from.conclusion;
+        from.conclusion = null;
+      } else if (from.conclusion?.state === "proposed")
+        for (const id of from.conclusion.facts ?? []) {
+          const fact = s.facts[id];
+          if (fact?.status !== "draft") continue;
+          fact.status = "withdrawn";
+          fact.reason = `${target.id} \u306B\u307E\u3068\u3081\u305F\uFF08\u307E\u3068\u3081\u305F\u5148\u306E\u7D50\u8AD6\u3092\u6B8B\u3057\u305F\uFF09`;
+          fact.updated = now;
+        }
+      if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
+      from.wantConclusion = null;
+      target.conflicts = [...target.conflicts, ...from.conflicts].sort((a, b3) => Date.parse(a.at) - Date.parse(b3.at));
+      from.conflicts = [];
+      for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
+      for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
+      for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
+      for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
+      from.decided = [];
+      target.withdrawn.decided.push(...from.withdrawn.decided);
+      from.withdrawn.decided = [];
+      from.flags = [];
+      from.memos = [];
+      from.links = [];
+      from.status = "closed";
+      from.mergedInto = target.id;
+      const change = `${issueLabel(from)}\u3092${issueLabel(target)}\u306B\u307E\u3068\u3081\u305F`;
+      touch(run, from, change);
+      touch(run, target, change);
+      changes.push(change);
+    }
+    return ok(changes);
+  },
+  flag: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    for (const id of op.items) if (!run.s.items[id]) return fail(`\u78BA\u8A8D\u4E8B\u9805 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    const issue2 = found.value;
+    const same = issue2.flags.find((f) => f.type === op.type);
+    if (same) {
+      same.note = op.note;
+      same.items = [...op.items];
+    } else issue2.flags.push({ type: op.type, note: op.note, items: [...op.items] });
+    const change = `${issueLabel(issue2)}\u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u4ED8\u3051\u305F${op.note ? `\uFF1A${clip(op.note)}` : ""}`;
+    touch(run, issue2, change);
+    return ok([change]);
+  },
+  unflag: (run, op) => {
+    const found = findIssue(run.s, op.issue, false, run.refs);
+    if (!found.ok) return found;
+    const issue2 = found.value;
+    if (!issue2.flags.some((f) => f.type === op.type))
+      return fail(`${issue2.id} \u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
+    issue2.flags = issue2.flags.filter((f) => f.type !== op.type);
+    const change = `${issueLabel(issue2)}\u306E\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u5916\u3057\u305F`;
+    touch(run, issue2, change);
+    return ok([change]);
+  },
+  decide: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    const evidence = resolveAll(run, op.evidence);
+    if (!evidence.ok) return evidence;
+    found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
+    const change = `${issueLabel(found.value)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u8DB3\u3057\u305F\uFF1A${quotedPlain(op.text, 40)}`;
+    touch(run, found.value, change);
+    return ok([change]);
+  },
+  // 論点を分けたとき：わかっていることを出し直さずに移す（ID が無いので文で引く。完全に一致する 1 件だけ）。根拠と足した時刻はそのまま
+  move_decided: (run, op) => {
+    const from = findIssue(run.s, op.from, true, run.refs);
+    if (!from.ok) return from;
+    const to = findIssue(run.s, op.to, true, run.refs);
+    if (!to.ok) return to;
+    if (from.value === to.value) return fail(`from \u3068 to \u304C\u540C\u3058\u8AD6\u70B9 ${to.value.id} \u3067\u3059`);
+    const hit = decidedByText(from.value, op.text);
+    if (!hit.ok) return hit;
+    from.value.decided = from.value.decided.filter((d) => d !== hit.value);
+    to.value.decided = [...to.value.decided, hit.value].sort((a, b3) => Date.parse(a.at) - Date.parse(b3.at));
+    const change = `\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092${issueLabel(from.value)}\u304B\u3089${issueLabel(to.value)}\u3078\u79FB\u3057\u305F`;
+    touch(run, from.value, change);
+    touch(run, to.value, change);
+    return ok([change]);
+  },
+  // 自分の書いたわかっていることを取り下げる（わかっていることを人が作る道は無いので、どれも取り下げてよい）。消さずに印を付けて脇へ
+  withdraw_decided: (run, op) => {
+    const found = findIssue(run.s, op.issue, true, run.refs);
+    if (!found.ok) return found;
+    const issue2 = found.value;
+    const hit = decidedByText(issue2, op.text);
+    if (!hit.ok) return hit;
+    issue2.decided = issue2.decided.filter((d) => d !== hit.value);
+    issue2.withdrawn.decided.push({ ...hit.value, withdrawn: { at: run.ctx.now, reason: op.reason } });
+    const change = `AI \u304C${issueLabel(issue2)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF1A${clip(op.reason, 80)}`;
+    touch(run, issue2, change);
+    return ok([change]);
+  },
+  log: (run, op) => {
+    const found = findIssue(run.s, op.issue, false, run.refs);
+    if (!found.ok) return found;
+    touch(run, found.value, op.text);
+    return ok([`${issueLabel(found.value)}\u306E\u7D4C\u7DEF\uFF1A${quoted(op.text, 40)}`]);
+  }
+};
+var issueHumanSteps = {
+  rename_issue: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      found.value.title = op.title;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (_s, op) => `${op.issue} \u306E\u984C\u3092${quoted(op.title)}\u306B\u3057\u305F`,
+    issue: (_s, op) => op.issue
+  },
+  set_due: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      found.value.due = op.due;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => op.due === null ? `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092\u5916\u3057\u305F` : `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092 ${op.due} \u306B\u3057\u305F`,
+    issue: (_s, op) => op.issue
+  },
+  park: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const issue2 = found.value;
+      if (issue2.status === "parked" === op.parked)
+        return fail(`${issue2.id} \u306F${op.parked ? "\u3082\u3046\u4FDD\u7559\u3067\u3059" : "\u4FDD\u7559\u3067\u306F\u3042\u308A\u307E\u305B\u3093"}`);
+      issue2.status = op.parked ? "parked" : "open";
+      issue2.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}\u3092${op.parked ? "\u4FDD\u7559\u306B\u3057\u305F" : "\u4FDD\u7559\u304B\u3089\u623B\u3057\u305F"}`,
+    issue: (_s, op) => op.issue
+  }
+};
+
+// src/shared/ops/conflict.ts
+var KEPT = "\u98DF\u3044\u9055\u3044\u3067\u4ECA\u306E\u6C7A\u307E\u308A\u306E\u307E\u307E\u306B\u3057\u305F";
+var conflictAiSteps = {
+  raise_conflict: (run, op) => {
+    const { s, ctx } = run;
+    const errors = [];
+    const superseded = supersededIndex(s);
+    const facts2 = [];
+    for (const id of new Set(op.facts)) {
+      const found = findFact(s, id);
+      if (!found.ok) {
+        errors.push(...found.errors);
+        continue;
+      }
+      const state = factStateOf(found.value, superseded);
+      if (state === "active") facts2.push(found.value);
+      else errors.push(`\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3068\u3060\u3051\u3067\u3059\uFF08${id} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
+    }
+    const answer = op.with?.answer === void 0 ? ok(null) : findAnswer(s, op.with.answer, run.refs);
+    if (!answer.ok) errors.push(...answer.errors);
+    const candidate = op.with?.fact === void 0 ? ok(null) : findFact(s, op.with.fact, run.refs);
+    if (!candidate.ok) errors.push(...candidate.errors);
+    else if (candidate.value && candidate.value.status !== "proposed")
+      errors.push(
+        `with.fact \u306F\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3060\u3051\u3067\u3059\uFF08${candidate.value.id} \u306F${FACT_STATE_LABELS[candidate.value.status]}\u3002\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3069\u3046\u3057\u306A\u3089 facts \u306B\u5165\u308C\u308B\uFF09`
+      );
+    const evidence = resolveAll(run, op.evidence);
+    if (!evidence.ok) errors.push(...evidence.errors);
+    if (errors.length || !answer.ok || !candidate.ok || !evidence.ok) return fail(...errors);
+    const conflict = {
+      facts: facts2.map((f) => f.id),
+      answer: answer.value?.id ?? null,
+      fact: candidate.value?.id ?? null,
+      note: op.note,
+      evidence: evidence.value,
+      at: ctx.now,
+      resolved: null
+    };
+    const answerIssue = answer.value ? s.items[answer.value.item]?.issue ?? null : null;
+    const place = [answerIssue, candidate.value?.issue ?? null, ...facts2.map((f) => f.issue)].find(
+      (id) => id !== null
+    );
+    let issue2;
+    if (place !== void 0) {
+      issue2 = mustIssue(s, place);
+      const defined = defineRef(run.refs, op.ref, issue2.id);
+      if (!defined.ok) return defined;
+      issue2.conflicts.push(conflict);
+    } else {
+      if (op.title === void 0)
+        return fail(
+          "\u4ED8\u3051\u308B\u8AD6\u70B9\u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u56DE\u7B54\u30FB\u5019\u88DC\u30FB\u6C7A\u307E\u308A\u306E\u3069\u308C\u306B\u3082\u8AD6\u70B9\u304C\u7121\u3044\uFF09\u3002\u65B0\u3057\u3044\u8AD6\u70B9\u306E title \u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044"
+        );
+      const added = addIssue(run, op.ref, {
+        title: op.title,
+        gist: op.note,
+        tags: replaceTags(s, op.tags ?? facts2.flatMap((f) => f.tags)),
+        due: null,
+        from: null,
+        conflicts: [conflict]
+      });
+      if (!added.ok) return added;
+      issue2 = added.value;
+    }
+    const other = answer.value ? `${answer.value.id}${quoted(answer.value.text, 40)}` : candidate.value ? `\u5019\u88DC ${candidate.value.id}${quoted(candidate.value.text, 40)}` : facts2.length > 1 ? null : "\u8CC7\u6599";
+    const listed = facts2.map((f) => `${f.id}${quoted(f.text, 40)}`);
+    const verb = place === void 0 ? "\u7ACB\u3066\u305F" : "\u4ED8\u3051\u305F";
+    const change = `${issueLabel(issue2)}\u306B\u98DF\u3044\u9055\u3044\u3092${verb}\uFF1A${other === null ? listed.join(" \u2194 ") : `${listed.join("\u30FB")} \u2194 ${other}`}`;
+    touch(run, issue2, change);
+    const linked = new Set(
+      [...facts2, ...candidate.value ? [candidate.value] : []].flatMap((f) => f.issue === null ? [] : [f.issue])
+    );
+    if (answerIssue !== null) linked.add(answerIssue);
+    linked.delete(issue2.id);
+    for (const id of linked) {
+      if (!issue2.links.some((l3) => l3.to === id && l3.type === "conflicts"))
+        issue2.links.push({ to: id, type: "conflicts", note: op.note });
+      touch(run, mustIssue(s, id), change);
+    }
+    return ok([change]);
+  }
+};
+function decidedConflict(issue2, at2) {
+  let last;
+  for (const c of issue2.conflicts) {
+    if (c.resolved === null || at2 !== void 0 && c.resolved.at !== at2) continue;
+    if (!last?.resolved || Date.parse(c.resolved.at) >= Date.parse(last.resolved.at)) last = c;
+  }
+  return last;
+}
+function notTaken(s, c) {
+  const { fact } = conflictSides(c);
+  return fact === null ? void 0 : s.facts[fact];
+}
+function sidesText(s, c) {
+  const sides = conflictSides(c);
+  const old = sides.old.map((id) => `${id}${quoted(s.facts[id]?.text ?? "", 40)}`).join("\u30FB");
+  const answer = c.answer === null ? void 0 : s.answers[c.answer];
+  const fact = sides.fact === null ? void 0 : s.facts[sides.fact];
+  const fresh = answer ? `${answer.id}${quoted(answer.text, 40)}` : fact ? `${fact.id}${quoted(fact.text, 40)}` : "\u8CC7\u6599";
+  return { old, fresh };
+}
+var conflictHumanSteps = {
+  // どちらを採るか：新しい方（AI が置き換える結論の案を出す）か、今の決まりのまま（食い違いを閉じ、見直し中が外れる）
+  resolve_conflict: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = pendingConflict(found.value);
+      if (c === void 0) return fail(`${op.issue} \u306B\u6C7A\u3081\u308B\u98DF\u3044\u9055\u3044\u304C\u3042\u308A\u307E\u305B\u3093`);
+      c.resolved = { at: ctx.now, take: op.take };
+      const other = op.take === "keep" ? notTaken(s, c) : void 0;
+      if (other?.status === "proposed" || other?.status === "active") {
+        other.status = other.status === "proposed" ? "rejected" : "retired";
+        other.reason = KEPT;
+        other.updated = ctx.now;
+      }
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op, at2) => {
+      const c = decidedConflict(mustIssue(s, op.issue), at2);
+      if (!c) return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3092\u6C7A\u3081\u305F`;
+      const { old, fresh } = sidesText(s, c);
+      if (op.take === "new")
+        return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3067\u65B0\u3057\u3044\u65B9\u3092\u63A1\u3063\u305F\uFF1A${fresh}\uFF08AI \u304C ${conflictSides(c).old.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u308B\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF09`;
+      const other = notTaken(s, c);
+      const dropped = other && other.updated === at2 && other.reason === KEPT ? `\u3002${other.id} \u306F${other.status === "rejected" ? "\u5374\u4E0B" : "\u7121\u52B9"}\u306B\u3057\u305F` : "";
+      return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3067\u4ECA\u306E\u6C7A\u307E\u308A\u306E\u307E\u307E\u306B\u3057\u305F\uFF1A${old}\uFF08${fresh} \u306F\u8A18\u9332\u306B\u6B8B\u308B${dropped}\uFF09`;
+    },
+    issue: (_s, op) => op.issue
+  },
+  // 決めの押し間違い：いちばん新しく決めた食い違いを未決に戻す（今の決まりのままで却下・無効にした新しい方も戻す）
+  undo_conflict: {
+    apply: ({ s, ctx }, op) => {
+      const found = findIssue(s, op.issue, true);
+      if (!found.ok) return found;
+      const c = decidedConflict(found.value);
+      if (c === void 0 || c.resolved === null) return fail(`${op.issue} \u306B\u6C7A\u3081\u305F\u98DF\u3044\u9055\u3044\u304C\u3042\u308A\u307E\u305B\u3093`);
+      const other = c.resolved.take === "keep" ? notTaken(s, c) : void 0;
+      if (other && other.reason === KEPT && other.updated === c.resolved.at) {
+        other.status = other.status === "rejected" ? "proposed" : "active";
+        other.reason = null;
+        other.updated = ctx.now;
+      }
+      c.resolved = null;
+      found.value.updated = ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u306E\u6C7A\u3081\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u3001\u3082\u3046\u4E00\u5EA6\u6C7A\u3081\u308B\uFF09`,
+    issue: (_s, op) => op.issue
   }
 };
 
@@ -25592,7 +25849,7 @@ var linkAiSteps = {
     touch(run, to.value, change);
     return ok([change]);
   },
-  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いの論点が立てた「食い違い」の関連は外さない
+  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いが付いた論点の「食い違い」の関連は外さない
   unlink: (run, op) => {
     const from = findIssue(run.s, op.issue, true, run.refs);
     if (!from.ok) return from;
@@ -25607,8 +25864,8 @@ var linkAiSteps = {
       return fail(
         `${issue2.id} \u304B\u3089 ${to.value.id} \u3078\u306E\u95A2\u9023\u304C ${hits.length} \u3064\u3042\u308A\u307E\u3059\uFF08type \u3067\u9078\u3076\uFF1A${hits.map((l3) => l3.type).join("\u30FB")}\uFF09`
       );
-    if (issue2.conflict !== null && link.type === "conflicts")
-      return fail(`${issue2.id} \u306E\u300C${LINK_LABELS.conflicts}\u300D\u306F\u98DF\u3044\u9055\u3044\u306E\u8AD6\u70B9\u304C\u7ACB\u3066\u305F\u95A2\u9023\u3067\u3059\uFF08\u5916\u3055\u306A\u3044\uFF09`);
+    if (issue2.conflicts.length > 0 && link.type === "conflicts")
+      return fail(`${issue2.id} \u306E\u300C${LINK_LABELS.conflicts}\u300D\u306F\u98DF\u3044\u9055\u3044\u304C\u4ED8\u3051\u305F\u95A2\u9023\u3067\u3059\uFF08\u5916\u3055\u306A\u3044\uFF09`);
     issue2.links = issue2.links.filter((l3) => l3 !== link);
     issue2.withdrawn.links.push({ ...link, withdrawn: { at: run.ctx.now, reason: op.reason } });
     const change = `AI \u304C${issueLabel(issue2)} \u2192 ${issueLabel(to.value)}\u306E${LINK_LABELS[link.type]}\u3092\u5916\u3057\u305F\uFF1A${clip(op.reason, 80)}`;
@@ -25875,7 +26132,8 @@ var humanSteps = {
   ...ruleHumanSteps,
   ...projectHumanSteps,
   ...letterHumanSteps,
-  ...factHumanSteps
+  ...factHumanSteps,
+  ...conflictHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
 var humanStepOf = (op) => humanSteps[op.op];
@@ -26158,14 +26416,15 @@ function buildRecall(state, config2, opts) {
 // src/shared/conflicts.ts
 function raisedPairs(state) {
   const out = /* @__PURE__ */ new Map();
-  for (const issue2 of Object.values(state.issues)) {
-    const c = issue2.conflict;
-    const target = c?.answer ?? c?.fact;
-    if (!c || !target) continue;
-    const set2 = out.get(target) ?? /* @__PURE__ */ new Set();
-    for (const id of c.facts) set2.add(id);
-    out.set(target, set2);
-  }
+  for (const issue2 of Object.values(state.issues))
+    for (const c of issue2.conflicts) {
+      const sides = conflictSides(c);
+      const target = c.answer ?? sides.fact;
+      if (!target) continue;
+      const set2 = out.get(target) ?? /* @__PURE__ */ new Set();
+      for (const id of sides.old) set2.add(id);
+      out.set(target, set2);
+    }
   return out;
 }
 function nearFacts(state, answers, facts2) {
@@ -26347,9 +26606,20 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
 }
 var REJECTED_FACTS = 20;
 function factsLines(state, issues) {
+  const taking = issues.flatMap(({ issue: issue2 }) => {
+    const c = conflictToPropose(issue2);
+    if (c === void 0) return [];
+    const sides = conflictSides(c);
+    const old = sides.old.map((id) => `${id}\u300C${clip(state.facts[id]?.text ?? "", 60)}\u300D`);
+    const answer = c.answer === null ? void 0 : state.answers[c.answer];
+    const fresh = answer ? `${answer.id}\u300C${clip(answer.text, 80)}\u300D` : sides.fact ? `${sides.fact}\u300C${clip(state.facts[sides.fact]?.text ?? "", 80)}\u300D` : `\u8CC7\u6599\uFF08${c.note}\uFF09`;
+    return [
+      `- ${issueLabel(issue2)}\uFF1A\u98DF\u3044\u9055\u3044\u3067\u4EBA\u304C\u65B0\u3057\u3044\u65B9\u3092\u63A1\u3063\u305F\u3002propose_conclusion \u306E facts \u306E\u884C\u3067 ${old.join("\u30FB")}\u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF08supersedes\uFF09\u3002\u65B0\u3057\u3044\u65B9\uFF1A${fresh}`
+    ];
+  });
   const toSplit = issues.flatMap(
     ({ issue: issue2, progress }) => issue2.status === "open" && progress.phase === "settled" && needsFacts(state, issue2) ? [
-      `- ${issueLabel(issue2)}\uFF1A\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B${issue2.conflict ? `\uFF08\u98DF\u3044\u9055\u3044\uFF1A${issue2.conflict.facts.join("\u30FB")}\u3002\u63A1\u3063\u305F\u65B9\u3092\u6C7A\u307E\u308A\u306B\u3057\u3001supersedes \u3067\u53E4\u3044\u65B9\u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF09` : ""}\u3002\u7D50\u8AD6\u300C${clip(issue2.conclusion?.text ?? "", 300)}\u300D`
+      `- ${issueLabel(issue2)}\uFF1A\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B\uFF08\u524D\u306E\u7248\u306E\u7D50\u8AD6\uFF09\u3002\u7D50\u8AD6\u300C${clip(issue2.conclusion?.text ?? "", 300)}\u300D`
     ] : []
   );
   const facts2 = Object.values(state.facts).sort(byId);
@@ -26359,6 +26629,7 @@ function factsLines(state, issues) {
     return `- \u5374\u4E0B\u3055\u308C\u305F\u5019\u88DC ${f.id}\uFF08${where}\uFF09\uFF1A\u300C${clip(f.text, 80)}\u300D${f.reason ? `\uFF08\u7406\u7531\uFF1A${f.reason}\uFF09` : "\uFF08\u7406\u7531\u306A\u3057\uFF09"}`;
   });
   return [
+    ...taking,
     ...toSplit,
     ...proposed ? [`- \u627F\u8A8D\u5F85\u3061\u306E\u5019\u88DC\uFF1A${proposed} \u4EF6\uFF08\u4EBA\u304C\u78BA\u304B\u3081\u308B\u3002\u540C\u3058\u5019\u88DC\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09`] : [],
     ...rejected
@@ -26397,7 +26668,7 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored: unexplored2, rou
       })
     ),
     "",
-    "### \u6C7A\u307E\u308A\uFF08\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u3092\u3001propose_fact \u3067\u6C7A\u307E\u308A\u306E\u5019\u88DC\u306B\u5206\u3051\u308B\u3002\u4ECA\u3042\u308B\u6C7A\u307E\u308A\u306F facts --format brief\u3002\u627F\u8A8D\u30FB\u5374\u4E0B\u306F\u4EBA\u3060\u3051\uFF09",
+    "### \u6C7A\u307E\u308A\uFF08\u7D50\u8AD6\u306E\u884C\u306F propose_conclusion \u306E facts \u306B\u66F8\u304F\u3002\u524D\u306E\u7248\u306E\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u306F propose_fact \u3067\u5206\u3051\u308B\u3002\u4ECA\u3042\u308B\u6C7A\u307E\u308A\u306F facts --format brief\u3002\u627F\u8A8D\u30FB\u5374\u4E0B\u30FB\u78BA\u5B9A\u306F\u4EBA\u3060\u3051\uFF09",
     "",
     ...list(factsLines(state, issues)),
     "",
@@ -26492,7 +26763,9 @@ function withdrawnLines(state) {
         ...i2.conclusion && i2.conclusion.state !== "rejected" && cites(i2.conclusion.evidence) ? [`${i2.id} \u306E\u7D50\u8AD6`] : [],
         ...i2.decided.some((d) => cites(d.evidence)) ? [`${i2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068`] : []
       ]),
-      ...Object.values(state.facts).filter((f) => (f.status === "proposed" || f.status === "active") && cites(f.evidence)).map((f) => `${f.id}\u300C${clip(f.text, 40)}\u300D`)
+      ...Object.values(state.facts).filter(
+        (f) => (f.status === "proposed" || f.status === "draft" || f.status === "active") && cites(f.evidence)
+      ).map((f) => `${f.id}\u300C${clip(f.text, 40)}\u300D`)
     ].sort();
     if (born.length === 0 && citing.length === 0) return [];
     const w = t.withdrawn;
@@ -26793,6 +27066,10 @@ function settledIssue(state, issue2, facts2, internalParty) {
 function openIssue(state, issue2, progress, internalParty) {
   const known = issue2.decided.filter((d) => withdrawnRepliesIn(state, d.evidence).length === 0).map((d) => `- ${oneLine2(d.text)}`);
   const draft = issue2.conclusion?.state === "proposed" ? issue2.conclusion : null;
+  const rows = (draft?.facts ?? []).flatMap((id) => {
+    const fact = state.facts[id];
+    return fact?.status === "draft" ? [factLine(fact, true)] : [];
+  });
   const waiting = waitingLines(state, issue2, internalParty);
   return [
     `#### ${issue2.id} ${oneLine2(issue2.title)}`,
@@ -26803,6 +27080,7 @@ function openIssue(state, issue2, progress, internalParty) {
     "",
     ...bullets("\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", known),
     ...draft ? block("\u6848\uFF08\u672A\u78BA\u5B9A\uFF09", draft.text, 4) : [],
+    ...bullets("\u6848\u306E\u6C7A\u307E\u3063\u305F\u3053\u3068\uFF08\u78BA\u5B9A\u3059\u308B\u3068\u6709\u52B9\uFF09", rows),
     ...bullets("\u5F85\u3063\u3066\u3044\u308B\u8CEA\u554F", waiting),
     ...bullets(
       "\u6B8B\u308B\u30EA\u30B9\u30AF",
@@ -26812,9 +27090,9 @@ function openIssue(state, issue2, progress, internalParty) {
 }
 function reviewFactLine(state, fact, at2) {
   const issue2 = state.issues[at2];
-  const conflict = issue2?.conflict;
-  const by = conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
-  const why = issue2?.gist ? `${oneLine2(issue2.gist)}\uFF08${by}\uFF09` : by;
+  const conflict = issue2 ? openConflicts(issue2).find((c) => c.facts.includes(fact.id)) : void 0;
+  const by = conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : conflict && conflict.facts.length > 1 ? `\u3076\u3064\u304B\u3063\u305F\u6C7A\u307E\u308A ${conflict.facts.filter((id) => id !== fact.id).join("\u30FB")}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
+  const why = conflict?.note ? `${oneLine2(conflict.note)}\uFF08${by}\uFF09` : by;
   return `${factLine(fact, true)} \u2192 ${at2}${issue2 ? ` ${oneLine2(issue2.title)}` : ""} \u3067\u6C7A\u3081\u308B\uFF1A${why}`;
 }
 function buildReport(state, config2, opts) {
@@ -27122,12 +27400,18 @@ function withdrawnPaths(state) {
     ...Object.values(state.answers).filter((a) => isWithdrawnAnswer(state, a)).sort(byId).map((a) => answerPath(a.id))
   ];
 }
-function viewConflict(state, conflict) {
-  if (conflict === null) return null;
+function viewConflict(state, issue2) {
+  const open3 = openConflicts(issue2);
+  const conflict = open3.find((c) => conflictStageOf(issue2, c) === "pending") ?? open3[0];
+  if (conflict === void 0) return null;
+  const sides = conflictSides(conflict);
   const answer = conflict.answer === null ? void 0 : state.answers[conflict.answer];
   const item = answer ? state.items[answer.item] : void 0;
   return {
-    facts: conflict.facts,
+    stage: conflict.resolved ? "taking" : "pending",
+    note: conflict.note,
+    evidence: conflict.evidence,
+    facts: sides.old,
     answer: answer && item ? {
       id: answer.id,
       item: item.id,
@@ -27138,7 +27422,7 @@ function viewConflict(state, conflict) {
       via: answer.via,
       withdrawn: isWithdrawnAnswer(state, answer)
     } : null,
-    fact: conflict.fact
+    fact: sides.fact
   };
 }
 function buildView(state, config2, opts) {
@@ -27159,7 +27443,14 @@ function buildView(state, config2, opts) {
   for (const f of facts2) if (f.state === "proposed") proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
   const links = linkIndex(state);
   const issues = Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
-    const { created: _created, flags: _flags, links: _links, conflict, withdrawn: _withdrawn, ...rest } = issue2;
+    const {
+      created: _created,
+      flags: _flags,
+      links: _links,
+      conflicts: _conflicts,
+      withdrawn: _withdrawn,
+      ...rest
+    } = issue2;
     const parts = partsByIssue.get(issue2.id) ?? [];
     const progress = progressOf(state, issue2, config2.internalParty);
     const autoFlags = issueFlags(state, issue2, parts, progress, config2.staleDays, now);
@@ -27175,7 +27466,7 @@ function buildView(state, config2, opts) {
       turn: progress.turn,
       next: progress.next,
       links: links.get(issue2.id) ?? [],
-      conflict: viewConflict(state, conflict),
+      conflict: viewConflict(state, issue2),
       counts: {
         unexplored: items.reduce((n, i2) => n + unexplored(i2.answers.filter((a) => !a.withdrawn)).length, 0),
         facts: liveFacts2.get(issue2.id) ?? 0
@@ -27256,7 +27547,22 @@ function buildTodo(input2) {
   todo.push(
     ...byDue(
       active.flatMap(
-        (issue2) => issue2.conclusion?.state === "proposed" ? [
+        (issue2) => issue2.conflict?.stage === "pending" ? [
+          {
+            kind: "conflict",
+            issue: issue2.id,
+            item: null,
+            party: null,
+            text: `\u300C${issue2.title}\u300D\u306E\u98DF\u3044\u9055\u3044\uFF1A\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u6C7A\u3081\u308B\uFF08${clip(issue2.conflict.note, 60)}\uFF09`
+          }
+        ] : []
+      )
+    )
+  );
+  todo.push(
+    ...byDue(
+      active.flatMap(
+        (issue2) => issue2.conclusion?.state === "proposed" && issue2.conflict?.stage !== "pending" && !(issue2.conflict?.stage === "taking" && issue2.turn === "ai") ? [
           {
             kind: "conclusion",
             issue: issue2.id,
@@ -27517,13 +27823,30 @@ function upgradeFrom7(s) {
   s.version = 8;
   return s;
 }
+function upgradeFrom8(s) {
+  for (const issue2 of objectsIn(s.issues)) {
+    if (isObject2(issue2.conclusion)) fill(issue2.conclusion, { facts: null });
+    const old = issue2.conflict;
+    if (isObject2(old)) {
+      const flag = objectsIn(issue2.flags).find((f) => f.type === "conflict");
+      const note = typeof flag?.note === "string" && flag.note ? flag.note : issue2.gist;
+      issue2.conflicts = [
+        { ...old, note: typeof note === "string" ? note : "", evidence: [], at: issue2.created, resolved: null }
+      ];
+    } else fill(issue2, { conflicts: [] });
+    delete issue2.conflict;
+  }
+  s.version = 9;
+  return s;
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
   4: upgradeFrom4,
   5: upgradeFrom5,
   6: upgradeFrom6,
-  7: upgradeFrom7
+  7: upgradeFrom7,
+  8: upgradeFrom8
 };
 function upgradeState(raw2) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -30309,6 +30632,7 @@ function relocateEvidence(state, read) {
   for (const issue2 of Object.values(state.issues)) {
     for (const d of issue2.decided) for (const e of d.evidence) fix(issue2.id, e);
     for (const e of issue2.conclusion?.evidence ?? []) fix(issue2.id, e);
+    for (const c of issue2.conflicts) for (const e of c.evidence) fix(issue2.id, e);
   }
   for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
   return { relocated, outdated: [...outdated] };
@@ -30879,15 +31203,16 @@ function checkProject(root) {
       checkEvidence(issue2.id, issue2.conclusion.evidence);
       for (const p of issue2.conclusion.premises)
         if (!state.issues[p]) errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u524D\u63D0 ${p} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      for (const id of issue2.conclusion.facts ?? [])
+        if (!state.facts[id]) errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u884C ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
     }
     for (const l3 of issue2.links) if (!state.issues[l3.to]) errors.push(`${issue2.id} \u306E\u95A2\u9023\u306E\u5148 ${l3.to} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    if (issue2.conflict) {
-      for (const id of issue2.conflict.facts)
-        if (!state.facts[id]) errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (issue2.conflict.answer !== null && !state.answers[issue2.conflict.answer])
-        errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u56DE\u7B54 ${issue2.conflict.answer} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (issue2.conflict.fact !== null && !state.facts[issue2.conflict.fact])
-        errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u5019\u88DC ${issue2.conflict.fact} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    for (const c of issue2.conflicts) {
+      for (const id of c.facts) if (!state.facts[id]) errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      if (c.answer !== null && !state.answers[c.answer])
+        errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u56DE\u7B54 ${c.answer} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      if (c.fact !== null && !state.facts[c.fact]) errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u5019\u88DC ${c.fact} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      checkEvidence(issue2.id, c.evidence);
     }
   }
   for (const r of Object.values(state.requests)) {
@@ -31711,7 +32036,7 @@ var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.22" : "0.0.0-dev";
+var VERSION = true ? "0.1.23" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

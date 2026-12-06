@@ -2,7 +2,7 @@
 // 画面の形（view）は作らない：段階・札は progress、資料・タグの件数は sources・tags から直接引く。
 import { answerIndex, itemsOf, liveItems, unexploredAnswers, withdrawnRepliesIn, withdrawnReplyOf } from './answers';
 import { nearFacts, writtenFacts, writtenReplies } from './conflicts';
-import { needsFacts, viewFacts } from './facts';
+import { conflictSides, conflictToPropose, needsFacts, viewFacts } from './facts';
 import { byId } from './ids';
 import { clip, issueLabel, PHASE_LABELS } from './labels';
 import {
@@ -190,13 +190,30 @@ function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplo
 /** 却下された決まりの候補を、digest に出す数（新しいものから） */
 const REJECTED_FACTS = 20;
 
-/** 決まり：結論を決まりに分ける論点（結論の文を引く）・承認待ちの候補の数・却下された候補（理由） */
+/**
+ * 決まり：食い違いで人が新しい方を採った論点（置き換える結論の案を出す）・前の版の確定した結論を決まりに分ける論点（結論の文を引く）・
+ * 承認待ちの候補の数・却下された候補（理由）
+ */
 function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
-  // 食い違いの論点は、採った方を決まりにする（置き換えるなら supersedes。古い方を保つなら、同じ内容で置き換える候補＝確かめ直し）
+  const taking = issues.flatMap(({ issue }) => {
+    const c = conflictToPropose(issue);
+    if (c === undefined) return [];
+    const sides = conflictSides(c);
+    const old = sides.old.map((id) => `${id}「${clip(state.facts[id]?.text ?? '', 60)}」`);
+    const answer = c.answer === null ? undefined : state.answers[c.answer];
+    const fresh = answer
+      ? `${answer.id}「${clip(answer.text, 80)}」`
+      : sides.fact
+        ? `${sides.fact}「${clip(state.facts[sides.fact]?.text ?? '', 80)}」`
+        : `資料（${c.note}）`;
+    return [
+      `- ${issueLabel(issue)}：食い違いで人が新しい方を採った。propose_conclusion の facts の行で ${old.join('・')}を置き換える（supersedes）。新しい方：${fresh}`,
+    ];
+  });
   const toSplit = issues.flatMap(({ issue, progress }) =>
     issue.status === 'open' && progress.phase === 'settled' && needsFacts(state, issue)
       ? [
-          `- ${issueLabel(issue)}：結論を決まりに分ける${issue.conflict ? `（食い違い：${issue.conflict.facts.join('・')}。採った方を決まりにし、supersedes で古い方を置き換える）` : ''}。結論「${clip(issue.conclusion?.text ?? '', 300)}」`,
+          `- ${issueLabel(issue)}：結論を決まりに分ける（前の版の結論）。結論「${clip(issue.conclusion?.text ?? '', 300)}」`,
         ]
       : [],
   );
@@ -210,6 +227,7 @@ function factsLines(state: State, issues: readonly IssueDigest[]): string[] {
       return `- 却下された候補 ${f.id}（${where}）：「${clip(f.text, 80)}」${f.reason ? `（理由：${f.reason}）` : '（理由なし）'}`;
     });
   return [
+    ...taking,
     ...toSplit,
     ...(proposed ? [`- 承認待ちの候補：${proposed} 件（人が確かめる。同じ候補を出し直さない）`] : []),
     ...rejected,
@@ -257,7 +275,7 @@ function aiTurnPart({ state, issues, unreadIntakes, unexplored, rounds }: Digest
       }),
     ),
     '',
-    '### 決まり（確定した結論を、propose_fact で決まりの候補に分ける。今ある決まりは facts --format brief。承認・却下は人だけ）',
+    '### 決まり（結論の行は propose_conclusion の facts に書く。前の版の確定した結論は propose_fact で分ける。今ある決まりは facts --format brief。承認・却下・確定は人だけ）',
     '',
     ...list(factsLines(state, issues)),
     '',
@@ -395,7 +413,9 @@ function withdrawnLines(state: State): string[] {
             ...(i.decided.some((d) => cites(d.evidence)) ? [`${i.id} のわかっていること`] : []),
           ]),
         ...Object.values(state.facts)
-          .filter((f) => (f.status === 'proposed' || f.status === 'active') && cites(f.evidence))
+          .filter(
+            (f) => (f.status === 'proposed' || f.status === 'draft' || f.status === 'active') && cites(f.evidence),
+          )
           .map((f) => `${f.id}「${clip(f.text, 40)}」`),
       ].sort();
       if (born.length === 0 && citing.length === 0) return [];

@@ -167,12 +167,28 @@ export function leadKind(t: Thread): LeadKind | null {
   }
 }
 
-/** ルームの主ボタンを置く所（progressOf の「次」の順）：結論の案 → 決まりの候補 → 聞くこと */
-export type RoomLead = 'conclusion' | 'facts' | 'threads';
+/**
+ * ルームの主ボタンを置く所（progressOf の「次」の順）：食い違い → 結論の案 → 決まりの候補 → 聞くこと。
+ * 食い違いの 2 つのボタン（新しい方を採る・今の決まりのまま）は同じ重さの枠で、どちらも塗らない（片方を主にすると、そちらへ誘う）。
+ * そのあいだ、ルームのほかのボタンも塗らない
+ */
+export type RoomLead = 'conflict' | 'conclusion' | 'facts' | 'threads';
 
 export function roomLead(issue: ViewIssue, facts: readonly ViewFact[]): RoomLead {
+  if (issue.conflict?.stage === 'pending') return 'conflict';
   if (issue.conclusion?.state === 'proposed') return 'conclusion';
   return facts.some((f) => f.issue === issue.id && f.state === 'proposed') ? 'facts' : 'threads';
+}
+
+/**
+ * 結論のカードの「決まったこと」：案なら結論の案の行（draft。並びのまま）、確定ならこの論点の今効いている決まり
+ * （結論の行と、あとから足した・移してきた決まり）。却下・前の版の行を持たない案は空
+ */
+export function conclusionRows(issue: ViewIssue, facts: readonly ViewFact[]): ViewFact[] {
+  const c = issue.conclusion;
+  if (c?.state === 'approved') return facts.filter((f) => f.issue === issue.id && f.state === 'active');
+  if (c?.state !== 'proposed') return [];
+  return (c.facts ?? []).flatMap((id) => facts.find((f) => f.id === id && f.state === 'draft') ?? []);
 }
 
 /**

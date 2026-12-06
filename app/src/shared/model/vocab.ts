@@ -65,14 +65,20 @@ export const RULE_STATUSES = ['proposed', 'active', 'rejected', 'retired'] as co
 export type RuleStatus = (typeof RULE_STATUSES)[number];
 
 /**
- * 決まりの状態（保存する）。proposed：AI の候補。active：人が承認した。rejected：候補を人が却下。retired：有効だったものを取り消した。
- * withdrawn：承認の前に、AI が自分の候補を取り下げた（重複・出し直し・誤り。理由つき）
+ * 決まりの状態（保存する）。proposed：AI の候補（結論とは別に出した分。人が承認する）。active：人が承認した・結論の確定で有効になった。
+ * rejected：候補・結論の案の行を人が却下した（直して確定で外した行も）。retired：有効だったものを取り消した（確定を取り消した行も）。
+ * withdrawn：承認の前に、AI が自分の候補を取り下げた（重複・出し直し・誤り。結論の案を出し直した前の行も。理由つき）。
+ * draft：結論の案の行（結論の `facts`）。結論を確定すると有効になり、それまで効かない（候補として 1 件ずつ承認しない）
  */
-export const FACT_STATUSES = ['proposed', 'active', 'rejected', 'retired', 'withdrawn'] as const;
+export const FACT_STATUSES = ['proposed', 'active', 'rejected', 'retired', 'withdrawn', 'draft'] as const;
 export type FactStatus = (typeof FACT_STATUSES)[number];
 /** 画面・書き出しの決まりの状態：保存する状態に、置き換え済み（ほかの有効な決まりの supersedes に入っている。導く）を足す */
-export const FACT_STATES = ['proposed', 'active', 'superseded', 'rejected', 'retired', 'withdrawn'] as const;
+export const FACT_STATES = ['proposed', 'active', 'superseded', 'rejected', 'retired', 'withdrawn', 'draft'] as const;
 export type FactState = (typeof FACT_STATES)[number];
+
+/** 食い違いの決め方（人の `resolve_conflict`）：new＝新しい方（回答・候補・新しい決まり・資料）を採る、keep＝今の決まりのまま */
+export const CONFLICT_TAKES = ['new', 'keep'] as const;
+export type ConflictTake = (typeof CONFLICT_TAKES)[number];
 
 export type Actor = 'ai' | 'human';
 

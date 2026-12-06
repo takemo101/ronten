@@ -32,6 +32,7 @@ function settle(s: State, issue: string, item: string, answer: string, reply: st
       issue,
       why: `${answer} の回答`,
       evidence: [{ path: `answer:${answer}`, quote: reply }],
+      facts: [],
       ...extra,
     },
   ]);
@@ -39,10 +40,9 @@ function settle(s: State, issue: string, item: string, answer: string, reply: st
 }
 
 /**
- * I-001 請求の締め日（確定。決まり D-0001〜D-0003・D-0004 は却下・D-0002 は D-0003 が置き換え）
- * I-002 解約の期限（未決。結論の案・待っている質問・取り消した返事・聞かない・削除した質問）
+ * I-001 請求の締め日（確定。決まり D-0001〜D-0003・D-0004 は却下・D-0002 は D-0003 が置き換え。締め日の食い違いが付き、D-0001 が見直し中）
+ * I-002 解約の期限（未決。結論の案（行つき）・待っている質問・取り消した返事・聞かない・削除した質問）
  * I-003 画面の色（保留）・I-004 支払い方法（確定のあとに回答が入った＝見直し）
- * I-005 締め日の食い違い（D-0001 が見直し中）
  */
 function project(): State {
   let s = ai(stateWithSources(['spec.md']), [
@@ -151,6 +151,7 @@ function project(): State {
       why: '契約書',
       evidence: [{ path: 'spec.md', quote: '30 日前' }],
       risks: ['発注元の確認がまだ'],
+      facts: [],
     },
   ]);
   s = person(s, { op: 'reject_conclusion', issue: 'I-002', reason: '却下した結論の理由' });
@@ -162,6 +163,7 @@ function project(): State {
       why: '契約書',
       evidence: [{ path: 'spec.md', quote: '30 日前' }],
       risks: ['発注元の確認がまだ'],
+      facts: [{ text: '解約の申し出は 30 日前までとする', evidence: [{ path: 'spec.md', quote: '30 日前' }] }],
     },
   ]);
 
@@ -181,7 +183,7 @@ function project(): State {
   s = settle(s, 'I-004', 'K-0006', 'A-0003', '口座振替です。', { text: '支払いは口座振替とする。' });
   s = answered(s, 'K-0006', 'やはり振込にしたい。', LATER);
 
-  // I-005：D-0001 とぶつかる回答
+  // D-0001 とぶつかる回答（K-0001 の論点 I-001 に付く）
   s = answered(s, 'K-0001', '締め日は 20 日に変わりました。');
   return ai(s, [
     {
@@ -224,7 +226,7 @@ describe('現状のまとめ（buildReport）', () => {
     expect(text).toContain('作成：');
     expect(section(text, '## あらすじ')).toContain('解約の期限を発注元に聞いている');
     // 有効な決まりは D-0003 だけ（D-0001 は見直し中・D-0002 は置き換え済み）。見直し中は D-0001 と I-004
-    expect(text).toContain('有効な決まり 1・確定した論点 1・未決の論点 3（保留 1 を含む）・見直し中 2');
+    expect(text).toContain('有効な決まり 1・確定した論点 1・未決の論点 2（保留 1 を含む）・見直し中 2');
   });
 
   test('決まったこと：区分ごとの決まりと確定した論点。見直し中・置き換え済み・却下は出さない', () => {
@@ -249,20 +251,23 @@ describe('現状のまとめ（buildReport）', () => {
     expect(open).toContain('今：結論の案。あなたの番：結論の案を確かめる');
     expect(open).toContain('- 契約書には 30 日前とある');
     expect(open).toContain('**案（未確定）**\n\n解約は 30 日前までに申し出る（案）。');
+    expect(open).toMatch(
+      /\*\*案の決まったこと（確定すると有効）\*\*\n\n- D-\d{4} 解約の申し出は 30 日前までとする（確定・合意：社内だけ・I-002）/u,
+    );
     expect(open).toMatch(/- K-0002 30 日前で確定か（発注元・送った \d{4}-\d{2}-\d{2}）/u);
     expect(open).toContain('- K-0003 社内の締めはいつか（社内・社内で決める）');
     expect(open).toContain('- 発注元の確認がまだ');
     expect(open).toContain('### 保留\n\n#### I-003 画面の色\n\n今：保留中');
-    // 締め日の食い違いの論点も未決
-    expect(open).toContain('#### I-005 締め日は月末か 20 日か');
+    // 食い違いは元の論点に付くので、別の論点にならない
+    expect(open).not.toContain('締め日は月末か 20 日か');
   });
 
   test('見直し中：見直し中の決まりはどの論点で決めるかと、見直しの論点は理由', () => {
     const review = section(text, '## 見直し中');
     expect(review).toContain(
-      '- D-0001 請求は月末締めとする（確定・合意：発注元 2026-03-10・REQ-0006・I-001） → I-005 締め日は月末か 20 日か で決める',
+      '- D-0001 請求は月末締めとする（確定・合意：発注元 2026-03-10・REQ-0006・I-001） → I-001 請求の締め日 で決める：D-0001 は月末締め、A-0005 は 20 日締め（ぶつかった回答 A-0005）',
     );
-    expect(review).toContain('ぶつかった回答 A-0005');
+    expect(review).not.toContain('I-005');
     expect(review).toContain('- I-004 支払い方法：確定のあとに回答が入った（A-0004）');
   });
 

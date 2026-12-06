@@ -1,0 +1,593 @@
+{
+  "version": 8,
+  "seq": {
+    "issue": 3,
+    "item": 3,
+    "answer": 3,
+    "intake": 3,
+    "memo": 0,
+    "rule": 0,
+    "round": 6,
+    "letter": 0,
+    "request": 0,
+    "fact": 1
+  },
+  "story": null,
+  "sources": {
+    "docs/spec.md": {
+      "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+      "kind": "text",
+      "role": "material",
+      "size": 103,
+      "status": "unread",
+      "readHash": null,
+      "firstSeen": "2026-12-06T03:54:13.667Z"
+    }
+  },
+  "issues": {
+    "I-001": {
+      "id": "I-001",
+      "title": "請求の締め日",
+      "gist": "月末締めかどうか",
+      "tags": [
+        "請求"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [
+        {
+          "text": "支払いは翌月",
+          "evidence": [
+            {
+              "path": "docs/spec.md",
+              "lines": [
+                3,
+                3
+              ],
+              "quote": "翌月払い",
+              "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+              "verified": true,
+              "outdated": false
+            }
+          ],
+          "at": "2026-12-06T03:54:26.021Z"
+        }
+      ],
+      "conclusion": {
+        "text": "請求は**月末締め**・翌月払いとする。",
+        "why": "発注元の回答（A-0001）",
+        "evidence": [
+          {
+            "path": "answer:A-0001",
+            "lines": [
+              1,
+              1
+            ],
+            "quote": "月末締めで確定です。",
+            "hash": "answer:A-0001",
+            "verified": true,
+            "outdated": false
+          }
+        ],
+        "premises": [],
+        "risks": [],
+        "state": "approved",
+        "by": "ai",
+        "reason": null,
+        "at": "2026-12-06T03:54:13.781Z",
+        "decidedAt": "2026-12-06T03:54:25.894Z"
+      },
+      "wantConclusion": null,
+      "links": [],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "conflict": null,
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-06T03:54:13.725Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-06T03:54:13.725Z",
+          "by": "ai",
+          "text": "K-0001「締め日は月末で確定か」をI-001「請求の締め日」に足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-06T03:54:13.781Z",
+          "by": "ai",
+          "text": "K-0001 に回答を記録した（A-0001・intake:T-0001）：「月末締めで確定です。」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-06T03:54:13.781Z",
+          "by": "ai",
+          "text": "K-0001 への返事（A-0001）を深掘り済みにした：「足すことは無い」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-06T03:54:13.781Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」の結論の案を出した：「請求は月末締め・翌月払いとする。」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-06T03:54:25.894Z",
+          "by": "human",
+          "text": "I-001「請求の締め日」の結論を確定した：「請求は月末締め・翌月払いとする。」",
+          "round": 3
+        },
+        {
+          "at": "2026-12-06T03:54:26.021Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」に決まりの候補 D-0001 を出した：「請求は月末締めとする」",
+          "round": 4
+        },
+        {
+          "at": "2026-12-06T03:54:26.021Z",
+          "by": "ai",
+          "text": "I-001「請求の締め日」のわかっていることに足した：「支払いは翌月」",
+          "round": 4
+        },
+        {
+          "at": "2026-12-06T03:54:26.039Z",
+          "by": "human",
+          "text": "D-0001 を決まりにした：「請求は月末締めとする」",
+          "round": 5
+        },
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "I-003「締め日は月末か 20 日か」に食い違いを立てた：D-0001「請求は月末締めとする」 ↔ A-0002「締め日は 20 日に変わりました。」",
+          "round": 6
+        }
+      ],
+      "created": "2026-12-06T03:54:13.725Z",
+      "updated": "2026-12-06T03:54:26.151Z"
+    },
+    "I-002": {
+      "id": "I-002",
+      "title": "解約の期限",
+      "gist": "何日前までに申し出るか",
+      "tags": [
+        "契約"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": {
+        "text": "解約は 30 日前までに書面で申し出る。",
+        "why": "仕様と発注元の回答（A-0003）",
+        "evidence": [
+          {
+            "path": "docs/spec.md",
+            "lines": [
+              4,
+              4
+            ],
+            "quote": "30 日前までに申し出る",
+            "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+            "verified": true,
+            "outdated": false
+          },
+          {
+            "path": "answer:A-0003",
+            "lines": [
+              1,
+              1
+            ],
+            "quote": "書面でお願いします。",
+            "hash": "answer:A-0003",
+            "verified": true,
+            "outdated": false
+          }
+        ],
+        "premises": [],
+        "risks": [],
+        "state": "proposed",
+        "by": "ai",
+        "reason": null,
+        "at": "2026-12-06T03:54:26.151Z",
+        "decidedAt": null
+      },
+      "wantConclusion": null,
+      "links": [],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "conflict": null,
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-06T03:54:13.725Z",
+          "by": "ai",
+          "text": "I-002「解約の期限」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-06T03:54:13.725Z",
+          "by": "ai",
+          "text": "K-0002「解約の申し出は書面か」をI-002「解約の期限」に足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-06T03:54:13.725Z",
+          "by": "ai",
+          "text": "K-0003「請求書の締め日は今も月末か」をI-002「解約の期限」に足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "K-0003 に回答を記録した（A-0002・intake:T-0002）：「締め日は 20 日に変わりました。」",
+          "round": 6
+        },
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "K-0002 に回答を記録した（A-0003・intake:T-0003）：「書面でお願いします。」",
+          "round": 6
+        },
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "K-0002 への返事（A-0003）を深掘り済みにした：「足すことは無い」",
+          "round": 6
+        },
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "I-002「解約の期限」の結論の案を出した：「解約は 30 日前までに書面で申し出る。」",
+          "round": 6
+        }
+      ],
+      "created": "2026-12-06T03:54:13.725Z",
+      "updated": "2026-12-06T03:54:26.151Z"
+    },
+    "I-003": {
+      "id": "I-003",
+      "title": "締め日は月末か 20 日か",
+      "gist": "D-0001 は月末締め、A-0002 は 20 日締め",
+      "tags": [
+        "請求"
+      ],
+      "due": null,
+      "from": null,
+      "conflict": {
+        "facts": [
+          "D-0001"
+        ],
+        "answer": "A-0002",
+        "fact": null
+      },
+      "status": "open",
+      "mergedInto": null,
+      "decided": [
+        {
+          "text": "D-0001 は月末締め、A-0002 は 20 日締め",
+          "evidence": [
+            {
+              "path": "answer:A-0001",
+              "lines": [
+                1,
+                1
+              ],
+              "quote": "月末締めで確定です。",
+              "hash": "answer:A-0001",
+              "verified": true,
+              "outdated": false
+            },
+            {
+              "path": "answer:A-0002",
+              "lines": [
+                1,
+                1
+              ],
+              "quote": "締め日は 20 日に変わりました。",
+              "hash": "answer:A-0002",
+              "verified": true,
+              "outdated": false
+            }
+          ],
+          "at": "2026-12-06T03:54:26.151Z"
+        }
+      ],
+      "conclusion": null,
+      "wantConclusion": null,
+      "links": [
+        {
+          "to": "I-001",
+          "type": "conflicts",
+          "note": "D-0001 は月末締め、A-0002 は 20 日締め"
+        }
+      ],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "flags": [
+        {
+          "type": "conflict",
+          "note": "D-0001 は月末締め、A-0002 は 20 日締め",
+          "items": []
+        }
+      ],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-06T03:54:26.151Z",
+          "by": "ai",
+          "text": "I-003「締め日は月末か 20 日か」に食い違いを立てた：D-0001「請求は月末締めとする」 ↔ A-0002「締め日は 20 日に変わりました。」",
+          "round": 6
+        }
+      ],
+      "created": "2026-12-06T03:54:26.151Z",
+      "updated": "2026-12-06T03:54:26.151Z"
+    }
+  },
+  "items": {
+    "K-0001": {
+      "id": "K-0001",
+      "issue": "I-001",
+      "text": "締め日は月末で確定か",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/spec.md",
+          "lines": [
+            3,
+            3
+          ],
+          "quote": "月末締め",
+          "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "withdrawn": null,
+      "created": "2026-12-06T03:54:13.725Z",
+      "updated": "2026-12-06T03:54:13.781Z"
+    },
+    "K-0002": {
+      "id": "K-0002",
+      "issue": "I-002",
+      "text": "解約の申し出は書面か",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/spec.md",
+          "lines": [
+            4,
+            4
+          ],
+          "quote": "30 日前までに申し出る",
+          "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "withdrawn": null,
+      "created": "2026-12-06T03:54:13.725Z",
+      "updated": "2026-12-06T03:54:26.151Z"
+    },
+    "K-0003": {
+      "id": "K-0003",
+      "issue": "I-002",
+      "text": "請求書の締め日は今も月末か",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/spec.md",
+          "lines": [
+            3,
+            3
+          ],
+          "quote": "月末締め",
+          "hash": "f80686f4804d3fa08eb9be7630ec8451486697c8bf4ea4efd78abeff903cdf39",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "withdrawn": null,
+      "created": "2026-12-06T03:54:13.725Z",
+      "updated": "2026-12-06T03:54:26.151Z"
+    }
+  },
+  "answers": {
+    "A-0001": {
+      "id": "A-0001",
+      "item": "K-0001",
+      "text": "月末締めで確定です。",
+      "from": null,
+      "at": null,
+      "via": "extract",
+      "evidence": {
+        "path": "intake:T-0001",
+        "lines": [
+          1,
+          1
+        ],
+        "quote": "月末締めで確定です。",
+        "hash": "intake:T-0001",
+        "verified": true,
+        "outdated": false
+      },
+      "ext": null,
+      "explored": true,
+      "exploredNote": "足すことは無い",
+      "recorded": "2026-12-06T03:54:13.781Z"
+    },
+    "A-0002": {
+      "id": "A-0002",
+      "item": "K-0003",
+      "text": "締め日は 20 日に変わりました。",
+      "from": null,
+      "at": null,
+      "via": "extract",
+      "evidence": {
+        "path": "intake:T-0002",
+        "lines": [
+          1,
+          1
+        ],
+        "quote": "締め日は 20 日に変わりました。",
+        "hash": "intake:T-0002",
+        "verified": true,
+        "outdated": false
+      },
+      "ext": null,
+      "explored": false,
+      "exploredNote": "",
+      "recorded": "2026-12-06T03:54:26.151Z"
+    },
+    "A-0003": {
+      "id": "A-0003",
+      "item": "K-0002",
+      "text": "書面でお願いします。",
+      "from": null,
+      "at": null,
+      "via": "extract",
+      "evidence": {
+        "path": "intake:T-0003",
+        "lines": [
+          1,
+          1
+        ],
+        "quote": "書面でお願いします。",
+        "hash": "intake:T-0003",
+        "verified": true,
+        "outdated": false
+      },
+      "ext": null,
+      "explored": true,
+      "exploredNote": "足すことは無い",
+      "recorded": "2026-12-06T03:54:26.151Z"
+    }
+  },
+  "intakes": {
+    "T-0001": {
+      "id": "T-0001",
+      "label": "相手の返事",
+      "text": "月末締めで確定です。",
+      "at": "2026-12-06T03:54:13.781Z",
+      "read": true,
+      "letter": null,
+      "withdrawn": null
+    },
+    "T-0002": {
+      "id": "T-0002",
+      "label": "相手の返事",
+      "text": "締め日は 20 日に変わりました。",
+      "at": "2026-12-06T03:54:26.151Z",
+      "read": true,
+      "letter": null,
+      "withdrawn": null
+    },
+    "T-0003": {
+      "id": "T-0003",
+      "label": "相手の返事",
+      "text": "書面でお願いします。",
+      "at": "2026-12-06T03:54:26.151Z",
+      "read": true,
+      "letter": null,
+      "withdrawn": null
+    }
+  },
+  "letters": {},
+  "requests": {},
+  "rules": {},
+  "facts": {
+    "D-0001": {
+      "id": "D-0001",
+      "text": "請求は月末締めとする",
+      "ext": null,
+      "kind": "確定",
+      "agreedWith": "発注元",
+      "agreedAt": null,
+      "issue": "I-001",
+      "movedFrom": [],
+      "tags": [
+        "請求"
+      ],
+      "evidence": [
+        {
+          "path": "answer:A-0001",
+          "lines": [
+            1,
+            1
+          ],
+          "quote": "月末締めで確定です。",
+          "hash": "answer:A-0001",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "active",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-06T03:54:26.021Z",
+      "updated": "2026-12-06T03:54:26.039Z",
+      "decidedAt": "2026-12-06T03:54:26.039Z"
+    }
+  },
+  "messages": [],
+  "inbox": [],
+  "cursor": {
+    "aiSeenRound": 5
+  }
+}

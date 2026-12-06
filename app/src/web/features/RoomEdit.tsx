@@ -1,6 +1,7 @@
 // ルームの「詳しく」と「直す」：右から出るシート（狭い幅では全画面）（判断 16：押すまで出さない）。
 //   詳しく：頭（題の横に ID・ひとこと・状態の 1 行・タグ）の下に、同じ形の節を並べる（空の節は出さない）：
-//   結論と決まり（結論の要点 1 行・有効な決まり・候補の数）／関係する論点（直せるときは外せる）／根拠（畳む）／経緯（ベルの変化の記録と同じ形）。
+//   結論と決まり（結論の要点 1 行・有効な決まり・候補の数）／わかってきたこと（確定した論点だけ。ルームでは畳む）／
+//   関係する論点（直せるときは外せる）／根拠（畳む）／経緯（ベルの変化の記録と同じ形）。
 //   直す：題・タグ・期限は 1 つのフォームで保存は 1 つ。保留。結論を書く・取り消す。質問は 1 行ずつ（題・状態・相手）、押すと開いて直す。
 // まだ論点に入っていない質問（未分類）の画面も、ここ。
 import { ChevronRight, Tags, X } from 'lucide-react';
@@ -21,6 +22,7 @@ import { useLive, useRonten, useRontenStore } from '../context';
 import { conclusionGist } from '../knowledge';
 import { itemFlags, logRounds } from '../rooms';
 import { addTags } from '../tags';
+import { conclusionRows } from '../threads';
 import { ConclusionForm, PartyOptions, RejectConclusionForm, ReplyForm } from './Decide';
 import { FactLine, ReviewMark } from './Facts';
 import {
@@ -73,6 +75,7 @@ export function RoomSheet({
       <AboutHead issue={issue} />
       <div className="sheet-parts">
         <Settled issue={issue} view={view} />
+        <Known issue={issue} />
         <Links issue={issue} />
         <EvidencePart issue={issue} />
         <History issue={issue} view={view} onLeave={onClose} />
@@ -138,6 +141,22 @@ function Settled({ issue, view }: { readonly issue: ViewIssue; readonly view: Vi
         </ul>
       ) : null}
       {candidates > 0 ? <p className="small muted">決まりの候補 {candidates} 件（ルームで確かめる）</p> : null}
+    </Part>
+  );
+}
+
+/** わかってきたこと（論点の材料）：結論を確定した論点だけ（確定するまではルームに出し、確定したらルームでは畳んでここで読む） */
+function Known({ issue }: { readonly issue: ViewIssue }) {
+  if (issue.conclusion?.state !== 'approved' || issue.decided.length === 0) return null;
+  return (
+    <Part label="わかってきたこと">
+      <ul className="decided-list">
+        {issue.decided.map((d) => (
+          <li key={`${d.at}:${d.text}`}>
+            <RichText text={d.text} />
+          </li>
+        ))}
+      </ul>
     </Part>
   );
 }
@@ -249,7 +268,7 @@ function Edit({ issue, view }: { readonly issue: ViewIssue; readonly view: View 
   return (
     <div className="edit-panel">
       <IssueForm issue={issue} />
-      <ConclusionEdit issue={issue} />
+      <ConclusionEdit issue={issue} view={view} />
       {issue.items.length > 0 ? (
         <section className="edit-items" aria-labelledby="edit-items-h">
           <h3 id="edit-items-h" className="part-h">
@@ -394,14 +413,15 @@ function TagField({
   );
 }
 
-/** 結論を書いて（直して）確定する・確定した結論を取り消す（理由） */
-function ConclusionEdit({ issue }: { readonly issue: ViewIssue }) {
+/** 結論を書いて（直して）確定する（案の行も直す・外せる）・確定した結論を取り消す（理由） */
+function ConclusionEdit({ issue, view }: { readonly issue: ViewIssue; readonly view: View }) {
   const [mode, setMode] = useState<'menu' | 'write' | 'revoke'>('menu');
   const c = issue.conclusion;
   if (mode === 'write') {
     return (
       <ConclusionForm
         issue={issue}
+        rows={c?.state === 'proposed' ? conclusionRows(issue, view.facts) : []}
         submit={c === null ? '書いて確定' : '直して確定'}
         onCancel={() => setMode('menu')}
       />

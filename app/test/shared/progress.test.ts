@@ -39,17 +39,22 @@ describe('段階・だれの番・次の一手', () => {
     s = ai(s, [{ op: 'explore', answer: 'A-0001', note: '足すことは無い' }]);
     expect(progress(s)).toEqual({ phase: 'ready', turn: 'ai', next: '結論の案を出す' });
 
-    s = ai(s, [{ op: 'propose_conclusion', issue: 'I-001', text: '月末締め', why: '回答のとおり', evidence }]);
+    s = ai(s, [
+      {
+        op: 'propose_conclusion',
+        issue: 'I-001',
+        text: '月末締め',
+        why: '回答のとおり',
+        evidence,
+        facts: [{ text: '請求は月末締めとする', evidence }],
+      },
+    ]);
     expect(progress(s)).toEqual({ phase: 'proposed', turn: 'you', next: '結論の案を確かめる' });
 
+    // 確定 1 回で、結論の行も決まったこと（決まりの候補を確かめる・結論を決まりに分ける、は無い）
     s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
-    expect(progress(s)).toEqual({ phase: 'settled', turn: 'ai', next: '結論を決まりに分ける' });
-
-    s = ai(s, [{ op: 'propose_fact', issue: 'I-001', text: '請求は月末締めとする', evidence }]);
-    expect(progress(s)).toEqual({ phase: 'settled', turn: 'you', next: '決まりの候補を確かめる（1 件）' });
-
-    s = person(s, { op: 'approve_facts', facts: ['D-0001'] });
     expect(progress(s)).toEqual({ phase: 'settled', turn: 'none', next: '確定' });
+    expect(s.facts['D-0001']).toMatchObject({ status: 'active', decidedAt: s.issues['I-001']?.conclusion?.decidedAt });
 
     s = person(s, { op: 'park', issue: 'I-001', parked: true });
     expect(progress(s)).toMatchObject({ turn: 'none', next: '保留中' });

@@ -65,7 +65,7 @@ test.afterEach(() => {
 
 const REPLY = '代理で承認するのは課長代理です。\n課長代理も不在なら、部長が承認します。';
 
-test('ルームで質問を OK して送り、返事を書き、追加で聞き、結論を頼んで確定し、決まりにすると決まったことに出る', async ({
+test('ルームで質問を OK して送り、返事を書き、追加で聞き、結論を頼んで確定 1 回で決まりも決まったことに出る', async ({
   page,
 }) => {
   // AI：資料を読み、論点・質問・質問の案・あらすじを書く
@@ -163,7 +163,7 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
   await ai.getByRole('button', { name: '結論の案を頼む' }).click();
   await expect(ai).toContainText('結論の案を頼みました');
 
-  // AI：受け取り、画面で書いた返事を根拠に結論の案を出す
+  // AI：受け取り、画面で書いた返事を根拠に結論の案を出す（決まったことの行つき）
   const pulled = ronten<{ status: string; digest: string }>(root, ['pull']);
   expect(pulled.status).toBe('new');
   expect(pulled.digest).toContain('代理で承認するのは課長代理です');
@@ -175,45 +175,32 @@ test('ルームで質問を OK して送り、返事を書き、追加で聞き�
         {
           op: 'propose_conclusion',
           issue: 'I-001',
-          text: '課長が不在のときは課長代理が承認し、課長代理も不在なら部長が承認する。',
+          text: '**課長が不在のときは課長代理が承認し、課長代理も不在なら部長が承認する。**',
           why: '発注元の返事による。',
           evidence: [{ path: 'answer:A-0001', quote: '代理で承認するのは課長代理です' }],
           risks: ['部長の承認の条件は確認中'],
+          facts: [
+            {
+              text: '課長が不在のときは、課長代理が経費を承認する。',
+              evidence: [{ path: 'answer:A-0001', quote: '代理で承認するのは課長代理です' }],
+            },
+          ],
         },
       ],
       message: '結論の案を出しました',
     }),
   );
 
-  // 人：画面が読み直すと、結論のカードに案が出る。その場で確定する
+  // 人：画面が読み直すと、結論のカードに案と決まったことの行が出る。その場で確定する（1 回で行も決まったことに）
   const conclusion = room.getByRole('region', { name: '結論' });
   await expect(conclusion).toContainText('課長代理も不在なら部長が承認する', { timeout: 10_000 });
+  await expect(conclusion).toContainText('課長が不在のときは、課長代理が経費を承認する。');
+  await expect(conclusion).toContainText('発注元と合意');
   await conclusion.getByRole('button', { name: '確定する' }).click();
   await expect(conclusion).toContainText('結論（確定）');
+  await expect(conclusion).toContainText('決まったこと（1）');
+  await expect(room.getByRole('region', { name: '決まりの候補' })).toHaveCount(0);
   await pageDoesNotScroll(page);
-
-  // AI：確定した結論を決まりに分ける（候補）。人：結論のカードの下の候補で、決まりにする
-  ronten(
-    root,
-    ['apply'],
-    JSON.stringify({
-      ops: [
-        {
-          op: 'propose_fact',
-          issue: 'I-001',
-          text: '課長が不在のときは、課長代理が経費を承認する。',
-          evidence: [{ path: 'answer:A-0001', quote: '代理で承認するのは課長代理です' }],
-        },
-      ],
-      message: '結論を決まりに分けました',
-    }),
-  );
-  const candidates = room.getByRole('region', { name: '決まりの候補' });
-  await expect(candidates).toContainText('課長が不在のときは、課長代理が経費を承認する。', { timeout: 10_000 });
-  await expect(candidates).toContainText('発注元と合意');
-  await candidates.getByRole('button', { name: '選んだ 1 件を決まりにする' }).click();
-  await expect(conclusion).toContainText('決まり（1）');
-  await expect(candidates).toHaveCount(0);
 
   // 使い方は右から出るシート（ベル・詳しくと同じ。右の端に付き、左上に貼りつかない）
   await page.getByRole('button', { name: '使い方' }).click();

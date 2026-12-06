@@ -46,6 +46,7 @@ export const FACT_STATE_LABELS: Readonly<Record<FactState, string>> = {
   rejected: '却下',
   retired: '無効',
   withdrawn: '取り下げ',
+  draft: '結論の案の行',
 };
 
 /** 文に引くときの短い引用 */

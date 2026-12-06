@@ -1306,7 +1306,7 @@ describe('論点のルーム', () => {
     await openRoom(user, /申請の承認経路/);
     await user.click(within(room()).getByText(/^やり取りの履歴/));
     expect(bubbles().map((b) => [b.getAttribute('aria-label'), b.dataset.side])).toEqual([
-      ['わかっていること', 'ai'],
+      ['わかってきたこと', 'ai'],
       ['こちらの質問 K-0001', 'us'],
       ['返事 A-0001', 'them'],
       ['こちらの質問 K-0002', 'us'],
@@ -1444,7 +1444,10 @@ describe('論点のルーム', () => {
     expect(flags.compareDocumentPosition(threads()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // だれ待ち不明は質問のカードが出す（ここでは 2 回出さない）
     const row = within(flags).getByRole('listitem', { name: '札 食い違い' });
-    expect(row).toHaveTextContent('どちらを採るか決める');
+    // 見本は新しい方を採ったあと（置き換える結論を待つ）：どちらを採るかのボタンは無い
+    expect(row).toHaveTextContent('新しい方を採った（置き換える結論を待つ）');
+    expect(row).toHaveTextContent('新しい方を採りました。D-0002 を置き換える結論の案を確定すると、決着します。');
+    expect(within(row).queryByRole('button', { name: '新しい方を採る' })).toBeNull();
     expect(row).toHaveTextContent('打合せのメモと要件定義書で、算出の方法が食い違う');
     await user.click(within(row).getByRole('button', { name: /交通費の金額/ }));
     expect(within(tcard('K-0004')).getByRole('button', { expanded: true })).toBeInTheDocument();
@@ -1470,6 +1473,53 @@ describe('論点のルーム', () => {
     expect(answer).toHaveTextContent('交通費は経路検索の結果を使いたい');
     expect(answer).toHaveTextContent('取り消した返事');
     expect(within(row).getAllByRole('button', { name: /交通費の金額/ })).toHaveLength(1);
+  });
+
+  /** 見本の食い違い（I-002）を、人がどちらを採るか決める前（pending）にする */
+  function pendingConflict(): View {
+    const view = sampleView('live');
+    return {
+      ...view,
+      issues: view.issues.map((i) =>
+        i.conflict ? { ...i, conflict: { ...i.conflict, stage: 'pending' as const } } : i,
+      ),
+    };
+  }
+
+  it('食い違い（決める前）：頭に今の決まり ↔ 新しい方（根拠つき）と、同じ重さの 2 つのボタン（どちらも塗らず、ルームのほかも塗らない）', async () => {
+    const user = userEvent.setup();
+    live(pendingConflict());
+    await openRoom(user, /交通費の自動計算/);
+    const row = within(room()).getByRole('listitem', { name: '札 食い違い' });
+    expect(row).toHaveTextContent('どちらを採るか決める');
+    const [old, fresh] = within(within(row).getByRole('list', { name: '食い違っているもの' })).getAllByRole('listitem');
+    expect(old).toHaveTextContent('今の決まり');
+    expect(fresh).toHaveTextContent('新しい方：相手の回答');
+    expect(within(row).getByText(/根拠（1）/)).toBeInTheDocument();
+    const take = within(row).getByRole('button', { name: '新しい方を採る' });
+    const keep = within(row).getByRole('button', { name: '今の決まりのままにする' });
+    expect(take.className).toBe(keep.className);
+    expect(primaries(room())).toHaveLength(0);
+  });
+
+  it('食い違い：「新しい方を採る」「今の決まりのままにする」は resolve_conflict。5 秒の「元に戻す」で undo_conflict', async () => {
+    const user = userEvent.setup();
+    for (const [name, take, said] of [
+      ['新しい方を採る', 'new', '新しい方を採りました'],
+      ['今の決まりのままにする', 'keep', '今の決まりのままにしました'],
+    ] as const) {
+      const { server, unmount } = live(pendingConflict());
+      await openRoom(user, /交通費の自動計算/);
+      await user.click(within(room()).getByRole('button', { name }));
+      const undo = screen.getByRole('status');
+      expect(undo).toHaveTextContent(said);
+      await user.click(within(undo).getByRole('button', { name: '元に戻す' }));
+      expect(server.ops).toEqual([
+        { op: 'resolve_conflict', issue: 'I-002', take },
+        { op: 'undo_conflict', issue: 'I-002' },
+      ]);
+      unmount();
+    }
   });
 
   it('質問のカードの札（題の下）：聞く相手を選ぶ欄が無いときだけ「だれ待ち不明」、前提が古いはいつでも。どれもルームで 1 回だけ', async () => {
@@ -2147,7 +2197,7 @@ describe('決まったこと', () => {
       },
     ]);
     expect(screen.queryByRole('dialog', { name: '決まりを書く' })).toBeNull();
-    const row = factRow('D-0007');
+    const row = factRow('D-0011');
     expect(row).toHaveAttribute('data-lit');
     expect(row.scrollIntoView).toHaveBeenCalled();
   });
@@ -2525,13 +2575,15 @@ describe('決まりの候補・関係する決まり（ルーム・いま・質�
   }
   const candidates = () => within(room()).getByRole('region', { name: '決まりの候補' });
 
-  it('ルーム：結論のカードに有効な決まり（n）。その下に候補のまとまり（既定は全部選ぶ）。選んだものだけ approve_facts、5 秒「元に戻す」で undo_facts', async () => {
+  it('ルーム：結論のカードに決まったこと（n）。その下に候補のまとまり（既定は全部選ぶ）。選んだものだけ approve_facts、5 秒「元に戻す」で undo_facts', async () => {
     const user = userEvent.setup();
     const { server } = live(withCandidates());
     await openRoom(user, /領収書の電子保存/);
-    const decided = within(within(room()).getByRole('region', { name: '結論' })).getByRole('list', { name: '決まり' });
+    const decided = within(within(room()).getByRole('region', { name: '結論' })).getByRole('list', {
+      name: '決まったこと',
+    });
     expect(decided).toHaveTextContent('D-0001');
-    expect(within(room()).getByRole('region', { name: '結論' })).toHaveTextContent('決まり（1）');
+    expect(within(room()).getByRole('region', { name: '結論' })).toHaveTextContent('決まったこと（1）');
     expect(candidates()).toHaveTextContent('決まりの候補（2）');
     const replacing = within(candidates()).getByRole('listitem', { name: '候補 D-0007' });
     expect(replacing).toHaveTextContent('D-0001「領収書は電子で保存し、紙の原本は 1 か月で破棄する。」を置き換える');
@@ -2828,6 +2880,70 @@ describe('決める操作を戻せる', () => {
     await user.keyboard('（紙は除く）');
     await user.keyboard('{Meta>}{Enter}{/Meta}');
     expect(server.ops).toEqual([expect.objectContaining({ op: 'edit_conclusion', text: `${before}（紙は除く）` })]);
+  });
+
+  it('結論の案のカード：要点 → 決まったこと（行）→ 理由 → まだ確かでないこと。「確定する」1 回で行も決まったこと（決まりの候補を確かめる、は出ない）', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openRoom(user, /申請の承認経路/);
+    const card = conclusion();
+    const rows = within(card).getByRole('list', { name: '決まったこと' });
+    expect(
+      within(rows)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      expect.stringContaining('10 万円以上の経費は、課長と部長の 2 段で承認する。'),
+      expect.stringContaining('課長が不在のときは、課長代理が承認する。'),
+    ]);
+    expect(card).toHaveTextContent('確定すると、この行が決まったことになります');
+    const text = card.textContent ?? '';
+    expect(text.indexOf('決まったこと（2）')).toBeLessThan(text.indexOf('理由'));
+    expect(text.indexOf('理由')).toBeLessThan(text.indexOf('まだ確かでないこと'));
+    expect(within(room()).queryByRole('region', { name: '決まりの候補' })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: '確定する' }));
+    expect(server.ops).toEqual([{ op: 'approve_conclusion', issue: 'I-001' }]);
+  });
+
+  it('「直して確定」の欄で、行の文を直す・「入れる」を外す（外した行は送らない）', async () => {
+    const user = userEvent.setup();
+    const { server } = live();
+    await openRoom(user, /申請の承認経路/);
+    await user.click(within(conclusion()).getByRole('button', { name: '直して確定' }));
+    const form = within(conclusion()).getByRole('form', { name: '結論を直す' });
+    const first = within(form).getByRole('textbox', { name: '行 1（D-0009）' });
+    await user.clear(first);
+    await user.type(first, '10 万円以上は部長も承認する。');
+    await user.click(within(form).getAllByRole('checkbox', { name: '入れる' })[1] as HTMLElement);
+    await user.click(within(form).getByRole('button', { name: '直して確定' }));
+    expect(server.ops).toEqual([
+      expect.objectContaining({
+        op: 'edit_conclusion',
+        issue: 'I-001',
+        facts: [{ id: 'D-0009', text: '10 万円以上は部長も承認する。' }],
+      }),
+    ]);
+  });
+
+  it('確定した論点のルームには、わかってきたことを出さない（詳しくで読める）。確定までは「わかってきたこと」', async () => {
+    const user = userEvent.setup();
+    const view = sampleView('live');
+    const known = { text: '電子保存は 2026 年 4 月から', evidence: [], at: '2026-11-10T00:00:00.000Z' };
+    live({
+      ...view,
+      issues: view.issues.map((i) => (i.id === 'I-004' || i.id === 'I-001' ? { ...i, decided: [known] } : i)),
+    });
+    await openRoom(user, /領収書の電子保存/);
+    expect(within(room()).queryByText('わかってきたこと')).toBeNull();
+    expect(within(room()).queryByText('電子保存は 2026 年 4 月から')).toBeNull();
+    await user.click(within(room()).getByRole('button', { name: '詳しく' }));
+    const about = within(screen.getByRole('dialog', { name: '領収書の電子保存' })).getByRole('region', {
+      name: 'わかってきたこと',
+    });
+    expect(about).toHaveTextContent('電子保存は 2026 年 4 月から');
+    await user.keyboard('{Escape}');
+    await openRoom(user, /申請の承認経路/);
+    expect(within(room()).getByRole('heading', { name: 'わかってきたこと' })).toBeInTheDocument();
   });
 
   it('確定した結論には、いつでも控えめな「確定を取り消す」（理由は任意）', async () => {

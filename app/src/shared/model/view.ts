@@ -1,7 +1,19 @@
 // 画面へ渡す形（view）。保存しない（状態から毎回作る）。
 import type { AnswerId, FactId, IntakeId, IssueId, ItemId, LetterId, MemoId } from '../ids';
 
-import type { AiRequest, Answer, Fact, Intake, Issue, Item, LetterState, Message, Rule, Story } from './state';
+import type {
+  AiRequest,
+  Answer,
+  Evidence,
+  Fact,
+  Intake,
+  Issue,
+  Item,
+  LetterState,
+  Message,
+  Rule,
+  Story,
+} from './state';
 import type {
   Actor,
   AnswerVia,
@@ -44,10 +56,15 @@ export interface ViewFact extends Fact {
 }
 
 /**
- * 食い違いの論点の、ぶつかっているもの（画面が並べて出す）：有効な決まり（facts。View.facts で引く）と、
- * ぶつけた新しい回答（原文と、どの質問への回答か）か、決まりの候補（fact。View.facts で引く）。どちらも null は資料とぶつかった
+ * 論点に付いた、決着していない食い違い（画面が並べて出す。いちばん古いもの）：stage は pending（人がどちらを採るか決める）か
+ * taking（新しい方を採り、AI の結論の案・人の確定を待つ）。facts は古い方（新しい方を採ると置き換えられる有効な決まり。View.facts で引く）、
+ * 新しい方は回答（原文と、どの質問への回答か）か決まり（fact：候補か、有効な決まりどうしの新しい方。View.facts で引く）。
+ * 回答も決まりも null は資料とぶつかった。note は何と何がぶつかっているか、evidence は両方の根拠
  */
 export interface ViewConflict {
+  readonly stage: 'pending' | 'taking';
+  readonly note: string;
+  readonly evidence: readonly Evidence[];
   readonly facts: readonly FactId[];
   readonly answer: {
     readonly id: AnswerId;
@@ -74,7 +91,7 @@ export interface ViewLink {
   readonly note: string;
 }
 
-export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflict' | 'withdrawn'> {
+export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflicts' | 'withdrawn'> {
   readonly flags: readonly ViewFlag[];
   readonly autoFlags: readonly ViewFlag[];
   readonly items: readonly ViewItem[];
@@ -83,7 +100,7 @@ export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | '
   /** 次の一手（だれが何をするか。短い文） */
   readonly next: string;
   readonly links: readonly ViewLink[];
-  /** 食い違いの論点なら、ぶつかっているもの（ほかは null） */
+  /** 決着していない食い違い（いちばん古いもの。無ければ null） */
   readonly conflict: ViewConflict | null;
   readonly counts: {
     /** 深掘りしていない回答 */
@@ -213,12 +230,11 @@ export type ViewMessage =
 /** 人がやること（ホームの「やること」）。押せば済むものだけ（振り分け・見直しは AI の仕事なので入れない） */
 export interface ViewTodo {
   /**
-   * conclusion：結論の案を確かめる。draft：質問の案を確かめる。send：承認済みの質問を相手に送る。
-   * nudge：送ってから replyDays を過ぎても返事が無い。internal：社内で決める（答えはエージェントに伝える）。
-   * assign：だれに聞くか（確認先）を決める。rule：提案中のルールを確かめる。
-   * facts：論点（null は論点なし）の決まりの候補を確かめる
+   * conflict：論点の食い違いで、どちらを採るか決める。conclusion：結論の案を確かめる。draft：質問の案を確かめる。
+   * send：承認済みの質問を相手に送る。nudge：送ってから replyDays を過ぎても返事が無い。internal：社内で決める（答えはエージェントに伝える）。
+   * assign：だれに聞くか（確認先）を決める。rule：提案中のルールを確かめる。facts：論点（null は論点なし）の決まりの候補を確かめる
    */
-  readonly kind: 'conclusion' | 'facts' | 'draft' | 'send' | 'nudge' | 'internal' | 'assign' | 'rule';
+  readonly kind: 'conflict' | 'conclusion' | 'facts' | 'draft' | 'send' | 'nudge' | 'internal' | 'assign' | 'rule';
   readonly issue: IssueId | null;
   readonly item: ItemId | null;
   /** send・nudge の確認先 */

@@ -40,7 +40,10 @@ const fact = (text: string, quote: string, extra: Record<string, unknown> = {}) 
   ...extra,
 });
 
-/** I-001 請求の締め日：発注元に聞いて答えが来て、結論を確定した。I-002 解約：未着手 */
+/**
+ * I-001 請求の締め日：発注元に聞いて答えが来て、結論を確定した。前の版（版 8 まで）の結論なので行を持たない（移行で facts: null）＝
+ * 確定のあと AI が「結論を決まりに分ける」で候補を出す。I-002 解約：未着手
+ */
 function settled(): State {
   let s = ai(stateWithSources(['spec.md']), [
     { op: 'add_issue', title: '請求の締め日', tags: ['請求'] },
@@ -62,9 +65,13 @@ function settled(): State {
       text: '請求は**月末締め**・翌月払いとする。',
       why: '発注元の回答',
       evidence: [{ path: 'answer:A-0001', quote: '月末締めで確定です。' }],
+      facts: [],
     },
   ]);
-  return person(s, { op: 'approve_conclusion', issue: 'I-001' });
+  s = person(s, { op: 'approve_conclusion', issue: 'I-001' });
+  const c = s.issues['I-001']?.conclusion;
+  if (c) c.facts = null;
+  return s;
 }
 
 describe('propose_fact（AI は候補を出すだけ）', () => {
@@ -278,7 +285,7 @@ describe('人の op（承認・元に戻す・直す・却下・取り消し）'
 });
 
 describe('段階・論点の統合', () => {
-  test('確定し直すと、また分ける（AI の番）。候補を全部却下したら、もう分けない（AI の番に戻さない）', () => {
+  test('前の版の結論：確定し直すと、また分ける（AI の番）。候補を全部却下したら、もう分けない（AI の番に戻さない）', () => {
     let s = ai(settled(), [fact('請求は月末締めとする', '月末締め')]);
     s = person(s, { op: 'reject_fact', fact: 'D-0001', reason: '決まりにするほどでない' });
     const issue = () => {
@@ -354,12 +361,12 @@ describe('view・digest', () => {
     expect(view.issues.find((i) => i.id === 'I-001')?.items[0]?.relatedFacts).toEqual([]);
   });
 
-  test('digest：結論を決まりに分ける論点（結論の文）・承認待ちの数・却下された候補（理由）', () => {
+  test('digest：前の版の結論を決まりに分ける論点（結論の文）・承認待ちの数・却下された候補（理由）', () => {
     let s = settled();
     let digest = buildDigest(s, config, { now: NOW });
     expect(digest).toContain('### 決まり');
     expect(digest).toContain(
-      'I-001「請求の締め日」：結論を決まりに分ける。結論「請求は**月末締め**・翌月払いとする。」',
+      'I-001「請求の締め日」：結論を決まりに分ける（前の版の結論）。結論「請求は**月末締め**・翌月払いとする。」',
     );
     expect(digest).toContain('- I-001「請求の締め日」：結論を決まりに分ける\n');
     s = ai(s, [fact('請求は月末締めとする', '月末締め'), fact('翌月払いとする', '翌月払い')]);

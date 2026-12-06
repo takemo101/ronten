@@ -327,7 +327,7 @@ describe('状態の版とナレッジの書き出し', () => {
     });
   });
 
-  test('版 6 の state.json は今の版に上げる：論点は食い違いでない。apply の返り値に近い決まり、食い違いを立てると見直し中', async () => {
+  test('版 6 の state.json は今の版に上げる：論点に食い違いは無い。apply の返り値に近い決まり、食い違いを付けると見直し中', async () => {
     const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
     writeFile(
       root,
@@ -336,7 +336,7 @@ describe('状態の版とナレッジの書き出し', () => {
     );
     const s = stateOf(root);
     expect(s.version).toBe(STATE_VERSION);
-    expect(Object.values(s.issues).map((i) => i.conflict)).toEqual([null, null]);
+    expect(Object.values(s.issues).map((i) => i.conflicts)).toEqual([[], []]);
     expect(checkProject(root).ok).toBe(true);
     const clock = fixedClock('2026-03-06T09:00:00.000Z');
     const recorded = await ok(
@@ -367,8 +367,12 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(fs.existsSync(path.join(root, '.ronten/rounds/000005.json'))).toBe(false);
     const raised = await ok(applyAi(root, input([conflict]), clock));
     expect(raised.near).toBeUndefined();
-    expect(stateOf(root).issues['I-003']?.conflict).toEqual({ facts: ['D-0001'], answer: 'A-0003', fact: null });
-    expect(viewFacts(stateOf(root)).find((f) => f.id === 'D-0001')?.reviewIn).toBe('I-003');
+    // 回答の質問の論点（I-001）に付く。新しい論点は立てない
+    expect(stateOf(root).issues['I-001']?.conflicts).toMatchObject([
+      { facts: ['D-0001'], answer: 'A-0003', fact: null, resolved: null },
+    ]);
+    expect(stateOf(root).issues['I-003']).toBeUndefined();
+    expect(viewFacts(stateOf(root)).find((f) => f.id === 'D-0001')?.reviewIn).toBe('I-001');
     expect(checkProject(root).ok).toBe(true);
   });
 
@@ -407,7 +411,50 @@ describe('状態の版とナレッジの書き出し', () => {
     expect(checkProject(root).ok).toBe(true);
   });
 
-  test('前の版の往復の記録にある、もう使わない op（reply_memo・ask_redraft・redraft_letter）も読める', () => {
+  test('版 8 の state.json は今の版に上げる：結論は行を持たない（前の版の規則のまま）。食い違いの論点は、その論点に付いた未決の食い違いになり、2 つの道で決められる', async () => {
+    const root = makeProject({ 'docs/spec.md': SPEC }, { parties: ['発注元'] });
+    writeFile(
+      root,
+      '.ronten/state.json',
+      fs.readFileSync(new URL('../fixtures/state-v8.json', import.meta.url), 'utf8'),
+    );
+    const s = stateOf(root);
+    expect(s.version).toBe(STATE_VERSION);
+    expect(Object.values(s.issues).map((i) => [i.id, i.conclusion?.state ?? null, i.conclusion?.facts])).toEqual([
+      ['I-001', 'approved', null],
+      ['I-002', 'proposed', null],
+      ['I-003', null, undefined],
+    ]);
+    const conflictIssue = s.issues['I-003'];
+    expect(conflictIssue?.conflicts).toEqual([
+      {
+        facts: ['D-0001'],
+        answer: 'A-0002',
+        fact: null,
+        note: 'D-0001 は月末締め、A-0002 は 20 日締め',
+        evidence: [],
+        at: conflictIssue?.created,
+        resolved: null,
+      },
+    ]);
+    expect(viewFacts(s).find((f) => f.id === 'D-0001')?.reviewIn).toBe('I-003');
+    if (!conflictIssue) throw new Error('I-003 がありません');
+    expect(progressOf(s, conflictIssue, '社内')).toMatchObject({ turn: 'you', next: '食い違い：どちらを採るか決める' });
+    expect(checkProject(root).ok).toBe(true);
+    // 前の版の結論の案（行なし）を確定すると、前の版の規則のまま「結論を決まりに分ける」
+    const clock = fixedClock('2026-12-07T09:00:00.000Z');
+    await ok(applyHuman(root, hop({ op: 'approve_conclusion', issue: 'I-002' }), clock));
+    const approved = stateOf(root).issues['I-002'];
+    if (!approved) throw new Error('I-002 がありません');
+    expect(progressOf(stateOf(root), approved, '社内').next).toBe('結論を決まりに分ける');
+    // 前の版の食い違いも、今の決まりのままにできる（見直し中が外れる）。書くときは今の版
+    await ok(applyHuman(root, hop({ op: 'resolve_conflict', issue: 'I-003', take: 'keep' }), clock));
+    expect(viewFacts(stateOf(root)).find((f) => f.id === 'D-0001')?.reviewIn).toBeNull();
+    expect(readJson(root, '.ronten/state.json')).toMatchObject({ version: STATE_VERSION });
+    expect(checkProject(root).ok).toBe(true);
+  });
+
+  test('前の版の往復の記録にある、もう使わない op（reply_memo・ask_redraft・redraft_letter）と、行の無い結論の案も読める', () => {
     const root = makeProject({ 'a.md': 'A' });
     const at = '2026-03-01T09:00:00.000Z';
     const round = (n: number, ops: unknown[]) =>
@@ -421,10 +468,20 @@ describe('状態の版とナレッジの書き出し', () => {
       { op: 'ask_redraft', issue: 'I-001', items: ['K-0001'], note: '短く' },
       { op: 'redraft_letter', letter: 'L-0001', note: '短く' },
     ]);
+    round(3, [
+      {
+        op: 'propose_conclusion',
+        issue: 'I-001',
+        text: '月末締め',
+        why: '回答のとおり',
+        evidence: [{ path: 'answer:A-0001', quote: '月末締めで確定です。' }],
+      },
+    ]);
     const r = readRounds(root, 0);
     expect(r.ok && r.value.map((x) => x.ops.map((o) => o.op))).toEqual([
       ['reply_memo'],
       ['ask_redraft', 'redraft_letter'],
+      ['propose_conclusion'],
     ]);
   });
 
@@ -475,6 +532,7 @@ describe('状態の版とナレッジの書き出し', () => {
             text: '請求は月末締めとする',
             why: '仕様に書かれている',
             evidence: [{ path: 'docs/spec.md', quote: '請求は月末締め' }],
+            facts: [],
           },
         ]),
         clock,
