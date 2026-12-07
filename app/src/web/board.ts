@@ -1,6 +1,7 @@
 // 論点のボード：論点を列に並べる。列は状態（だれの番・段階・保留）から導き、保存しない。カードを動かして列を変えることはしない
 // （確定の列へ動かすのは、結論の確定という人の操作と同じ意味になるため。決める操作はルームのカードで）。
-// 列：あなたの番 → AI の番 → 返事待ち → 結論の案 → 確定（→ 保留）。あなたが動くものは段階によらず左端に集め、ほかは流れの順に。
+// 列：あなたの番 → AI の番 → 返事待ち → 結論の案 → 確定（→ 保留）。結論の案がある論点は、だれの番によらず「結論の案」の列
+// （カードにだれの番の印）。ほかのあなたが動くもの（質問の案・送る・食い違いなど）は段階によらず左端に集め、ほかは流れの順に。
 // 見直しは確定の列（AI の番でも。カードに見直しの印）。保留は、案・確定の論点はその列、結論がまだの論点は「保留」の列（あるときだけ）。
 import type { View, ViewIssue } from '../shared/model';
 import { type RoomFilter, roomOrder } from './rooms';
@@ -19,9 +20,9 @@ export const BOARD_LABELS: Readonly<Record<BoardColumn, string>> = {
 
 /** 論点の列（だれの番が「やることなし」になるのは、保留か確定だけ） */
 export function columnOf(issue: ViewIssue): BoardColumn {
+  if (issue.phase === 'proposed') return 'proposed';
   if (issue.turn === 'you') return 'you';
   if (issue.phase === 'settled' || issue.phase === 'review') return 'settled';
-  if (issue.phase === 'proposed') return 'proposed';
   if (issue.status === 'parked') return 'parked';
   return issue.turn === 'them' ? 'them' : 'ai';
 }
