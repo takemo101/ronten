@@ -7,7 +7,12 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { View, ViewFact, ViewFlag, ViewMessage } from '../../src/shared/model';
-import { browserKnowledgeViewMemory, browserLayoutMemory, sideDefault } from '../../src/web/layout';
+import {
+  browserIssuesViewMemory,
+  browserKnowledgeViewMemory,
+  browserLayoutMemory,
+  sideDefault,
+} from '../../src/web/layout';
 import { createNotifier, LOST_BODY, LOST_MS, NOTIFY_OFF, type Notifier } from '../../src/web/notify';
 import { lastLine } from '../../src/web/rooms';
 import type { RontenStore } from '../../src/web/store';
@@ -549,6 +554,47 @@ describe('論点の一覧', () => {
     expect(flagNames(row(/立替金の振込日/))).toEqual(['食い違い', '重複']);
     expect(within(row(/立替金の振込日/)).getByText('ほか 1')).toHaveAttribute('title', '放置');
     expect(flagNames(row(/申請の承認経路/))).toEqual([]);
+  });
+
+  it('「一覧｜ボード」：ボードは列に並べ、カードでルームを開き、← でボードへ戻る。ボードの上の AI に頼むは全体。選んだ方を覚える', async () => {
+    const user = userEvent.setup();
+    const { store } = renderApp({ view: sampleView() });
+    await user.click(within(nav()).getByRole('button', { name: '論点' }));
+    await user.click(
+      within(screen.getByRole('group', { name: '論点の見せ方' })).getByRole('button', { name: 'ボード' }),
+    );
+    expect(screen.queryByRole('complementary', { name: '論点の一覧' })).toBeNull();
+    const board = () => screen.getByRole('region', { name: '論点のボード' });
+    const lane = (name: RegExp) => within(board()).getByRole('region', { name });
+    const titles = (name: RegExp) =>
+      within(lane(name))
+        .queryAllByRole('button')
+        .map((b) => b.querySelector('.board-title')?.textContent);
+    expect(titles(/^あなたの番/)).toEqual(['申請の承認経路', '交通費の自動計算']);
+    expect(titles(/^確定/)).toEqual(['経費の上限額', '領収書の電子保存']);
+    expect(within(lane(/^確定/)).getByRole('button', { name: /経費の上限額/ })).toHaveTextContent('見直し');
+    expect(within(lane(/^結論の案/)).getByText('なし')).toBeInTheDocument();
+    expect(titles(/^保留/)).toEqual(['紙の領収書の原本保管']);
+
+    await user.click(within(lane(/^あなたの番/)).getByRole('button', { name: /申請の承認経路/ }));
+    expect(within(room()).getByRole('heading', { level: 2, name: '申請の承認経路' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '論点のボード' })).toBeNull();
+    await user.click(within(room()).getByRole('button', { name: 'ボードへ' }));
+    expect(board()).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'AI に頼む（全体）' }));
+    expect(screen.getByRole('complementary', { name: 'AI に頼む' })).toHaveTextContent('全体');
+    expect(board()).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('group', { name: '論点の見せ方' })).getByRole('button', { name: '一覧' }));
+    expect(store.getState().issuesView).toBe('list');
+    expect(rowIds()).toEqual(['I-001', 'I-002', 'I-008', 'I-006', 'I-003', 'I-005', 'I-004', 'I-007']);
+
+    window.localStorage.clear();
+    const memory = browserIssuesViewMemory();
+    memory.remember('board');
+    expect(browserIssuesViewMemory().recall()).toBe('board');
+    window.localStorage.clear();
+    expect(memory.recall()).toBe('list');
   });
 });
 

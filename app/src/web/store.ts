@@ -5,7 +5,14 @@ import { clip } from '../shared/labels';
 import type { HumanOp, View } from '../shared/model';
 import type { Reply, RontenApi } from './api';
 import { type KnowledgeFilter, NO_KNOWLEDGE_FILTER } from './knowledge';
-import type { KnowledgeView, KnowledgeViewMemory, LayoutMemory, SideLayout } from './layout';
+import type {
+  IssuesView,
+  IssuesViewMemory,
+  KnowledgeView,
+  KnowledgeViewMemory,
+  LayoutMemory,
+  SideLayout,
+} from './layout';
 import { NOTIFY_OFF, type NotifyMemory, type NotifySettings, type ViewChange } from './notify';
 import type { ResumeMemory } from './resume';
 import { NO_ROOM_FILTER, type RoomFilter } from './rooms';
@@ -51,6 +58,8 @@ export interface RontenState {
   readonly knowledge: KnowledgeFilter;
   /** 決まったことの見せ方（一覧か図か）。覚える */
   readonly knowledgeView: KnowledgeView;
+  /** 論点の見せ方（一覧とルームか、ボードか）。覚える */
+  readonly issuesView: IssuesView;
   /** 図から論点・タグへ飛んだ（ブラウザの戻るで、図へ戻す） */
   readonly fromMap: boolean;
   /** ルームをほかの画面（いま・決まったこと）から開いたとき、その画面（狭い幅のルームの ← で、そこへ戻す） */
@@ -107,6 +116,8 @@ export interface RontenState {
   /** ブラウザの戻る：図から飛んで来ていたら、図へ戻す */
   backToMap(): void;
   setKnowledgeView(view: KnowledgeView): void;
+  /** 論点の見せ方を変える（覚える）。開いているルームから切り替えたときも、選んだ見せ方（一覧・ボード）を出す */
+  setIssuesView(view: IssuesView): void;
   openUnassigned(): void;
   /** 決まったことの一覧を、札「候補」で開く（いまの「ほかのやること」の論点なしの候補から） */
   openFacts(): void;
@@ -201,6 +212,8 @@ export function createRontenStore(options: {
   readonly layoutMemory?: LayoutMemory;
   /** 決まったことの見せ方を覚える先（省くと覚えない。一覧） */
   readonly knowledgeViewMemory?: KnowledgeViewMemory;
+  /** 論点の見せ方を覚える先（省くと覚えない。一覧） */
+  readonly issuesViewMemory?: IssuesViewMemory;
   /** 最後に開いていた所・ルームの読んでいた位置・書きかけを覚える先（省くと、開き直したら いま から） */
   readonly resume?: ResumeMemory;
   /** 知らせ方を覚える先（省くと覚えない。どちらもオフ・案内も出さない） */
@@ -210,7 +223,17 @@ export function createRontenStore(options: {
   /** 時刻（テストで差し替える） */
   readonly now?: () => number;
 }): RontenStore {
-  const { api, seen, firstVisit, themeMemory, layoutMemory, knowledgeViewMemory, resume, notifyMemory } = options;
+  const {
+    api,
+    seen,
+    firstVisit,
+    themeMemory,
+    layoutMemory,
+    knowledgeViewMemory,
+    issuesViewMemory,
+    resume,
+    notifyMemory,
+  } = options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
   let issued = 0;
@@ -287,6 +310,7 @@ export function createRontenStore(options: {
       filterOpen: false,
       knowledge: NO_KNOWLEDGE_FILTER,
       knowledgeView: knowledgeViewMemory?.recall() ?? 'list',
+      issuesView: issuesViewMemory?.recall() ?? 'list',
       fromMap: false,
       cameFrom: null,
       thread: null,
@@ -308,8 +332,8 @@ export function createRontenStore(options: {
       openAi: ({ all, item = null }) =>
         set((s) => ({
           ai: { open: true, all, item: all ? null : item, focus: s.ai.focus + 1 },
-          // 狭い幅で一覧を見ているときも、欄はルームの中にあるので、ルームを出す
-          pane: s.page === 'issues' && s.opened ? 'detail' : s.pane,
+          // 狭い幅で一覧を見ているときも、欄はルームの中にあるので、ルームを出す（ボードを見ているときは、全体の欄を開く）
+          pane: s.page === 'issues' && s.opened && s.issuesView === 'list' ? 'detail' : s.pane,
         })),
       closeAi: () => set((s) => ({ ai: { ...s.ai, open: false } })),
       draftOf: (issue) => {
@@ -361,6 +385,10 @@ export function createRontenStore(options: {
       setKnowledgeView: (knowledgeView) => {
         knowledgeViewMemory?.remember(knowledgeView);
         set({ knowledgeView });
+      },
+      setIssuesView: (issuesView) => {
+        issuesViewMemory?.remember(issuesView);
+        set({ issuesView, pane: 'list' });
       },
       openIssue: (id, item = null) =>
         set((s) => ({

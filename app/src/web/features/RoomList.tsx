@@ -23,7 +23,7 @@ import {
 import type { RontenStore } from '../store';
 import { sameTag } from '../tags';
 import { formatDay } from '../when';
-import { type Condition, Conditions, CopyButton, Flags, TurnMark } from './parts';
+import { type Condition, Conditions, CopyButton, Flags, IssuesViewSwitch, TurnMark } from './parts';
 import { TagsDialog } from './TagsDialog';
 
 /** だれの番の切り替え：印と同じ語（一覧の欄は狭いので短い形。読み上げは長い形） */
@@ -59,6 +59,7 @@ export function RoomList({ view }: { readonly view: View }) {
     <aside id="room-list" className="side" aria-label="論点の一覧">
       {blank ? null : (
         <search className="filters">
+          <IssuesViewSwitch />
           <div className="filter-top">
             <label className="search">
               <Search className="ic-s" aria-hidden="true" />
@@ -186,8 +187,8 @@ export function RoomList({ view }: { readonly view: View }) {
   );
 }
 
-/** 畳める欄：結論（まだ・案・確定・見直し。複数可）・保留（含める／除く／だけ）・タグ（押して選ぶ。複数はすべて付いているもの）・タグの一覧 */
-function FilterPanel({ view, filter }: { readonly view: View; readonly filter: RoomFilter }) {
+/** 畳める欄：結論（まだ・案・確定・見直し。複数可）・保留（含める／除く／だけ）・タグ（押して選ぶ。複数はすべて付いているもの）・タグの一覧（一覧とボードで同じ） */
+export function FilterPanel({ view, filter }: { readonly view: View; readonly filter: RoomFilter }) {
   const store = useRontenStore();
   const [tags, setTags] = useState(false);
   const { setRoomFilter, toggleRoomTag } = store.getState();
@@ -256,13 +257,13 @@ function FilterPanel({ view, filter }: { readonly view: View; readonly filter: R
 }
 
 /** 文字で探すのと、絞り込みの条件をどちらも外す */
-function clearAll(store: RontenStore): void {
+export function clearAll(store: RontenStore): void {
   store.getState().setQuery('');
   store.getState().clearRoomFilter();
 }
 
-/** 付いている条件：「条件：あなたの番 × 予約 ×」 */
-function roomConditions(filter: RoomFilter, store: RontenStore): Condition[] {
+/** 付いている条件：「条件：あなたの番 × 予約 ×」（一覧とボードで同じ） */
+export function roomConditions(filter: RoomFilter, store: RontenStore): Condition[] {
   const { setRoomFilter, toggleRoomTag } = store.getState();
   return [
     ...(filter.turn === 'all'

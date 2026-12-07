@@ -28,6 +28,7 @@ import {
 import { turnText } from '../aiTurn';
 import { useAiWorking, useLive, useRonten, useRontenStore } from '../context';
 import { idParts, issueOfId, linkable } from '../idText';
+import type { IssuesView } from '../layout';
 import { stageOf, stageText } from '../rooms';
 import { addTags } from '../tags';
 import { byDay, formatAt, formatClock } from '../when';
@@ -58,6 +59,33 @@ export function StageMark({ issue }: { readonly issue: ViewIssue }) {
       />
       {stageText(issue)}
     </span>
+  );
+}
+
+const ISSUES_VIEWS: readonly { readonly value: IssuesView; readonly label: string }[] = [
+  { value: 'list', label: '一覧' },
+  { value: 'board', label: 'ボード' },
+];
+
+/** 論点の見せ方の切り替え「一覧｜ボード」（一覧の頭とボードの頭の左上。同じ場所・同じ大きさ） */
+export function IssuesViewSwitch() {
+  const store = useRontenStore();
+  const current = useRonten((s) => s.issuesView);
+  return (
+    <fieldset className="segments view-switch issues-switch">
+      <legend className="sr-only">論点の見せ方</legend>
+      {ISSUES_VIEWS.map((v) => (
+        <button
+          key={v.value}
+          type="button"
+          className="segment"
+          aria-pressed={current === v.value}
+          onClick={() => store.getState().setIssuesView(v.value)}
+        >
+          {v.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
