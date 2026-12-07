@@ -1,4 +1,4 @@
-// 論点のボードの列（web/board.ts）：列は状態から導く。あなたの番は段階によらず左端、見直しは確定の列、保留は案・確定ならその列。
+// 論点のボードの列（web/board.ts）：列は状態から導く。結論の案はいつも結論の案の列、ほかのあなたの番は段階によらず左端、見直しは確定の列、保留は案・確定ならその列。
 import { describe, expect, it } from 'vitest';
 import type { View, ViewIssue } from '../../src/shared/model';
 import { boardLanes, columnOf, isLate } from '../../src/web/board';
@@ -15,12 +15,12 @@ const lanes = (v: View, query = '') =>
   boardLanes(v, query, NO_ROOM_FILTER).map((l) => [l.column, l.issues.map((i) => i.id)]);
 
 describe('boardLanes', () => {
-  it('あなたの番 → AI の番 → 返事待ち → 結論の案 → 確定 → 保留。見直し（AI の番）は確定の列、まだの保留は保留の列', () => {
+  it('あなたの番 → AI の番 → 返事待ち → 結論の案 → 確定 → 保留。結論の案（あなたの番）は結論の案の列、見直し（AI の番）は確定の列、まだの保留は保留の列', () => {
     expect(lanes(view)).toEqual([
-      ['you', ['I-001', 'I-002']],
+      ['you', ['I-002']],
       ['ai', ['I-008', 'I-003']],
       ['them', ['I-005']],
-      ['proposed', []],
+      ['proposed', ['I-001']],
       ['settled', ['I-006', 'I-004']],
       ['parked', ['I-007']],
     ]);
@@ -44,10 +44,10 @@ describe('boardLanes', () => {
 });
 
 describe('columnOf', () => {
-  it('結論の案でも、AI が依頼に応えている間は「結論の案」の列。保留の案・確定はその列のまま', () => {
-    const proposed = { ...issue('I-001'), turn: 'ai' as const };
-    expect(columnOf(proposed)).toBe('proposed');
-    expect(columnOf({ ...proposed, turn: 'none', status: 'parked' })).toBe('proposed');
+  it('結論の案は、だれの番（あなた・AI・保留）によらず「結論の案」の列。保留の確定は確定の列のまま', () => {
+    expect(columnOf(issue('I-001'))).toBe('proposed');
+    expect(columnOf({ ...issue('I-001'), turn: 'ai' })).toBe('proposed');
+    expect(columnOf({ ...issue('I-001'), turn: 'none', status: 'parked' })).toBe('proposed');
     expect(columnOf({ ...issue('I-004'), status: 'parked' })).toBe('settled');
   });
 

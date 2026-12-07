@@ -1,14 +1,14 @@
 // 論点のボード：論点を列に並べて見る（列は状態から導く。web/board.ts）。カードを押すとそのルームを開く（← でボードへ）。決める操作はルームで。
 // 頭：「一覧｜ボード」・文字で探す・絞り込み（一覧と同じ条件を共有する）・付いている条件・まだ論点に入っていない質問。
 // 列は横に並べ（入りきらなければ横にスクロール）、各列の中だけが縦にスクロールする。空の列は「なし」。
-// カード：題・（見直しと、保留の列でない保留の論点は）結論の進み具合・次の一手・札（2 つまで）・タグ・期限（過ぎていれば注意の色）・最後に動いた日。
+// カード：題・（見直しと、保留の列でない保留の論点は）結論の進み具合・（結論の案の列は）だれの番・次の一手・札（2 つまで）・タグ・期限（過ぎていれば注意の色）・最後に動いた日。
 import { ListFilter, Search } from 'lucide-react';
 import type { View, ViewIssue } from '../../shared/model';
 import { BOARD_LABELS, type BoardColumn, boardLanes, isLate } from '../board';
 import { useRonten, useRontenStore } from '../context';
 import { lastActivity, nextStep, roomFilterCount, rowFlags } from '../rooms';
 import { dateKey, formatDay, formatDue } from '../when';
-import { Conditions, Flags, IssuesViewSwitch, StageMark, TagList } from './parts';
+import { Conditions, Flags, IssuesViewSwitch, StageMark, TagList, TurnMark } from './parts';
 import { clearAll, FilterPanel, roomConditions } from './RoomList';
 
 export function IssueBoard({ view }: { readonly view: View }) {
@@ -113,6 +113,8 @@ function BoardCard({
   const parked = issue.status === 'parked';
   // 結論の進み具合の印は、列の名前で言えないときだけ：見直し（確定の列。札の「見直し」と 2 度言わない）と、保留の列でない保留（「確定・保留」など）
   const stage = issue.phase === 'review' || (parked && column !== 'parked');
+  // 結論の案の列は、だれが動くか（あなた・AI）を列の名前で言えないので、だれの番の印を添える
+  const turn = column === 'proposed' && issue.turn !== 'none';
   const flags = stage ? rowFlags(issue).filter((f) => f !== 'review') : rowFlags(issue);
   const next = nextStep(view, issue);
   return (
@@ -126,6 +128,7 @@ function BoardCard({
     >
       <span className="board-title">{issue.title}</span>
       {stage ? <StageMark issue={issue} /> : null}
+      {turn ? <TurnMark turn={issue.turn} issue={issue.id} /> : null}
       {next ? <span className="board-next">{next}</span> : null}
       <Flags types={flags} max={2} />
       <TagList tags={issue.tags} />

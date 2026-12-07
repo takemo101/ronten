@@ -570,13 +570,14 @@ describe('論点の一覧', () => {
       within(lane(name))
         .queryAllByRole('button')
         .map((b) => b.querySelector('.board-title')?.textContent);
-    expect(titles(/^あなたの番/)).toEqual(['申請の承認経路', '交通費の自動計算']);
+    expect(titles(/^あなたの番/)).toEqual(['交通費の自動計算']);
+    expect(titles(/^結論の案/)).toEqual(['申請の承認経路']);
+    expect(within(lane(/^結論の案/)).getByRole('button', { name: /申請の承認経路/ })).toHaveTextContent('あなたの番');
     expect(titles(/^確定/)).toEqual(['経費の上限額', '領収書の電子保存']);
     expect(within(lane(/^確定/)).getByRole('button', { name: /経費の上限額/ })).toHaveTextContent('見直し');
-    expect(within(lane(/^結論の案/)).getByText('なし')).toBeInTheDocument();
     expect(titles(/^保留/)).toEqual(['紙の領収書の原本保管']);
 
-    await user.click(within(lane(/^あなたの番/)).getByRole('button', { name: /申請の承認経路/ }));
+    await user.click(within(lane(/^結論の案/)).getByRole('button', { name: /申請の承認経路/ }));
     expect(within(room()).getByRole('heading', { level: 2, name: '申請の承認経路' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '論点のボード' })).toBeNull();
     await user.click(within(room()).getByRole('button', { name: 'ボードへ' }));
