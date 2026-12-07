@@ -34,6 +34,7 @@ export function App() {
   const pane = useRonten((s) => s.pane);
   const theme = useRonten((s) => s.theme);
   const opened = useRonten((s) => s.opened);
+  const board = useRonten((s) => s.issuesView === 'board');
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
   // 図から飛んだとき（KnowledgeMap が履歴を 1 つ積む）、ブラウザの戻るで図へ戻す
   useEffect(() => {
@@ -52,7 +53,12 @@ export function App() {
     );
   }
   const Current = PAGES[page];
-  const inRoom = page === 'issues' && opened?.kind === 'issue' && view.issues.some((i) => i.id === opened.id);
+  // ボードでは、カードから開いたルームを出している間だけルームにいる（ボードを見ている間は、全体の AI に頼む欄）
+  const inRoom =
+    page === 'issues' &&
+    opened?.kind === 'issue' &&
+    (!board || pane === 'detail') &&
+    view.issues.some((i) => i.id === opened.id);
   return (
     <div className="shell" data-page={page} data-pane={pane} data-room={inRoom ? '' : undefined}>
       <Header view={view} />

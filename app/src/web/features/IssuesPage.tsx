@@ -2,12 +2,14 @@
 // 広い画面では、一覧の頭に「一覧を畳む」、一覧とルームの境の線に幅のつまみ（ドラッグ・← →・Home/End・ダブルクリックで既定。列は持たない）。幅と畳んだかは覚える。
 // 一覧を畳んでいるときは、ルームの頭の左に「一覧を出す」（絞り込みの条件があれば数の札）。
 // ルームは自分の中で、聞くこと（左）と AI に頼む（右）を別々にスクロールする（上の題は固定）。
+// 見せ方がボードのときは、どの幅でも狭い画面の切り替えと同じ：ボード（pane が list）か、カードから開いたルーム（detail。← でボードへ）。
 import { ArrowLeft, PanelLeftOpen } from 'lucide-react';
 import { type CSSProperties, useRef, useState } from 'react';
 import type { View } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
 import { clampSide, SIDE_MIN, sideDefault, sideMax } from '../layout';
 import { roomFilterCount } from '../rooms';
+import { IssueBoard } from './IssueBoard';
 import { Room } from './Room';
 import { Unassigned } from './RoomEdit';
 import { RoomList } from './RoomList';
@@ -22,6 +24,7 @@ export function IssuesPage({ view }: { readonly view: View }) {
   const side = useRonten((s) => s.side);
   // ドラッグ中の幅（離したときに覚える）
   const [dragging, setDragging] = useState<number | null>(null);
+  const board = useRonten((s) => s.issuesView === 'board') && view.issues.length > 0;
   const issue = opened?.kind === 'issue' ? view.issues.find((i) => i.id === opened.id) : undefined;
   // 覚えた幅が無ければ、CSS の既定（画面の 26%）に任せる
   const set = dragging ?? side.width;
@@ -30,9 +33,34 @@ export function IssuesPage({ view }: { readonly view: View }) {
   const back = (
     <button type="button" className="btn quiet back" onClick={() => store.getState().back()}>
       <ArrowLeft className="ic-s" aria-hidden="true" />
-      一覧へ
+      {board ? 'ボードへ' : '一覧へ'}
     </button>
   );
+  const room = issue ? (
+    <main className="room-pane" aria-label="論点のルーム">
+      <Room key={issue.id} issue={issue} view={view} />
+    </main>
+  ) : (
+    <main className="scroll" aria-label="論点のルーム">
+      {back}
+      {opened === null && (view.issues.length > 0 || view.unassigned.length > 0) ? (
+        <p className="guide">左の一覧から、論点を選んでください。</p>
+      ) : null}
+      {opened?.kind === 'unassigned' ? <Unassigned view={view} /> : null}
+      {opened?.kind === 'issue' ? (
+        <p className="guide">
+          この論点は、ほかの論点にまとめられたか、閉じられました。{board ? 'ボード' : '一覧'}から選び直してください。
+        </p>
+      ) : null}
+    </main>
+  );
+  if (board) {
+    return (
+      <div className="split" data-mode="board" data-pane={pane}>
+        {pane === 'detail' && opened !== null ? room : <IssueBoard view={view} />}
+      </div>
+    );
+  }
   return (
     <div
       className="split"
@@ -42,24 +70,7 @@ export function IssuesPage({ view }: { readonly view: View }) {
     >
       <RoomList view={view} />
       {side.hidden ? <ShowList /> : <SideHandle width={width} onDrag={setDragging} />}
-      {issue ? (
-        <main className="room-pane" aria-label="論点のルーム">
-          <Room key={issue.id} issue={issue} view={view} />
-        </main>
-      ) : (
-        <main className="scroll" aria-label="論点のルーム">
-          {back}
-          {opened === null && (view.issues.length > 0 || view.unassigned.length > 0) ? (
-            <p className="guide">左の一覧から、論点を選んでください。</p>
-          ) : null}
-          {opened?.kind === 'unassigned' ? <Unassigned view={view} /> : null}
-          {opened?.kind === 'issue' ? (
-            <p className="guide">
-              この論点は、ほかの論点にまとめられたか、閉じられました。一覧から選び直してください。
-            </p>
-          ) : null}
-        </main>
-      )}
+      {room}
     </div>
   );
 }

@@ -109,7 +109,9 @@ function RoomHead({
   const store = useRontenStore();
   const live = useLive();
   const cameFrom = useRonten((s) => s.cameFrom);
-  const backTo = cameFrom === 'home' ? 'いまへ' : cameFrom === 'knowledge' ? '決まったことへ' : '一覧へ';
+  const board = useRonten((s) => s.issuesView === 'board');
+  const backTo =
+    cameFrom === 'home' ? 'いまへ' : cameFrom === 'knowledge' ? '決まったことへ' : board ? 'ボードへ' : '一覧へ';
   const next = nextStep(view, issue);
   return (
     <header className="room-head">

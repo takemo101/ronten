@@ -1,4 +1,4 @@
-// 論点の画面の並び（一覧の幅・一覧を畳んだか・AI に頼む欄の幅）と、決まったことの見せ方。ブラウザに覚える（人ごと・端末ごとの値で、状態には書かない）。
+// 論点の画面の並び（一覧の幅・一覧を畳んだか・AI に頼む欄の幅）と、論点・決まったことの見せ方。ブラウザに覚える（人ごと・端末ごとの値で、状態には書かない）。
 import { browserMemory } from './memory';
 
 /** 一覧の幅：既定（画面の 26%。260〜340px。CSS の --side-w と同じ）と最小（最大は画面の幅の半分） */
@@ -59,6 +59,23 @@ export function browserKnowledgeViewMemory(): KnowledgeViewMemory {
   return {
     // 覚えていない・読めないときは一覧から
     recall: () => (memory.read() === 'map' ? 'map' : 'list'),
+    remember: (view) => memory.write(view),
+  };
+}
+
+/** 論点の見せ方：一覧とルームか、列に並べたボードか */
+export type IssuesView = 'list' | 'board';
+
+export interface IssuesViewMemory {
+  recall(): IssuesView;
+  remember(view: IssuesView): void;
+}
+
+export function browserIssuesViewMemory(): IssuesViewMemory {
+  const memory = browserMemory('ronten:issues-view');
+  return {
+    // 覚えていない・読めないときは一覧から
+    recall: () => (memory.read() === 'board' ? 'board' : 'list'),
     remember: (view) => memory.write(view),
   };
 }

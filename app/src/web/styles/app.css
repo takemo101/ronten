@@ -365,6 +365,37 @@
   .row-last { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-3); }
   .empty { padding: var(--s-6) var(--s-3); }
   .back { display: none; margin: 0 0 var(--s-2) calc(-1 * var(--s-2)); }
+  /* 論点の見せ方の切り替え「一覧｜ボード」：一覧の頭とボードの頭の左上に、同じ大きさで */
+  .issues-switch { justify-self: start; }
+
+  /* ---------- 論点のボード ---------- */
+  /* ボードのときは、どの幅でも 1 列（ボードか、カードから開いたルーム）。ルームの ← はいつも出す */
+  .split[data-mode="board"] { grid-template-columns: minmax(0, 1fr); }
+  .split[data-mode="board"] .back, .split[data-mode="board"] .room-back { display: inline-flex; }
+  .board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .board-head { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-3); }
+  .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+  /* 文字で探す欄と絞り込みは 1 つのまとまり（折り返すときも一緒に） */
+  .board-find { flex: 1 1 240px; max-width: 400px; }
+  .board-head > .filter-panel { justify-self: start; max-width: 100%; }
+  /* 列は横に並べ、入りきらなければ横にスクロール。列の高さは中身まで（画面の高さを超えたら列の中だけ縦にスクロール） */
+  .board-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(216px, calc(100vw - 2 * var(--s-3) - var(--s-6))), 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s-3); min-height: 0; overflow-x: auto; padding: 0 var(--s-3) var(--s-4); scroll-snap-type: x proximity; scroll-padding-inline: var(--s-3); }
+  .lane { display: grid; grid-template-rows: auto minmax(0, 1fr); align-self: start; max-height: 100%; min-width: 0; min-height: 0; border-radius: var(--r-l); background: var(--sunken); scroll-snap-align: start; }
+  .lane-head { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; padding: var(--s-3) var(--s-3) var(--s-2); font-size: var(--fs-note); font-weight: 600; }
+  .lane-count { font-size: var(--fs-cap); font-weight: 400; color: var(--ink-3); }
+  .lane-cards { display: grid; align-content: start; gap: var(--s-2); min-height: 0; overflow-y: auto; margin: 0; padding: 0 var(--s-2) var(--s-2); list-style: none; }
+  .lane-empty { margin: 0; padding: 0 var(--s-3) var(--s-3); font-size: var(--fs-note); color: var(--ink-3); }
+  /* カード：題（3 行まで）・結論の進み具合・次の一手（2 行まで）・札・タグ・期限と最後に動いた日。保留は点線 */
+  .board-card { display: grid; justify-items: start; gap: var(--s-1); width: 100%; min-width: 0; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); text-align: left; transition: border-color var(--t) var(--ease); }
+  .board-card:hover { border-color: var(--line-strong); }
+  .board-card[data-parked] { border-style: dashed; }
+  .board-title, .board-next { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .board-title { font-weight: 600; line-height: 1.5; -webkit-line-clamp: 3; }
+  .board-next { font-size: var(--fs-note); line-height: 1.55; color: var(--ink-2); -webkit-line-clamp: 2; }
+  .board-card .flags, .board-card .tag-list { max-width: 100%; flex-wrap: wrap; }
+  .board-foot { display: flex; align-items: baseline; gap: var(--s-2); width: 100%; font-size: var(--fs-cap); color: var(--ink-3); }
+  .board-due[data-late] { color: var(--warn); font-weight: 600; }
+  .board-time { margin-left: auto; }
 
   /* 未分類の質問（読み物） */
   .reading { display: grid; gap: var(--s-6); max-width: var(--measure); margin: 0 auto; }

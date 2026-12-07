@@ -5,7 +5,7 @@ import { App } from './App';
 import { createHttpApi } from './api';
 import { type BootRead, readBoot } from './boot';
 import { StoreProvider } from './context';
-import { browserKnowledgeViewMemory, browserLayoutMemory } from './layout';
+import { browserIssuesViewMemory, browserKnowledgeViewMemory, browserLayoutMemory } from './layout';
 import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
 import { browserFirstVisit, browserSeenRounds } from './seen';
@@ -63,6 +63,7 @@ async function boot(): Promise<void> {
     themeMemory: browserThemeMemory(),
     layoutMemory: browserLayoutMemory(),
     knowledgeViewMemory: browserKnowledgeViewMemory(),
+    issuesViewMemory: browserIssuesViewMemory(),
     resume: browserResumeMemory(),
     ...(mode === 'live' ? { firstVisit: browserFirstVisit() } : {}),
     ...(notifier ? { notifyMemory: browserNotifyMemory(), onView: notifier.heard } : {}),
