@@ -1,14 +1,20 @@
-// まとめ（案件の要件定義書）：「社内向け｜客先に出す版」・コピー（Markdown）・保存（.md）。shared の requirementsDoc で組み、
-// 画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。要件・論点を押すと、その論点・スレッドへ。
-// 見るだけの画面でも同じ（view から組むので、サーバーに聞かない）。
+// まとめ：「一覧｜図」。一覧は案件の要件定義書（「社内向け｜客先に出す版」・コピー（Markdown）・保存（.md））。shared の
+// requirementsDoc で組み、画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。要件・論点を押すと、
+// その論点・スレッドへ。図は論点と章のつながり（IssueMap）。見るだけの画面でも同じ（view から組むので、サーバーに聞かない）。
 import { Download } from 'lucide-react';
 import { renderReport, requirementsDoc } from '../../shared';
 import type { ReportOpen, ReportRequirement, View } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
-import type { Audience } from '../store';
+import type { Audience, ReportView } from '../store';
 import { formatSaid } from '../when';
+import { IssueMap } from './IssueMap';
 import { AiText, CopyButton } from './parts';
+
+const VIEWS: readonly { readonly value: ReportView; readonly label: string }[] = [
+  { value: 'list', label: '一覧' },
+  { value: 'map', label: '図' },
+];
 
 const AUDIENCES: readonly { readonly value: Audience; readonly label: string }[] = [
   { value: 'team', label: '社内向け' },
@@ -34,6 +40,41 @@ function download(name: string, text: string): void {
 
 export function ReportPage({ view }: { readonly view: View }) {
   const store = useRontenStore();
+  const shown = useRonten((s) => s.reportView);
+  return (
+    <div className="page report">
+      <div className="page-head row-head">
+        <h2 className="page-title">案件のまとめ</h2>
+        <fieldset className="seg" aria-label="まとめの見せ方">
+          {VIEWS.map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              aria-pressed={shown === v.value}
+              onClick={() => store.getState().setReportView(v.value)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+      {shown === 'map' ? (
+        <>
+          <p className="small muted">
+            論点と章のつながりです。点の形が結論の進み具合、線は論点どうしの関連と章の所属です。点を押すと中身を、章を押すとその章の論点を見られます。
+          </p>
+          <IssueMap view={view} />
+        </>
+      ) : (
+        <Requirements view={view} />
+      )}
+    </div>
+  );
+}
+
+/** 要件定義書（社内向け｜客先に出す版・コピー・保存） */
+function Requirements({ view }: { readonly view: View }) {
+  const store = useRontenStore();
   const audience = useRonten((s) => s.audience);
   const doc = requirementsDoc(view, audience);
   const markdown = renderReport(doc);
@@ -41,9 +82,8 @@ export function ReportPage({ view }: { readonly view: View }) {
   const now = new Date();
   const requirements = (rows: readonly ReportRequirement[]) => <RequirementTable view={view} rows={rows} />;
   return (
-    <div className="page wide-page report">
-      <div className="page-head row-head">
-        <h2 className="page-title">案件のまとめ</h2>
+    <>
+      <div className="row-head report-tools-row">
         <fieldset className="seg" aria-label="だれに出すか">
           {AUDIENCES.map((a) => (
             <button
@@ -181,7 +221,7 @@ export function ReportPage({ view }: { readonly view: View }) {
           )}
         </section>
       </article>
-    </div>
+    </>
   );
 }
 

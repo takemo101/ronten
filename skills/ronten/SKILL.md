@@ -106,7 +106,7 @@ ronten() { node "<SKILL_DIR>/ronten.js" "$@"; }; ronten --help
 
 `references/decide.md` の手順で、digest の「AI の番」を上から：
 
-1. **論点に振り分ける**：未分類のスレッドを、今の論点に入れる（`update_thread` の `issue`）か、論点を足して入れる（`add_issue` の `@ref`）。
+1. **論点に振り分ける**：未分類のスレッドを、今の論点に入れる（`update_thread` の `issue`）か、論点を足して入れる（`add_issue` の `@ref`）。論点どうしが関わると分かったら `link`（関連・前提・置き換え。誤りは `unlink`）。
 2. **発言者を名簿に**：だれか分からない発言者を、`add_person`（新しい人）か `update_person` の `aliases`（今いる人の別名）で結ぶ。分からなければ利用者に聞く（人が画面の「人に結ぶ」でもできる）。
 3. **決定を読み取る**：AI が読んでいないメッセージのあるスレッドを `show S-…` で読み、決まったことを `propose_decision`（根拠の発言 `message` と、その中の文 `quote`・合意した人 `agreed`・区分 `kind`）。読んだスレッドは `reviewed`。
 4. **結論の案**：有効な決定があって結論の無い論点・見直しの論点に `propose_conclusion`。

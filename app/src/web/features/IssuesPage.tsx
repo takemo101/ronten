@@ -1,34 +1,57 @@
-// 論点：3 列（一覧・論点・スレッド）。広い幅（1100px〜）は 3 列を並べ、中くらい（761〜1099px）は 一覧＋（論点かスレッド）、
-// 狭い幅（〜760px）は 1 列ずつ切り替える（← で戻る。見せる列は store の pane）。一覧と論点の列の幅は、境のつまみで変える（覚える）。
+// 論点の画面：一覧｜論点｜スレッド｜AI に聞く の 4 列（ボードを選んでいて論点を開いていなければ、ボード）。
+// どの幅で何を並べ、何を畳む・引き出し・シートにするかは CSS の 1 か所（app.css の「論点の画面の幅の決まり」）：
+//   広い幅：4 列（一覧と AI の欄は畳める）／中くらい：一覧｜論点｜スレッド（AI は右から出るシート）／
+//   タブレット：論点｜スレッド（一覧は引き出し）／スマホ：1 つずつ（← で戻る。見せる列は store の pane。AI は下から出るシート）。
+// 一覧・論点の列・AI の欄の幅は、境のつまみで変える（覚える）。
 // 主ボタン（塗り）は 1 つ：結論の案があれば「結論にする」、無ければ開いているスレッドの最初の決定の案の「決定にする」。
-import { ArrowLeft, PanelLeftOpen, Pencil } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
-import type { View, ViewIssue, ViewThread } from '../../shared/model';
+import { ArrowLeft, LayoutGrid, MoreHorizontal, PanelLeftOpen, Pencil } from 'lucide-react';
+import { type CSSProperties, useState } from 'react';
+import type { IssueId } from '../../shared/ids';
+import type { LinkType, View, ViewIssue, ViewLink, ViewThread } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import { chapterLabel } from '../issues';
 import { clampMid, clampSide, MID_DEFAULT, sideDefault } from '../layout';
 import { decisionOf, issueOf, threadOf } from '../names';
+import { AiPanel } from './AiPanel';
 import { ConclusionCard } from './Conclusion';
 import { DecisionCard } from './Decision';
+import { Handle } from './Handle';
+import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
-import { AskList, Composer } from './Messages';
+import { Menu } from './parts';
 import { ThreadCard } from './ThreadCard';
 import { ThreadPane } from './ThreadPane';
 
+/** スレッドの選び方の並び：動いた順（新しいものが上） */
+const byActivity = (list: readonly ViewThread[]): ViewThread[] =>
+  [...list].sort((a, b) => b.activity.localeCompare(a.activity));
+
 export function IssuesPage({ view }: { readonly view: View }) {
   const store = useRontenStore();
+  const board = useRonten((s) => s.board);
   const opened = useRonten((s) => s.opened);
   const pane = useRonten((s) => s.pane);
   const selected = useRonten((s) => s.thread);
   const side = useRonten((s) => s.side);
+  const listOpen = useRonten((s) => s.listOpen);
+  const aiOpen = useRonten((s) => s.aiOpen);
+  if (board) {
+    return (
+      <>
+        <IssueBoard view={view} />
+        {aiOpen ? <AiPanel view={view} thread={null} issue={null} /> : null}
+      </>
+    );
+  }
   const issue = opened?.kind === 'issue' ? issueOf(view, opened.id) : null;
-  const threads: ViewThread[] =
+  const threads: ViewThread[] = byActivity(
     opened?.kind === 'unsorted'
       ? view.threads.filter((t) => t.issue === null)
       : issue
         ? issue.threads.flatMap((id) => threadOf(view, id) ?? [])
-        : [];
+        : [],
+  );
   const shown = threads.find((t) => t.id === selected) ?? threads[0] ?? null;
   const primary =
     issue?.conclusion?.state === 'proposed'
@@ -37,10 +60,27 @@ export function IssuesPage({ view }: { readonly view: View }) {
   const style = {
     '--side-w': side.width === null ? undefined : `${side.width}px`,
     '--mid-w': side.mid === null ? undefined : `${side.mid}px`,
+    '--ai-w': side.ai === null ? undefined : `${side.ai}px`,
   } as CSSProperties;
   return (
-    <div className="three" data-pane={pane} data-hidden={side.hidden ? '' : undefined} style={style}>
+    <div
+      className="three"
+      data-pane={pane}
+      data-hidden={side.hidden ? '' : undefined}
+      data-ai-hidden={side.aiHidden ? '' : undefined}
+      data-list-open={listOpen ? '' : undefined}
+      style={style}
+    >
       <IssueList view={view} />
+      {listOpen ? (
+        <button
+          type="button"
+          className="drawer-scrim"
+          aria-label="一覧を閉じる"
+          tabIndex={-1}
+          onClick={() => store.getState().closeList()}
+        />
+      ) : null}
       <Handle
         label="一覧の幅"
         width={() => side.width ?? sideDefault()}
@@ -53,7 +93,10 @@ export function IssuesPage({ view }: { readonly view: View }) {
         ) : opened?.kind === 'unsorted' ? (
           <UnsortedPane view={view} threads={threads} shown={shown} />
         ) : (
-          <p className="guide">一覧から論点を選んでください。</p>
+          <>
+            <MidHead title={null} chapter={null} />
+            <p className="guide">一覧から論点を選んでください。</p>
+          </>
         )}
       </section>
       <Handle
@@ -69,22 +112,23 @@ export function IssuesPage({ view }: { readonly view: View }) {
           <p className="guide">{issue || opened ? 'この論点にはまだスレッドがありません。' : ''}</p>
         </section>
       )}
+      <AiPanel view={view} thread={shown} issue={issue} docked />
     </div>
   );
 }
 
-/** 論点の列の頭：（←）・（一覧を出す）・題・章・直す */
+/** 論点の列の頭：（←）・（一覧を出す）・（ボードへ）・題・章・直す */
 function MidHead({
   title,
   chapter,
   onEdit,
 }: {
-  readonly title: string;
+  readonly title: string | null;
   readonly chapter: string | null;
   readonly onEdit?: () => void;
 }) {
   const store = useRontenStore();
-  const hidden = useRonten((s) => s.side.hidden);
+  const boardFirst = useRonten((s) => s.side.view === 'board');
   return (
     <header className="mid-head">
       <button
@@ -96,19 +140,28 @@ function MidHead({
       >
         <ArrowLeft className="ic" aria-hidden="true" />
       </button>
-      {hidden ? (
+      <button
+        type="button"
+        className="icon-btn side-show"
+        aria-label="一覧を出す"
+        title="一覧を出す"
+        onClick={() => store.getState().showList()}
+      >
+        <PanelLeftOpen className="ic-s" aria-hidden="true" />
+      </button>
+      {boardFirst ? (
         <button
           type="button"
-          className="icon-btn side-show"
-          aria-label="一覧を出す"
-          title="一覧を出す"
-          onClick={() => store.getState().toggleSide()}
+          className="icon-btn"
+          aria-label="ボードへ戻る"
+          title="ボードへ戻る"
+          onClick={() => store.getState().toBoard()}
         >
-          <PanelLeftOpen className="ic-s" aria-hidden="true" />
+          <LayoutGrid className="ic-s" aria-hidden="true" />
         </button>
       ) : null}
       <div className="mid-title-wrap">
-        <h2 className="mid-title">{title}</h2>
+        {title === null ? null : <h2 className="mid-title">{title}</h2>}
         {chapter === null ? null : <span className="tag">{chapterLabel(chapter)}</span>}
       </div>
       {onEdit ? (
@@ -117,6 +170,32 @@ function MidHead({
         </button>
       ) : null}
     </header>
+  );
+}
+
+function ThreadList({
+  view,
+  threads,
+  shown,
+}: {
+  readonly view: View;
+  readonly threads: readonly ViewThread[];
+  readonly shown: ViewThread | null;
+}) {
+  return (
+    <section className="part" aria-label="この論点のスレッド">
+      <p className="part-h">
+        スレッド <span className="num muted">{threads.length}</span>
+        <span className="small muted">動いた順</span>
+      </p>
+      <ul className="plain-list tight">
+        {threads.map((t) => (
+          <li key={t.id}>
+            <ThreadCard view={view} thread={t} current={t.id === shown?.id} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -138,12 +217,12 @@ function IssuePane({
     const d = decisionOf(view, id);
     return d && d.thread === null ? [d] : [];
   });
-  const asks = view.asks.filter((m) => m.issue === issue.id);
   return (
     <>
       <MidHead title={issue.title} chapter={issue.chapter} {...(can ? { onEdit: () => setEditing(true) } : {})} />
       <div className="mid-body">
         <ConclusionCard view={view} issue={issue} primary={issue.conclusion?.state === 'proposed'} />
+        <RelatedIssues issue={issue} />
         {loose.length > 0 ? (
           <section className="part" aria-label="スレッドの外の決定">
             <p className="part-h">スレッドの外の決定</p>
@@ -152,28 +231,64 @@ function IssuePane({
             ))}
           </section>
         ) : null}
-        <section className="part" aria-label="この論点のスレッド">
-          <p className="part-h">
-            スレッド <span className="num muted">{threads.length}</span>
-          </p>
-          <ul className="plain-list tight">
-            {threads.map((t) => (
-              <li key={t.id}>
-                <ThreadCard view={view} thread={t} current={t.id === shown?.id} />
-              </li>
-            ))}
-          </ul>
-        </section>
-        {asks.length > 0 || can ? (
-          <details className="part fold" open={asks.length > 0}>
-            <summary>この論点について AI に聞く{asks.length > 0 ? `（${asks.length}）` : ''}</summary>
-            <AskList view={view} asks={asks} />
-            <Composer key={issue.id} view={view} thread={null} issue={issue.id} about="この論点" />
-          </details>
-        ) : null}
+        <ThreadList view={view} threads={threads} shown={shown} />
       </div>
       {editing ? <IssueDialog view={view} issue={issue} onClose={() => setEditing(false)} /> : null}
     </>
+  );
+}
+
+/** 関連の種類と向きの言い方（札）と、文にしたもの（読み上げ・title） */
+const LINK_WORDS: Readonly<Record<LinkType, Readonly<Record<ViewLink['dir'], string>>>> = {
+  relates: { out: '関連', in: '関連' },
+  premise: { out: '前提', in: 'これが前提' },
+  supersedes: { out: '置き換えた', in: '置き換えられた' },
+};
+const LINK_SENTENCES: Readonly<Record<LinkType, Readonly<Record<ViewLink['dir'], string>>>> = {
+  relates: { out: 'この論点と関連がある', in: 'この論点と関連がある' },
+  premise: { out: 'この論点は、これを前提にする', in: 'これは、この論点を前提にする' },
+  supersedes: { out: 'この論点が、これを置き換えた', in: 'これが、この論点を置き換えた' },
+};
+
+/** 関係する論点：種類・向き・相手の題（押すとその論点へ）・なぜ。人は外せる（unlink。外すと AI が受け取る） */
+function RelatedIssues({ issue }: { readonly issue: ViewIssue }) {
+  const store = useRontenStore();
+  const can = useCanAct();
+  if (issue.links.length === 0) return null;
+  const unlink = (l: ViewLink) => {
+    // 保存した向き（from → to）の関連を外す
+    const [from, to]: [IssueId, IssueId] = l.dir === 'out' ? [issue.id, l.issue] : [l.issue, issue.id];
+    void store.getState().run({ op: 'unlink', issue: from, to });
+  };
+  return (
+    <section className="part" aria-label="関係する論点">
+      <p className="part-h">
+        関係する論点 <span className="num muted">{issue.links.length}</span>
+      </p>
+      <ul className="plain-list tight related">
+        {issue.links.map((l) => (
+          <li key={`${l.dir}:${l.type}:${l.issue}`} className="related-row" title={l.issue}>
+            <span className="link-tag" data-type={l.type} title={LINK_SENTENCES[l.type][l.dir]}>
+              {LINK_WORDS[l.type][l.dir]}
+            </span>
+            <span className="related-main">
+              <button type="button" className="jump" onClick={() => store.getState().openIssue(l.issue)}>
+                {l.title}
+              </button>
+              <span className="small muted">{l.note}</span>
+            </span>
+            {can ? (
+              <Menu
+                label={`「${l.title}」との関連の操作`}
+                className="icon-btn small-icon"
+                button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+                choices={[{ key: 'unlink', label: '関連を外す', onSelect: () => unlink(l) }]}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -191,63 +306,12 @@ function UnsortedPane({
       <MidHead title="未分類のスレッド" chapter={null} />
       <div className="mid-body">
         <p className="small muted">AI が論点に振り分けます。スレッドの頭の「論点」で、自分で移すこともできます。</p>
-        <ul className="plain-list tight">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <ThreadCard view={view} thread={t} current={t.id === shown?.id} />
-            </li>
-          ))}
-        </ul>
-        {threads.length === 0 ? <p className="muted">未分類のスレッドはありません。</p> : null}
+        {threads.length === 0 ? (
+          <p className="muted">未分類のスレッドはありません。</p>
+        ) : (
+          <ThreadList view={view} threads={threads} shown={shown} />
+        )}
       </div>
     </>
-  );
-}
-
-/** 列の幅のつまみ：引いて変える・矢印のキーで 16px ずつ・ダブルクリックで既定に戻す（覚える） */
-function Handle({
-  label,
-  width,
-  set,
-  className,
-}: {
-  readonly label: string;
-  readonly width: () => number;
-  /** 新しい幅（null は既定）と、列が並ぶ所の幅 */
-  readonly set: (width: number | null, room: number) => void;
-  readonly className: string;
-}) {
-  const start = useRef<{ readonly x: number; readonly w: number; readonly room: number } | null>(null);
-  const roomOf = (el: HTMLElement) => el.parentElement?.clientWidth ?? window.innerWidth;
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: 引いて動かすつまみ（hr は動かせない）。値と矢印のキーは separator の作法
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={label}
-      aria-valuenow={Math.round(width())}
-      tabIndex={0}
-      className={`handle ${className}`}
-      title={`${label}（引いて変える・ダブルクリックで戻す）`}
-      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, w: width(), room: roomOf(e.currentTarget) };
-      }}
-      onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
-        const s = start.current;
-        if (s) set(s.w + e.clientX - s.x, s.room);
-      }}
-      onPointerUp={(e: PointerEvent<HTMLDivElement>) => {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-        start.current = null;
-      }}
-      onDoubleClick={(e) => set(null, roomOf(e.currentTarget))}
-      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
-        if (step === 0) return;
-        e.preventDefault();
-        set(width() + step, roomOf(e.currentTarget));
-      }}
-    />
   );
 }

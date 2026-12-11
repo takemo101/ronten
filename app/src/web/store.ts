@@ -5,11 +5,12 @@ import { clip } from '../shared';
 import type { IssueId, ThreadId } from '../shared/ids';
 import type { HumanOp, ReportAudience, View } from '../shared/model';
 import type { Reply, RontenApi } from './api';
+import { bellMarkOf } from './bell';
 import { type IssueFilter, NO_FILTER } from './issues';
-import { DEFAULT_LAYOUT, type LayoutMemory, type SideLayout } from './layout';
+import { DEFAULT_LAYOUT, type IssuesView, type Layout, type LayoutMemory } from './layout';
 import { NOTIFY_OFF, type NotifyMemory, type NotifySettings, type ViewChange } from './notify';
 import type { ResumeMemory } from './resume';
-import type { FirstVisit, SeenRounds } from './seen';
+import type { BellMark, BellSeen, FirstVisit, SeenRounds } from './seen';
 import type { Theme, ThemeMemory } from './theme';
 
 export type Page = 'home' | 'issues' | 'report' | 'people';
@@ -20,6 +21,12 @@ export type Opened = { readonly kind: 'issue'; readonly id: IssueId } | { readon
 
 /** 狭い幅で見せる列：論点の一覧・論点・スレッド（広い幅では並べるので、どれを見せるかにだけ使う） */
 export type Pane = 'list' | 'issue' | 'thread';
+
+/** AI に聞く対象：開いているスレッド・開いている論点・案件の全体 */
+export type AiScope = 'thread' | 'issue' | 'all';
+
+/** まとめの見せ方：要件定義書（一覧）か、論点のつながりの図 */
+export type ReportView = 'list' | 'map';
 
 /** まとめの版（画面では社内向けと客先に出す版。AI が読む版は CLI だけ） */
 export type Audience = Exclude<ReportAudience, 'ai'>;
@@ -61,11 +68,22 @@ export interface RontenState {
   readonly filter: IssueFilter;
   /** まとめの版 */
   readonly audience: Audience;
-  /** 全体の「AI に聞く」のシートを開いているか */
-  readonly asking: boolean;
+  readonly reportView: ReportView;
+  /** AI に聞く欄をシート（右・狭い幅では下）で開いているか。4 列の幅では欄は常設（畳むのは side.aiHidden） */
+  readonly aiOpen: boolean;
+  /** AI に聞く対象（選べないとき、欄は スレッド → 論点 → 全体 の順に読み替える） */
+  readonly aiScope: AiScope;
+  /** 「AI に聞く」を押した回数（押すたびに入力へフォーカス） */
+  readonly aiFocus: number;
+  /** 一覧を引き出しで開いているか（タブレットの幅） */
+  readonly listOpen: boolean;
+  /** 論点の画面でボードを見せているか（論点を開くと列の画面になり、← でボードへ） */
+  readonly board: boolean;
+  /** ベルを最後に開いたときの印（既読）。覚えていなければ null */
+  readonly bell: BellMark | null;
   readonly theme: Theme;
-  /** 論点の画面の一覧の幅・畳んだか・論点の列の幅 */
-  readonly side: SideLayout;
+  /** 論点の画面の並び（一覧・論点の列・AI の欄の幅と畳んだか・一覧｜ボード）。覚える */
+  readonly side: Layout;
   /** AI が答えたときの知らせ方（音・通知）。このブラウザに覚える */
   readonly notify: NotifySettings;
   /** 「知らせを受け取る」の案内を出すか（閉じたら二度と出さない） */
@@ -96,7 +114,24 @@ export interface RontenState {
   setQuery(query: string): void;
   setFilter(patch: Partial<IssueFilter>): void;
   setAudience(audience: Audience): void;
-  setAsking(open: boolean): void;
+  setReportView(view: ReportView): void;
+  /** AI に聞く欄を開く（シート。4 列では畳んだ欄を出す）・入力へフォーカス。scope を渡すと対象も替える */
+  openAi(scope?: AiScope): void;
+  closeAi(): void;
+  /** 4 列の AI の欄を畳む（覚える） */
+  foldAi(): void;
+  setAiScope(scope: AiScope): void;
+  /** AI の欄の幅（null で既定）。覚える */
+  setAiWidth(width: number | null): void;
+  /** 一覧を出す（畳んだ一覧を出す・引き出しを開く） */
+  showList(): void;
+  closeList(): void;
+  /** 論点の画面の見せ方（一覧｜ボード）。覚える */
+  setIssuesView(view: IssuesView): void;
+  /** 開いた論点から、ボードへ戻る */
+  toBoard(): void;
+  /** ベルを開いた：今の AI から・往復を既読にする（覚える） */
+  markBell(): void;
   setTheme(theme: Theme): void;
   /** 一覧の幅を変える（null で既定に戻す）。覚える */
   setSideWidth(width: number | null): void;
@@ -107,12 +142,9 @@ export interface RontenState {
   closeNotifyHint(): void;
   closeIntro(): void;
   clearError(): void;
-  /** 書きかけ（スレッドの ID・論点の ID・全体は "all"）。覚えたもの（無ければ空） */
+  /** 書きかけ（発言を足す・AI に聞く。対象ごとの鍵）。覚えたもの（無ければ空） */
   draftOf(key: string): string;
   setDraft(key: string, text: string): void;
-  /** スレッドの読んでいた位置。末尾にいた・初めてなら null */
-  scrollOf(thread: string): number | null;
-  setScroll(thread: string, top: number | null): void;
   /** サーバーから読み直す（op を送っている間は、読まない） */
   refresh(): Promise<void>;
   /** op を送って、返った view で描き直す。成功したら true */
@@ -149,13 +181,15 @@ export function createRontenStore(options: {
   readonly api: RontenApi | null;
   /** 前に開いた往復を覚える先（省くと覚えない・印を出さない） */
   readonly seen?: SeenRounds;
+  /** ベルの既読を覚える先（省くと覚えない。開くまで、どれも新しい） */
+  readonly bellSeen?: BellSeen;
   /** 初めて開いたかを覚える先（省くと「はじめに」を出さない） */
   readonly firstVisit?: FirstVisit;
   /** 色のモードを覚える先（省くと覚えない。システムに従う） */
   readonly themeMemory?: ThemeMemory;
   /** 論点の画面の並びを覚える先（省くと覚えない。既定の幅） */
   readonly layoutMemory?: LayoutMemory;
-  /** 最後に開いていた所・スレッドの読んでいた位置・書きかけを覚える先（省くと、開き直したら きょう から） */
+  /** 最後に開いていた所・書きかけを覚える先（省くと、開き直したら きょう から） */
   readonly resume?: ResumeMemory;
   /** 知らせ方を覚える先（省くと覚えない。どちらもオフ・案内も出さない） */
   readonly notifyMemory?: NotifyMemory;
@@ -164,7 +198,7 @@ export function createRontenStore(options: {
   /** 時刻（テストで差し替える） */
   readonly now?: () => number;
 }): RontenStore {
-  const { api, seen, firstVisit, themeMemory, layoutMemory, resume, notifyMemory } = options;
+  const { api, seen, bellSeen, firstVisit, themeMemory, layoutMemory, resume, notifyMemory } = options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
   let issued = 0;
@@ -172,9 +206,8 @@ export function createRontenStore(options: {
   // 前に開いた往復は、最初の view を読んだときに 1 度だけ思い出す。覚えるのは、見た最後の往復
   let recalled = false;
   let remembered: number | null = null;
-  // 書きかけと読んでいた位置（描き直しに使わない値なので、状態に入れない）。覚える先があれば、そこにも
+  // 書きかけ（描き直しに使わない値なので、状態に入れない）。覚える先があれば、そこにも
   const drafts = new Map<string, string>();
-  const scrolls = new Map<string, number | null>();
 
   /** 最後に開いていた所へ戻す（論点が無くなっていたら一覧） */
   const restore = (view: View): Partial<RontenState> => {
@@ -185,7 +218,7 @@ export function createRontenStore(options: {
     const issue = view.issues.find((i) => i.id === place.opened);
     const opened: Opened | null =
       place.opened === 'unsorted' ? { kind: 'unsorted' } : issue ? { kind: 'issue', id: issue.id } : null;
-    return { page: 'issues', opened, pane: opened ? 'issue' : 'list' };
+    return { page: 'issues', opened, pane: opened ? 'issue' : 'list', ...(opened ? { board: false } : {}) };
   };
 
   /** 最初の view で、前に開いた往復を思い出し、今の最後の往復を覚える。思い出した番号を返す（2 度目からは undefined） */
@@ -220,19 +253,22 @@ export function createRontenStore(options: {
         error: from === 'op' || error?.from === 'poll' ? null : error,
         ...(since === undefined ? {} : { since }),
         // 起動データに view が無かった（live で読み直した）ときは、最初の view で戻す
-        ...(prev === null ? restore(reply.view) : {}),
+        ...(prev === null ? { ...restore(reply.view), bell: bellSeen?.recall(reply.view.project) ?? null } : {}),
       });
       options.onView?.({ prev, next: reply.view, before: thinking, after, own: from === 'op' });
       return true;
     };
 
-    const layout = (patch: Partial<SideLayout>) => {
+    const layout = (patch: Partial<Layout>) => {
       const side = { ...get().side, ...patch };
       layoutMemory?.remember(side);
       set({ side });
     };
 
     const since = options.view ? notice(options.view) : undefined;
+    const side = layoutMemory?.recall() ?? DEFAULT_LAYOUT;
+    /** 論点・スレッドを開いたときに閉じるもの（ボード・一覧の引き出し・AI のシート） */
+    const opening = { page: 'issues', board: false, listOpen: false, aiOpen: false } as const;
     return {
       mode: options.mode,
       view: options.view,
@@ -243,9 +279,15 @@ export function createRontenStore(options: {
       query: '',
       filter: NO_FILTER,
       audience: 'team',
-      asking: false,
+      reportView: 'list',
+      aiOpen: false,
+      aiScope: 'thread',
+      aiFocus: 0,
+      listOpen: false,
+      board: side.view === 'board',
+      bell: options.view ? (bellSeen?.recall(options.view.project) ?? null) : null,
       theme: themeMemory?.recall() ?? 'system',
-      side: layoutMemory?.recall() ?? DEFAULT_LAYOUT,
+      side,
       notify: notifyMemory?.recall() ?? NOTIFY_OFF,
       notifyHint: notifyMemory ? !notifyMemory.hintSeen() : false,
       since: since ?? null,
@@ -258,32 +300,59 @@ export function createRontenStore(options: {
       stopped: null,
       ...(options.view ? restore(options.view) : {}),
 
-      go: (page) => set({ page, pane: 'list', asking: false }),
+      go: (page) =>
+        set((s) => ({
+          page,
+          pane: 'list',
+          aiOpen: false,
+          listOpen: false,
+          board: page === 'issues' ? s.side.view === 'board' : s.board,
+        })),
       openIssue: (id, thread = null) =>
-        set({
-          page: 'issues',
-          opened: { kind: 'issue', id },
-          thread,
-          pane: thread ? 'thread' : 'issue',
-          asking: false,
-        }),
-      openUnsorted: () =>
-        set({ page: 'issues', opened: { kind: 'unsorted' }, thread: null, pane: 'issue', asking: false }),
+        set({ ...opening, opened: { kind: 'issue', id }, thread, pane: thread ? 'thread' : 'issue' }),
+      openUnsorted: () => set({ ...opening, opened: { kind: 'unsorted' }, thread: null, pane: 'issue' }),
       openThread: (id) => {
         const issue = get().view?.threads.find((t) => t.id === id)?.issue ?? null;
         set({
-          page: 'issues',
+          ...opening,
           opened: issue === null ? { kind: 'unsorted' } : { kind: 'issue', id: issue },
           thread: id,
           pane: 'thread',
-          asking: false,
         });
       },
       back: () => set((s) => ({ pane: s.pane === 'thread' ? 'issue' : 'list' })),
       setQuery: (query) => set({ query }),
       setFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
       setAudience: (audience) => set({ audience }),
-      setAsking: (asking) => set({ asking }),
+      setReportView: (reportView) => set({ reportView }),
+      openAi: (scope) => {
+        if (get().side.aiHidden) layout({ aiHidden: false });
+        set((s) => ({ aiOpen: true, aiFocus: s.aiFocus + 1, ...(scope ? { aiScope: scope } : {}) }));
+      },
+      closeAi: () => set({ aiOpen: false }),
+      foldAi: () => {
+        layout({ aiHidden: true });
+        set({ aiOpen: false });
+      },
+      setAiScope: (aiScope) => set({ aiScope }),
+      setAiWidth: (ai) => layout({ ai }),
+      showList: () => {
+        if (get().side.hidden) layout({ hidden: false });
+        set({ listOpen: true });
+      },
+      closeList: () => set({ listOpen: false }),
+      setIssuesView: (view) => {
+        layout({ view });
+        set({ board: view === 'board', listOpen: false });
+      },
+      toBoard: () => set({ board: true, pane: 'list' }),
+      markBell: () => {
+        const view = get().view;
+        if (!view) return;
+        const mark = bellMarkOf(view);
+        bellSeen?.remember(view.project, mark);
+        set({ bell: mark });
+      },
       setTheme: (theme) => {
         themeMemory?.remember(theme);
         set({ theme });
@@ -313,16 +382,6 @@ export function createRontenStore(options: {
         drafts.set(key, text);
         const project = get().view?.project;
         if (project) resume?.rememberDraft(project, key, text);
-      },
-      scrollOf: (thread) => {
-        if (scrolls.has(thread)) return scrolls.get(thread) ?? null;
-        const project = get().view?.project;
-        return project && resume ? resume.recallScroll(project, thread) : null;
-      },
-      setScroll: (thread, top) => {
-        scrolls.set(thread, top);
-        const project = get().view?.project;
-        if (project) resume?.rememberScroll(project, thread, top);
       },
 
       refresh: async () => {

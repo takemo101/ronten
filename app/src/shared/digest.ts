@@ -5,6 +5,7 @@ import { CONCLUSION_STATE_LABELS, clip, issueLabel, personTitle, sourceLabel, th
 import { plainOf } from './markdown';
 import {
   type Config,
+  LINK_LABELS,
   PERSON_SIDE_LABELS,
   type RoundRecord,
   type State,
@@ -168,6 +169,16 @@ function issues(input: DigestInput): string[] {
       '',
       `- 結論：${conclusion}`,
       `- 決定：有効 ${i.counts.active} 件・案 ${proposed} 件`,
+      ...(i.links.length
+        ? [
+            `- 関連：${i.links
+              .map(
+                (l) =>
+                  `${issueLabel({ id: l.issue, title: l.title })}（${LINK_LABELS[l.type]}${l.dir === 'in' ? '・相手から' : ''}）`,
+              )
+              .join('・')}`,
+          ]
+        : []),
       ...i.threads.flatMap((id) => {
         const t = input.threads.get(id);
         return t ? [threadLine(input, t)] : [];

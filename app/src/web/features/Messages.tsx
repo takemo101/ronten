@@ -1,83 +1,180 @@
-// スレッドのメッセージ：発言（立場の色：あなた・社内・客先・だれか分からない（灰））と、その下の決定のカード・
-// AI の解説と答え（点線。Markdown）・送る文の下書き（コピー）・AI への問い・隠した発言（畳む。人が隠したものは「戻す」）。
-// 入力は「AI に聞く」と「発言を足す」（だれの発言かを選ぶ）。スレッドの外（論点・全体）の問いと答えも同じ形で描く。
-import { ExternalLink, MoreHorizontal } from 'lucide-react';
+// スレッドのやり取り（チャット）：日付の区切り・自分の側（あなた・社内）は右・客先とだれか分からない人は左の吹き出し・
+// 発言者の頭文字の印（立場の色）・続けて同じ人の発言は 1 つにまとめる（名前と所属・役割・決裁者の札は最初の 1 回）・
+// 時刻は吹き出しの横に小さく・「…」（隠す）も横に・決定のカードは根拠の発言の吹き出しの下・AI の解説は真ん中の点線のカード・
+// 送る文の下書き（コピー）・隠した発言（畳む。人が隠したものは「戻す」）。AI への問いと答えは「AI に聞く」の欄で見る（ここには出さない）。
+// 入力は「発言を足す」だけ：普段は 1 行の欄と「足す」。だれの発言・日付は上の小さな 1 行（「伊藤 として・今日 ▾」を押すと選べる）。
+import { ChevronDown, ExternalLink, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import type { IssueId, PersonId, ThreadId } from '../../shared/ids';
+import type { PersonId, ThreadId } from '../../shared/ids';
 import type { View, ViewDecision, ViewMessage, ViewThread } from '../../shared/model';
-import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
+import { useCanAct, useRonten, useRontenStore } from '../context';
 import { personOf, sideOf, withText } from '../names';
-import { formatSaid } from '../when';
+import { byDay, dateKey, formatClock, formatSaid } from '../when';
 import { DecisionCard } from './Decision';
 import { AiText, CopyButton, Crumb, Menu, Who } from './parts';
 
-/** 1 件のメッセージ（発言なら、その下に決定のカード） */
-export function MessageItem({
+/** チャットに出すメッセージ（AI への問いと、その答えは AI に聞く欄に出す） */
+export const chatMessages = (t: ViewThread): ViewMessage[] =>
+  t.messages.filter((m) => m.kind !== 'ask' && !(m.kind === 'note' && m.replyTo !== null));
+
+/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・隠した発言） */
+type Run =
+  | { readonly kind: 'said'; readonly speaker: string; readonly list: ViewMessage[] }
+  | { readonly kind: 'other'; readonly message: ViewMessage };
+
+function runsOf(list: readonly ViewMessage[]): Run[] {
+  const runs: Run[] = [];
+  for (const m of list) {
+    const last = runs.at(-1);
+    if (m.kind !== 'said' || m.hidden) {
+      runs.push({ kind: 'other', message: m });
+      continue;
+    }
+    const speaker = m.by ?? `name:${m.name ?? ''}`;
+    if (last?.kind === 'said' && last.speaker === speaker) last.list.push(m);
+    else runs.push({ kind: 'said', speaker, list: [m] });
+  }
+  return runs;
+}
+
+/** 吹き出しの横の時刻：日付だけの発言は出さない（日付の区切りで分かる） */
+const clockOf = (at: string | null): string | null =>
+  at === null || /^\d{4}-\d{2}-\d{2}$/u.test(at) ? null : formatClock(at);
+
+/** スレッドのやり取り（日付の区切り・まとまり・決定のカード） */
+export function ChatLog({
   view,
-  message: m,
-  decisions = [],
-  primary = null,
+  thread: t,
+  byMessage,
+  primary,
 }: {
   readonly view: View;
-  readonly message: ViewMessage;
-  /** この発言を根拠にした決定 */
-  readonly decisions?: readonly ViewDecision[];
+  readonly thread: ViewThread;
+  /** 発言を根拠にした決定（発言の ID ごと） */
+  readonly byMessage: ReadonlyMap<string, readonly ViewDecision[]>;
   /** 「決定にする」を主ボタンにする決定 */
-  readonly primary?: string | null;
+  readonly primary: string | null;
 }) {
-  const now = new Date();
-  if (m.hidden) return <HiddenMessage message={m} />;
-  if (m.kind === 'draft') return <DraftCard view={view} thread={null} message={m} />;
-  if (m.kind === 'note') {
-    return (
-      <article className="msg" data-side="ai" aria-label={m.replyTo ? 'AI の答え' : 'AI の解説'} title={m.id}>
-        <div className="msg-meta">
-          <Who view={view} by={null} ai />
-          <span className="at">{m.replyTo ? '答え' : '解説'}</span>
-        </div>
-        <AiText view={view} text={m.text} className="msg-body" />
-      </article>
-    );
-  }
-  const person = personOf(view, m.by);
+  const list = chatMessages(t);
+  if (list.length === 0) return <p className="muted small chat-empty">まだ発言がありません。</p>;
   return (
     <>
-      <article
-        className="msg"
-        data-side={sideOf(person)}
-        data-kind={m.kind}
-        aria-label={m.kind === 'ask' ? 'AI への問い' : `${person?.name ?? m.name ?? 'だれか分からない人'}の発言`}
-        title={m.id}
-      >
-        <div className="msg-meta">
-          <Who view={view} by={m.by} name={m.name} detail />
-          {m.at ? <span className="at">{formatSaid(m.at, now)}</span> : null}
-          {m.kind === 'ask' ? <span className="at">AI への問い{m.answered ? '' : '（答え待ち）'}</span> : null}
-          {m.kind === 'said' && m.author === 'human' ? <span className="at">画面で足した</span> : null}
-          {m.url ? (
-            <a className="src-link small" href={m.url} target="_blank" rel="noopener noreferrer">
-              原文 <ExternalLink className="ic-s" aria-hidden="true" />
-            </a>
-          ) : null}
-          <HideMenu message={m} />
-        </div>
-        <div className="msg-body pre">{m.text}</div>
-        {m.evidence ? (
-          <p className="src small">
-            出どころ：{m.evidence.path}
-            {m.evidence.lines
-              ? m.evidence.lines[0] === m.evidence.lines[1]
-                ? `（${m.evidence.lines[0]} 行目）`
-                : `（${m.evidence.lines[0]}〜${m.evidence.lines[1]} 行目）`
-              : ''}
-            {m.evidence.outdated ? <span className="warn-text">・資料の今の版にこの文がありません</span> : null}
-          </p>
-        ) : null}
-      </article>
-      {decisions.map((d) => (
-        <DecisionCard key={d.id} view={view} decision={d} primary={d.id === primary} />
+      {byDay(list, (m) => m.at, new Date()).map((d, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 日付の無い頭のまとまりもあるので、並びの位置で区別する
+        <section key={`${d.day}:${n}`} className="chat-day" aria-label={d.day === '' ? '日付の無い発言' : d.day}>
+          {d.day === '' ? null : (
+            <p className="day-sep">
+              <span>{d.day}</span>
+            </p>
+          )}
+          {runsOf(d.list).map((run) =>
+            run.kind === 'said' ? (
+              <SaidGroup key={run.list[0]?.id} view={view} list={run.list} byMessage={byMessage} primary={primary} />
+            ) : (
+              <OtherMessage key={run.message.id} view={view} thread={t} message={run.message} />
+            ),
+          )}
+        </section>
       ))}
     </>
+  );
+}
+
+/** 同じ人の続けての発言：頭文字の印・名前と所属・役割・決裁者（最初の 1 回）・吹き出し（横に時刻と「…」）・決定のカード */
+function SaidGroup({
+  view,
+  list,
+  byMessage,
+  primary,
+}: {
+  readonly view: View;
+  readonly list: readonly ViewMessage[];
+  readonly byMessage: ReadonlyMap<string, readonly ViewDecision[]>;
+  readonly primary: string | null;
+}) {
+  const first = list[0];
+  if (!first) return null;
+  const person = personOf(view, first.by);
+  const side = sideOf(person);
+  const name = person?.name ?? first.name ?? 'だれか分からない人';
+  const role = person ? [person.org, person.role].filter((s) => s !== '').join('・') : '';
+  // 自分の側（あなた・社内）は右に寄せる
+  const own = side === 'me' || side === 'us';
+  return (
+    <div className="said" data-side={side} data-own={own ? '' : undefined}>
+      <span className="avatar" data-side={side} aria-hidden="true" title={name}>
+        {[...name][0] ?? '?'}
+      </span>
+      <div className="said-body">
+        <p className="said-head">
+          <Who view={view} by={first.by} name={first.name} />
+          {role === '' ? null : <span className="who-role">{role}</span>}
+          {person?.decider ? <span className="decider">決裁者</span> : null}
+        </p>
+        {list.map((m) => (
+          <div key={m.id} className="said-item">
+            <div className="bubble-row">
+              <article className="bubble" aria-label={`${name}の発言`} title={m.id}>
+                <p className="pre">{m.text}</p>
+                {m.evidence ? (
+                  <p className="src small">
+                    出どころ：{m.evidence.path}
+                    {m.evidence.lines
+                      ? m.evidence.lines[0] === m.evidence.lines[1]
+                        ? `（${m.evidence.lines[0]} 行目）`
+                        : `（${m.evidence.lines[0]}〜${m.evidence.lines[1]} 行目）`
+                      : ''}
+                    {m.evidence.outdated ? <span className="warn-text">・資料の今の版にこの文がありません</span> : null}
+                  </p>
+                ) : null}
+              </article>
+              <span className="bubble-meta">
+                {clockOf(m.at) ? (
+                  <time className="num" dateTime={m.at ?? undefined}>
+                    {clockOf(m.at)}
+                  </time>
+                ) : null}
+                {m.author === 'human' ? <span title="画面で足した発言">画面で足した</span> : null}
+                {m.url ? (
+                  <a className="src-link" href={m.url} target="_blank" rel="noopener noreferrer">
+                    原文 <ExternalLink className="ic-s" aria-hidden="true" />
+                  </a>
+                ) : null}
+                <HideMenu message={m} />
+              </span>
+            </div>
+            {(byMessage.get(m.id) ?? []).map((d) => (
+              <div key={d.id} className="bubble-dec">
+                <DecisionCard view={view} decision={d} primary={d.id === primary} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 解説（真ん中の点線のカード）・送る文の下書き・隠した発言 */
+function OtherMessage({
+  view,
+  thread,
+  message: m,
+}: {
+  readonly view: View;
+  readonly thread: ViewThread;
+  readonly message: ViewMessage;
+}) {
+  if (m.hidden) return <HiddenMessage message={m} />;
+  if (m.kind === 'draft') return <DraftCard view={view} thread={thread} message={m} />;
+  return (
+    <article className="ai-note-card" aria-label="AI の解説" title={m.id}>
+      <p className="ai-note-head">
+        <Who view={view} by={null} ai />
+        <span>解説</span>
+      </p>
+      <AiText view={view} text={m.text} />
+    </article>
   );
 }
 
@@ -87,26 +184,24 @@ function HideMenu({ message }: { readonly message: ViewMessage }) {
   const can = useCanAct();
   if (!can) return null;
   return (
-    <span className="msg-more">
-      <Menu
-        label="発言の操作"
-        className="icon-btn small-icon"
-        button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
-        choices={[
-          {
-            key: 'hide',
-            label: '隠す',
-            onSelect: () =>
-              void store
-                .getState()
-                .act(
-                  { op: 'hide_message', message: message.id },
-                  { text: '隠しました', about: message.text, ops: [{ op: 'unhide_message', message: message.id }] },
-                ),
-          },
-        ]}
-      />
-    </span>
+    <Menu
+      label="発言の操作"
+      className="icon-btn small-icon"
+      button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+      choices={[
+        {
+          key: 'hide',
+          label: '隠す',
+          onSelect: () =>
+            void store
+              .getState()
+              .act(
+                { op: 'hide_message', message: message.id },
+                { text: '隠しました', about: message.text, ops: [{ op: 'unhide_message', message: message.id }] },
+              ),
+        },
+      ]}
+    />
   );
 }
 
@@ -147,14 +242,14 @@ export function DraftCard({
   const t = thread ?? view.threads.find((x) => x.id === m.thread) ?? null;
   const to = t ? withText(view, t) : '';
   return (
-    <article className="msg draft" data-done={m.done ? '' : undefined} aria-label="送る文の下書き" title={m.id}>
+    <article className="draft" data-done={m.done ? '' : undefined} aria-label="送る文の下書き" title={m.id}>
       {context ? <Crumb view={view} issue={t?.issue ?? m.issue} thread={t?.id ?? null} /> : null}
-      <div className="msg-meta">
+      <p className="ai-note-head">
         <Who view={view} by={null} ai />
-        <span className="at">送る文の下書き{m.done ? '（送り済み）' : ''}</span>
-        {to === '' ? null : <span className="at">宛先：{to}</span>}
-      </div>
-      <div className="msg-body pre">{m.text}</div>
+        <span>送る文の下書き{m.done ? '（送り済み）' : ''}</span>
+        {to === '' ? null : <span>宛先：{to}</span>}
+      </p>
+      <div className="draft-body pre">{m.text}</div>
       {m.done ? null : (
         <div className="actions">
           <CopyButton text={m.text} label="コピー" name="下書きをコピー" />
@@ -165,132 +260,103 @@ export function DraftCard({
   );
 }
 
-/** スレッドの外の問いと答え（論点・全体）。並びは view のまま（古い順） */
-export function AskList({ view, asks }: { readonly view: View; readonly asks: readonly ViewMessage[] }) {
-  if (asks.length === 0) return null;
-  return (
-    <div className="msgs">
-      {asks.map((m) => (
-        <MessageItem key={m.id} view={view} message={m} />
-      ))}
-    </div>
-  );
-}
-
-type Mode = 'ask' | 'say';
-
-/**
- * 入力：「AI に聞く」（ask_ai）と「発言を足す」（say。だれの発言か・いつかを選ぶ）。thread が null なら AI に聞くだけ（論点か全体）。
- * 書きかけは、スレッド（論点・全体）ごとに覚える
- */
-export function Composer({
-  view,
-  thread,
-  issue,
-  about,
-}: {
-  readonly view: View;
-  readonly thread: ThreadId | null;
-  readonly issue: IssueId | null;
-  /** 何について聞くか（入力の案内） */
-  readonly about: string;
-}) {
+/** 入力：「発言を足す」（会議・電話で言われたことなど。だれの発言か・日付を選ぶ）。書きかけはスレッドごとに覚える */
+export function SayComposer({ view, thread }: { readonly view: View; readonly thread: ThreadId }) {
   const store = useRontenStore();
   const can = useCanAct();
-  const working = useAiWorking(issue);
-  const key = thread ?? issue ?? 'all';
-  const [mode, setMode] = useState<Mode>('ask');
+  const key = `say:${thread}`;
   const [text, setText] = useState(() => store.getState().draftOf(key));
+  const today = dateKey(new Date());
   const [by, setBy] = useState<PersonId | ''>(view.me ?? '');
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(today);
+  // だれの発言・日付を選ぶ行（だれか決まっていなければ開いて始める）
+  const [choosing, setChoosing] = useState(view.me === null);
   const pending = useRonten((s) => s.pending > 0);
   if (!can) return null;
+  const who = personOf(view, by === '' ? null : by);
+  const day = at === '' ? '日付なし' : at === today ? '今日' : formatSaid(at, new Date());
   const write = (next: string) => {
     setText(next);
     store.getState().setDraft(key, next);
   };
-  const ok = text.trim() !== '' && (mode === 'ask' || (thread !== null && by !== ''));
+  const ok = text.trim() !== '' && by !== '' && !pending;
   const send = async () => {
-    const body = text.trim();
-    const done =
-      mode === 'say' && thread !== null && by !== ''
-        ? await store.getState().run({ op: 'say', thread, by, text: body, ...(at === '' ? {} : { at }) })
-        : await store.getState().run({ op: 'ask_ai', thread, issue, text: body });
+    if (!ok || by === '') return;
+    const done = await store.getState().run({ op: 'say', thread, by, text: text.trim(), ...(at === '' ? {} : { at }) });
     if (done) {
       write('');
-      setAt('');
+      setAt(today);
     }
   };
   return (
     <form
       className="composer"
-      aria-label="書く"
+      aria-label="発言を足す"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ok) void send();
+        void send();
       }}
     >
       <div className="composer-head">
-        {thread === null ? (
-          <span className="small muted">{about}について AI に聞く</span>
-        ) : (
-          <>
-            <fieldset className="seg" aria-label="何を書くか">
-              {(
-                [
-                  ['ask', 'AI に聞く'],
-                  ['say', '発言を足す'],
-                ] as const
-              ).map(([value, label]) => (
-                <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>
-                  {label}
-                </button>
-              ))}
-            </fieldset>
-            {mode === 'say' ? (
+        <button
+          type="button"
+          className="composer-who"
+          aria-expanded={choosing}
+          aria-label={`だれの発言・日付：${who ? `${who.name} として` : '未選択'}・${day}`}
+          onClick={() => setChoosing(!choosing)}
+        >
+          <span className="composer-who-text">
+            {who ? (
               <>
-                <label className="inline-field">
-                  <span className="small muted">だれの発言</span>
-                  <select
-                    value={by}
-                    onChange={(e) => setBy(view.people.find((p) => p.id === e.target.value)?.id ?? '')}
-                  >
-                    <option value="">選ぶ</option>
-                    {view.people.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                        {p.org === '' ? '' : `（${p.org}）`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="inline-field">
-                  <span className="small muted">日付</span>
-                  <input type="date" value={at} onChange={(e) => setAt(e.target.value)} />
-                </label>
+                <b>{who.name}</b> として
               </>
-            ) : null}
+            ) : (
+              'だれの発言かを選ぶ'
+            )}
+            ・{day}
+          </span>
+          <ChevronDown className="ic-s" aria-hidden="true" />
+        </button>
+        {choosing ? (
+          <>
+            <label className="inline-field">
+              <span className="small muted">だれの発言</span>
+              <select value={by} onChange={(e) => setBy(view.people.find((p) => p.id === e.target.value)?.id ?? '')}>
+                <option value="">選ぶ</option>
+                {view.people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.org === '' ? '' : `（${p.org}）`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="inline-field">
+              <span className="small muted">日付</span>
+              <input type="date" value={at} onChange={(e) => setAt(e.target.value)} />
+            </label>
           </>
-        )}
+        ) : null}
       </div>
       <div className="composer-box">
-        <label className="sr-only" htmlFor={`composer-${key}`}>
-          {mode === 'say' ? '発言の本文' : 'AI に聞くこと'}
+        <label className="sr-only" htmlFor={`composer-${thread}`}>
+          発言の本文
         </label>
         <textarea
-          id={`composer-${key}`}
+          id={`composer-${thread}`}
+          rows={1}
           value={text}
-          placeholder={
-            mode === 'say'
-              ? '会議・電話で言われたことなど、実際の発言を書きます'
-              : working
-                ? 'AI が考えています。続けて聞くこともできます'
-                : '例：この返事から決まったことは？／山田さんに何を確かめればいい？'
-          }
+          placeholder="発言を足す（会議・電話で言われたことなど）"
           onChange={(e) => write(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void send();
+            }
+          }}
         />
-        <button type="submit" className="btn second" disabled={!ok || pending}>
-          {mode === 'say' ? '足す' : '聞く'}
+        <button type="submit" className="btn second compact" disabled={!ok}>
+          足す
         </button>
       </div>
     </form>

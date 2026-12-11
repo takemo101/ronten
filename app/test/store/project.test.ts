@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { applyInputSchema, humanOpSchema, type State } from '../../src/shared';
+import { applyInputSchema, humanOpSchema, STATE_VERSION, type State } from '../../src/shared';
 import { withLock } from '../../src/store/lock';
 import { lockFile } from '../../src/store/paths';
 import {
@@ -96,7 +96,7 @@ describe('init', () => {
     const r = initProject(root, NOW);
     expect(r.ok).toBe(true);
     const s = readJson(root, '.ronten/state.json') as State;
-    expect(s.version).toBe(10);
+    expect(s.version).toBe(STATE_VERSION);
     expect(Object.values(s.people)).toMatchObject([{ id: 'P-001', name: '私', side: 'me', created: NOW }]);
     expect(initProject(root, NOW).ok).toBe(false);
   });
@@ -274,11 +274,14 @@ describe('check', () => {
     const s = readJson(root, '.ronten/state.json') as {
       decisions: Record<string, { number: number | null; agreed: string[] }>;
       threads: Record<string, { issue: string | null }>;
+      issues: Record<string, { links: unknown[] }>;
       seq: { message: number };
     };
     const d2 = s.decisions['D-0002'];
     const t = s.threads['S-001'];
-    if (!d2 || !t) throw new Error('作り物の状態が足りません');
+    const i1 = s.issues['I-001'];
+    if (!d2 || !t || !i1) throw new Error('作り物の状態が足りません');
+    i1.links = [{ to: 'I-009', type: 'relates', note: '無い論点', at: NOW }];
     d2.number = 1;
     d2.agreed = ['P-009'];
     t.issue = 'I-009';
@@ -291,6 +294,7 @@ describe('check', () => {
         [
           'M-0002 の番号が採番（seq 1）より大きい（再利用のおそれ）',
           'S-001 の論点 I-009 がありません',
+          'I-001 の関連の相手 I-009 がありません',
           'D-0002 の合意 P-009 が名簿にありません',
           'D-0002 と D-0001 の要件の番号（1）が同じです',
         ].sort(),

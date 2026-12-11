@@ -1,6 +1,7 @@
-// 論点の一覧（左の列）：文字で探す・絞り込み（確認待ち・返事待ち・結論なし・結論あり）・章。先頭に「未分類のスレッド（n）」。
-// 行は題・結論の状態・返事待ちの数・確認待ちの数。論点を足す（シート）。
-import { PanelLeftClose, Plus, Search } from 'lucide-react';
+// 論点の一覧（左の列。タブレットの幅では引き出し）：「一覧｜ボード」・文字で探す・絞り込み（確認待ち・返事待ち・結論なし・結論あり）・章。
+// 先頭に「未分類のスレッド（n）」。行は題・結論の状態・スレッドの数・返事待ちの数・確認待ちの数。論点を足す（シート）。
+// 畳む（広い幅）と閉じる（引き出し）のボタンは両方置き、どちらを出すかは CSS（幅の決まり）が決める。
+import { LayoutGrid, List, PanelLeftClose, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
@@ -14,9 +15,38 @@ import {
   SHOW_LABELS,
   showCounts,
 } from '../issues';
+import type { IssuesView } from '../layout';
 import { IssueDialog } from './IssueDialog';
 
 const SHOWS: readonly IssueShow[] = ['all', 'pending', 'waiting', 'none', 'done'];
+
+const VIEWS: readonly (readonly [IssuesView, string, typeof List])[] = [
+  ['list', '一覧', List],
+  ['board', 'ボード', LayoutGrid],
+];
+
+/** 論点の画面の「一覧｜ボード」（覚える）。印と字。狭い一覧の頭では字を隠して印だけ（CSS） */
+export function IssuesViewSwitch() {
+  const store = useRontenStore();
+  const board = useRonten((s) => s.board);
+  return (
+    <fieldset className="seg view-switch" aria-label="論点の見せ方">
+      {VIEWS.map(([value, label, Icon]) => (
+        <button
+          key={value}
+          type="button"
+          aria-label={label}
+          title={label}
+          aria-pressed={(value === 'board') === board}
+          onClick={() => store.getState().setIssuesView(value)}
+        >
+          <Icon className="ic-s" aria-hidden="true" />
+          <span className="view-text">{label}</span>
+        </button>
+      ))}
+    </fieldset>
+  );
+}
 
 export function IssueList({ view }: { readonly view: View }) {
   const store = useRontenStore();
@@ -35,6 +65,7 @@ export function IssueList({ view }: { readonly view: View }) {
         <h2 className="side-title">
           論点 <span className="num muted">{view.issues.length}</span>
         </h2>
+        <IssuesViewSwitch />
         {can ? (
           <button
             type="button"
@@ -54,6 +85,15 @@ export function IssueList({ view }: { readonly view: View }) {
           onClick={() => store.getState().toggleSide()}
         >
           <PanelLeftClose className="ic-s" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="icon-btn side-close"
+          aria-label="一覧を閉じる"
+          title="一覧を閉じる"
+          onClick={() => store.getState().closeList()}
+        >
+          <X className="ic-s" aria-hidden="true" />
         </button>
       </div>
       <div className="side-filter">
@@ -128,6 +168,7 @@ export function IssueList({ view }: { readonly view: View }) {
                     <span className="concl-mark" data-mark={mark}>
                       {CONCLUSION_MARK_LABELS[mark]}
                     </span>
+                    <span className="muted">スレッド {i.counts.threads}</span>
                     {i.counts.waiting > 0 ? (
                       <span className="muted">
                         返事待ち {i.counts.waiting}

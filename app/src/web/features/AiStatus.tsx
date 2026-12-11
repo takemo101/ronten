@@ -133,9 +133,10 @@ export function AiStatus({ view }: { readonly view: View }) {
                         const s = store.getState();
                         const thread = view.threads.find((t) => t.id === m.thread);
                         const issue = view.issues.find((i) => i.id === m.issue);
+                        // 問いの場所を開き、AI に聞く欄をその対象で
                         if (thread) s.openThread(thread.id);
                         else if (issue) s.openIssue(issue.id);
-                        else s.setAsking(true);
+                        s.openAi(thread ? 'thread' : issue ? 'issue' : 'all');
                       }}
                     >
                       {clip(m.text, 40)}

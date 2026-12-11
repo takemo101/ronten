@@ -14,6 +14,7 @@ import {
 import {
   type Config,
   type Issue,
+  LINK_LABELS,
   PERSON_SIDE_LABELS,
   type State,
   THREAD_STATE_LABELS,
@@ -162,6 +163,15 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
           const d = input.decisions.get(did);
           return d ? [decisionLine(d)] : [];
         })
+      : ['（なし）']),
+    '',
+    '## 関係する論点',
+    '',
+    ...(vi.links.length
+      ? vi.links.map(
+          (l) =>
+            `- ${issueLabel({ id: l.issue, title: l.title })}（${LINK_LABELS[l.type]}・${l.dir === 'out' ? 'この論点から' : '相手から'}）：${l.note}`,
+        )
       : ['（なし）']),
     ...(asks.length ? ['', '## AI との問いと答え', '', ...asks.map((m) => messageLine(input, m))] : []),
   ];

@@ -11,6 +11,7 @@ import {
   decisionIdSchema,
   ISSUE_STATUSES,
   issueIdSchema,
+  LINK_TYPES,
   linesSchema,
   MESSAGE_KINDS,
   messageIdSchema,
@@ -77,6 +78,15 @@ export const conclusionSchema = z.object({
 });
 export type Conclusion = z.infer<typeof conclusionSchema>;
 
+/** 論点から別の論点への関連（AI が付ける。人は外せる）。note はなぜ関わるか（1 文） */
+export const linkSchema = z.object({
+  to: issueIdSchema,
+  type: z.enum(LINK_TYPES),
+  note: z.string().min(1),
+  at: z.string(),
+});
+export type Link = z.infer<typeof linkSchema>;
+
 export const issueSchema = z.object({
   id: issueIdSchema,
   title: z.string().min(1),
@@ -85,6 +95,8 @@ export const issueSchema = z.object({
   status: z.enum(ISSUE_STATUSES),
   mergedInto: issueIdSchema.nullable(),
   conclusion: conclusionSchema.nullable(),
+  /** この論点から別の論点への関連（同じ相手・同じ種類は 1 つ） */
+  links: z.array(linkSchema),
   created: z.string(),
   updated: z.string(),
 });
@@ -191,7 +203,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 10;
+export const STATE_VERSION = 11;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
