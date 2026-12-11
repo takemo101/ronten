@@ -1,4 +1,5 @@
-// live の画面とサーバーの通信（`/api/state`・`/api/op`・`/api/report`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
+// live の画面とサーバーの通信（`/api/state`・`/api/op`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
+// 案件のまとめは、画面が view から組む（shared の requirementsDoc）ので、サーバーには聞かない。
 import type { HumanOp, View } from '../shared/model';
 import { isView } from './boot';
 
@@ -8,27 +9,15 @@ export type Failed = { readonly ok: false; readonly error: string; readonly offl
 /** view を返す呼び出し（state・op）は、成功すれば新しい view を返す */
 export type Reply = { readonly ok: true; readonly view: View } | Failed;
 
-/** 現状のまとめ（Markdown） */
-export type ReportReply = { readonly ok: true; readonly text: string } | Failed;
-
 export interface RontenApi {
   state(): Promise<Reply>;
   op(op: HumanOp): Promise<Reply>;
-  report(): Promise<ReportReply>;
 }
 
 export function createHttpApi(base = ''): RontenApi {
   return {
     state: () => withView(call(`${base}/api/state`, null), (body) => body),
     op: (op) => withView(call(`${base}/api/op`, op), viewOf),
-    report: async () => {
-      const reply = await call(`${base}/api/report`, null);
-      if (!reply.ok) return reply;
-      const { body } = reply;
-      return typeof body === 'object' && body !== null && 'text' in body && typeof body.text === 'string'
-        ? { ok: true, text: body.text }
-        : { ok: false, error: 'サーバーの応答の形が違います' };
-    },
   };
 }
 

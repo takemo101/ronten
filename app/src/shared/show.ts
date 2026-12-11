@@ -1,0 +1,230 @@
+// CLI の `show <ID>`：論点・スレッド・人・決定の 1 件を、全部 Markdown で（AI が読む。ID つき・先頭にデータの注意）。
+// 導くもの（状態・置き換え済み・見直し）は view から読む。
+import { DECISION_ID, ISSUE_ID, PERSON_ID, THREAD_ID } from './ids';
+import {
+  CONCLUSION_STATE_LABELS,
+  DECISION_STATE_LABELS,
+  issueLabel,
+  MESSAGE_KIND_LABELS,
+  personTitle,
+  sourceLabel,
+  speakerTitle,
+  threadLabel,
+} from './labels';
+import {
+  type Config,
+  type Issue,
+  PERSON_SIDE_LABELS,
+  type State,
+  THREAD_STATE_LABELS,
+  type View,
+  type ViewDecision,
+  type ViewMessage,
+  type ViewPerson,
+  type ViewThread,
+} from './model';
+import { DATA_NOTICE } from './notice';
+import { fail, ok, type Result } from './result';
+import { buildView } from './view';
+
+interface ShowInput {
+  readonly state: State;
+  readonly view: View;
+  readonly people: ReadonlyMap<string, ViewPerson>;
+  readonly threads: ReadonlyMap<string, ViewThread>;
+  readonly decisions: ReadonlyMap<string, ViewDecision>;
+}
+
+const indent = (text: string): string => text.replace(/\n/gu, '\n  ');
+
+function peopleText(input: ShowInput, ids: readonly string[]): string {
+  if (ids.length === 0) return '（なし）';
+  return ids
+    .map((id) => {
+      const p = input.people.get(id);
+      return p ? `${id} ${personTitle(p)}` : id;
+    })
+    .join('・');
+}
+
+function messageLine(input: ShowInput, m: ViewMessage): string {
+  const marks = [
+    ...(m.hidden ? [`隠した${m.reason ? `：${m.reason}` : ''}`] : []),
+    ...(m.kind === 'ask' ? [m.answered ? '答えた' : 'まだ答えていない'] : []),
+    ...(m.kind === 'draft' && m.done ? ['送ったとみなす'] : []),
+    ...(m.replyTo ? [`${m.replyTo} への答え`] : []),
+    ...(m.evidence ? [`資料 ${m.evidence.path}${m.evidence.outdated ? '（資料が変わった）' : ''}`] : []),
+  ];
+  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}`;
+  return `- ${head}${marks.length ? `（${marks.join('・')}）` : ''}\n  ${indent(m.text)}`;
+}
+
+function decisionLine(d: ViewDecision): string {
+  return `- ${d.id}${d.label ? ` ${d.label}` : ''}（${DECISION_STATE_LABELS[d.state]}・${d.kind}）：${d.text}`;
+}
+
+function showDecision(input: ShowInput, d: ViewDecision): string[] {
+  const issue = input.state.issues[d.issue];
+  const thread = d.thread === null ? undefined : input.threads.get(d.thread);
+  const message = d.message === null ? undefined : input.state.messages[d.message];
+  return [
+    `# 決定 ${d.id}${d.label ? `（${d.label}）` : ''}`,
+    '',
+    `- 状態：${DECISION_STATE_LABELS[d.state]}${d.supersededBy ? `（${d.supersededBy} に置き換えられた）` : ''}`,
+    `- 区分：${d.kind}`,
+    `- 論点：${issue ? issueLabel(issue) : d.issue}`,
+    `- スレッド：${thread ? `${threadLabel(thread)}（${sourceLabel(thread)}）` : 'なし'}`,
+    `- 合意：${peopleText(input, d.agreed)}`,
+    `- 書いた：${d.by === 'ai' ? 'AI の案' : '人'}・確定：${d.decidedAt ?? 'まだ'}`,
+    ...(d.replaces.length ? [`- 置き換えた決定：${d.replaces.join('・')}`] : []),
+    ...(d.reason ? [`- 理由：${d.reason}`] : []),
+    '',
+    '## 文',
+    '',
+    d.text,
+    ...(message ? ['', `## 根拠の発言 ${message.id}（${speakerTitle(message, input.people)}）`, '', message.text] : []),
+    ...(d.quote ? ['', '## 引用', '', `> ${indent(d.quote)}`] : []),
+  ];
+}
+
+function showThread(input: ShowInput, t: ViewThread): string[] {
+  const issue = t.issue === null ? undefined : input.state.issues[t.issue];
+  return [
+    `# スレッド ${t.id}「${t.about}」`,
+    '',
+    `- 経路：${sourceLabel(t)}（key：${t.key}）`,
+    `- 論点：${issue ? issueLabel(issue) : '未分類'}`,
+    `- 相手：${peopleText(input, t.with)}`,
+    `- 状態：${THREAD_STATE_LABELS[t.state]}${t.late ? '・遅れ' : ''}${t.waitingSince ? `（${t.waitingSince} から）` : ''}`,
+    `- AI が読んだ：${t.reviewedAt ?? 'まだ'}${t.unread ? '（読んでいないメッセージがある）' : ''}`,
+    ...(t.url ? [`- URL：${t.url}`] : []),
+    ...(t.path ? [`- 資料：${t.path}`] : []),
+    '',
+    '## メッセージ',
+    '',
+    ...(t.messages.length ? t.messages.map((m) => messageLine(input, m)) : ['（なし）']),
+    '',
+    '## 決定',
+    '',
+    ...(t.decisions.length
+      ? t.decisions.flatMap((id) => {
+          const d = input.decisions.get(id);
+          return d ? [decisionLine(d)] : [];
+        })
+      : ['（なし）']),
+  ];
+}
+
+function showIssue(input: ShowInput, issue: Issue): string[] {
+  const id = issue.id;
+  const vi = input.view.issues.find((i) => i.id === id);
+  const c = vi?.conclusion ?? null;
+  const asks = input.view.asks.filter((m) => m.issue === id);
+  const head = [
+    `# 論点 ${issue.id}「${issue.title}」`,
+    '',
+    `- 章：${issue.chapter ?? 'なし'}`,
+    `- 状態：${issue.status === 'open' ? '開いている' : `閉じた${issue.mergedInto ? `（${issue.mergedInto} にまとめた）` : ''}`}`,
+  ];
+  if (!vi) return head;
+  return [
+    ...head,
+    '',
+    '## 結論',
+    '',
+    ...(c
+      ? [
+          `- 状態：${c.review ? '見直し（確定のあとに決定が変わった）' : CONCLUSION_STATE_LABELS[c.state]}${c.reason ? `（理由：${c.reason}）` : ''}`,
+          `- 合意：${peopleText(input, c.agreed)}`,
+          `- もとにした決定：${c.decisions.join('・')}`,
+          '',
+          c.text,
+        ]
+      : ['（まだ）']),
+    '',
+    '## スレッド',
+    '',
+    ...(vi.threads.length
+      ? vi.threads.flatMap((tid) => {
+          const t = input.threads.get(tid);
+          return t
+            ? [
+                `- ${threadLabel(t)}（${sourceLabel(t)}・${peopleText(input, t.with)}）：${THREAD_STATE_LABELS[t.state]}`,
+              ]
+            : [];
+        })
+      : ['（なし）']),
+    '',
+    '## 決定',
+    '',
+    ...(vi.decisions.length
+      ? vi.decisions.flatMap((did) => {
+          const d = input.decisions.get(did);
+          return d ? [decisionLine(d)] : [];
+        })
+      : ['（なし）']),
+    ...(asks.length ? ['', '## AI との問いと答え', '', ...asks.map((m) => messageLine(input, m))] : []),
+  ];
+}
+
+function showPerson(input: ShowInput, p: ViewPerson): string[] {
+  const threads = input.view.threads.filter(
+    (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && m.by === p.id),
+  );
+  const agreed = input.view.decisions.filter((d) => d.agreed.includes(p.id));
+  return [
+    `# 人 ${p.id}「${p.name}」`,
+    '',
+    `- 立場：${PERSON_SIDE_LABELS[p.side]}${p.decider ? '・決裁者' : ''}`,
+    `- 所属：${p.org || 'なし'}`,
+    `- 役割：${p.role || 'なし'}`,
+    `- 別名：${p.aliases.length ? p.aliases.join('・') : 'なし'}`,
+    '',
+    '## 関わるスレッド',
+    '',
+    ...(threads.length
+      ? threads.map((t) => `- ${threadLabel(t)}（${sourceLabel(t)}）：${THREAD_STATE_LABELS[t.state]}`)
+      : ['（なし）']),
+    '',
+    '## 合意した決定',
+    '',
+    ...(agreed.length ? agreed.map(decisionLine) : ['（なし）']),
+  ];
+}
+
+/** ID の 1 件の行（無い ID は undefined） */
+function recordLines(input: ShowInput, id: string): string[] | undefined {
+  if (ISSUE_ID.test(id)) {
+    const issue = input.state.issues[id];
+    return issue ? showIssue(input, issue) : undefined;
+  }
+  if (THREAD_ID.test(id)) {
+    const t = input.threads.get(id);
+    return t ? showThread(input, t) : undefined;
+  }
+  if (PERSON_ID.test(id)) {
+    const p = input.people.get(id);
+    return p ? showPerson(input, p) : undefined;
+  }
+  const d = input.decisions.get(id);
+  return d ? showDecision(input, d) : undefined;
+}
+
+/** 1 件を Markdown で。知らない ID・形の違う ID はエラー */
+export function showRecord(state: State, config: Config, id: string, now: string): Result<string, string> {
+  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID].some((p) => p.test(id)))
+    return fail(`「${id}」は論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）の ID ではありません`);
+  const view = buildView(state, config, { mode: 'static', now });
+  const lines = recordLines(
+    {
+      state,
+      view,
+      people: new Map(view.people.map((p) => [p.id, p])),
+      threads: new Map(view.threads.map((t) => [t.id, t])),
+      decisions: new Map(view.decisions.map((d) => [d.id, d])),
+    },
+    id,
+  );
+  if (lines === undefined) return fail(`${id} はありません`);
+  return ok([`> ${DATA_NOTICE}`, '', ...lines].join('\n').concat('\n'));
+}

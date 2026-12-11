@@ -1,245 +1,86 @@
-// 画面へ渡す形（view）。保存しない（状態から毎回作る）。
-import type { AnswerId, FactId, IntakeId, IssueId, ItemId, LetterId, MemoId } from '../ids';
-
-import type {
-  AiRequest,
-  Answer,
-  Evidence,
-  Fact,
-  Intake,
-  Issue,
-  Item,
-  LetterState,
-  Message,
-  Rule,
-  Story,
-} from './state';
-import type {
-  Actor,
-  AnswerVia,
-  ConclusionState,
-  FactState,
-  FlagType,
-  ItemStatus,
-  Phase,
-  Turn,
-  ViewLinkType,
-} from './vocab';
+// 画面へ渡す形（view）と、案件のまとめ（要件定義書）の形。保存しない（状態から毎回作る）。
+import type { DecisionId, IssueId, PersonId, ThreadId } from '../ids';
+import type { Conclusion, Decision, Issue, Message, Note, Person, Thread } from './state';
+import type { Actor, DecisionKind, DecisionState, ThreadState } from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
 
-export interface ViewFlag {
-  readonly type: FlagType;
-  readonly note: string;
-  readonly items: readonly ItemId[];
-}
-
-/** 画面の回答：人が取り消した返事を引いた回答は withdrawn（答えとして数えない。消さずに印を付けて出す） */
-export interface ViewAnswer extends Answer {
-  readonly withdrawn: boolean;
-}
-
-export interface ViewItem extends Omit<Item, 'created' | 'withdrawn'> {
-  readonly autoFlags: readonly ViewFlag[];
-  /** この確認事項の回答（古い順。取り消した返事の回答も印つきで入る） */
-  readonly answers: readonly ViewAnswer[];
-  /** 未決（open・asking）の質問に関係する、今効いている決まり（タグ・文字の近さ。最大 3。ほかは空） */
-  readonly relatedFacts: readonly FactId[];
-}
-
-/** 画面の決まり：状態（置き換え済みを導いて足す）と、置き換えた先（置き換え済みのときだけ）・見直し中の食い違いの論点 */
-export interface ViewFact extends Fact {
-  readonly state: FactState;
-  readonly supersededBy: FactId | null;
-  /** 見直し中：この決まりとぶつかる未決（確定・閉じる・保留でない）の食い違いの論点。有効な決まりだけ（ほかは null） */
-  readonly reviewIn: IssueId | null;
+/** 人：名簿の欄と、関わるスレッドの数・合意した有効な決定の数 */
+export interface ViewPerson extends Person {
+  readonly threads: number;
+  readonly agreed: number;
 }
 
 /**
- * 論点に付いた、決着していない食い違い（画面が並べて出す。いちばん古いもの）：stage は pending（人がどちらを採るか決める）か
- * taking（新しい方を採り、AI の結論の案・人の確定を待つ）。facts は古い方（新しい方を採ると置き換えられる有効な決まり。View.facts で引く）、
- * 新しい方は回答（原文と、どの質問への回答か）か決まり（fact：候補か、有効な決まりどうしの新しい方。View.facts で引く）。
- * 回答も決まりも null は資料とぶつかった。note は何と何がぶつかっているか、evidence は両方の根拠
+ * メッセージ：answered は問い（ask）に AI が答えたか。done は下書き（draft）のあとに、そのスレッドで自分の側（あなた・社内）の
+ * 発言が入ったか（送ったとみなし、ホームの「送る文の下書き」から外す）
  */
-export interface ViewConflict {
-  readonly stage: 'pending' | 'taking';
-  readonly note: string;
-  readonly evidence: readonly Evidence[];
-  readonly facts: readonly FactId[];
-  readonly answer: {
-    readonly id: AnswerId;
-    readonly item: ItemId;
-    /** 質問の文 */
-    readonly about: string;
-    /** 質問の論点（未分類は null） */
-    readonly issue: IssueId | null;
+export interface ViewMessage extends Message {
+  readonly answered: boolean;
+  readonly done: boolean;
+}
+
+/** 決定：状態（置き換え済みを導いて足す）・置き換えた先・要件の番号の見せ方（`R-001`。番号が無ければ null） */
+export interface ViewDecision extends Decision {
+  readonly state: DecisionState;
+  readonly supersededBy: DecisionId | null;
+  readonly label: string | null;
+}
+
+/**
+ * スレッド：状態（決着・返事待ち・やり取り中）、返事待ちになった時刻と遅れ（replyDays を過ぎた）、AI が読んでいないメッセージがあるか、
+ * メッセージ（発言の順。隠したものも hidden の印で入る）、このスレッドの決定（ID の順）、最後の発言、最後に動いた時刻
+ */
+export interface ViewThread extends Thread {
+  readonly state: ThreadState;
+  readonly waitingSince: string | null;
+  readonly late: boolean;
+  readonly unread: boolean;
+  readonly messages: readonly ViewMessage[];
+  readonly decisions: readonly DecisionId[];
+  readonly last: {
+    readonly by: PersonId | null;
+    readonly name: string | null;
     readonly text: string;
-    readonly from: string | null;
-    readonly via: AnswerVia;
-    /** 人が取り消した返事の回答（答えとして数えない） */
-    readonly withdrawn: boolean;
+    readonly at: string | null;
   } | null;
-  readonly fact: FactId | null;
+  readonly activity: string;
 }
 
-export interface ViewLink {
-  readonly type: ViewLinkType;
-  /** out：この論点から相手へ。in：相手からこの論点へ */
-  readonly dir: 'out' | 'in';
-  readonly issue: IssueId;
-  readonly title: string;
-  readonly note: string;
-}
-
-export interface ViewIssue extends Omit<Issue, 'flags' | 'created' | 'links' | 'conflicts' | 'withdrawn'> {
-  readonly flags: readonly ViewFlag[];
-  readonly autoFlags: readonly ViewFlag[];
-  readonly items: readonly ViewItem[];
-  readonly phase: Phase;
-  readonly turn: Turn;
-  /** 次の一手（だれが何をするか。短い文） */
-  readonly next: string;
-  readonly links: readonly ViewLink[];
-  /** 決着していない食い違い（いちばん古いもの。無ければ null） */
-  readonly conflict: ViewConflict | null;
-  readonly counts: {
-    /** 深掘りしていない回答 */
-    readonly unexplored: number;
-    /** この論点の、今効いている（有効で置き換えられていない）決まり */
-    readonly facts: number;
-  };
-  /** 論点のやり取り（チャットのように時間順。古い順） */
-  readonly timeline: readonly ViewMessage[];
+/** 結論：確定したあとに、論点の決定が変わった（確定・取り消し・置き換え）なら review */
+export interface ViewConclusion extends Conclusion {
+  readonly review: boolean;
 }
 
 /**
- * 論点のやり取りの 1 件。side は吹き出しの向き：us＝こちらから相手へ、them＝相手から、me＝人（覚え書き・AI への問い・頼みごと）、ai＝AI。
- * item（K-…）があるものは、どの質問のやり取りかの札になる
+ * 論点：結論、スレッド（ID の順）、決定（ID の順。すべての状態）、数（スレッド・有効な決定・あなたの確認待ち（決定の案と結論の案）・
+ * 返事待ち・遅れ・AI が読んでいない）、最後に動いた時刻
  */
-export type ViewMessage =
-  | {
-      readonly kind: 'question';
-      readonly at: string;
-      readonly side: 'us';
-      readonly item: ItemId;
-      /** 何を確かめる質問か（確認事項の文） */
-      readonly about: string;
-      /** 相手に出す文（案が無ければ確認事項の文） */
-      readonly text: string;
-      readonly party: string | null;
-      /** todo：AI がまだ案を書いていない。proposed：案（人が OK するまで出さない）。approved：OK 済み・まだ送っていない。sent：送った */
-      readonly state: 'todo' | 'proposed' | 'approved' | 'sent' | 'rejected';
-      readonly by: 'ai' | 'human';
-      readonly sentAt: string | null;
-      /** 相手の道具の参照（元の質問）。コピーする文に添える */
-      readonly ext: string | null;
-      /** この問いが生まれた相手の返事（A-…） */
-      readonly from: AnswerId | null;
-      readonly itemStatus: ItemStatus;
-    }
-  | {
-      readonly kind: 'reply';
-      readonly at: string;
-      readonly side: 'them';
-      readonly item: ItemId;
-      readonly about: string;
-      readonly answer: AnswerId;
-      readonly text: string;
-      readonly from: string | null;
-      readonly via: AnswerVia;
-      /** どこから来たか（取り込みの名前・表のパス） */
-      readonly source: string | null;
-      readonly explored: boolean;
-      /** 返事の取り込み（T-…。画面で書いた返事（via: 'reply'）なら、これを withdraw_reply で取り消せる）。表・資料からは null */
-      readonly intake: IntakeId | null;
-      /** 人が取り消した返事の回答（答えとして数えない） */
-      readonly withdrawn: boolean;
-    }
-  | {
-      readonly kind: 'memo';
-      readonly at: string;
-      readonly side: 'me';
-      readonly memo: MemoId;
-      readonly text: string;
-    }
-  | { readonly kind: 'decided'; readonly at: string; readonly side: 'ai'; readonly text: string }
-  | {
-      readonly kind: 'conclusion';
-      readonly at: string;
-      readonly side: 'ai';
-      readonly state: ConclusionState;
-      readonly text: string;
-      readonly why: string;
-      readonly risks: readonly string[];
-      readonly by: 'ai' | 'human';
-      readonly reason: string | null;
-      readonly decidedAt: string | null;
-    }
-  /** 人が「結論を出して」と頼んだ（まだ案が出ていない） */
-  | { readonly kind: 'want_conclusion'; readonly at: string; readonly side: 'me' }
-  /** AI のメッセージ（この論点が対象のもの）。item があれば、その質問への注意（送る前に など） */
-  | {
-      readonly kind: 'message';
-      readonly at: string;
-      readonly side: 'ai';
-      readonly text: string;
-      readonly item: ItemId | null;
-    }
-  /**
-   * 相手に出す文（L-…）：人が選んだ質問を、AI が 1 通の文にしたもの。points は入れた質問（何を確かめるか・今の状態）。
-   * state：requested（AI が書く番）・proposed（案）・approved（OK・未送）・sent（送った）・rejected（別案を頼んだ。reason）
-   */
-  | {
-      readonly kind: 'letter';
-      readonly at: string;
-      readonly side: 'us';
-      readonly letter: LetterId;
-      readonly party: string;
-      readonly text: string;
-      readonly state: LetterState;
-      readonly by: 'ai' | 'human';
-      readonly reason: string | null;
-      readonly sentAt: string | null;
-      readonly points: readonly {
-        readonly item: ItemId;
-        readonly about: string;
-        readonly itemStatus: ItemStatus;
-        /** その質問への回答がもうあるか（返事で解決したか） */
-        readonly answered: boolean;
-      }[];
-    }
-  /**
-   * 相手に出した文への返事（原文）。resolved は、AI がこの返事から振り分けた回答（どの質問が答えられたか）。
-   * read が false の間は、AI がまだ振り分けていない
-   */
-  | {
-      readonly kind: 'letter_reply';
-      readonly at: string;
-      readonly side: 'them';
-      readonly letter: LetterId;
-      readonly intake: IntakeId;
-      readonly from: string;
-      readonly text: string;
-      readonly read: boolean;
-      /** 人が取り消した返事（理由・時刻は View.intakes の withdrawn）。振り分けた回答も答えとして数えない */
-      readonly withdrawn: boolean;
-      /** 振り分けた回答のうち、答えとして数えているもの */
-      readonly resolved: readonly { readonly item: ItemId; readonly about: string; readonly answer: AnswerId }[];
-    };
+export interface ViewIssue extends Omit<Issue, 'conclusion'> {
+  readonly conclusion: ViewConclusion | null;
+  readonly threads: readonly ThreadId[];
+  readonly decisions: readonly DecisionId[];
+  readonly counts: {
+    readonly threads: number;
+    readonly active: number;
+    readonly pending: number;
+    readonly waiting: number;
+    readonly late: number;
+    readonly unread: number;
+  };
+  readonly activity: string;
+}
 
-/** 人がやること（ホームの「やること」）。押せば済むものだけ（振り分け・見直しは AI の仕事なので入れない） */
+/**
+ * あなたの確認（ホームの「あなたの確認」。押せば済むもの）：結論の案・決定の案・だれか分からない発言者（name）。
+ * 並びは 結論の案 → 決定の案 → 発言者
+ */
 export interface ViewTodo {
-  /**
-   * conflict：論点の食い違いで、どちらを採るか決める。conclusion：結論の案を確かめる。draft：質問の案を確かめる。
-   * send：承認済みの質問を相手に送る。nudge：送ってから replyDays を過ぎても返事が無い。internal：社内で決める（答えはエージェントに伝える）。
-   * assign：だれに聞くか（確認先）を決める。rule：提案中のルールを確かめる。facts：論点（null は論点なし）の決まりの候補を確かめる
-   */
-  readonly kind: 'conflict' | 'conclusion' | 'facts' | 'draft' | 'send' | 'nudge' | 'internal' | 'assign' | 'rule';
+  readonly kind: 'conclusion' | 'decision' | 'speaker';
   readonly issue: IssueId | null;
-  readonly item: ItemId | null;
-  /** send・nudge の確認先 */
-  readonly party: string | null;
-  readonly text: string;
+  readonly thread: ThreadId | null;
+  readonly decision: DecisionId | null;
+  readonly name: string | null;
 }
 
 export interface ViewRound {
@@ -250,66 +91,122 @@ export interface ViewRound {
   readonly changes: readonly string[];
 }
 
-/** 人から AI への依頼（画面の「頼む」）。issue・item がどちらも null は案件の全体 */
-export type ViewRequest = AiRequest;
-
 export interface View {
   readonly mode: 'static' | 'live';
   readonly project: string;
   readonly generatedAt: string;
-  readonly parties: readonly string[];
-  readonly internalParty: string;
-  readonly story: Story | null;
-  /** あらすじを書いたあとの往復の数（0 なら最新。多いほど、あらすじが古い） */
-  readonly storyBehind: number;
+  /** あなた（立場が me の人） */
+  readonly me: PersonId | null;
+  /** 名簿（ID の順） */
+  readonly people: readonly ViewPerson[];
+  /** だれか分からない発言者（名簿に無い名前の発言。件数の多い順） */
+  readonly unknownSpeakers: readonly {
+    readonly name: string;
+    readonly count: number;
+    readonly threads: readonly ThreadId[];
+  }[];
+  /** 開いている論点（ID の順。まとめた論点は入れない） */
+  readonly issues: readonly ViewIssue[];
+  /** すべてのスレッド（ID の順。issue が null は未分類） */
+  readonly threads: readonly ViewThread[];
+  /** すべての決定（ID の順） */
+  readonly decisions: readonly ViewDecision[];
+  /** スレッドの外の AI との問いと答え（論点か案件の全体。古い順） */
+  readonly asks: readonly ViewMessage[];
+  readonly todo: readonly ViewTodo[];
+  readonly overview: Note | null;
+  /** きょうの報告と、書いたあとの往復の数（0 なら最新） */
+  readonly brief: (Note & { readonly behind: number }) | null;
   readonly sources: {
     readonly total: number;
     readonly unread: number;
     readonly changed: number;
     readonly missing: number;
   };
-  /** 閉じた（統合された）論点は含めない。保留は含める */
-  readonly issues: readonly ViewIssue[];
-  readonly unassigned: readonly ViewItem[];
-  /** 取り込み（取り消した返事は withdrawn に時刻・理由） */
-  readonly intakes: readonly Intake[];
-  /**
-   * 人が取り消した返事を指す根拠のパス（`intake:T-…` と、それを引いた回答の `answer:A-…`。ID の順）。
-   * 結論・わかっていること・決まり・質問の根拠の path がここにあれば「取り消した返事」の印を出す
-   */
-  readonly withdrawnPaths: readonly string[];
-  /** タグと件数（論点・確認事項） */
-  readonly tags: readonly { readonly name: string; readonly issues: number; readonly items: number }[];
-  readonly todo: readonly ViewTodo[];
-  /** AI がいま画面を待っているか（エージェントが `pull --wait` 中）。true なら、画面で決めたことはすぐ AI に届き、AI が続ける */
+  /** AI がいま画面を待っているか（エージェントが `pull --wait` 中） */
   readonly ai: { readonly live: boolean };
-  /**
-   * 相手に出す下書き（確認先ごと。承認済みの質問の案と OK 済みの文。中身は export と同じ）。
-   * items・letters は、その確認先の mark_sent で送る 1 点の質問の ID と、文の ID（送り済みを戻す op を作るため）
-   */
-  readonly outbox: readonly {
-    readonly party: string;
-    readonly count: number;
-    readonly text: string;
-    readonly items: readonly ItemId[];
-    readonly letters: readonly LetterId[];
-  }[];
   /** 最近の往復（新しい順） */
   readonly recent: readonly ViewRound[];
-  readonly rules: readonly Rule[];
-  /** 決まり（全件。ID の順） */
-  readonly facts: readonly ViewFact[];
-  /** 決まりの区分（設定の factKinds の順） */
-  readonly factKinds: readonly string[];
-  readonly messages: readonly Message[];
-  /** 人から AI への依頼（全件。古い順）。答えていないものは AI の番 */
-  readonly requests: readonly ViewRequest[];
-  /** 受信箱：まだ AI に渡していない人の操作の数・変更の文・触った論点（ID の順。未分類の質問だけなら空） */
+  /** 受信箱：まだ AI に渡していない人の操作の数・変更の文・触った論点（ID の順） */
   readonly inbox: { readonly count: number; readonly changes: readonly string[]; readonly issues: readonly IssueId[] };
+  readonly replyDays: number;
 }
 
 /** 画面の雛形に埋め込む起動データ */
 export interface Boot {
   readonly mode: 'static' | 'live';
   readonly view: View | null;
+}
+
+// ---------- 案件のまとめ（要件定義書） ----------
+
+/**
+ * だれに出すか：team＝社内向け（社内だけの合意・AI の注記・すべての出どころも入れる）、client＝客先に出す版
+ * （客先との合意がある決定だけ。社内のスレッド・AI の注記・未決事項の社内の相手は入れない）、
+ * ai＝AI が読む版（社内向けに、データの注意と ID を足す）
+ */
+export type ReportAudience = 'team' | 'client' | 'ai';
+
+/** 要件の行（有効な決定 1 つ） */
+export interface ReportRequirement {
+  readonly decision: DecisionId;
+  /** `R-001` */
+  readonly label: string;
+  readonly text: string;
+  readonly kind: DecisionKind;
+  /** 合意した人の名前と立場（`山田さん（発注元・課長・決裁者）`） */
+  readonly agreed: readonly string[];
+  /** 確定した日（`YYYY-MM-DD`） */
+  readonly at: string | null;
+  /** 出どころ（`Backlog LIB-12`・`QA表 No.14`。スレッドが無ければ null） */
+  readonly source: string | null;
+}
+
+export interface ReportIssue {
+  readonly issue: IssueId;
+  readonly title: string;
+  /** 確定した結論（無ければ null） */
+  readonly conclusion: string | null;
+  readonly requirements: readonly ReportRequirement[];
+}
+
+/** 未決事項：結論の無い（か案の）論点と、その返事待ちのスレッド */
+export interface ReportOpen {
+  readonly issue: IssueId;
+  readonly title: string;
+  /** proposed＝結論の案があり確認待ち、none＝結論がまだ、review＝確定のあとに決定が変わった */
+  readonly state: 'proposed' | 'none' | 'review';
+  readonly waiting: readonly {
+    readonly thread: ThreadId;
+    readonly source: string;
+    /** 相手の名前と立場 */
+    readonly with: readonly string[];
+    /** 最後に聞いたこと（自分の側の最後の発言） */
+    readonly asked: string;
+    readonly since: string | null;
+  }[];
+}
+
+export interface RequirementsDoc {
+  readonly audience: ReportAudience;
+  readonly title: string;
+  readonly generatedAt: string;
+  readonly overview: string | null;
+  /** 関係者（名前・所属・役割・決裁者。client の版は客先とあなたの側の名前だけ） */
+  readonly people: readonly {
+    readonly name: string;
+    readonly org: string;
+    readonly role: string;
+    readonly decider: boolean;
+  }[];
+  /** 章（設定した順・名前の順。章の無い論点は最後の「その他」） */
+  readonly chapters: readonly { readonly name: string; readonly issues: readonly ReportIssue[] }[];
+  /** 次期・対象外の決定 */
+  readonly later: readonly ReportRequirement[];
+  readonly open: readonly ReportOpen[];
+  /** 変更の記録：置き換えた決定（古い → 新しい） */
+  readonly changes: readonly {
+    readonly from: ReportRequirement;
+    readonly to: ReportRequirement;
+  }[];
 }

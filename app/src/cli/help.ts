@@ -4,59 +4,55 @@ export const COMMAND_NAMES = [
   'scan',
   'next',
   'apply',
-  'import',
-  'digest',
-  'recall',
   'pull',
-  'check',
+  'digest',
+  'show',
+  'report',
   'status',
+  'check',
   'build',
   'open',
   'stop',
   'serve',
-  'export',
-  'knowledge',
-  'facts',
-  'report',
 ] as const;
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
 const names: readonly string[] = COMMAND_NAMES;
 export const isCommandName = (s: string): s is CommandName => names.includes(s);
 
-export const HELP = `ronten — 資料と相手との質疑から論点を洗い出し、深掘りして結論まで出し、ナレッジにする
+/** 0.2 で無くしたコマンドと、代わりの道（知らないコマンドと分けて案内する） */
+export const REMOVED_COMMANDS: Readonly<Record<string, string>> = {
+  import: '表は next で読み、apply の ingest で取り込んでください',
+  recall: 'digest と show <ID> で引いてください',
+  knowledge: 'report（--audience team）で案件のまとめを書き出してください',
+  facts: 'report（--audience team）で要件の一覧を書き出してください',
+  export: 'report --audience client で客先に出す版を書き出してください',
+};
+
+export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Slack・メール）をスレッドに集め、決定を読み取り、論点の結論から要件定義書にまとめる
 
 使い方: node ronten.js <command> [--root DIR] [オプション]
   --root を省くと、今のディレクトリから親へ .ronten/ を探し、無ければ今のディレクトリ。
   出力は JSON 1 つ。失敗は {"ok": false, "errors": [...]} と終了コード 1。
 
 コマンド:
-  init                                 .ronten/config.json の雛形を作る（あれば止まる）
-  scan                                 資料を一覧にし、新しい・変わった・消えた資料を見つける。根拠を今の版に合わせる
+  init                                 .ronten/config.json の雛形と、空の状態（人の名簿に「私」だけ）を作る（あれば止まる）
+  scan                                 資料を一覧にし、新しい・変わった・消えた資料を見つける。取り込んだ原文の根拠を今の版に合わせる
   next [--limit N] [--path P [--from L]]
-                                       次に読むもの（行番号つき）：未読の取り込みが先、次に資料（変わった資料は差分）
-                                       --path intake:T-0001 で取り込みも読める
-  apply                                標準入力の {"ops": [...], "message"?: "..."} を検査して書く
-                                       作った回答・決まりの候補に近い有効な決まりがあれば near に並べる
-  import                               設定の tables から確認事項と回答を取り込む
-  digest                               AI 向けの要約（Markdown）：あらすじ・AI の番・手当てが要る論点・タグ
-  recall [--query Q] [--tag T]... [--issue I] [--limit N]
-                                       近い論点とその結論・近い決まりを引く（ナレッジの検索）
+                                       次に読む資料（行番号つき。変わった資料は差分）と、人の名簿・論点の一覧
+  apply                                標準入力の {"ops": [...], "message"?: "..."} を検査して書く（1 つでも失敗したら何も書かない）
   pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI 待機中」）
-  check                                整合の検査（参照の実在・ID・根拠の資料・派生元・前提・関連・相手に出す文・決まり・食い違い）
-  status                               件数（段階ごと・だれの番・深掘りしていない回答）と、動いているサーバー
+  digest                               AI 向けの要約（Markdown）：人からの問い・AI の番・論点とスレッド・人の名簿・資料
+  show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）の中身を全部（Markdown）
+  report [--audience team|client|ai] [-o FILE]
+                                       案件のまとめ（要件定義書の Markdown）。既定は ai（データの注意と ID つき）、
+                                       team は社内向け、client は客先に出す版（客先と合意した決定だけ）
+  status                               件数（論点・スレッド・決定・あなたの確認待ち・受信箱）と、動いているサーバー
+  check                                整合の検査（参照の実在・ID と採番・要件の番号の重複・根拠の資料・往復の記録）
   build [-o FILE]                      見るだけの単体 HTML（既定 .ronten/board.html）
   open [--no-open]                     画面のサーバーを裏で起動し、URL を返す
   stop                                 サーバーを止める
   serve                                サーバーを前で動かす（open が使う）
-  export --party NAME [--format md|csv]
-                                       相手に出す下書き（承認済みの質問の案と、OK 済みの相手に出す文）
-  knowledge --out DIR                  確定した結論を、1 論点 1 ファイルの Markdown に書き出す
-  facts [--format md|csv|brief] [--all] [-o FILE]
-                                       決まりの書き出し（チーム向け）：既定は有効な決まり、--all で置き換え済みも
-                                       md は要件の一覧の表、csv は同じ列（BOM つき）、brief はエージェント向けの要約
-  report [-o FILE]                     現状のまとめ（チーム向け・1 つの Markdown）：決まったこと・決まっていないこと・見直し中
-
-  -h, --help                           この説明
-  -v, --version                        版
+  version                              版（-v と同じ）
+  help                                 この説明（-h と同じ）
 `;

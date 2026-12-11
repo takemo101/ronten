@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { SAMPLE_PROJECT } from '../test/web/sample';
 
 const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaultOutDir = path.join(appDir, '..', 'skills', 'ronten', 'public');
@@ -26,12 +27,9 @@ await build({
   build: { outDir, emptyOutDir: false },
 });
 
-// 開発用の見本（test/fixtures/view-sample.json）が、本番の雛形に紛れ込んでいないこと
+// 開発用の見本（test/web/sample.ts）が、本番の雛形に紛れ込んでいないこと
 const html = fs.readFileSync(path.join(outDir, 'app.html'), 'utf8');
-const sample = JSON.parse(fs.readFileSync(path.join(appDir, 'test', 'fixtures', 'view-sample.json'), 'utf8')) as {
-  project: string;
-};
-if (html.includes(sample.project)) throw new Error('app.html に開発用の見本（view-sample.json）が入っています');
+if (html.includes(SAMPLE_PROJECT)) throw new Error('app.html に開発用の見本（test/web/sample.ts）が入っています');
 
 // app.html に埋め込んだ依存のライセンス。依存を足したら、ここにも足す
 const BUNDLED_PACKAGES = ['react', 'react-dom', 'scheduler', 'zustand', 'lucide-react'] as const;

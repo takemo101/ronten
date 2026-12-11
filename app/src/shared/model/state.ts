@@ -1,47 +1,36 @@
 // 状態（.ronten/state.json）の形と、往復の記録。版を上げたら移行は store/repository.ts の upgradeState に足す。
+// 形の芯：人・論点 → スレッド（経路・相手・出どころ）→ メッセージ（だれの発言か）→ 決定（だれと合意したか）→ 論点の結論。
 import { z } from 'zod';
-import { type AiOp, type HumanOp, humanOpSchema, type RetiredOp } from './ops';
+import { humanOpSchema, type PastOp } from './ops';
 import {
   type Actor,
-  AI_FLAGS,
-  ANSWER_VIAS,
-  answerIdSchema,
+  CHANNELS,
   CONCLUSION_STATES,
-  CONFLICT_TAKES,
-  FACT_STATUSES,
-  factIdSchema,
+  DECISION_KINDS,
+  DECISION_STATUSES,
+  decisionIdSchema,
   ISSUE_STATUSES,
-  ITEM_KINDS,
-  ITEM_STATUSES,
-  intakeIdSchema,
   issueIdSchema,
-  itemIdSchema,
-  LINK_TYPES,
-  letterIdSchema,
   linesSchema,
-  memoIdSchema,
-  RULE_STATUSES,
-  requestIdSchema,
-  ruleIdSchema,
+  MESSAGE_KINDS,
+  messageIdSchema,
+  PERSON_SIDES,
+  personIdSchema,
   SOURCE_KINDS,
   SOURCE_ROLES,
   SOURCE_STATUSES,
+  threadIdSchema,
 } from './vocab';
 
 // ---------- 状態（.ronten/state.json） ----------
 
-const tags = z.array(z.string().min(1));
-
-/** AI が取り下げた・外した印：時刻と理由（人がまだ手を付けていない、AI 自身が出したものだけ） */
-const withdrawalSchema = z.object({ at: z.string(), reason: z.string() });
-
+/** 資料のファイルと照合した根拠（取り込んだメッセージの原文が、資料のどこにあるか） */
 export const evidenceSchema = z.object({
-  /** プロジェクトのファイルのパスか、`intake:T-0001`・`answer:A-0001` */
   path: z.string().min(1),
   /** 資料を行に描いたときの行番号（1 始まり）。読めない資料は null */
   lines: linesSchema.nullable(),
   quote: z.string().min(1),
-  /** 照合した版のハッシュ（sha256。ronten の中の文はパスそのもの） */
+  /** 照合した版のハッシュ（sha256） */
   hash: z.string(),
   /** 引用が資料の中にあることを機械で確かめたか */
   verified: z.boolean(),
@@ -50,272 +39,138 @@ export const evidenceSchema = z.object({
 });
 export type Evidence = z.infer<typeof evidenceSchema>;
 
-export const draftSchema = z.object({
-  text: z.string().min(1),
-  state: z.enum(['proposed', 'approved', 'rejected']),
-  by: z.enum(['ai', 'human']),
-  reason: z.string().optional(),
-});
-export type Draft = z.infer<typeof draftSchema>;
-
-export const itemSchema = z.object({
-  id: itemIdSchema,
-  /** 論点。null は未分類 */
-  issue: issueIdSchema.nullable(),
-  text: z.string().min(1),
-  background: z.string(),
-  party: z.string().nullable(),
-  kind: z.enum(ITEM_KINDS),
-  status: z.enum(ITEM_STATUSES),
-  tags,
-  evidence: z.array(evidenceSchema),
-  /** extracted：AI が資料・回答から出した。imported：表から取り込んだ（ref は `path#IDの値`）。written：人が論点のやり取りで追加で聞いた */
-  origin: z.object({ type: z.enum(['extracted', 'imported', 'written']), ref: z.string().nullable() }),
-  /** 相手の道具の参照（Backlog の課題キー・表の行の ID）。派生した確認事項は、元の回答のものを引き継ぐ */
-  ext: z.string().nullable(),
-  /** 派生元の回答（深掘りで生まれた確認事項） */
-  from: answerIdSchema.nullable(),
-  draft: draftSchema.nullable(),
-  /** 相手に送った時刻（人が「相手に送った」を押した）。null はまだ送っていない */
-  askedAt: z.string().nullable(),
-  /** 相手に出す文（L-…）に入れた質問。送る・送ったは、その文の単位でする */
-  letter: letterIdSchema.nullable(),
-  /** 人が「削除」した質問（一覧から隠す。記録は消さない＝設計原則 D） */
-  hidden: z.boolean(),
-  /**
-   * AI が取り下げた確認事項（人がまだ手を付けていない、AI 自身が足したもの。記録は消さない）。null は取り下げていない。
-   * 取り下げたものは、一覧・数・書き出し・export・digest に出ず、op でも引けない（人の「削除」とは別の印。人の画面で戻す対象にしない）
-   */
-  withdrawn: withdrawalSchema.nullable(),
+/**
+ * 人：名前・所属・役割・立場・決裁者か・別名（取り込みで発言者を決めるのに使う：Slack の表示名・QA表の回答者欄・メールの差出人）。
+ * 立場が me の人（あなた）は 1 人（初めに P-001「私」を作る）
+ */
+export const personSchema = z.object({
+  id: personIdSchema,
+  name: z.string().min(1),
+  /** 所属（`発注元・生涯学習課`・`社内`） */
+  org: z.string(),
+  /** 役割（`課長`・`開発リーダー`） */
+  role: z.string(),
+  side: z.enum(PERSON_SIDES),
+  /** 決裁者（合意の重みが分かるように、画面に「決裁者」の札） */
+  decider: z.boolean(),
+  aliases: z.array(z.string().min(1)),
   created: z.string(),
   updated: z.string(),
 });
-export type Item = z.infer<typeof itemSchema>;
-
-export const answerSchema = z.object({
-  id: answerIdSchema,
-  item: itemIdSchema,
-  /** 原文のまま */
-  text: z.string().min(1),
-  /** だれの答えか */
-  from: z.string().nullable(),
-  /** 相手の道具での日付（分かれば） */
-  at: z.string().nullable(),
-  via: z.enum(ANSWER_VIAS),
-  /** 取り込み・表の中の位置（1 件の貼り付けは null） */
-  evidence: evidenceSchema.nullable(),
-  /** 相手の道具の参照 */
-  ext: z.string().nullable(),
-  /** 深掘り済み（派生を出した、または AI が「足すことは無い」とした） */
-  explored: z.boolean(),
-  exploredNote: z.string(),
-  /** ronten に入れた時刻 */
-  recorded: z.string(),
-});
-export type Answer = z.infer<typeof answerSchema>;
-
-export const intakeSchema = z.object({
-  id: intakeIdSchema,
-  label: z.string(),
-  /** 貼った文（原文のまま） */
-  text: z.string().min(1),
-  at: z.string(),
-  /** AI が読み終えた */
-  read: z.boolean(),
-  /** 相手に出した文（L-…）への返事。AI がどの質問の答えかを振り分ける */
-  letter: letterIdSchema.nullable(),
-  /**
-   * 人が取り消した返事（押し間違い。記録は消さない＝設計原則 D）。この取り込みを引用した回答は答えとして数えず、AI も引用できない。
-   * reopened は、取り消しで答えありから未決に戻した質問（取り消しを戻すときに、これだけを答えありに戻す）
-   */
-  withdrawn: z.object({ at: z.string(), reason: z.string().nullable(), reopened: z.array(itemIdSchema) }).nullable(),
-});
-export type Intake = z.infer<typeof intakeSchema>;
-
-export const LETTER_STATES = ['requested', 'proposed', 'approved', 'sent', 'rejected'] as const;
-export type LetterState = (typeof LETTER_STATES)[number];
+export type Person = z.infer<typeof personSchema>;
 
 /**
- * 相手に出す文：人が選んだ質問（何点か）を、AI が相手に自然に聞く 1 通の文にしたもの。
- * requested：人が選び、AI が文を書くのを待つ。proposed：AI の文。approved：人が OK（直した）。sent：送った。
- * rejected：人が「こうしてほしい」（reason）と別案を頼んだ。返事は文に対して来て、AI がどの質問が解決したかを振り分ける
+ * 論点の結論：論点の決定を集約した文。AI が案を出し（proposed）、人が確定する（approved）。
+ * agreed は合意した人、decisions はもとにした決定。確定のあとに決定が変わったら「見直し」（導く）
  */
-export const letterSchema = z.object({
-  id: letterIdSchema,
-  issue: issueIdSchema,
-  party: z.string(),
-  items: z.array(itemIdSchema).min(1),
-  text: z.string(),
-  state: z.enum(LETTER_STATES),
-  by: z.enum(['ai', 'human']),
-  reason: z.string().nullable(),
-  askedAt: z.string().nullable(),
-  created: z.string(),
-  updated: z.string(),
-});
-export type Letter = z.infer<typeof letterSchema>;
-
 export const conclusionSchema = z.object({
-  /** 結論。要点（太字の 1 文）と、決まったこと（facts の行）で言えない補足 */
   text: z.string().min(1),
-  why: z.string(),
-  evidence: z.array(evidenceSchema),
-  /** 前提にした、確定済みの結論の論点 */
-  premises: z.array(issueIdSchema),
-  /** 残る不確か・成り立つ条件 */
-  risks: z.array(z.string()),
-  /**
-   * 結論の行（決まりの ID。並びのまま）：案の間は draft、確定すると有効、却下すると却下。空は決まりにする行が無い結論。
-   * null は前の版（版 8 まで）の結論か、行を持たない結論：確定したら「結論を決まりに分ける」（AI の番）で候補に分ける
-   */
-  facts: z.array(factIdSchema).nullable(),
+  agreed: z.array(personIdSchema),
+  decisions: z.array(decisionIdSchema),
   state: z.enum(CONCLUSION_STATES),
-  /** human：人が手直しした */
   by: z.enum(['ai', 'human']),
-  /** 却下の理由 */
-  reason: z.string().nullable(),
   /** 案を出した（直した）時刻 */
   at: z.string(),
-  /** 確定・却下した時刻 */
   decidedAt: z.string().nullable(),
+  /** 却下の理由 */
+  reason: z.string().nullable(),
 });
 export type Conclusion = z.infer<typeof conclusionSchema>;
-
-export const linkSchema = z.object({
-  to: issueIdSchema,
-  type: z.enum(LINK_TYPES),
-  note: z.string(),
-});
-export type Link = z.infer<typeof linkSchema>;
-
-/** わかっていること：根拠つきの文と、足した時刻（at） */
-const decidedSchema = z.object({ text: z.string().min(1), evidence: z.array(evidenceSchema), at: z.string() });
-
-/** 人の覚え書き（AI への頼みは「依頼」。`requestSchema`） */
-export const memoSchema = z.object({
-  id: memoIdSchema,
-  at: z.string(),
-  text: z.string().min(1),
-});
-export type Memo = z.infer<typeof memoSchema>;
-
-/**
- * 人から AI への依頼（画面の「頼む」）。issue・item が対象（どちらも null は案件の全体）。
- * answer は AI の答え：何をしたかの文と、変えたもの（I-・K-・L-・A- の ID）
- */
-export const requestSchema = z.object({
-  id: requestIdSchema,
-  issue: issueIdSchema.nullable(),
-  item: itemIdSchema.nullable(),
-  text: z.string().min(1),
-  at: z.string(),
-  answer: z.object({ text: z.string().min(1), at: z.string(), changed: z.array(z.string()) }).nullable(),
-});
-export type AiRequest = z.infer<typeof requestSchema>;
-
-/**
- * 論点に付いた食い違い（raise_conflict）：ぶつかっている有効な決まり（facts）と、ぶつけた新しい回答（answer）か決まりの候補（fact）。
- * どちらも無いのは、有効な決まりどうし（いちばん新しい決まりが新しい方）か資料とぶつかったとき。note は何と何がぶつかっているか、
- * evidence は両方の根拠、at は付けた時刻。resolved は人の決め（`resolve_conflict`。null は未決）。
- * 決着は導く：今の決まりのまま（keep）か、付けた（新しい方を採った）時刻よりあとに、この論点の結論が確定した。
- * 論点が開いていて決着していない間、facts は「見直し中」（導く）
- */
-export const conflictSchema = z.object({
-  facts: z.array(factIdSchema).min(1),
-  answer: answerIdSchema.nullable(),
-  fact: factIdSchema.nullable(),
-  note: z.string(),
-  evidence: z.array(evidenceSchema),
-  at: z.string(),
-  resolved: z.object({ at: z.string(), take: z.enum(CONFLICT_TAKES) }).nullable(),
-});
-export type Conflict = z.infer<typeof conflictSchema>;
 
 export const issueSchema = z.object({
   id: issueIdSchema,
   title: z.string().min(1),
-  /** ひとことで：これは何の話か（1〜2 文。AI が保つ） */
-  gist: z.string(),
-  tags,
+  /** 要件定義書の章（`予約`・`貸出`・`移行`）。null は「その他」 */
+  chapter: z.string().nullable(),
   status: z.enum(ISSUE_STATUSES),
   mergedInto: issueIdSchema.nullable(),
-  due: z.string().nullable(),
-  /** 派生元の回答（深掘りで生まれた論点） */
-  from: answerIdSchema.nullable(),
-  /** at：わかっていることを足した時刻（論点のやり取りに時間順で出す） */
-  decided: z.array(decidedSchema),
   conclusion: conclusionSchema.nullable(),
-  /** 人が「結論を出して」と頼んだ時刻。AI が結論の案を出すと消える */
-  wantConclusion: z.string().nullable(),
-  /** この論点から出る関連（向きあり） */
-  links: z.array(linkSchema),
-  /**
-   * AI が取り下げたわかっていること・外した関連（記録は消さない。withdrawn に時刻と理由）。表示・digest・report・knowledge・図・recall には出ない。
-   * 人が画面で外した関連（人の unlink）は、ここに残さない
-   */
-  withdrawn: z.object({
-    decided: z.array(decidedSchema.extend({ withdrawn: withdrawalSchema })),
-    links: z.array(linkSchema.extend({ withdrawn: withdrawalSchema })),
-  }),
-  /** 付いた食い違い（付けた順。決着したものも記録として残す） */
-  conflicts: z.array(conflictSchema),
-  flags: z.array(z.object({ type: z.enum(AI_FLAGS), note: z.string(), items: z.array(itemIdSchema) })),
-  memos: z.array(memoSchema),
-  log: z.array(z.object({ at: z.string(), by: z.enum(['ai', 'human']), text: z.string(), round: z.number().int() })),
   created: z.string(),
   updated: z.string(),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
-export const ruleSchema = z.object({
-  id: ruleIdSchema,
-  text: z.string().min(1),
-  why: z.string(),
-  status: z.enum(RULE_STATUSES),
+/**
+ * スレッド：1 つの経路（QA表の 1 行・Backlog の 1 課題・Slack の 1 スレッド・1 通のメールのやり取り）の 1 つの話題。
+ * key は出どころの中の印で、取り込みはこれで同じスレッドを探す。issue が null は未分類（AI が論点に振り分ける）
+ */
+export const threadSchema = z.object({
+  id: threadIdSchema,
+  key: z.string().min(1),
+  issue: issueIdSchema.nullable(),
+  channel: z.enum(CHANNELS),
+  label: z.string().min(1),
+  about: z.string().min(1),
+  /** だれとのやり取りか（相手。社内のスレッドなら社内の人） */
+  with: z.array(personIdSchema),
+  url: z.string().nullable(),
+  /** 出どころがプロジェクトの資料なら、そのパス */
+  path: z.string().nullable(),
+  settled: z.boolean(),
+  /** AI がこのスレッドを読んだ時刻（これより後に足したメッセージは「AI が読んでいない」） */
+  reviewedAt: z.string().nullable(),
   created: z.string(),
-  decidedAt: z.string().nullable(),
+  updated: z.string(),
 });
-export type Rule = z.infer<typeof ruleSchema>;
+export type Thread = z.infer<typeof threadSchema>;
 
 /**
- * 決まり（D-0001）：論点から独立した 1 行の決まったこと。根拠の引用つき。ふだんは結論の案の行（draft）として生まれ、人が結論を確定すると
- * 有効（active）。結論とは別の AI の候補（proposed）は、人が承認すると有効。置き換え済みは保存しない（ほかの有効な決まりの supersedes から導く）
+ * メッセージ：スレッドの中の 1 件（thread が null は、論点か案件の全体についての AI との問いと答え）。
+ * by は発言者（名簿の人）。名簿に無い発言者は by が null で、name に取り込んだ名前。AI の note・draft は by も name も null。
+ * at は発言の日時（出どころの日時。分からなければ null）、created は ronten に入った時刻
  */
-export const factSchema = z.object({
-  id: factIdSchema,
-  /** 平文の短い 1 文（Markdown にしない） */
-  text: z.string().min(1),
-  /** 既存の一覧の番号（`REQ-0006` など） */
-  ext: z.string().nullable(),
-  /** 区分（設定の factKinds のどれか） */
-  kind: z.string().min(1),
-  /** 合意した相手（確認先の名前）。null は社内だけ */
-  agreedWith: z.string().nullable(),
-  /** 合意した日（YYYY-MM-DD。根拠から分かれば） */
-  agreedAt: z.string().nullable(),
-  /** いる論点。null は論点なし（既存の一覧・資料から）。生まれた論点は、移した記録（movedFrom）の最初の論点 */
+export const messageSchema = z.object({
+  id: messageIdSchema,
+  thread: threadIdSchema.nullable(),
   issue: issueIdSchema.nullable(),
-  /**
-   * 別の論点へ移した記録（古い順）：移す前にいた論点（null は論点なし）と移した時刻。生まれてから移していなければ空。
-   * いつどの論点にいたかを導く（確定のあとに決まりを移した論点に「結論を決まりに分ける」を出さない・置き換えの見直しを移しただけで変えない）
-   */
-  movedFrom: z.array(z.object({ issue: issueIdSchema.nullable(), at: z.string() })),
-  tags,
-  evidence: z.array(evidenceSchema).min(1),
-  /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
-  supersedes: z.array(factIdSchema),
-  status: z.enum(FACT_STATUSES),
-  /** human：人が書いた（`add_fact`）・直した */
-  by: z.enum(['ai', 'human']),
-  /** 却下・取り消し・取り下げの理由（取り下げは必須） */
+  kind: z.enum(MESSAGE_KINDS),
+  by: personIdSchema.nullable(),
+  name: z.string().nullable(),
+  at: z.string().nullable(),
+  text: z.string().min(1),
+  /** 出どころの中の印（同じものを 2 度取り込まない） */
+  key: z.string().nullable(),
+  url: z.string().nullable(),
+  /** 資料と照合した原文の位置（資料から取り込んだときだけ） */
+  evidence: evidenceSchema.nullable(),
+  /** AI の答え（note）が答えた問い（ask） */
+  replyTo: messageIdSchema.nullable(),
+  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問いは human） */
+  author: z.enum(['ai', 'human']),
+  /** 人が隠した・AI が取り下げた（消さずに残す） */
+  hidden: z.boolean(),
+  /** AI が取り下げた理由 */
   reason: z.string().nullable(),
   created: z.string(),
-  /** 直した・移した・状態を変えた時刻（却下・取り下げの時刻もこれ） */
+});
+export type Message = z.infer<typeof messageSchema>;
+
+/**
+ * 決定（D-0001）：スレッドの発言から決まったこと。根拠の発言（message）とその中の文（quote。照合した）・合意した人・区分。
+ * AI の案（proposed）を人が確定すると有効（active）になり、要件の番号（number → R-001）を振る（再利用しない）。
+ * 置き換えた先は保存しない（ほかの有効な決定の replaces から導く）
+ */
+export const decisionSchema = z.object({
+  id: decisionIdSchema,
+  issue: issueIdSchema,
+  thread: threadIdSchema.nullable(),
+  message: messageIdSchema.nullable(),
+  quote: z.string().nullable(),
+  text: z.string().min(1),
+  kind: z.enum(DECISION_KINDS),
+  agreed: z.array(personIdSchema).min(1),
+  status: z.enum(DECISION_STATUSES),
+  number: z.number().int().min(1).nullable(),
+  replaces: z.array(decisionIdSchema),
+  by: z.enum(['ai', 'human']),
+  /** 却下・取り消し・取り下げの理由 */
+  reason: z.string().nullable(),
+  created: z.string(),
   updated: z.string(),
-  /** 承認した時刻 */
+  /** 確定した時刻 */
   decidedAt: z.string().nullable(),
 });
-export type Fact = z.infer<typeof factSchema>;
+export type Decision = z.infer<typeof decisionSchema>;
 
 export const sourceEntrySchema = z.object({
   hash: z.string(),
@@ -329,77 +184,72 @@ export const sourceEntrySchema = z.object({
 });
 export type SourceEntry = z.infer<typeof sourceEntrySchema>;
 
-export const messageSchema = z.object({
-  at: z.string(),
-  round: z.number().int(),
-  text: z.string(),
-  read: z.boolean(),
-  /** 対象の論点（画面のベルから飛べる。論点のやり取りにも出る） */
-  issue: issueIdSchema.nullable(),
-  /** 対象の質問（送る前の注意などを、その質問の吹き出しの所に出す） */
-  item: itemIdSchema.nullable(),
-});
-export type Message = z.infer<typeof messageSchema>;
-
-/** あらすじ：案件全体の「これまで」と「いま」。AI が往復のたびに書き直す */
-export const storySchema = z.object({
-  text: z.string().min(1),
-  at: z.string(),
-  round: z.number().int(),
-});
-export type Story = z.infer<typeof storySchema>;
+/** AI が書き直す文（案件の概要・きょうの報告）：本文・書いた時刻・往復 */
+export const noteSchema = z.object({ text: z.string().min(1), at: z.string(), round: z.number().int() });
+export type Note = z.infer<typeof noteSchema>;
 
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 9;
+export const STATE_VERSION = 10;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
   seq: z.object({
+    person: z.number().int().min(0),
     issue: z.number().int().min(0),
-    item: z.number().int().min(0),
-    answer: z.number().int().min(0),
-    intake: z.number().int().min(0),
-    memo: z.number().int().min(0),
-    rule: z.number().int().min(0),
+    thread: z.number().int().min(0),
+    message: z.number().int().min(0),
+    decision: z.number().int().min(0),
+    /** 要件の番号（R-001） */
+    requirement: z.number().int().min(0),
     round: z.number().int().min(0),
-    letter: z.number().int().min(0),
-    request: z.number().int().min(0),
-    fact: z.number().int().min(0),
   }),
-  story: storySchema.nullable(),
+  /** 案件の概要（要件定義書の 1 章。AI が書く） */
+  overview: noteSchema.nullable(),
+  /** きょうの報告（ホームの「AI から」。AI が往復のたびに書き直す） */
+  brief: noteSchema.nullable(),
   sources: z.record(z.string(), sourceEntrySchema),
+  people: z.record(z.string(), personSchema),
   issues: z.record(z.string(), issueSchema),
-  items: z.record(z.string(), itemSchema),
-  answers: z.record(z.string(), answerSchema),
-  intakes: z.record(z.string(), intakeSchema),
-  letters: z.record(z.string(), letterSchema),
-  requests: z.record(z.string(), requestSchema),
-  rules: z.record(z.string(), ruleSchema),
-  facts: z.record(z.string(), factSchema),
-  messages: z.array(messageSchema),
+  threads: z.record(z.string(), threadSchema),
+  messages: z.record(z.string(), messageSchema),
+  decisions: z.record(z.string(), decisionSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string() })),
   cursor: z.object({ aiSeenRound: z.number().int().min(0) }),
 });
 export type State = z.infer<typeof stateSchema>;
 
-export function emptyState(): State {
+/** あなた（立場が me の人）の初めの ID */
+export const ME = 'P-001';
+
+/** 空の状態：人の名簿に「私」（あなた）だけ */
+export function emptyState(now: string): State {
+  const me = personIdSchema.parse(ME);
   return {
     version: STATE_VERSION,
-    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0, fact: 0 },
-    story: null,
+    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, requirement: 0, round: 0 },
+    overview: null,
+    brief: null,
     sources: {},
+    people: {
+      [me]: {
+        id: me,
+        name: '私',
+        org: '社内',
+        role: '',
+        side: 'me',
+        decider: false,
+        aliases: [],
+        created: now,
+        updated: now,
+      },
+    },
     issues: {},
-    items: {},
-    answers: {},
-    intakes: {},
-    letters: {},
-    requests: {},
-    rules: {},
-    facts: {},
-    messages: [],
+    threads: {},
+    messages: {},
+    decisions: {},
     inbox: [],
     cursor: { aiSeenRound: 0 },
   };
@@ -410,8 +260,8 @@ export interface RoundRecord {
   readonly n: number;
   readonly by: Actor;
   readonly at: string;
-  /** 前の版の記録には、もう使わない op（RetiredOp）もある */
-  readonly ops: readonly (AiOp | HumanOp | RetiredOp)[];
+  /** その時の版の op（前の版の op もある） */
+  readonly ops: readonly PastOp[];
   readonly message: string | null;
   /** 適用した結果を、人と AI が読める短い文で */
   readonly changes: readonly string[];

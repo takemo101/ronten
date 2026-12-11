@@ -57,7 +57,7 @@ function normalizeZipPath(p: string): string {
 
 // ---------- xlsx ----------
 
-export interface Sheet {
+interface Sheet {
   readonly name: string;
   /** 行番号（1 始まり）→ 列ごとの値（A 列が 0） */
   readonly rows: ReadonlyMap<number, readonly string[]>;
@@ -99,7 +99,7 @@ function parseSheet(xml: string, shared: readonly string[]): Map<number, string[
 }
 
 /** ブックのシートを、ブックの順に読む */
-export function readWorkbook(data: Uint8Array): Sheet[] {
+function readWorkbook(data: Uint8Array): Sheet[] {
   const files = unzip(data, (n) => n.startsWith('xl/') && (n.endsWith('.xml') || n.endsWith('.rels')));
   const shared = [...(files['xl/sharedStrings.xml'] ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
     joinT((m[1] ?? '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')),
@@ -117,7 +117,7 @@ export function readWorkbook(data: Uint8Array): Sheet[] {
 }
 
 /** 表の 1 行の描き方：`シート名!R12: 値 | 値`（空の行は null） */
-export function sheetRowLine(sheet: string, row: number, cells: readonly string[]): string | null {
+function sheetRowLine(sheet: string, row: number, cells: readonly string[]): string | null {
   const values = cells.map((c) => c.replace(/\s*[\r\n]+\s*/g, ' ').trim());
   while (values.length && values[values.length - 1] === '') values.pop();
   return values.length ? `${sheet}!R${row}: ${values.join(' | ')}` : null;

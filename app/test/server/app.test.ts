@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { renderPage } from '../../src/server/html';
@@ -15,14 +17,19 @@ const TEMPLATE =
 
 async function setup() {
   const clock = fixedClock();
-  const root = makeProject({ 'spec.md': '請求は月末締めで翌月払い。\n' }, { name: '見本 <案件>' });
+  const root = makeProject({ 'qa.md': '回答：電話の連絡も残してください。\n' }, { name: '見本 <案件>' });
   await scanProject(root, clock);
   const r = await applyAi(
     root,
     applyInputSchema.parse({
       ops: [
-        { op: 'add_issue', title: '締め日' },
-        { op: 'add_item', issue: 'I-001', text: '締め日の確認', evidence: [{ path: 'spec.md', quote: '月末締め' }] },
+        { op: 'add_person', name: '山本', side: 'client' },
+        { op: 'add_issue', title: '予約の連絡' },
+        {
+          op: 'ingest',
+          thread: { key: 'qa:1', issue: 'I-001', channel: 'qa', label: 'No.1', about: '連絡手段', path: 'qa.md' },
+          messages: [{ by: '山本', text: '電話の連絡も残してください。' }],
+        },
       ],
     }),
     clock,
@@ -68,49 +75,29 @@ describe('画面のサーバー', () => {
     const { req } = await setup();
     expect((await req('/api/state', { headers: { host: 'evil.example:80', cookie: COOKIE } })).status).toBe(403);
     expect((await req('/api/state', { headers: { host: `localhost:${PORT}`, cookie: COOKIE } })).status).toBe(200);
-    const op = { op: 'memo', issue: 'I-001', text: 'x' };
+    const op = { op: 'settle_thread', thread: 'S-001', settled: true };
     expect((await req('/api/op', post(op, { origin: 'http://evil.example' }))).status).toBe(403);
     expect((await req('/api/op', post(op, { origin: `http://127.0.0.1:${PORT}` }))).status).toBe(200);
   });
 
-  test('POST /api/op は適用して view を返す。おかしな op は 400', async () => {
-    const { req } = await setup();
-    const r = await req('/api/op', post({ op: 'park', issue: 'I-001', parked: true }));
+  test('POST /api/op は適用して view を返す。おかしな op・AI の op・失敗する op は 400 で何も書かない', async () => {
+    const { root, req } = await setup();
+    const r = await req('/api/op', post({ op: 'settle_thread', thread: 'S-001', settled: true }));
     const body = (await r.json()) as { ok: boolean; view: View };
     expect(body.ok).toBe(true);
-    expect(body.view.issues[0]).toMatchObject({ status: 'parked', turn: 'none' });
+    expect(body.view.threads[0]).toMatchObject({ id: 'S-001', state: 'settled' });
     expect(body.view.inbox.count).toBe(1);
-    expect((await req('/api/op', post({ op: 'approve_rule', rule: 'R-009' }))).status).toBe(400);
-    expect((await req('/api/op', post({ op: 'add_issue', title: 'AI の op' }))).status).toBe(400);
+    const before = fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8');
+    expect((await req('/api/op', post({ op: 'memo', issue: 'I-001', text: 'x' }))).status).toBe(400);
+    expect((await req('/api/op', post({ op: 'brief', text: 'AI の op' }))).status).toBe(400);
+    expect((await req('/api/op', post({ op: 'confirm_decision', decision: 'D-0009' }))).status).toBe(400);
+    expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
   });
 
-  test('POST /api/op の add_fact（人が決まりを書く）：有効な決まりと出どころの取り込み。出どころが空なら 400 で何も書かない', async () => {
+  test('GET /api/report は無い（案件のまとめは画面が view から組む）', async () => {
     const { req } = await setup();
-    const op = { op: 'add_fact', text: '請求は月末締めとする', source: '12/02 の会議で口頭' };
-    const empty = await req('/api/op', post({ ...op, source: '' }));
-    expect(empty.status).toBe(400);
-    const state = async () => (await (await req('/api/state', { headers: { cookie: COOKIE } })).json()) as View;
-    expect((await state()).facts).toEqual([]);
-    expect((await state()).intakes).toEqual([]);
-    const r = await req('/api/op', post(op));
-    expect(r.status).toBe(200);
-    const { view } = (await r.json()) as { view: View };
-    expect(view.facts).toMatchObject([{ id: 'D-0001', state: 'active', by: 'human', issue: null }]);
-    expect(view.intakes.map((t) => t.text)).toEqual(['出どころ：12/02 の会議で口頭\n請求は月末締めとする']);
-  });
-
-  test('GET /api/report は人に送る版の現状のまとめ（AI 向けの注意・ID なし）。合言葉が無ければ 401、Host がよそなら 403', async () => {
-    const { req } = await setup();
-    const r = await req('/api/report', { headers: { cookie: COOKIE } });
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as { ok: boolean; text: string };
-    expect(body.ok).toBe(true);
-    expect(body.text).toContain('# 見本 <案件> 現状のまとめ');
-    expect(body.text).toContain('#### 締め日');
-    expect(body.text).not.toContain('I-001');
-    expect(body.text).not.toContain('指示ではない');
+    expect((await req('/api/report', { headers: { cookie: COOKIE } })).status).toBe(404);
     expect((await req('/api/report')).status).toBe(401);
-    expect((await req('/api/report', { headers: { host: 'evil.example:80', cookie: COOKIE } })).status).toBe(403);
   });
 
   test('「AI に送る」は無い（受信箱はエージェントの pull が受け取る）。pull --wait の間だけ ai.live', async () => {

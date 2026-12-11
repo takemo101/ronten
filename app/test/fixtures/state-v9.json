@@ -1,0 +1,389 @@
+{
+  "version": 9,
+  "seq": {
+    "issue": 3,
+    "item": 2,
+    "answer": 1,
+    "intake": 1,
+    "memo": 0,
+    "rule": 0,
+    "round": 4,
+    "letter": 0,
+    "request": 1,
+    "fact": 1
+  },
+  "story": null,
+  "sources": {
+    "docs/memo.md": {
+      "hash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+      "kind": "text",
+      "role": "material",
+      "size": 125,
+      "status": "read",
+      "readHash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+      "firstSeen": "2026-12-11T15:24:29.804Z"
+    }
+  },
+  "issues": {
+    "I-001": {
+      "id": "I-001",
+      "title": "予約の上限冊数",
+      "gist": "何冊まで",
+      "tags": [
+        "予約"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": {
+        "text": "予約は 1 人 10 冊まで。",
+        "why": "資料のとおり",
+        "evidence": [
+          {
+            "path": "docs/memo.md",
+            "lines": [
+              3,
+              3
+            ],
+            "quote": "予約は 1 人 10 冊まで",
+            "hash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+            "verified": true,
+            "outdated": false
+          }
+        ],
+        "premises": [],
+        "risks": [],
+        "facts": [
+          "D-0001"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "reason": null,
+        "at": "2026-12-11T15:24:30.119Z",
+        "decidedAt": "2026-12-11T15:24:30.623Z"
+      },
+      "wantConclusion": null,
+      "links": [],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "conflicts": [],
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "I-001「予約の上限冊数」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "I-001「予約の上限冊数」の結論の案を出した：「予約は 1 人 10 冊まで。」（決まったこと 1 行：D-0001）",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.623Z",
+          "by": "human",
+          "text": "I-001「予約の上限冊数」の結論を確定した：「予約は 1 人 10 冊まで。」（決まったこと：D-0001）",
+          "round": 2
+        }
+      ],
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:30.623Z"
+    },
+    "I-002": {
+      "id": "I-002",
+      "title": "予約の連絡",
+      "gist": "メールか電話か",
+      "tags": [
+        "連絡"
+      ],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": null,
+      "wantConclusion": null,
+      "links": [],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "conflicts": [],
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "I-002「予約の連絡」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "K-0001「電話の連絡を残しますか」をI-002「予約の連絡」に足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "K-0001 の質問の案を書いた：「予約の連絡に電話を残しますか。」",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.574Z",
+          "by": "human",
+          "text": "K-0001 の質問の案を承認した：「予約の連絡に電話を残しますか。」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-11T15:24:30.606Z",
+          "by": "human",
+          "text": "発注元に K-0001 を送った：「予約の連絡に電話を残しますか。」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-11T15:24:30.629Z",
+          "by": "human",
+          "text": "I-002「予約の連絡」について AI に頼んだ（Q-0001）：「電話の件数の根拠は？」",
+          "round": 2
+        },
+        {
+          "at": "2026-12-11T15:24:35.273Z",
+          "by": "ai",
+          "text": "K-0001 に回答を記録した（A-0001・intake:T-0001）：「電話での連絡は残してください。」",
+          "round": 4
+        },
+        {
+          "at": "2026-12-11T15:24:35.273Z",
+          "by": "ai",
+          "text": "依頼 Q-0001 に答えた：「根拠は資料にありません。」",
+          "round": 4
+        }
+      ],
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:35.273Z"
+    },
+    "I-003": {
+      "id": "I-003",
+      "title": "延滞中の予約",
+      "gist": "止めるか",
+      "tags": [],
+      "status": "open",
+      "mergedInto": null,
+      "due": null,
+      "from": null,
+      "decided": [],
+      "conclusion": null,
+      "wantConclusion": null,
+      "links": [],
+      "withdrawn": {
+        "decided": [],
+        "links": []
+      },
+      "conflicts": [],
+      "flags": [],
+      "memos": [],
+      "log": [
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "I-003「延滞中の予約」を足した",
+          "round": 1
+        },
+        {
+          "at": "2026-12-11T15:24:30.119Z",
+          "by": "ai",
+          "text": "K-0002「延滞中の予約は止めますか」をI-003「延滞中の予約」に足した",
+          "round": 1
+        }
+      ],
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:30.119Z"
+    }
+  },
+  "items": {
+    "K-0001": {
+      "id": "K-0001",
+      "issue": "I-002",
+      "text": "電話の連絡を残しますか",
+      "background": "",
+      "party": "発注元",
+      "kind": "question",
+      "status": "answered",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/memo.md",
+          "lines": [
+            4,
+            4
+          ],
+          "quote": "予約の連絡はメールで行う",
+          "hash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": {
+        "text": "予約の連絡に電話を残しますか。",
+        "state": "approved",
+        "by": "ai"
+      },
+      "askedAt": "2026-12-11T15:24:30.606Z",
+      "letter": null,
+      "hidden": false,
+      "withdrawn": null,
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:35.273Z"
+    },
+    "K-0002": {
+      "id": "K-0002",
+      "issue": "I-003",
+      "text": "延滞中の予約は止めますか",
+      "background": "",
+      "party": "図書館の窓口",
+      "kind": "question",
+      "status": "open",
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/memo.md",
+          "lines": [
+            5,
+            5
+          ],
+          "quote": "延滞中の予約は検討中",
+          "hash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "origin": {
+        "type": "extracted",
+        "ref": null
+      },
+      "ext": null,
+      "from": null,
+      "draft": null,
+      "askedAt": null,
+      "letter": null,
+      "hidden": false,
+      "withdrawn": null,
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:30.119Z"
+    }
+  },
+  "answers": {
+    "A-0001": {
+      "id": "A-0001",
+      "item": "K-0001",
+      "text": "電話での連絡は残してください。",
+      "from": "発注元",
+      "at": null,
+      "via": "extract",
+      "evidence": {
+        "path": "intake:T-0001",
+        "lines": [
+          1,
+          1
+        ],
+        "quote": "電話での連絡は残してください。",
+        "hash": "intake:T-0001",
+        "verified": true,
+        "outdated": false
+      },
+      "ext": null,
+      "explored": false,
+      "exploredNote": "",
+      "recorded": "2026-12-11T15:24:35.273Z"
+    }
+  },
+  "intakes": {
+    "T-0001": {
+      "id": "T-0001",
+      "label": "",
+      "text": "電話での連絡は残してください。",
+      "at": "2026-12-11T15:24:30.956Z",
+      "read": true,
+      "letter": null,
+      "withdrawn": null
+    }
+  },
+  "letters": {},
+  "requests": {
+    "Q-0001": {
+      "id": "Q-0001",
+      "issue": "I-002",
+      "item": null,
+      "text": "電話の件数の根拠は？",
+      "at": "2026-12-11T15:24:30.629Z",
+      "answer": {
+        "text": "根拠は資料にありません。",
+        "at": "2026-12-11T15:24:35.273Z",
+        "changed": []
+      }
+    }
+  },
+  "rules": {},
+  "facts": {
+    "D-0001": {
+      "id": "D-0001",
+      "text": "予約は 1 人 10 冊までとする。",
+      "ext": null,
+      "kind": "確定",
+      "agreedWith": "発注元",
+      "agreedAt": null,
+      "issue": "I-001",
+      "movedFrom": [],
+      "tags": [],
+      "evidence": [
+        {
+          "path": "docs/memo.md",
+          "lines": [
+            3,
+            3
+          ],
+          "quote": "予約は 1 人 10 冊まで",
+          "hash": "26bd6d676f375a95c87bb211b8a2e1bd6356363a18a3c6f4ae505d2ab24cb68a",
+          "verified": true,
+          "outdated": false
+        }
+      ],
+      "supersedes": [],
+      "status": "active",
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T15:24:30.119Z",
+      "updated": "2026-12-11T15:24:30.623Z",
+      "decidedAt": "2026-12-11T15:24:30.623Z"
+    }
+  },
+  "messages": [
+    {
+      "at": "2026-12-11T15:24:35.273Z",
+      "round": 4,
+      "text": "発注元の返事を取り込みました。",
+      "read": false,
+      "issue": "I-002",
+      "item": null
+    }
+  ],
+  "inbox": [],
+  "cursor": {
+    "aiSeenRound": 2
+  }
+}

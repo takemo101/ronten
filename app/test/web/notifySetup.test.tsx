@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-// 知らせの設定（ベルの頭）と、一度だけの「知らせを受け取る」の案内：通知はオンにしたときに初めて許可を求め、拒まれたらオンにせず案内する。
+// 知らせの設定（ヘッダのベルのシート）と、一度だけの「知らせを受け取る」の案内：通知はオンにしたときに初めて許可を求め、拒まれたらオンにせず案内する。
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Notifier, NotifyMemory, NotifyPermission, NotifySettings } from '../../src/web/notify';
-import { fakeServer, installBrowserFakes, renderApp, sampleView } from './support';
+import { SAMPLE_PROJECT, sampleView } from './sample';
+import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
@@ -43,9 +44,8 @@ function memoryNotify(): NotifyMemory & { settings: NotifySettings; seen: boolea
 
 async function openSetup() {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /^お知らせ/ }));
-  const sheet = screen.getByRole('dialog', { name: 'お知らせ' });
-  await user.click(within(sheet).getByText('AI が答えたら知らせる'));
+  await user.click(screen.getByRole('button', { name: /^知らせ（/u }));
+  const sheet = screen.getByRole('dialog', { name: '知らせ' });
   return { user, sheet };
 }
 
@@ -80,19 +80,17 @@ describe('知らせの設定', () => {
     expect(within(sheet).getByRole('checkbox', { name: /通知で知らせる/ })).toBeChecked();
     expect(memory.settings.popup).toBe(true);
     await user.click(within(sheet).getByRole('button', { name: '試しに鳴らす' }));
-    expect(notifier.test).toHaveBeenCalledWith('経費精算システムの刷新');
+    expect(notifier.test).toHaveBeenCalledWith(SAMPLE_PROJECT);
   });
 
-  it('見るだけの画面には、知らせの設定を出さない', async () => {
+  it('見るだけの画面には、知らせの設定を出さない', () => {
     renderApp({ view: sampleView('static') });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /^お知らせ/ }));
-    expect(within(screen.getByRole('dialog', { name: 'お知らせ' })).queryByText('AI が答えたら知らせる')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^知らせ（/u })).toBeNull();
   });
 });
 
 describe('知らせを受け取るの案内', () => {
-  it('「いま」に出し、受け取るで音と通知をオンにして、二度と出さない', async () => {
+  it('「きょう」に出し、受け取るで音と通知をオンにして、二度と出さない', async () => {
     const view = sampleView('live');
     const notifier = fakeNotifier('default', 'granted');
     const memory = memoryNotify();

@@ -1,41 +1,32 @@
-// 画面に渡す形（View）。閉じた論点は含めない（保留は含める）。
-// 段階・だれの番・次の一手・機械の札は progress.ts、送る状態は sending.ts の規則を当てる。関連・あなたの番・タグの件数もここで集める。
-
-import { answerIndex, isWithdrawnAnswer, liveItems, unexplored } from './answers';
+// 画面に渡す形（View）。保存しないもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認）は、ここで導く。
+// digest・まとめ（report.ts）・show も、この形から作る（導き方を 1 か所に）。
 import { inboxChanges, inboxIssues } from './apply';
-import { buildExport } from './export';
-import { conflictSides, conflictStageOf, openConflicts, viewFacts } from './facts';
-import { byId, type IssueId } from './ids';
-import { type RelatedFacts, relatedFactsFinder } from './knowledge/recall';
-import { clip } from './labels';
-import { linkIndex } from './links';
-import { plainOf } from './markdown';
+import { byId, type DecisionId, requirementLabel, type ThreadId } from './ids';
 import type {
-  Answer,
   Config,
   Issue,
-  Item,
+  Message,
+  PersonSide,
   RoundRecord,
   State,
+  Thread,
   View,
-  ViewConflict,
+  ViewConclusion,
+  ViewDecision,
   ViewIssue,
-  ViewItem,
+  ViewMessage,
+  ViewPerson,
+  ViewThread,
   ViewTodo,
 } from './model';
-import { partyNames } from './party';
-import { aiFlagsOf, DAY_MS, issueFlags, itemAutoFlags, progressOf } from './progress';
-import { isNotSent, isPending, unsentFor } from './sending';
+import { meOf, nameKey } from './people';
 import { countSources } from './sources';
-import { countTags } from './tags';
-import { buildTimeline } from './timeline';
-import { answerPath, intakePath } from './virtual';
 
 export interface ViewOptions {
   readonly mode: View['mode'];
-  /** ISO 8601。放置（stale）の計算と generatedAt */
+  /** ISO 8601。遅れの計算と generatedAt */
   readonly now: string;
-  /** 往復の記録（最近の変化に、新しい順に 30 まで並べる） */
+  /** 往復の記録（最近の変化に、新しい順に RECENT_ROUNDS まで並べる） */
   readonly rounds?: readonly RoundRecord[];
   /** エージェントが `pull --wait` で待っているか（store が `.ronten/ai-waiting` から決める） */
   readonly aiLive?: boolean;
@@ -44,362 +35,245 @@ export interface ViewOptions {
 /** 画面の「最近の変化」に出す往復の数 */
 export const RECENT_ROUNDS = 30;
 
-/** 関係する決まりは、未決（open・asking）の質問にだけ添える。回答には、取り消した返事の印を付ける */
-function toViewItem(
-  state: State,
-  item: Item,
-  answers: readonly Answer[],
-  autoFlags: ViewItem['autoFlags'],
-  related: RelatedFacts,
-): ViewItem {
-  const { created: _created, withdrawn: _withdrawn, ...rest } = item;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** メッセージの並び：発言の日時（無ければ入った時刻）の順。同じなら ID の順 */
+const messageOrder = (a: Message, b: Message): number => {
+  const ka = a.at ?? a.created;
+  const kb = b.at ?? b.created;
+  return ka < kb ? -1 : ka > kb ? 1 : byId(a, b);
+};
+
+const latest = (times: readonly (string | null)[]): string =>
+  times.reduce<string>((max, t) => (t !== null && t > max ? t : max), '');
+
+/** 自分の側（あなた・社内）の発言か */
+const ownSide = (side: PersonSide | undefined): boolean => side === 'me' || side === 'us';
+
+/** 置き換え済み：有効な決定の replaces に入っている決定 → 置き換えた決定（いちばん若い ID） */
+function supersededMap(state: State): Map<string, DecisionId> {
+  const map = new Map<string, DecisionId>();
+  for (const d of Object.values(state.decisions).sort(byId))
+    if (d.status === 'active') for (const old of d.replaces) if (!map.has(old)) map.set(old, d.id);
+  return map;
+}
+
+function viewDecisions(state: State): ViewDecision[] {
+  const replacedBy = supersededMap(state);
+  return Object.values(state.decisions)
+    .sort(byId)
+    .map((d) => {
+      const by = d.status === 'active' ? (replacedBy.get(d.id) ?? null) : null;
+      return {
+        ...d,
+        state: by === null ? d.status : 'superseded',
+        supersededBy: by,
+        label: d.number === null ? null : requirementLabel(d.number),
+      };
+    });
+}
+
+/** メッセージに、答えたか（ask）・送ったとみなせるか（draft）を足す。sorted は 1 つのスレッドの、並べたメッセージ */
+function viewMessages(
+  sorted: readonly Message[],
+  answered: ReadonlySet<string>,
+  sideOf: ReadonlyMap<string, PersonSide>,
+): ViewMessage[] {
+  // 後ろから見て、自分の側の発言があったか（draft のあとに自分の側の発言があれば done）
+  const done = new Set<string>();
+  let ownAfter = false;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i];
+    if (!m) continue;
+    if (m.kind === 'draft' && ownAfter) done.add(m.id);
+    if (m.kind === 'said' && !m.hidden && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
+  }
+  return sorted.map((m) => ({ ...m, answered: m.kind === 'ask' && answered.has(m.id), done: done.has(m.id) }));
+}
+
+function viewThread(
+  thread: Thread,
+  messages: readonly ViewMessage[],
+  decisions: readonly ViewDecision[],
+  sideOf: ReadonlyMap<string, PersonSide>,
+  now: number,
+  replyDays: number,
+): ViewThread {
+  const said = messages.filter((m) => m.kind === 'said' && !m.hidden);
+  const lastSaid = said.at(-1);
+  const waiting = !thread.settled && lastSaid !== undefined && lastSaid.by !== null && ownSide(sideOf.get(lastSaid.by));
+  const waitingSince = waiting && lastSaid ? (lastSaid.at ?? lastSaid.created) : null;
+  const since = waitingSince === null ? Number.NaN : Date.parse(waitingSince);
+  const unread = messages.some(
+    (m) =>
+      !m.hidden &&
+      (m.kind === 'said' || m.kind === 'ask') &&
+      (thread.reviewedAt === null || m.created > thread.reviewedAt),
+  );
   return {
-    ...rest,
-    autoFlags,
-    answers: answers.map((a) => ({ ...a, withdrawn: isWithdrawnAnswer(state, a) })),
-    relatedFacts: isPending(item.status) ? related(item.text, item.tags) : [],
+    ...thread,
+    state: thread.settled ? 'settled' : waiting ? 'waiting' : 'open',
+    waitingSince,
+    late: !Number.isNaN(since) && now - since > replyDays * DAY_MS,
+    unread,
+    messages,
+    decisions: decisions.map((d) => d.id),
+    last: lastSaid ? { by: lastSaid.by, name: lastSaid.name, text: lastSaid.text, at: lastSaid.at } : null,
+    activity: latest([thread.updated, ...messages.map((m) => m.created), ...decisions.map((d) => d.updated)]),
   };
 }
 
-/** 取り消した返事を指す根拠のパス：取り消した取り込みと、それを引いた回答（ID の順） */
-function withdrawnPaths(state: State): string[] {
-  return [
-    ...Object.values(state.intakes)
-      .filter((t) => t.withdrawn !== null)
-      .sort(byId)
-      .map((t) => intakePath(t.id)),
-    ...Object.values(state.answers)
-      .filter((a) => isWithdrawnAnswer(state, a))
-      .sort(byId)
-      .map((a) => answerPath(a.id)),
-  ];
+/** 確定のあとに、論点の決定が変わったか（確定した・取り消した・置き換えられた） */
+function needsReview(
+  issue: Issue,
+  decisions: readonly ViewDecision[],
+  byIdMap: ReadonlyMap<string, ViewDecision>,
+): boolean {
+  const c = issue.conclusion;
+  if (c?.state !== 'approved' || c.decidedAt === null) return false;
+  const at = c.decidedAt;
+  const after = (t: string | null | undefined): boolean => t != null && t > at;
+  return decisions.some(
+    (d) =>
+      (d.status === 'active' && after(d.decidedAt)) ||
+      (d.status === 'retired' && after(d.updated)) ||
+      (d.supersededBy !== null && after(byIdMap.get(d.supersededBy)?.decidedAt)),
+  );
 }
 
-/**
- * 論点の、決着していない食い違い（人が決めるものを先に。無ければ新しい方を採って結論を待つもの）：古い方の決まりと新しい方
- * （ぶつけた回答は、原文とどの質問への回答かを添える）
- */
-function viewConflict(state: State, issue: Issue): ViewConflict | null {
-  const open = openConflicts(issue);
-  const conflict = open.find((c) => conflictStageOf(issue, c) === 'pending') ?? open[0];
-  if (conflict === undefined) return null;
-  const sides = conflictSides(conflict);
-  const answer = conflict.answer === null ? undefined : state.answers[conflict.answer];
-  const item = answer ? state.items[answer.item] : undefined;
+function viewIssue(
+  issue: Issue,
+  threads: readonly ViewThread[],
+  decisions: readonly ViewDecision[],
+  outside: readonly Message[],
+  byIdMap: ReadonlyMap<string, ViewDecision>,
+): ViewIssue {
+  const conclusion: ViewConclusion | null = issue.conclusion
+    ? { ...issue.conclusion, review: needsReview(issue, decisions, byIdMap) }
+    : null;
+  const count = (p: (t: ViewThread) => boolean): number => threads.filter(p).length;
   return {
-    stage: conflict.resolved ? 'taking' : 'pending',
-    note: conflict.note,
-    evidence: conflict.evidence,
-    facts: sides.old,
-    answer:
-      answer && item
-        ? {
-            id: answer.id,
-            item: item.id,
-            about: item.text,
-            issue: item.issue,
-            text: answer.text,
-            from: answer.from,
-            via: answer.via,
-            withdrawn: isWithdrawnAnswer(state, answer),
-          }
-        : null,
-    fact: sides.fact,
+    ...issue,
+    conclusion,
+    threads: threads.map((t) => t.id),
+    decisions: decisions.map((d) => d.id),
+    counts: {
+      threads: threads.length,
+      active: decisions.filter((d) => d.state === 'active').length,
+      pending: decisions.filter((d) => d.state === 'proposed').length + (conclusion?.state === 'proposed' ? 1 : 0),
+      waiting: count((t) => t.state === 'waiting'),
+      late: count((t) => t.late),
+      unread: count((t) => t.unread),
+    },
+    activity: latest([
+      issue.updated,
+      ...threads.map((t) => t.activity),
+      ...outside.map((m) => m.created),
+      ...decisions.map((d) => d.updated),
+    ]),
   };
+}
+
+/** だれか分からない発言者：名簿に無い名前の、隠していない発言（名前の照らし合わせの形で束ねる。件数の多い順） */
+function unknownSpeakers(messages: readonly Message[]): View['unknownSpeakers'] {
+  const groups = new Map<string, { name: string; count: number; threads: Set<ThreadId> }>();
+  for (const m of [...messages].sort(byId)) {
+    if (m.kind !== 'said' || m.hidden || m.by !== null || m.name === null) continue;
+    const key = nameKey(m.name);
+    const g = groups.get(key) ?? { name: m.name, count: 0, threads: new Set<ThreadId>() };
+    g.count += 1;
+    if (m.thread !== null) g.threads.add(m.thread);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ja'))
+    .map((g) => ({ name: g.name, count: g.count, threads: [...g.threads].sort((a, b) => byId({ id: a }, { id: b })) }));
+}
+
+function viewPeople(state: State, threads: readonly ViewThread[], decisions: readonly ViewDecision[]): ViewPerson[] {
+  return Object.values(state.people)
+    .sort(byId)
+    .map((p) => ({
+      ...p,
+      threads: threads.filter(
+        (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && !m.hidden && m.by === p.id),
+      ).length,
+      agreed: decisions.filter((d) => d.state === 'active' && d.agreed.includes(p.id)).length,
+    }));
 }
 
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
   const now = Date.parse(opts.now);
-  const answersByItem = answerIndex(state);
-  // 論点 → 確認事項とその回答（ID の順。null は未分類）
-  const partsByIssue = new Map<string | null, { item: Item; answers: Answer[] }[]>();
-  for (const item of liveItems(state).sort(byId)) {
-    const list = partsByIssue.get(item.issue) ?? [];
-    list.push({ item, answers: answersByItem.get(item.id) ?? [] });
-    partsByIssue.set(item.issue, list);
-  }
-  // 決まり：置き換え済みを導いた全件・今効いているもの（論点ごとの数と、質問に関係する決まり）・候補の数（論点ごと。null は論点なし）
-  const facts = viewFacts(state);
-  const live = facts.filter((f) => f.state === 'active');
-  const related = relatedFactsFinder(live);
-  const liveFacts = new Map<IssueId | null, number>();
-  for (const f of live) liveFacts.set(f.issue, (liveFacts.get(f.issue) ?? 0) + 1);
-  const proposedFacts = new Map<IssueId | null, number>();
-  for (const f of facts) if (f.state === 'proposed') proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
-  const links = linkIndex(state);
-  const issues: ViewIssue[] = Object.values(state.issues)
-    .filter((issue) => issue.status !== 'closed')
-    .sort(byId)
-    .map((issue) => {
-      const {
-        created: _created,
-        flags: _flags,
-        links: _links,
-        conflicts: _conflicts,
-        withdrawn: _withdrawn,
-        ...rest
-      } = issue;
-      const parts = partsByIssue.get(issue.id) ?? [];
-      const progress = progressOf(state, issue, config.internalParty);
-      const autoFlags = issueFlags(state, issue, parts, progress, config.staleDays, now);
-      const items = parts.map(({ item, answers }) =>
-        toViewItem(state, item, answers, autoFlags.items.get(item.id) ?? [], related),
-      );
-      return {
-        ...rest,
-        flags: aiFlagsOf(issue).map((f) => ({ type: f.type, note: f.note, items: f.items })),
-        autoFlags: autoFlags.issue,
-        items,
-        phase: progress.phase,
-        turn: progress.turn,
-        next: progress.next,
-        links: links.get(issue.id) ?? [],
-        conflict: viewConflict(state, issue),
-        counts: {
-          unexplored: items.reduce((n, i) => n + unexplored(i.answers.filter((a) => !a.withdrawn)).length, 0),
-          facts: liveFacts.get(issue.id) ?? 0,
-        },
-        timeline: buildTimeline(state, issue),
-      };
-    });
-  const unassigned = (partsByIssue.get(null) ?? []).map(({ item, answers }) =>
-    toViewItem(state, item, answers, itemAutoFlags(state, item, answers), related),
+  const sideOf = new Map<string, PersonSide>(Object.values(state.people).map((p) => [p.id, p.side]));
+  const messages = Object.values(state.messages);
+  const answered = new Set(
+    messages.flatMap((m) => (m.kind === 'note' && !m.hidden && m.replyTo !== null ? [m.replyTo] : [])),
   );
-  const rules = Object.values(state.rules).sort(byId);
-  // 相手に出す質問：承認済みで、まだ送っていない質問か、OK 済みの「相手に出す文」がある確認先ごと（中身は export と同じ関数）
-  const outboxParties = new Set([
-    ...Object.values(state.items).flatMap((i) => (i.party === null ? [] : [i.party])),
-    ...Object.values(state.letters).map((l) => l.party),
-  ]);
-  const outbox = [...outboxParties].flatMap((party) => {
-    const unsent = unsentFor(state, party, config.internalParty);
-    if (unsent.items.length === 0 && unsent.letters.length === 0) return [];
-    const r = buildExport(state, config, party, 'md');
-    return [
-      {
-        party,
-        count: r.count,
-        text: r.text,
-        items: unsent.items.map((i) => i.id),
-        letters: unsent.letters.map((l) => l.id),
-      },
-    ];
-  });
+  const byThread = new Map<string, Message[]>();
+  const outside: Message[] = [];
+  for (const m of messages) {
+    if (m.thread === null) outside.push(m);
+    else byThread.set(m.thread, [...(byThread.get(m.thread) ?? []), m]);
+  }
+  const decisions = viewDecisions(state);
+  const decisionMap = new Map(decisions.map((d) => [d.id, d]));
+  const threads = Object.values(state.threads)
+    .sort(byId)
+    .map((t) =>
+      viewThread(
+        t,
+        viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, sideOf),
+        decisions.filter((d) => d.thread === t.id),
+        sideOf,
+        now,
+        config.replyDays,
+      ),
+    );
+  const issues = Object.values(state.issues)
+    .filter((i) => i.status === 'open')
+    .sort(byId)
+    .map((i) =>
+      viewIssue(
+        i,
+        threads.filter((t) => t.issue === i.id),
+        decisions.filter((d) => d.issue === i.id),
+        outside.filter((m) => m.issue === i.id),
+        decisionMap,
+      ),
+    );
+  const speakers = unknownSpeakers(messages);
+  const todo: ViewTodo[] = [
+    ...issues
+      .filter((i) => i.conclusion?.state === 'proposed')
+      .map((i): ViewTodo => ({ kind: 'conclusion', issue: i.id, thread: null, decision: null, name: null })),
+    ...decisions
+      .filter((d) => d.state === 'proposed')
+      .map((d): ViewTodo => ({ kind: 'decision', issue: d.issue, thread: d.thread, decision: d.id, name: null })),
+    ...speakers.map(
+      (u): ViewTodo => ({ kind: 'speaker', issue: null, thread: u.threads[0] ?? null, decision: null, name: u.name }),
+    ),
+  ];
   return {
     mode: opts.mode,
     project: config.name,
     generatedAt: opts.now,
-    parties: partyNames(config),
-    internalParty: config.internalParty,
-    story: state.story,
-    storyBehind: state.story === null ? 0 : Math.max(0, state.seq.round - state.story.round),
-    sources: countSources(state),
+    me: meOf(state)?.id ?? null,
+    people: viewPeople(state, threads, decisions),
+    unknownSpeakers: speakers,
     issues,
-    unassigned,
-    intakes: Object.values(state.intakes).sort(byId),
-    withdrawnPaths: withdrawnPaths(state),
-    tags: countTags(state),
-    todo: buildTodo({
-      issues,
-      unassigned,
-      proposedRules: rules.filter((r) => r.status === 'proposed').length,
-      proposedFacts,
-      outbox,
-      now,
-      replyDays: config.replyDays,
-      internalParty: config.internalParty,
-    }),
+    threads,
+    decisions,
+    asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
+    todo,
+    overview: state.overview,
+    brief: state.brief ? { ...state.brief, behind: state.seq.round - state.brief.round } : null,
+    sources: countSources(state),
     ai: { live: opts.aiLive ?? false },
-    outbox,
     recent: [...(opts.rounds ?? [])]
       .sort((a, b) => b.n - a.n)
       .slice(0, RECENT_ROUNDS)
       .map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
-    rules,
-    facts,
-    factKinds: config.factKinds,
-    messages: state.messages,
-    requests: Object.values(state.requests).sort(byId),
     inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
+    replyDays: config.replyDays,
   };
-}
-
-/** 期限の近い論点を先に（`YYYY-MM-DD` の期限だけを比べる。無い・自由な文は後ろ） */
-function dueKey(issue: ViewIssue | undefined): number {
-  const due = issue?.due ?? '';
-  return /^\d{4}-\d{2}-\d{2}$/u.test(due) ? Date.parse(due) : Number.POSITIVE_INFINITY;
-}
-
-interface TodoInput {
-  readonly issues: readonly ViewIssue[];
-  readonly unassigned: readonly ViewItem[];
-  readonly proposedRules: number;
-  /** 決まりの候補の数（論点ごと。null は論点なし） */
-  readonly proposedFacts: ReadonlyMap<IssueId | null, number>;
-  readonly outbox: View['outbox'];
-  /** ミリ秒 */
-  readonly now: number;
-  readonly replyDays: number;
-  readonly internalParty: string;
-}
-
-/**
- * あなたの番（押せば済むものだけ）：食い違い → 結論の案 → 決まりの候補 → 質問の案 → 相手に送る → 返事が来ていない → 社内で決める →
- * 確認先を決める → 提案中のルール。同じ種類の中は、期限の近い論点を先に（論点なしの決まりの候補は、論点のものの後）。保留の論点は出さない。
- * 食い違いを決める前の結論の案・新しい方を採る前に出ていた結論の案は、結論の案に入れない（食い違いを先に決める・AI が出し直す）
- */
-function buildTodo(input: TodoInput): ViewTodo[] {
-  const { issues, unassigned, proposedRules, proposedFacts, outbox, now, replyDays, internalParty } = input;
-  const active = issues.filter((i) => i.status === 'open');
-  const byIssue = new Map(active.map((i) => [i.id, i]));
-  const byDue = (list: ViewTodo[]): ViewTodo[] =>
-    list.sort(
-      (a, b) => dueKey(a.issue ? byIssue.get(a.issue) : undefined) - dueKey(b.issue ? byIssue.get(b.issue) : undefined),
-    );
-  const items = [...active.flatMap((i) => i.items), ...unassigned];
-  const todo: ViewTodo[] = [];
-  todo.push(
-    ...byDue(
-      active.flatMap((issue): ViewTodo[] =>
-        issue.conflict?.stage === 'pending'
-          ? [
-              {
-                kind: 'conflict',
-                issue: issue.id,
-                item: null,
-                party: null,
-                text: `「${issue.title}」の食い違い：どちらを採るか決める（${clip(issue.conflict.note, 60)}）`,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
-  todo.push(
-    ...byDue(
-      active.flatMap((issue): ViewTodo[] =>
-        issue.conclusion?.state === 'proposed' &&
-        issue.conflict?.stage !== 'pending' &&
-        !(issue.conflict?.stage === 'taking' && issue.turn === 'ai')
-          ? [
-              {
-                kind: 'conclusion',
-                issue: issue.id,
-                item: null,
-                party: null,
-                text: `「${issue.title}」の結論を確かめる：「${clip(plainOf(issue.conclusion.text), 60)}」`,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
-  todo.push(
-    ...byDue(
-      active.flatMap((issue): ViewTodo[] => {
-        const n = proposedFacts.get(issue.id) ?? 0;
-        return n
-          ? [
-              {
-                kind: 'facts',
-                issue: issue.id,
-                item: null,
-                party: null,
-                text: `「${issue.title}」：決まりの候補を確かめる（${n} 件）`,
-              },
-            ]
-          : [];
-      }),
-    ),
-  );
-  const looseFacts = proposedFacts.get(null) ?? 0;
-  if (looseFacts)
-    todo.push({
-      kind: 'facts',
-      issue: null,
-      item: null,
-      party: null,
-      text: `論点なし：決まりの候補を確かめる（${looseFacts} 件）`,
-    });
-  todo.push(
-    ...byDue(
-      items.flatMap((item): ViewTodo[] =>
-        isPending(item.status) && item.draft?.state === 'proposed'
-          ? [
-              {
-                kind: 'draft',
-                issue: item.issue,
-                item: item.id,
-                party: null,
-                text: `質問を確かめる：「${clip(item.draft.text, 60)}」`,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
-  for (const o of outbox)
-    todo.push({ kind: 'send', issue: null, item: null, party: o.party, text: `${o.party}に質問 ${o.count} 件を送る` });
-  todo.push(
-    ...byDue(
-      items.flatMap((item): ViewTodo[] => {
-        if (!isPending(item.status) || item.askedAt === null) return [];
-        const days = Math.floor((now - Date.parse(item.askedAt)) / DAY_MS);
-        if (days < replyDays) return [];
-        return [
-          {
-            kind: 'nudge',
-            issue: item.issue,
-            item: item.id,
-            party: item.party,
-            text: `${item.party ?? '相手'}から返事が来ていない（${days} 日）：「${clip(item.draft?.text ?? item.text, 60)}」`,
-          },
-        ];
-      }),
-    ),
-  );
-  // 相手に聞かず、利用者が決めること（社内）と、だれに聞くか決まっていないこと
-  todo.push(
-    ...byDue(
-      items.flatMap((item): ViewTodo[] =>
-        isNotSent(item) && item.party === internalParty
-          ? [
-              {
-                kind: 'internal',
-                issue: item.issue,
-                item: item.id,
-                party: internalParty,
-                text: `社内で決める：「${clip(item.text, 60)}」`,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
-  todo.push(
-    ...byDue(
-      items.flatMap((item): ViewTodo[] =>
-        isNotSent(item) && item.party === null && item.draft?.state !== 'proposed'
-          ? [
-              {
-                kind: 'assign',
-                issue: item.issue,
-                item: item.id,
-                party: null,
-                text: `聞く相手を決める：「${clip(item.text, 60)}」`,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
-  if (proposedRules)
-    todo.push({
-      kind: 'rule',
-      issue: null,
-      item: null,
-      party: null,
-      text: `提案中のルール ${proposedRules} 件を確かめる`,
-    });
-  return todo;
 }

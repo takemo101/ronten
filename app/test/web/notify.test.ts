@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // AI が答えたときの知らせ：知らせるかと文（純粋な関数）と、まとめ方・出し方（OS の通知と音は偽物を差し込む）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { View, ViewTodo } from '../../src/shared/model';
+import { messageId } from '../../src/shared/ids';
+import type { View, ViewMessage } from '../../src/shared/model';
 import {
   createNotifier,
   GATHER_MS,
@@ -15,8 +16,7 @@ import {
   STALL_BODY,
   type ViewChange,
 } from '../../src/web/notify';
-import { issueIdOf } from '../support/ids';
-import { sampleView } from './support';
+import { D_LATE_NEXT, I_LATE_FEE, I_MIGRATION, M_ASK, S_MAIL, S_SLACK, SAMPLE_PROJECT, sampleView } from './sample';
 
 const AT = '2026-12-01T00:00:00.000Z';
 
@@ -26,14 +26,31 @@ function round(view: View, by: 'ai' | 'human', message: string | null, extra: Pa
   return { ...view, ...extra, recent: [{ n, by, at: AT, message, changes: [] }, ...view.recent] };
 }
 
-/** AI がメッセージを書いた往復 */
-function aiSays(view: View, text: string, issue: string | null = null): View {
-  const n = (view.recent[0]?.n ?? 0) + 1;
+/** AI が、スレッドに送る文の下書きを書いた往復 */
+function aiDrafts(view: View, text: string, thread = S_MAIL): View {
+  const id = messageId(100 + view.recent.length);
+  const draft: ViewMessage = {
+    id,
+    thread,
+    issue: view.threads.find((t) => t.id === thread)?.issue ?? null,
+    kind: 'draft',
+    by: null,
+    name: null,
+    at: null,
+    text,
+    key: null,
+    url: null,
+    evidence: null,
+    replyTo: null,
+    author: 'ai',
+    hidden: false,
+    reason: null,
+    created: AT,
+    answered: false,
+    done: false,
+  };
   return round(view, 'ai', null, {
-    messages: [
-      ...view.messages,
-      { at: AT, round: n, text, read: false, issue: issue === null ? null : issueIdOf(issue), item: null },
-    ],
+    threads: view.threads.map((t) => (t.id === thread ? { ...t, messages: [...t.messages, draft] } : t)),
   });
 }
 
@@ -47,63 +64,61 @@ const change = (prev: View | null, next: View, more: Partial<ViewChange> = {}): 
 });
 
 describe('知らせるか（noticeOf）', () => {
-  const base = sampleView('live');
+  /** 確認待ちも問いも無い、静かな view */
+  const base: View = { ...sampleView('live'), todo: [] };
 
-  it('AI のメッセージが届いたら 1 回知らせる：題は案件名、本文は「AI：」と頭（ID は題に読み替える）、押したらその論点', () => {
-    const notice = noticeOf(change(base, aiSays(base, 'I-002 の質問の案を出しました', 'I-002')));
-    expect(notice).toEqual({
-      title: '経費精算システムの刷新',
-      body: 'AI：「交通費の自動計算」の質問の案を出しました',
-      issue: 'I-002',
+  it('新しい送る文の下書きが届いたら知らせる：題は案件名、本文は「AI：」と頭、押したらそのスレッド', () => {
+    expect(noticeOf(change(base, aiDrafts(base, 'データ移行の範囲を確かめさせてください。')))).toEqual({
+      title: SAMPLE_PROJECT,
+      body: 'AI：送る文の下書き：データ移行の範囲を確かめさせてください。',
+      issue: I_MIGRATION,
+      thread: S_MAIL,
       stopped: false,
     });
   });
 
   it('自分の操作の返り・人の往復・開いた直後（前が無い）は知らせない', () => {
-    expect(noticeOf(change(base, aiSays(base, '届きました'), { own: true }))).toBeNull();
+    const next = aiDrafts(base, '届きました');
+    expect(noticeOf(change(base, next, { own: true }))).toBeNull();
+    expect(noticeOf(change(null, next))).toBeNull();
     expect(noticeOf(change(base, round(base, 'human', null)))).toBeNull();
-    expect(noticeOf(change(null, aiSays(base, '届きました')))).toBeNull();
-    // 前からあるもの（同じ view を読み直しただけ）
-    expect(noticeOf(change(base, base))).toBeNull();
+    // 前からあるもの（あなたの確認・下書き）は、往復が進んでも知らせ直さない
+    expect(noticeOf(change(sampleView('live'), round(sampleView('live'), 'ai', null)))).toBeNull();
   });
 
-  it('続けて書いた往復（メッセージ 2 つ）は、1 回の知らせにまとめる（ほか n 件）', () => {
-    const next = aiSays(aiSays(base, '1 つめ'), '2 つめ');
-    expect(noticeOf(change(base, next))?.body).toBe('AI：1 つめ（ほか 1 件）');
+  it('新しいあなたの確認（決定の案）は文で知らせ、ほかと続けて届いたら 1 回にまとめる（ほか n 件）。ID は出さない', () => {
+    const next = aiDrafts(
+      { ...base, todo: [{ kind: 'decision', issue: I_LATE_FEE, thread: S_SLACK, decision: D_LATE_NEXT, name: null }] },
+      '下書き',
+    );
+    const notice = noticeOf(change(base, next));
+    expect(notice).toMatchObject({
+      body: 'AI：決定の案：延滞料の計算は次期に回す。（ほか 1 件）',
+      issue: I_LATE_FEE,
+      thread: S_SLACK,
+    });
   });
 
-  it('依頼に答えた・AI が人のやることを作ったら知らせる。人の操作や日にちで生まれるやること（送る）だけなら知らせない', () => {
-    const answered = round(base, 'ai', null, {
-      requests: base.requests.map((r) =>
-        r.answer === null ? { ...r, answer: { text: '課長に聞く質問を足しました', at: AT, changed: [] } } : r,
-      ),
-    });
-    expect(noticeOf(change(base, answered))).toMatchObject({ body: 'AI：課長に聞く質問を足しました', issue: 'I-001' });
-
-    const todo = (kind: ViewTodo['kind'], text: string): ViewTodo => ({
-      kind,
-      issue: issueIdOf('I-003'),
-      item: null,
-      party: '新しい相手',
-      text,
-    });
-    const drafted = round(base, 'ai', null, { todo: [todo('draft', '質問を確かめる：「振込日は」'), ...base.todo] });
-    expect(noticeOf(change(base, drafted))).toMatchObject({ body: 'AI：質問を確かめる：「振込日は」', issue: 'I-003' });
-    const send = round(base, 'ai', null, { todo: [todo('send', '新しい相手に質問 1 件を送る'), ...base.todo] });
-    expect(noticeOf(change(base, send))).toBeNull();
+  it('問いに AI が答えたら、答えの頭で知らせる（Markdown の記号は外す）', () => {
+    const unanswered: View = { ...base, asks: base.asks.map((m) => ({ ...m, answered: false })).slice(0, 1) };
+    const notice = noticeOf(change(unanswered, round(base, 'ai', null)));
+    expect(notice?.body).toBe('AI：データ移行の範囲がまだ決まっていません。');
+    expect(base.asks[0]?.id).toBe(M_ASK);
   });
 
   it('人が AI の応答を待っていたら、人に向いたものが無くても往復の一言で知らせる', () => {
-    const next = round(base, 'ai', '読み直しました');
-    expect(noticeOf(change(base, next))).toBeNull();
-    expect(noticeOf(change(base, next, { before: { stalled: false } }))?.body).toBe('AI：読み直しました');
+    expect(noticeOf(change(base, round(base, 'ai', '読み終えました'), { before: { stalled: false } }))?.body).toBe(
+      'AI：読み終えました',
+    );
+    expect(noticeOf(change(base, round(base, 'ai', '読み終えました')))).toBeNull();
   });
 
   it('「応答なし」になったときに 1 回だけ、『続けて』を促す（なり続けている間は知らせない）', () => {
     expect(noticeOf(change(base, base, { before: { stalled: false }, after: { stalled: true } }))).toEqual({
-      title: '経費精算システムの刷新',
+      title: SAMPLE_PROJECT,
       body: STALL_BODY,
       issue: null,
+      thread: null,
       stopped: true,
     });
     expect(noticeOf(change(base, base, { before: { stalled: true }, after: { stalled: true } }))).toBeNull();
@@ -146,7 +161,7 @@ describe('接続が切れたか（linkOf）', () => {
   it('つながっていた AI が「未接続」のまま続いたら、最後につながっていたときから LOST_MS で 1 回（AI が止まった知らせ）', () => {
     expect(lostAt([...every(0, 30, waiting), ...every(33, 300, off)])).toEqual([30 + LOST]);
     const r = linkOf({ seen: true, last: 0, told: false }, change(off, off), LOST_MS);
-    expect(r.notice).toEqual({ title: '経費精算システムの刷新', body: LOST_BODY, issue: null, stopped: true });
+    expect(r.notice).toEqual({ title: SAMPLE_PROJECT, body: LOST_BODY, issue: null, thread: null, stopped: true });
   });
 
   it('短い未接続（pull --wait を出し直す間）・ふつうの往復（受け取って考え、op を続けて書き、また待つ）では知らせない', () => {
@@ -270,7 +285,7 @@ describe('知らせ方（createNotifier）', () => {
   let settings: NotifySettings;
   let visible: boolean;
   let focused: boolean;
-  let opened: (string | null)[];
+  let opened: { readonly issue: string | null; readonly thread: string | null }[];
   let stopped: (string | null)[];
   let notifier: Notifier;
 
@@ -295,7 +310,7 @@ describe('知らせ方（createNotifier）', () => {
     });
     vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
     vi.spyOn(window, 'focus').mockImplementation(() => undefined);
-    document.title = '経費精算システムの刷新';
+    document.title = SAMPLE_PROJECT;
     settings = { sound: true, popup: true };
     visible = false;
     focused = false;
@@ -303,7 +318,7 @@ describe('知らせ方（createNotifier）', () => {
     stopped = [];
     notifier = createNotifier({
       settings: () => settings,
-      open: (issue) => opened.push(issue),
+      open: (target) => opened.push(target),
       stopped: (body) => stopped.push(body),
     });
     // 人が一度画面を触った（音の準備）
@@ -318,8 +333,8 @@ describe('知らせ方（createNotifier）', () => {
   });
 
   it('見ていない間に AI が続けて書いたら、静かになってから通知と音を 1 回。題に未読の印、見に来たら消す', async () => {
-    const first = aiSays(base, '質問の案を出しました', 'I-002');
-    const second = aiSays(first, '結論の案も出しました', 'I-001');
+    const first = aiDrafts(base, '質問の案を出しました');
+    const second = aiDrafts(first, '結論の案も出しました');
     notifier.heard(change(base, first));
     vi.advanceTimersByTime(GATHER_MS - 1000);
     notifier.heard(change(first, second));
@@ -329,44 +344,44 @@ describe('知らせ方（createNotifier）', () => {
 
     expect(FakeNotification.shown).toHaveLength(1);
     const [shown] = FakeNotification.shown;
-    expect(shown?.title).toBe('経費精算システムの刷新');
+    expect(shown?.title).toBe(SAMPLE_PROJECT);
     expect(shown?.options).toMatchObject({
-      body: 'AI：質問の案を出しました（ほか 1 件）',
-      tag: 'ronten:経費精算システムの刷新',
+      body: 'AI：送る文の下書き：質問の案を出しました（ほか 1 件）',
+      tag: `ronten:${SAMPLE_PROJECT}`,
       renotify: true,
       silent: true,
       icon: ICON_PNG,
     });
     expect(FakeAudioContext.tones.map((t) => t.freq)).toHaveLength(2);
-    expect(document.title).toBe('(1) 経費精算システムの刷新');
+    expect(document.title).toBe(`(1) ${SAMPLE_PROJECT}`);
 
     // 通知を押すと、タブに戻ってその論点を開く
     shown?.onclick?.();
     expect(window.focus).toHaveBeenCalled();
-    expect(opened).toEqual(['I-002']);
+    expect(opened).toEqual([{ issue: I_MIGRATION, thread: S_MAIL }]);
     expect(shown?.closed).toBe(true);
 
     visible = true;
     focused = true;
     window.dispatchEvent(new Event('focus'));
-    expect(document.title).toBe('経費精算システムの刷新');
+    expect(document.title).toBe(SAMPLE_PROJECT);
   });
 
   it('通知のアイコン（PNG）は初めて出すときに 1 度だけ作り、試しの通知にも付ける', async () => {
-    await notifier.test('経費精算システムの刷新');
-    notifier.heard(change(base, aiSays(base, '届きました')));
+    await notifier.test(SAMPLE_PROJECT);
+    notifier.heard(change(base, aiDrafts(base, '届きました')));
     await vi.advanceTimersByTimeAsync(GATHER_MS);
 
     expect(FakeNotification.shown.map((n) => [n.options.body, n.options.icon])).toEqual([
       ['AI：試しの知らせです', ICON_PNG],
-      ['AI：届きました', ICON_PNG],
+      ['AI：送る文の下書き：届きました', ICON_PNG],
     ]);
     expect(FakeImage.made).toBe(1);
   });
 
   it('アイコンを作れなければ、アイコンなしで通知する', async () => {
     FakeImage.loads = false;
-    await notifier.test('経費精算システムの刷新');
+    await notifier.test(SAMPLE_PROJECT);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(FakeNotification.shown).toHaveLength(1);
@@ -392,7 +407,7 @@ describe('知らせ方（createNotifier）', () => {
 
   it('設定がオフなら、何も出さない・鳴らさない', () => {
     settings = { sound: false, popup: false };
-    notifier.heard(change(base, aiSays(base, '届きました')));
+    notifier.heard(change(base, aiDrafts(base, '届きました')));
     vi.advanceTimersByTime(GATHER_MS * 4);
     // 接続が切れても
     notifier.heard(change(base, { ...base, ai: { live: true } }));
@@ -400,7 +415,7 @@ describe('知らせ方（createNotifier）', () => {
     notifier.heard(change(base, base));
     expect(FakeNotification.shown).toHaveLength(0);
     expect(FakeAudioContext.tones).toHaveLength(0);
-    expect(document.title).toBe('経費精算システムの刷新');
+    expect(document.title).toBe(SAMPLE_PROJECT);
   });
 
   it('AI が止まった（接続が切れた・応答なし）ら、設定がオフでも画面の中の知らせを出し、つながり直したら消す', () => {
@@ -436,7 +451,7 @@ describe('知らせ方（createNotifier）', () => {
 
   it('自分の操作の返り・開いた直後は知らせない（まとめていた AI の往復も、人が触ったら捨てる）', () => {
     notifier.heard(change(null, base));
-    const next = aiSays(base, '届きました');
+    const next = aiDrafts(base, '届きました');
     notifier.heard(change(base, next));
     notifier.heard(change(next, round(next, 'human', null), { own: true }));
     vi.advanceTimersByTime(GATHER_MS * 4);
@@ -447,15 +462,15 @@ describe('知らせ方（createNotifier）', () => {
   it('見ているときは通知を出さず、小さな音だけ', () => {
     visible = true;
     focused = true;
-    notifier.heard(change(base, aiSays(base, '届きました')));
+    notifier.heard(change(base, aiDrafts(base, '届きました')));
     vi.advanceTimersByTime(GATHER_MS);
     expect(FakeNotification.shown).toHaveLength(0);
-    expect(document.title).toBe('経費精算システムの刷新');
+    expect(document.title).toBe(SAMPLE_PROJECT);
     expect(FakeAudioContext.tones).toHaveLength(2);
 
     // 見ていないときの音より小さい
     visible = false;
-    notifier.heard(change(base, aiSays(base, 'もう 1 つ')));
+    notifier.heard(change(base, aiDrafts(base, 'もう 1 つ')));
     vi.advanceTimersByTime(GATHER_MS);
     const [here, , away] = FakeAudioContext.tones;
     expect(here && away && here.volume < away.volume).toBe(true);
@@ -466,13 +481,13 @@ describe('知らせ方（createNotifier）', () => {
     notifier.stop();
     notifier = createNotifier({
       settings: () => settings,
-      open: (issue) => opened.push(issue),
+      open: (target) => opened.push(target),
       stopped: (body) => stopped.push(body),
     });
-    notifier.heard(change(base, aiSays(base, '届きました')));
+    notifier.heard(change(base, aiDrafts(base, '届きました')));
     vi.advanceTimersByTime(GATHER_MS);
     expect(FakeNotification.shown).toHaveLength(0);
     expect(FakeAudioContext.tones).toHaveLength(0);
-    expect(document.title).toBe('(1) 経費精算システムの刷新');
+    expect(document.title).toBe(`(1) ${SAMPLE_PROJECT}`);
   });
 });

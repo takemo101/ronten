@@ -2,8 +2,7 @@
 //
 //   GET  /?t=<token>   合言葉を Cookie（HttpOnly・SameSite=Strict）に移して / へ 302
 //   GET  /             画面（mode: "live"）
-//   GET  /api/state    View
-//   GET  /api/report   現状のまとめ {ok, text}（画面のコピー・ダウンロード）
+//   GET  /api/state    View（案件のまとめは、画面が view から組む）
 //   POST /api/op       HumanOp → {ok, view}（受信箱に積む。エージェントの次の `pull` が受け取る）
 //   GET  /api/ping     CLI の疎通の確認
 //
@@ -11,7 +10,7 @@
 // 合言葉は Cookie か、CLI 用のヘッダ `x-ronten-token`。
 import crypto from 'node:crypto';
 import { type Context, Hono } from 'hono';
-import { buildReport, type Clock, humanOpSchema } from '../shared';
+import { type Clock, humanOpSchema } from '../shared';
 import { parseJsonWith } from '../store/parse';
 import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
 import { loadTemplate, renderPage } from './html';
@@ -87,7 +86,7 @@ export function createApp(opts: AppOptions): Hono {
     }
     if (!authed(c))
       return c.text('合言葉がありません。ronten open が返した URL（?t= つき）から開き直してください\n', 401);
-    const data = readProject(root);
+    const data = readProject(root, clock.now());
     if (!data.ok) return c.text(`${data.errors.join('\n')}\n`, 400);
     const view = viewOf(data.value);
     if (!view.ok) return c.text(`${view.errors.join('\n')}\n`, 400);
@@ -106,18 +105,10 @@ export function createApp(opts: AppOptions): Hono {
   app.get('/api/ping', (c) => c.json({ ok: true, pid: process.pid }));
 
   app.get('/api/state', (c) => {
-    const data = readProject(root);
+    const data = readProject(root, clock.now());
     if (!data.ok) return failure(c, data.errors);
     const view = viewOf(data.value);
     return view.ok ? c.json(view.value) : failure(c, view.errors);
-  });
-
-  app.get('/api/report', (c) => {
-    const data = readProject(root);
-    if (!data.ok) return failure(c, data.errors);
-    // 画面のコピー・保存は、そのまま人に送る版（AI 向けの注意・本人あての文・内部の ID を除く）
-    const text = buildReport(data.value.state, data.value.config, { now: clock.now(), audience: 'people' });
-    return c.json({ ok: true, text });
   });
 
   app.post('/api/op', async (c) => {

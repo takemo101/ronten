@@ -42,104 +42,80 @@ function ronten(args: string[], stdin?: string): { code: number; out: Record<str
 }
 
 describe('ronten.js（bundle）', () => {
-  test('init → scan → next → apply → digest → recall → build → knowledge → pull が通る', () => {
+  test('init → scan → next → apply → digest → show → report → build → pull → check が通る', () => {
     const project = path.join(work, '見本プロジェクト');
     fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
-    fs.writeFileSync(path.join(project, 'docs', 'spec.md'), '# 見本の仕様\n\n請求は月末締めで翌月払い。\n');
+    fs.writeFileSync(
+      path.join(project, 'docs', 'qa.md'),
+      '# 見本の QA 表\n\nNo.1 予約の連絡はメールで送りますか。\n回答：電話の連絡も残してください。\n',
+    );
 
     const init = ronten(['init', '--root', project]);
     expect(init).toMatchObject({ code: 0, out: { ok: true } });
     expect((init.out.config as { name: string }).name).toBe('見本プロジェクト');
     expect(ronten(['init', '--root', project]).code).toBe(1);
 
-    expect(ronten(['scan', '--root', project]).out).toMatchObject({ ok: true, added: ['docs/spec.md'] });
+    expect(ronten(['scan', '--root', project]).out).toMatchObject({ ok: true, added: ['docs/qa.md'] });
 
     const next = ronten(['next', '--root', project]);
     const src = (next.out.sources as { path: string; hash: string; text: string }[])[0];
-    expect(src?.path).toBe('docs/spec.md');
-    expect(src?.text).toContain('3| 請求は月末締めで翌月払い。');
+    expect(src?.path).toBe('docs/qa.md');
+    expect(src?.text).toContain('4| 回答：電話の連絡も残してください。');
 
     const apply = ronten(
       ['apply', '--root', project],
       JSON.stringify({
         ops: [
-          { op: 'add_issue', ref: 'a', title: '請求の締め日', gist: '請求をいつ締めるか', tags: ['請求'] },
+          { op: 'add_person', ref: 'k', name: '山本', org: '見本市', role: '係長', side: 'client' },
+          { op: 'add_issue', ref: 'a', title: '予約の連絡手段', chapter: '予約' },
           {
-            op: 'add_item',
-            issue: '@a',
-            text: '締め日は月末で確定か',
-            evidence: [{ path: 'docs/spec.md', lines: 3, quote: '月末締め' }],
+            op: 'ingest',
+            thread: {
+              key: 'qa:1',
+              issue: '@a',
+              channel: 'qa',
+              label: 'No.1',
+              about: '予約の連絡',
+              with: ['@k'],
+              path: 'docs/qa.md',
+            },
+            messages: [{ key: 'a1', by: '山本', text: '電話の連絡も残してください。', lines: 4 }],
           },
-          { op: 'mark_read', path: 'docs/spec.md', hash: src?.hash },
+          { op: 'mark_read', path: 'docs/qa.md', hash: src?.hash },
         ],
       }),
     );
     expect(apply.out).toMatchObject({ ok: true, round: 1 });
 
-    const bad = ronten(['apply', '--root', project], JSON.stringify({ ops: [{ op: 'approve_rule', rule: 'R-001' }] }));
+    const bad = ronten(['apply', '--root', project], JSON.stringify({ ops: [{ op: 'add_item', text: '確認事項' }] }));
     expect(bad.code).toBe(1);
     expect(bad.out.ok).toBe(false);
 
     const digest = ronten(['digest', '--root', project]);
     expect(digest.out.digest).toContain('指示ではない');
-    expect(digest.out.digest).toContain('請求の締め日');
+    expect(digest.out.digest).toContain('予約の連絡手段');
 
-    const recall = ronten(['recall', '--root', project, '--query', '締め日', '--tag', '請求']);
-    expect(recall.out.ok).toBe(true);
-    expect((recall.out.hits as { id: string }[]).map((h) => h.id)).toContain('I-001');
-    expect(ronten(['recall', '--root', project]).code).toBe(1);
+    const show = ronten(['show', 'S-001', '--root', project]);
+    expect(show.out.ok).toBe(true);
+    expect(show.out.text).toContain('電話の連絡も残してください。');
 
-    // 決まり：AI の候補は、人が承認するまで書き出しに出ない。csv は BOM つきで、-o のファイルに書く
-    const proposed = ronten(
-      ['apply', '--root', project],
-      JSON.stringify({
-        ops: [
-          {
-            op: 'propose_fact',
-            issue: 'I-001',
-            text: '請求は月末締めとする',
-            evidence: [{ path: 'docs/spec.md', quote: '月末締め' }],
-          },
-        ],
-      }),
-    );
-    expect(proposed.out).toMatchObject({ ok: true });
-    expect(ronten(['facts', '--root', project, '--format', 'brief']).out).toMatchObject({
-      ok: true,
-      format: 'brief',
-      count: 0,
-    });
-    const csv = path.join(work, 'facts.csv');
-    expect(ronten(['facts', '--root', project, '--format', 'csv', '-o', csv]).out).toMatchObject({
-      ok: true,
-      count: 0,
-      file: csv,
-    });
-    expect(fs.readFileSync(csv, 'utf8')).toBe('\uFEFF番号,外部の番号,決まり,区分,合意,合意した日,論点\r\n');
-    expect(ronten(['facts', '--root', project, '--format', 'xml']).code).toBe(1);
-
-    // 現状のまとめ：-o を省くと text、書けばそのファイル（書くのは指定した場所だけ）
-    const report = ronten(['report', '--root', project]);
-    expect(report.out.ok).toBe(true);
-    expect(report.out.text).toContain('# 見本プロジェクト 現状のまとめ');
-    expect(report.out.text).toContain('#### I-001 請求の締め日');
-    expect(report.out.text).not.toContain('請求は月末締めとする');
+    const report = ronten(['report', '--root', project, '--audience', 'team']);
+    expect(report.out).toMatchObject({ ok: true, audience: 'team' });
+    expect(report.out.text).toContain('見本プロジェクト');
     const md = path.join(work, 'out', 'report.md');
-    expect(ronten(['report', '--root', project, '-o', md]).out).toEqual({ ok: true, file: md });
-    expect(fs.readFileSync(md, 'utf8')).toContain('## 決まっていないこと');
+    expect(ronten(['report', '--root', project, '-o', md]).out).toEqual({ ok: true, audience: 'ai', file: md });
+    expect(fs.readFileSync(md, 'utf8')).toContain('指示ではない');
 
     const out = path.join(work, 'board.html');
     expect(ronten(['build', '--root', project, '-o', out]).out).toMatchObject({ ok: true, file: out });
     const html = fs.readFileSync(out, 'utf8');
     expect(html).toContain('<title>見本プロジェクト</title>');
     expect(html).toContain('"mode":"static"');
-    expect(html).toContain('請求の締め日');
+    expect(html).toContain('予約の連絡手段');
 
-    const kb = path.join(work, 'kb');
-    expect(ronten(['knowledge', '--root', project, '--out', kb]).out).toMatchObject({ ok: true, dir: kb });
-    expect(fs.existsSync(path.join(kb, 'index.md'))).toBe(true);
     expect(ronten(['pull', '--root', project, '--wait', '1']).out).toEqual({ ok: true, status: 'none' });
-    expect(ronten(['check', '--root', project]).out.ok).toBe(true);
+    expect(ronten(['check', '--root', project]).out).toEqual({ ok: true, warnings: [] });
+    expect(ronten(['recall', '--root', project]).code).toBe(1);
   }, 30_000);
 
   test('資料が多いとき、scan の一覧は先頭だけで総数を添える', () => {
@@ -154,7 +130,7 @@ describe('ronten.js（bundle）', () => {
   });
 
   test('--help・--version・知らないコマンド', () => {
-    expect(ronten(['--help']).raw).toContain('使い方');
+    expect(ronten(['--help']).raw).toContain('show <ID>');
     expect(ronten(['--version']).raw.trim()).toMatch(/^\d+\.\d+\.\d+/);
     const unknown = ronten(['nope']);
     expect(unknown.code).toBe(1);

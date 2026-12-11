@@ -2,13 +2,13 @@
 // 外へは何も送らない（Web Push・Service Worker は使わない）ので、画面を開いている間だけ効く。
 // 知らせるかと文は noticeOf（純粋な関数）。AI との接続が切れた（「未接続」が続いた）知らせは linkOf（純粋な関数。時刻を渡す）。続けて届いた往復を 1 回にまとめ、出し方を選ぶ（見ていないときは通知と音、
 // 見ているときは小さな音だけ。タブの題に未読の印）のは createNotifier。設定はこのブラウザに覚える（案件ごとではない）。
-import { clip } from '../shared/labels';
+import { clip } from '../shared';
 import { plainOf } from '../shared/markdown';
 import type { View, ViewTodo } from '../shared/model';
 import { SAY_CONTINUE } from './aiTurn';
 import { iconPng } from './icon';
-import { issueOfId, titledText } from './idText';
 import { browserMemory, canRemember } from './memory';
+import { allMessages, decisionOf, issueOf, titledText } from './names';
 
 /**
  * 画面の view が入れ替わった（ストアの onView）：前と今の view・AI の応答を待っていたか（前と今。待っていなければ null）・
@@ -55,32 +55,31 @@ export function browserNotifyMemory(): NotifyMemory {
 }
 
 /**
- * 1 回の知らせ：題は案件名、本文は「AI：…」（ID は出さず題で）、押したら開く論点（null は いま）。
+ * 1 回の知らせ：題は案件名、本文は「AI：…」（ID は出さず名前・題で）、押したら開く論点・スレッド（どちらも null は きょう）。
  * AI が止まった知らせ（応答なし・接続が切れた）か（音を、答えたときの上がる 2 音でなく、下がる 2 音にする）
  */
 export interface Notice {
   readonly title: string;
   readonly body: string;
   readonly issue: string | null;
+  readonly thread: string | null;
   readonly stopped: boolean;
 }
 
-/** AI が作る、人のやることか（送る・返事の催促は人の操作や日にちで生まれるので、AI の応答としては知らせない） */
-const AI_TODOS: Readonly<Record<ViewTodo['kind'], boolean>> = {
-  conflict: true,
-  conclusion: true,
-  facts: true,
-  draft: true,
-  internal: true,
-  assign: true,
-  rule: true,
-  send: false,
-  nudge: false,
-};
-const todoKey = (t: ViewTodo): string => `${t.kind}|${t.issue}|${t.item}|${t.party}`;
+const todoKey = (t: ViewTodo): string => `${t.kind}|${t.issue}|${t.decision}|${t.name}`;
 
 const BODY_MAX = 80;
 const said = (view: View, text: string): string => clip(titledText(view, plainOf(text)), BODY_MAX);
+
+/** あなたの確認 1 件の知らせの文 */
+function todoText(view: View, t: ViewTodo): string {
+  if (t.kind === 'speaker') return `だれか分からない発言者「${t.name ?? ''}」がいます`;
+  if (t.kind === 'conclusion') {
+    const issue = issueOf(view, t.issue);
+    return `「${issue?.title ?? ''}」の結論の案：${said(view, issue?.conclusion?.text ?? '')}`;
+  }
+  return `決定の案：${said(view, decisionOf(view, t.decision)?.text ?? '')}`;
+}
 
 export const STALL_BODY = `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください`;
 
@@ -90,12 +89,12 @@ export function stallOf(change: ViewChange): Notice | null {
   if (!prev || after?.stalled !== true || before?.stalled === true) return null;
   const last = prev.recent[0]?.n ?? 0;
   if (next.recent.some((r) => r.by === 'ai' && r.n > last)) return null;
-  return { title: next.project || 'ronten', body: STALL_BODY, issue: null, stopped: true };
+  return { title: next.project || 'ronten', body: STALL_BODY, issue: null, thread: null, stopped: true };
 }
 
 /**
  * 知らせるか（知らせるなら、その文）。前の view より新しい AI の往復があり、そこで人に向いたもの
- * （メッセージ・依頼への答え・AI が作った人のやること。AI の応答を待っていたなら、その往復の一言）が生まれたときだけ。
+ * （新しいあなたの確認・問いへの答え・新しい送る文の下書き。AI の応答を待っていたなら、その往復の一言）が生まれたときだけ。
  * 自分の操作の返り・開いた直後（前が無い）は知らせない。AI の応答を待っていて「応答なし」になったときも知らせる
  */
 export function noticeOf(change: ViewChange): Notice | null {
@@ -105,24 +104,22 @@ export function noticeOf(change: ViewChange): Notice | null {
   const last = prev.recent[0]?.n ?? 0;
   const rounds = next.recent.filter((r) => r.by === 'ai' && r.n > last);
   if (rounds.length === 0) return stallOf(change);
-  const answeredBefore = new Set(prev.requests.flatMap((r) => (r.answer === null ? [] : [r.id])));
+  const before = new Map(allMessages(prev).map((m) => [m.id, m]));
   const todoBefore = new Set(prev.todo.map(todoKey));
-  const news: { readonly text: string; readonly issue: string | null }[] = [
-    ...next.messages
-      .slice(prev.messages.length)
-      .flatMap((m) => (m.read ? [] : [{ text: said(next, m.text), issue: m.issue }])),
-    ...next.requests.flatMap((r) =>
-      r.answer === null || answeredBefore.has(r.id)
-        ? []
-        : [
-            {
-              text: said(next, r.answer.text),
-              issue: r.issue ?? (r.item === null ? null : (issueOfId(next, r.item)?.issue ?? null)),
-            },
-          ],
-    ),
+  const messages = allMessages(next).filter((m) => !m.hidden);
+  const news: { readonly text: string; readonly issue: string | null; readonly thread: string | null }[] = [
     ...next.todo.flatMap((t) =>
-      AI_TODOS[t.kind] && !todoBefore.has(todoKey(t)) ? [{ text: said(next, t.text), issue: t.issue }] : [],
+      todoBefore.has(todoKey(t)) ? [] : [{ text: todoText(next, t), issue: t.issue, thread: t.thread }],
+    ),
+    ...messages.flatMap((m) => {
+      if (m.kind !== 'ask' || !m.answered || before.get(m.id)?.answered !== false) return [];
+      const answer = messages.find((a) => a.replyTo === m.id);
+      return answer ? [{ text: said(next, answer.text), issue: m.issue, thread: m.thread }] : [];
+    }),
+    ...messages.flatMap((m) =>
+      m.kind === 'draft' && !m.done && !before.has(m.id)
+        ? [{ text: `送る文の下書き：${said(next, m.text)}`, issue: m.issue, thread: m.thread }]
+        : [],
     ),
   ];
   const first = news[0];
@@ -131,6 +128,7 @@ export function noticeOf(change: ViewChange): Notice | null {
       title,
       body: `AI：${first.text}${news.length > 1 ? `（ほか ${news.length - 1} 件）` : ''}`,
       issue: first.issue,
+      thread: first.thread,
       stopped: false,
     };
   }
@@ -138,7 +136,7 @@ export function noticeOf(change: ViewChange): Notice | null {
   if (!change.before) return null;
   const round = rounds[0];
   const text = round?.message ?? round?.changes[0];
-  return { title, body: `AI：${text ? said(next, text) : '答えました'}`, issue: null, stopped: false };
+  return { title, body: `AI：${text ? said(next, text) : '答えました'}`, issue: null, thread: null, stopped: false };
 }
 
 /**
@@ -188,7 +186,7 @@ export function linkOf(
   if (now - link.last < LOST_MS) return { link, notice: null };
   return {
     link: { ...link, told: true },
-    notice: { title: next.project || 'ronten', body: LOST_BODY, issue: null, stopped: true },
+    notice: { title: next.project || 'ronten', body: LOST_BODY, issue: null, thread: null, stopped: true },
   };
 }
 
@@ -239,8 +237,8 @@ function playTones(audio: AudioContext, volume: number, tones: readonly number[]
 
 export function createNotifier(deps: {
   readonly settings: () => NotifySettings;
-  /** AI が答えた通知を押した：その論点を開く（null は いま）。AI が止まった通知は、タブに戻すだけ（画面の中の知らせがある） */
-  readonly open: (issue: string | null) => void;
+  /** AI が答えた通知を押した：そのスレッドか論点を開く（どちらも null は きょう）。AI が止まった通知は、タブに戻すだけ（画面の中の知らせがある） */
+  readonly open: (target: { readonly issue: string | null; readonly thread: string | null }) => void;
   /** 画面の中の知らせ（AI が止まった：応答なし・接続が切れた）を出す。つながり直したら null で消す。設定に関わらず呼ぶ */
   readonly stopped: (body: string | null) => void;
 }): Notifier {
@@ -289,7 +287,7 @@ export function createNotifier(deps: {
     const shown = new Notification(notice.title, options);
     shown.onclick = () => {
       window.focus();
-      if (!notice.stopped) deps.open(notice.issue);
+      if (!notice.stopped) deps.open({ issue: notice.issue, thread: notice.thread });
       shown.close();
     };
   };
@@ -375,7 +373,7 @@ export function createNotifier(deps: {
     test: async (title) => {
       unlock();
       const settings = deps.settings();
-      if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null, stopped: false });
+      if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null, thread: null, stopped: false });
       return chime(VOLUME_AWAY, TONES_UP);
     },
     permission: () => (supported() ? Notification.permission : 'unsupported'),

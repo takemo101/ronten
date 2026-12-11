@@ -5,14 +5,12 @@ import {
   type EvidenceInput,
   fail,
   indexLines,
-  isVirtualPath,
   type LineIndex,
   locateQuote,
   matchEvidence,
   type Result,
   type SourceKind,
   type State,
-  virtualLines,
 } from '../shared';
 import { readIfExists, sha256 } from './files';
 import { sourcePath } from './paths';
@@ -59,7 +57,7 @@ export function sourceReader(root: string): SourceReader {
   };
 }
 
-/** AI の根拠を資料のファイルと照合する。資料は一覧（scan 済み）にあるものだけ（ronten の中の文は shared の適用が照合する） */
+/** 取り込んだメッセージの原文を資料のファイルと照合する。資料は一覧（scan 済み）にあるものだけ */
 export function evidenceResolver(state: State, read: SourceReader): (input: EvidenceInput) => Result<Evidence, string> {
   return (input) => {
     const entry = state.sources[input.path];
@@ -71,29 +69,24 @@ export function evidenceResolver(state: State, read: SourceReader): (input: Evid
   };
 }
 
-/** 資料の今の版のハッシュ。ronten の中の文はパスそのもの（無ければ null） */
+/** 資料の今の版のハッシュ（無ければ null） */
 export function currentHashOf(state: State, read: SourceReader): (path: string) => string | null {
-  return (p) => {
-    if (isVirtualPath(p)) return virtualLines(state, p) === undefined ? null : p;
-    return read(p, state.sources[p]?.kind ?? kindOf(p))?.hash ?? null;
-  };
+  return (p) => read(p, state.sources[p]?.kind ?? kindOf(p))?.hash ?? null;
 }
 
 export interface Relocation {
   /** 行を直した根拠の数 */
   readonly relocated: number;
-  /** 引用が今の版に無くなった（outdated になった）確認事項・論点・決まり */
+  /** 引用が今の版に無くなった（outdated になった）メッセージ */
   readonly outdated: readonly string[];
 }
 
-/** 資料の今の版に合わせて、根拠を直す（state を直接直す：呼び出し元の写し） */
+/** 資料の今の版に合わせて、メッセージの根拠を直す（state を直接直す：呼び出し元の写し） */
 export function relocateEvidence(state: State, read: SourceReader): Relocation {
   let relocated = 0;
   const outdated = new Set<string>();
   const fix = (owner: string, e: Evidence): void => {
-    // ronten の中の文は変わらない
-    if (isVirtualPath(e.path)) return;
-    // 表の取り込みの根拠は、資料の一覧に無いファイルも指す
+    // 移行した根拠は、資料の一覧に無いファイルも指しうる
     const entry = state.sources[e.path];
     const doc = entry?.status === 'missing' ? undefined : read(e.path, entry?.kind ?? kindOf(e.path));
     if (doc === undefined) {
@@ -119,13 +112,6 @@ export function relocateEvidence(state: State, read: SourceReader): Relocation {
       e.outdated = true;
     }
   };
-  for (const item of Object.values(state.items)) for (const e of item.evidence) fix(item.id, e);
-  for (const answer of Object.values(state.answers)) if (answer.evidence) fix(answer.item, answer.evidence);
-  for (const issue of Object.values(state.issues)) {
-    for (const d of issue.decided) for (const e of d.evidence) fix(issue.id, e);
-    for (const e of issue.conclusion?.evidence ?? []) fix(issue.id, e);
-    for (const c of issue.conflicts) for (const e of c.evidence) fix(issue.id, e);
-  }
-  for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
+  for (const m of Object.values(state.messages)) if (m.evidence) fix(m.id, m.evidence);
   return { relocated, outdated: [...outdated] };
 }

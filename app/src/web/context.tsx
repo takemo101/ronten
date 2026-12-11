@@ -44,9 +44,14 @@ export function useLive(): boolean {
   return useRonten((s) => s.mode === 'live');
 }
 
+/** 決める・書くボタンを押せるか（live で、画面のサーバーにつながっている） */
+export function useCanAct(): boolean {
+  return useRonten((s) => s.mode === 'live' && !s.offline);
+}
+
 /**
  * AI が実際に作業しているか（進行形の言葉はこのときだけ）。AI が画面を待っているだけ（`ai.live`）では作業中にしない。
- * `issue` を渡すと、その論点を作業しているか（渡した受信箱が触った論点・答えていない依頼のある論点）。null は、どれかを作業している
+ * `issue` を渡すと、その論点を作業しているか（渡した受信箱が触った論点・答えていない問いのある論点）。null は、どれかを作業している
  */
 export function useAiWorking(issue: string | null): boolean {
   return useRonten((s) => aiWorkingOn(s.view, s.thinking, issue));
