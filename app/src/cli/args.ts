@@ -1,4 +1,4 @@
-// 引数の解析（小さな自前のもの）。`--名前 値`・`--名前=値`・短い形（-h・-v・-o）。`--tag` は何度でも書ける。
+// 引数の解析（小さな自前のもの）。`--名前 値`・`--名前=値`・短い形（-h・-v・-o）。
 import { fail, ok, type Result } from '../shared';
 
 export interface Flags {
@@ -8,14 +8,9 @@ export interface Flags {
   readonly from?: string;
   readonly wait?: string;
   readonly out?: string;
-  readonly party?: string;
-  readonly format?: string;
-  readonly query?: string;
-  readonly issue?: string;
-  readonly tag: readonly string[];
+  /** report：だれに出すか（team・client・ai） */
+  readonly audience?: string;
   readonly noOpen: boolean;
-  /** facts：置き換え済みも出す */
-  readonly all: boolean;
   readonly help: boolean;
   readonly version: boolean;
 }
@@ -25,12 +20,11 @@ export interface Args {
   readonly flags: Flags;
 }
 
-type ValueFlag = 'root' | 'limit' | 'path' | 'from' | 'wait' | 'out' | 'party' | 'format' | 'query' | 'issue';
-type BooleanFlag = 'noOpen' | 'all' | 'help' | 'version';
+type ValueFlag = 'root' | 'limit' | 'path' | 'from' | 'wait' | 'out' | 'audience';
+type BooleanFlag = 'noOpen' | 'help' | 'version';
 
 const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
   'no-open': 'noOpen',
-  all: 'all',
   help: 'help',
   version: 'version',
 };
@@ -41,18 +35,14 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   from: 'from',
   wait: 'wait',
   out: 'out',
-  party: 'party',
-  format: 'format',
-  query: 'query',
-  issue: 'issue',
+  audience: 'audience',
 };
 const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'version', '-o': 'out' };
 
 export function parseArgs(argv: readonly string[]): Result<Args, string> {
   const pos: string[] = [];
-  const booleans: Record<BooleanFlag, boolean> = { noOpen: false, all: false, help: false, version: false };
+  const booleans: Record<BooleanFlag, boolean> = { noOpen: false, help: false, version: false };
   const values: Partial<Record<ValueFlag, string>> = {};
-  const tag: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const given = argv[i] ?? '';
     if (given === '--') {
@@ -68,18 +58,17 @@ export function parseArgs(argv: readonly string[]): Result<Args, string> {
     const eq = a.indexOf('=');
     const name = eq < 0 ? a.slice(2) : a.slice(2, eq);
     const boolean = BOOLEAN_FLAGS[name];
-    const valued = name === 'tag' ? 'tag' : VALUE_FLAGS[name];
+    const valued = VALUE_FLAGS[name];
     if (boolean) {
       if (eq >= 0) return fail(`--${name} は値を取りません`);
       booleans[boolean] = true;
     } else if (valued) {
       const value = eq >= 0 ? a.slice(eq + 1) : argv[++i];
       if (value === undefined) return fail(`--${name} には値が要ります`);
-      if (valued === 'tag') tag.push(value);
-      else values[valued] = value;
+      values[valued] = value;
     } else return fail(`知らないオプションです：--${name}（--help で使えるオプションを確かめてください）`);
   }
-  return ok({ pos, flags: { ...values, tag, ...booleans } });
+  return ok({ pos, flags: { ...values, ...booleans } });
 }
 
 /** 正の整数の値（省いたら undefined） */

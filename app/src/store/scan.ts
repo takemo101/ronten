@@ -12,7 +12,7 @@ import { kindOf } from './render';
 const isOfficeTemp = (name: string): boolean => name.startsWith('~$');
 
 /** 対象プロジェクトのファイルを歩く（`.ronten/` は常に除く。隠しファイルは設定しだい）。パスは相対・`/` 区切り */
-export function walkProject(root: string, config: Config): string[] {
+function walkProject(root: string, config: Config): string[] {
   const excluded = matcher(config.exclude);
   const out: string[] = [];
   const visit = (dir: string, rel: string): void => {

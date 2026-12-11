@@ -7,35 +7,29 @@ import {
   type ApplyInput,
   applyAiInput,
   applyHumanOp,
-  applyImportedRows,
   buildDigest,
-  buildKnowledge,
   buildView,
   type Clock,
   type Config,
   configSchema,
+  emptyState,
   fail,
   type HumanOp,
   ID_KINDS,
   type IdKind,
   idNumber,
-  isVirtualPath,
-  type Near,
-  nearApplied,
   ok,
-  partyNormalizer,
   RECENT_ROUNDS,
   type Result,
   type RoundRecord,
   type State,
   sendInbox,
   type View,
-  virtualLines,
 } from '../shared';
 import { currentHashOf, evidenceResolver, sourceReader } from './evidence';
 import { aiWaiting } from './live';
 import { withLock } from './lock';
-import { configFile, sourcePath } from './paths';
+import { configFile, sourcePath, stateFile } from './paths';
 import { kindOf } from './render';
 import {
   ensureRontenDir,
@@ -48,17 +42,17 @@ import {
   writeRound,
 } from './repository';
 import { type ScanSummary, scanSources } from './scan';
-import { readTables } from './tables';
 
 export interface ProjectData {
   readonly config: Config;
   readonly state: State;
 }
 
-export function readProject(root: string): Result<ProjectData, string> {
+/** 設定と状態を読む。now は状態がまだ無いときの空の状態と、前の版からの移行が使う時刻 */
+export function readProject(root: string, now: string): Result<ProjectData, string> {
   const config = loadConfig(root);
   if (!config.ok) return config;
-  const state = loadState(root);
+  const state = loadState(root, now);
   if (!state.ok) return state;
   return ok({ config: config.value, state: state.value });
 }
@@ -77,23 +71,29 @@ export function projectView(root: string, data: ProjectData, mode: View['mode'],
   );
 }
 
-/** `init`：設定の雛形（configSchema の既定値。name はフォルダ名）。あれば止まる */
-export function initProject(root: string): Result<{ readonly file: string; readonly config: Config }, string> {
+/** `init`：設定の雛形（configSchema の既定値。name はフォルダ名）と、空の状態（人の名簿に「私」だけ）。設定があれば止まる */
+export function initProject(
+  root: string,
+  now: string,
+): Result<{ readonly file: string; readonly config: Config }, string> {
   const file = configFile(root);
   if (fs.existsSync(file)) return fail(`${file} は既にあります`);
   ensureRontenDir(root);
   const config = configSchema.parse({ name: path.basename(path.resolve(root)) });
   fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
+  // 状態だけが残っている（設定を消して作り直す）ときは、状態をそのまま使う
+  if (!fs.existsSync(stateFile(root))) saveState(root, emptyState(now));
   return ok({ file, config });
 }
 
 /** `scan` */
 export function scanProject(root: string, clock: Clock): Promise<Result<ScanSummary, string>> {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const state = structuredClone(data.value.state);
-    const summary = scanSources(root, data.value.config, state, sourceReader(root), clock.now());
+    const summary = scanSources(root, data.value.config, state, sourceReader(root), now);
     saveState(root, state);
     return ok(summary);
   });
@@ -102,23 +102,18 @@ export function scanProject(root: string, clock: Clock): Promise<Result<ScanSumm
 export interface ApplyOutcome {
   readonly round: number;
   readonly changes: readonly string[];
-  /** この適用で作った回答・決まりの候補に近い、今効いている決まり（近いものがあるときだけ。ぶつかるなら raise_conflict） */
-  readonly near?: readonly Near[];
 }
 
 /** `apply`：すべて検査してから、往復の記録と状態を書く。1 つでも失敗したら何も書かない */
 export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<Result<ApplyOutcome, string>> {
   return withLock(root, () => {
-    const data = readProject(root);
-    if (!data.ok) return data;
-    const { config, state } = data.value;
     const now = clock.now();
+    const data = readProject(root, now);
+    if (!data.ok) return data;
+    const { state } = data.value;
     const read = sourceReader(root);
     const ctx: AiApplyContext = {
       now,
-      normalizeParty: partyNormalizer(config),
-      internalParty: config.internalParty,
-      factKinds: config.factKinds,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read),
     };
@@ -127,8 +122,9 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
     const next = applied.value.state;
     const n = next.seq.round;
     if (roundExists(root, n)) return fail(`往復の記録 ${n} が既にあります（状態と記録の番号が食い違っています）`);
+    // 読み終えた版の本文を残す（次に資料が変わったとき、差分で渡す）
     for (const op of input.ops) {
-      if (op.op !== 'mark_read' || isVirtualPath(op.path)) continue;
+      if (op.op !== 'mark_read') continue;
       const rendered = read(op.path, next.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
       if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
     }
@@ -142,23 +138,18 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
     });
     if (!written.ok) return written;
     saveState(root, next);
-    const near = nearApplied(state, next);
-    return ok({ round: n, changes: applied.value.changes, ...(near.length ? { near } : {}) });
+    return ok({ round: n, changes: applied.value.changes });
   });
 }
 
 /** 画面の人の op：適用してすぐ書き、受信箱に積む */
 export function applyHuman(root: string, op: HumanOp, clock: Clock): Promise<Result<Applied & ProjectData, string>> {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const { config, state } = data.value;
-    const r = applyHumanOp(state, op, {
-      now: clock.now(),
-      normalizeParty: partyNormalizer(config),
-      internalParty: config.internalParty,
-      factKinds: config.factKinds,
-    });
+    const r = applyHumanOp(state, op, { now });
     if (!r.ok) return r;
     saveState(root, r.value.state);
     return ok({ ...r.value, config });
@@ -188,11 +179,11 @@ export function pullHumanRounds(
   opts: PullOptions = {},
 ): Promise<Result<Pulled | null, string>> {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const { config } = data.value;
     let state = data.value.state;
-    const now = clock.now();
     const last = state.inbox.at(-1);
     const quiet = last === undefined || Date.parse(now) - Date.parse(last.at) >= (opts.quietMs ?? 0);
     if (last !== undefined && quiet) {
@@ -214,62 +205,24 @@ export function pullHumanRounds(
   });
 }
 
-export interface ImportOutcome {
-  readonly round: number | null;
-  readonly changes: readonly string[];
-  readonly files: readonly string[];
-  readonly warnings: readonly string[];
-}
-
-/** `import`：設定の tables から確認事項を取り込む。変わったものがあれば、AI の往復として記録する */
-export function importTables(root: string, clock: Clock): Promise<Result<ImportOutcome, string>> {
-  return withLock(root, () => {
-    const data = readProject(root);
-    if (!data.ok) return data;
-    const { config, state } = data.value;
-    if (config.tables.length === 0) return fail('config.json の tables が空です（取り込む表を書いてください）');
-    const tables = readTables(root, config);
-    if (!tables.ok) return tables;
-    const now = clock.now();
-    const r = applyImportedRows(state, tables.value.rows, now);
-    if (!r.ok) return r;
-    const base = { files: tables.value.files, warnings: tables.value.warnings };
-    if (r.value.changes.length === 0) {
-      saveState(root, r.value.state);
-      return ok({ ...base, round: null, changes: [] });
-    }
-    const n = r.value.state.seq.round;
-    const written = writeRound(root, {
-      n,
-      by: 'ai',
-      at: now,
-      ops: [],
-      message: '表の取り込み',
-      changes: r.value.changes,
-    });
-    if (!written.ok) return written;
-    saveState(root, r.value.state);
-    return ok({ ...base, round: n, changes: r.value.changes });
-  });
-}
-
-/** `check`：整合の検査（参照の実在・ID・根拠の資料の実在・派生元・前提・関連・相手に出す文・決まり・食い違い） */
-export function checkProject(root: string): Result<{ readonly warnings: readonly string[] }, string> {
-  const data = readProject(root);
+/**
+ * `check`：整合の検査。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドと
+ * メッセージと合意と置き換え・結論の決定と合意）・ID と採番・要件の番号の重複・根拠の資料の実在・往復の記録の番号。
+ * 注意：あなた（立場 me）が 1 人でない・決定とスレッドの論点が違う・資料の今の版に無い根拠・抜けた往復の記録
+ */
+export function checkProject(root: string, now: string): Result<{ readonly warnings: readonly string[] }, string> {
+  const data = readProject(root, now);
   if (!data.ok) return data;
-  const { config, state } = data.value;
+  const { state } = data.value;
   const errors: string[] = [];
   const warnings: string[] = [];
   // 採番：キーと id が同じ・番号が採番を超えない（番号の再利用を防ぐ）。種類は ids.ts の表
   const tables: readonly (readonly [IdKind, Readonly<Record<string, { readonly id: string }>>])[] = [
+    ['person', state.people],
     ['issue', state.issues],
-    ['item', state.items],
-    ['rule', state.rules],
-    ['answer', state.answers],
-    ['intake', state.intakes],
-    ['letter', state.letters],
-    ['request', state.requests],
-    ['fact', state.facts],
+    ['thread', state.threads],
+    ['message', state.messages],
+    ['decision', state.decisions],
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -278,12 +231,37 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
       if (idNumber(v.id) > seq) errors.push(`${v.id} の番号が採番（seq ${seq}）より大きい（再利用のおそれ）`);
     }
   }
-  for (const issue of Object.values(state.issues))
-    for (const m of issue.memos)
-      if (idNumber(m.id) > state.seq.memo) errors.push(`${m.id} の番号が採番（seq ${state.seq.memo}）より大きい`);
+  const people = (owner: string, what: string, ids: readonly string[]): void => {
+    for (const id of ids) if (!state.people[id]) errors.push(`${owner} の${what} ${id} が名簿にありません`);
+  };
+  /** 開いた論点（閉じた論点に残っているのはまとめ損ね） */
+  const liveIssue = (owner: string, id: string): void => {
+    const issue = state.issues[id];
+    if (!issue) errors.push(`${owner} の論点 ${id} がありません`);
+    else if (issue.status === 'closed') errors.push(`${owner} が閉じた論点 ${id} に残っています`);
+  };
+  const me = Object.values(state.people).filter((p) => p.side === 'me');
+  if (me.length !== 1) warnings.push(`あなた（立場 me）の人が ${me.length} 人です（1 人にしてください）`);
+  for (const issue of Object.values(state.issues)) {
+    if (issue.mergedInto !== null && !state.issues[issue.mergedInto])
+      errors.push(`${issue.id} のまとめ先 ${issue.mergedInto} がありません`);
+    const c = issue.conclusion;
+    if (c) {
+      for (const id of c.decisions) {
+        const d = state.decisions[id];
+        if (!d) errors.push(`${issue.id} の結論のもとにした決定 ${id} がありません`);
+        else if (d.issue !== issue.id)
+          errors.push(`${issue.id} の結論のもとにした決定 ${id} は論点 ${d.issue} のものです`);
+      }
+      people(issue.id, '結論の合意', c.agreed);
+    }
+  }
+  for (const t of Object.values(state.threads)) {
+    if (t.issue !== null) liveIssue(t.id, t.issue);
+    people(t.id, '相手', t.with);
+  }
   const exists = new Map<string, boolean>();
   const fileExists = (rel: string): boolean => {
-    if (isVirtualPath(rel)) return virtualLines(state, rel) !== undefined;
     let v = exists.get(rel);
     if (v === undefined) {
       v = fs.existsSync(sourcePath(root, rel));
@@ -291,81 +269,47 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
     }
     return v;
   };
-  const checkEvidence = (owner: string, list: readonly { path: string }[]): void => {
-    for (const e of list) if (!fileExists(e.path)) errors.push(`${owner} の根拠の資料 ${e.path} がありません`);
-  };
-  const checkAnswer = (owner: string, id: string | null): void => {
-    if (id !== null && !state.answers[id]) errors.push(`${owner} の派生元の回答 ${id} がありません`);
-  };
-  for (const answer of Object.values(state.answers)) {
-    if (!state.items[answer.item]) errors.push(`${answer.id} の確認事項 ${answer.item} がありません`);
-    if (answer.evidence) checkEvidence(answer.id, [answer.evidence]);
-  }
-  for (const item of Object.values(state.items)) {
-    if (item.issue !== null) {
-      const issue = state.issues[item.issue];
-      if (!issue) errors.push(`${item.id} の論点 ${item.issue} がありません`);
-      else if (issue.status === 'closed') errors.push(`${item.id} が閉じた論点 ${item.issue} に残っています`);
+  for (const m of Object.values(state.messages)) {
+    if (m.thread !== null) {
+      const t = state.threads[m.thread];
+      if (!t) errors.push(`${m.id} のスレッド ${m.thread} がありません`);
+    } else if (m.issue !== null && !state.issues[m.issue]) errors.push(`${m.id} の論点 ${m.issue} がありません`);
+    if (m.by !== null) people(m.id, '発言者', [m.by]);
+    if (m.replyTo !== null) {
+      const ask = state.messages[m.replyTo];
+      if (!ask) errors.push(`${m.id} が答えた問い ${m.replyTo} がありません`);
+      else if (ask.kind !== 'ask') errors.push(`${m.id} が答えた ${m.replyTo} は問いではありません`);
     }
-    checkEvidence(item.id, item.evidence);
-    checkAnswer(item.id, item.from);
-    // 文に入れた質問：文があり、文の点にこの質問がある（向きは 2 か所に保存している）
-    if (item.letter !== null && !state.letters[item.letter]?.items.includes(item.id))
-      errors.push(`${item.id} の文 ${item.letter} が無いか、その文の点に ${item.id} がありません`);
-  }
-  for (const letter of Object.values(state.letters)) {
-    if (!state.issues[letter.issue]) errors.push(`${letter.id} の論点 ${letter.issue} がありません`);
-    for (const id of letter.items) {
-      const item = state.items[id];
-      if (!item) errors.push(`${letter.id} の質問 ${id} がありません`);
-      else if (item.letter !== letter.id) errors.push(`${letter.id} の質問 ${id} の文が ${item.letter ?? '空'} です`);
+    const e = m.evidence;
+    if (e) {
+      if (!fileExists(e.path)) errors.push(`${m.id} の根拠の資料 ${e.path} がありません`);
+      else if (e.outdated) warnings.push(`${m.id} の原文が資料 ${e.path} の今の版にありません`);
     }
   }
-  for (const intake of Object.values(state.intakes))
-    if (intake.letter !== null && !state.letters[intake.letter])
-      errors.push(`${intake.id} が返事をした文 ${intake.letter} がありません`);
-  for (const issue of Object.values(state.issues)) {
-    if (issue.mergedInto !== null && !state.issues[issue.mergedInto])
-      errors.push(`${issue.id} のまとめ先 ${issue.mergedInto} がありません`);
-    for (const f of issue.flags)
-      for (const id of f.items) if (!state.items[id]) errors.push(`${issue.id} の札「${f.type}」の ${id} がありません`);
-    for (const d of issue.decided) checkEvidence(issue.id, d.evidence);
-    checkAnswer(issue.id, issue.from);
-    if (issue.conclusion) {
-      checkEvidence(issue.id, issue.conclusion.evidence);
-      for (const p of issue.conclusion.premises)
-        if (!state.issues[p]) errors.push(`${issue.id} の結論の前提 ${p} がありません`);
-      for (const id of issue.conclusion.facts ?? [])
-        if (!state.facts[id]) errors.push(`${issue.id} の結論の行 ${id} がありません`);
+  const numbers = new Map<number, string>();
+  for (const d of Object.values(state.decisions)) {
+    liveIssue(d.id, d.issue);
+    if (d.thread !== null) {
+      const t = state.threads[d.thread];
+      if (!t) errors.push(`${d.id} のスレッド ${d.thread} がありません`);
+      // スレッドを移したあとに、元の論点に残る決定もありうる。気づけるように注意だけ
+      else if (t.issue !== d.issue) warnings.push(`${d.id} の論点 ${d.issue} がスレッド ${t.id} の論点と違います`);
     }
-    for (const l of issue.links) if (!state.issues[l.to]) errors.push(`${issue.id} の関連の先 ${l.to} がありません`);
-    // 食い違い：ぶつかっている決まり・ぶつけた回答・候補がある
-    for (const c of issue.conflicts) {
-      for (const id of c.facts) if (!state.facts[id]) errors.push(`${issue.id} の食い違いの決まり ${id} がありません`);
-      if (c.answer !== null && !state.answers[c.answer])
-        errors.push(`${issue.id} の食い違いの回答 ${c.answer} がありません`);
-      if (c.fact !== null && !state.facts[c.fact]) errors.push(`${issue.id} の食い違いの候補 ${c.fact} がありません`);
-      checkEvidence(issue.id, c.evidence);
+    if (d.message !== null) {
+      const m = state.messages[d.message];
+      if (!m) errors.push(`${d.id} の根拠の発言 ${d.message} がありません`);
+      else if (m.thread !== d.thread) errors.push(`${d.id} の根拠の発言 ${d.message} は別のスレッドのものです`);
     }
-  }
-  // 依頼：対象の論点・質問がある（質問はあとで移せるので、論点との組は見ない）
-  for (const r of Object.values(state.requests)) {
-    if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} の論点 ${r.issue} がありません`);
-    if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} の質問 ${r.item} がありません`);
-  }
-  // 決まり：論点（閉じていない）・移した記録の論点・置き換える決まりがある。区分が設定に無いのは注意だけ（設定はあとで変えられる）
-  for (const f of Object.values(state.facts)) {
-    if (f.issue !== null) {
-      const issue = state.issues[f.issue];
-      if (!issue) errors.push(`${f.id} の論点 ${f.issue} がありません`);
-      else if (issue.status === 'closed') errors.push(`${f.id} が閉じた論点 ${f.issue} に残っています`);
+    people(d.id, '合意', d.agreed);
+    for (const id of d.replaces)
+      if (id === d.id || !state.decisions[id]) errors.push(`${d.id} が置き換える決定 ${id} がありません`);
+    if (d.number !== null) {
+      const other = numbers.get(d.number);
+      if (other !== undefined) errors.push(`${d.id} と ${other} の要件の番号（${d.number}）が同じです`);
+      numbers.set(d.number, d.id);
+      if (d.number > state.seq.requirement)
+        errors.push(`${d.id} の要件の番号 ${d.number} が採番（seq ${state.seq.requirement}）より大きい`);
     }
-    for (const m of f.movedFrom)
-      if (m.issue !== null && !state.issues[m.issue]) errors.push(`${f.id} を移す前の論点 ${m.issue} がありません`);
-    for (const id of f.supersedes)
-      if (id === f.id || !state.facts[id]) errors.push(`${f.id} が置き換える決まり ${id} がありません`);
-    checkEvidence(f.id, f.evidence);
-    if (!config.factKinds.includes(f.kind)) warnings.push(`${f.id} の区分「${f.kind}」が設定の factKinds にありません`);
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);
@@ -376,17 +320,4 @@ export function checkProject(root: string): Result<{ readonly warnings: readonly
     for (let n = 1; n <= state.seq.round; n++) if (!ns.has(n)) warnings.push(`往復の記録 ${n} がありません`);
   }
   return errors.length ? fail(...errors) : ok({ warnings });
-}
-
-/** `knowledge`：確定（と見直し）の論点を、指定の場所に Markdown のファイルで書く */
-export function writeKnowledge(
-  root: string,
-  outDir: string,
-): Result<{ readonly dir: string; readonly files: readonly string[] }, string> {
-  const data = readProject(root);
-  if (!data.ok) return data;
-  const files = buildKnowledge(data.value.state, data.value.config);
-  fs.mkdirSync(outDir, { recursive: true });
-  for (const f of files) fs.writeFileSync(path.join(outDir, f.path), f.text);
-  return ok({ dir: outDir, files: files.map((f) => f.path) });
 }

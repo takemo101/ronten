@@ -1,11 +1,11 @@
-// AI が答えたときの知らせ（live だけ）：お知らせのシートの頭の「AI が答えたら知らせる」（音・通知の切り替え・試しに鳴らす）と、
-// 「いま」に一度だけ出す「知らせを受け取る」の案内（閉じたら二度と出さない）。知らせるかの判断と出し方は notify.ts。
-import { BellRing, ChevronRight, X } from 'lucide-react';
+// AI が答えたときの知らせ（live だけ）：ヘッダのベルで開く「知らせ」のシートの中身（音・通知の切り替え・試しに鳴らす）と、
+// 「きょう」に一度だけ出す「知らせを受け取る」の案内（閉じたら二度と出さない）。知らせるかの判断と出し方は notify.ts。
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import { useNotifier, useRonten, useRontenStore } from '../context';
 import type { NotifyPermission } from '../notify';
 
-/** お知らせのシートの頭：畳んだ 1 行（今の知らせ方）。開くと、音・通知の切り替え・説明・試しに鳴らす */
+/** 知らせの設定：音・通知の切り替え・説明・試しに鳴らす */
 export function NotifySetup({ project }: { readonly project: string }) {
   const notifier = useNotifier();
   const store = useRontenStore();
@@ -27,15 +27,8 @@ export function NotifySetup({ project }: { readonly project: string }) {
   };
 
   return (
-    <details className="notify-set">
-      <summary>
-        <ChevronRight className="ic-s part-chev" aria-hidden="true" />
-        <BellRing className="ic-s notify-ic" aria-hidden="true" />
-        <span className="notify-name">AI が答えたら知らせる</span>
-        <span className="notify-state">
-          {notify.sound && notify.popup ? '音と通知' : notify.sound ? '音' : notify.popup ? '通知' : 'オフ'}
-        </span>
-      </summary>
+    <section className="notify-set" aria-label="AI が答えたら知らせる">
+      <p className="part-h">AI が答えたら知らせる</p>
       <div className="notify-body">
         <label className="notify-check">
           <input
@@ -83,11 +76,11 @@ export function NotifySetup({ project }: { readonly project: string }) {
           ) : null}
         </div>
       </div>
-    </details>
+    </section>
   );
 }
 
-/** 「いま」の頭に一度だけ：知らせを受け取るか（「はじめに」を閉じたあと・まだ何もオンにしていないとき） */
+/** 「きょう」の頭に一度だけ：知らせを受け取るか（「はじめに」を閉じたあと・まだ何もオンにしていないとき） */
 export function NotifyHint() {
   const notifier = useNotifier();
   const store = useRontenStore();

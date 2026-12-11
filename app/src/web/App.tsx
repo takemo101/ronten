@@ -1,47 +1,37 @@
-// 画面の全体：ヘッダ（画面の切り替え・AI に頼む・AI の状態・使い方・色・ベル）と、開いている画面（いま・論点・決まったこと・ルール）、
-// 下に重ねて出すもの（エラー・押したあと 5 秒の「元に戻す」・AI が止まった知らせ。元に戻すと AI が止まったは積む）。AI に頼む欄は、ルームでは右に常設（ルームが描く）、
-// ほかのページでは、ヘッダの「AI に頼む」で右から開く（対象は全体）。
-// 枠は 2 行（ヘッダ・画面）。AI の状態はヘッダの印 1 か所に出す（帯を出し入れしない。画面の縦は中身や AI の状態で変わらない）。
+// 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・色・知らせ）と、開いている画面（きょう・論点・まとめ・人）、
+// 下に重ねて出すもの（押したあと 5 秒の「元に戻す」・AI が止まった知らせ・エラー）。
+// 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点の画面は 3 列を自分で並べる（それぞれがスクロールする）。
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from './aiTurn';
 import { useRonten, useRontenStore } from './context';
-import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
-import { KnowledgePage } from './features/KnowledgePage';
+import { PeoplePage } from './features/PeoplePage';
 import { CopyButton } from './features/parts';
-import { RulesPage } from './features/RulesPage';
+import { ReportPage } from './features/ReportPage';
 import type { Page } from './store';
 import { applyTheme } from './theme';
 
 const PAGES: Readonly<Record<Page, (props: { readonly view: View }) => ReactNode>> = {
   home: HomePage,
   issues: IssuesPage,
-  knowledge: KnowledgePage,
-  rules: RulesPage,
+  report: ReportPage,
+  people: PeoplePage,
 };
+
+const PAGE_NAMES: Readonly<Record<Page, string>> = { home: 'きょう', issues: '論点', report: 'まとめ', people: '人' };
 
 /** 「元に戻す」を出しておく時間 */
 const UNDO_MS = 5000;
 
 export function App() {
-  const store = useRontenStore();
   const view = useRonten((s) => s.view);
   const page = useRonten((s) => s.page);
-  const pane = useRonten((s) => s.pane);
   const theme = useRonten((s) => s.theme);
-  const opened = useRonten((s) => s.opened);
-  const board = useRonten((s) => s.issuesView === 'board');
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
-  // 図から飛んだとき（KnowledgeMap が履歴を 1 つ積む）、ブラウザの戻るで図へ戻す
-  useEffect(() => {
-    const onPop = () => store.getState().backToMap();
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [store]);
   if (!view) {
     return (
       <>
@@ -53,26 +43,20 @@ export function App() {
     );
   }
   const Current = PAGES[page];
-  // ボードでは、カードから開いたルームを出している間だけルームにいる（ボードを見ている間は、全体の AI に頼む欄）
-  const inRoom =
-    page === 'issues' &&
-    opened?.kind === 'issue' &&
-    (!board || pane === 'detail') &&
-    view.issues.some((i) => i.id === opened.id);
   return (
-    <div className="shell" data-page={page} data-pane={pane} data-room={inRoom ? '' : undefined}>
+    <div className="shell" data-page={page}>
       <Header view={view} />
       <div className="body">
-        {/* 論点の画面は、一覧と詳細を自分で並べる（それぞれがスクロールする） */}
         {page === 'issues' ? (
-          <Current view={view} />
+          <main className="issues-main" aria-label={PAGE_NAMES[page]}>
+            <Current view={view} />
+          </main>
         ) : (
-          <main className="scroll">
+          <main className="scroll" aria-label={PAGE_NAMES[page]}>
             <Current view={view} />
           </main>
         )}
       </div>
-      {inRoom ? null : <AiPanel view={view} issue={null} />}
       <div className="toasts">
         <UndoBar />
         <StoppedBar />
@@ -112,7 +96,7 @@ function StoppedBar() {
   return (
     <output className="toast stopbar">
       <span className="toast-text">{stopped}</span>
-      <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
+      <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} />
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().setStopped(null)}>
         <X className="ic-s" aria-hidden="true" />
       </button>
@@ -129,7 +113,7 @@ function ErrorBar() {
   return (
     <div className="toast errbar" role="alert">
       <span className="toast-text pre">{error.text}</span>
-      {offline ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} className="btn second compact" /> : null}
+      {offline ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} /> : null}
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().clearError()}>
         <X className="ic-s" aria-hidden="true" />
       </button>

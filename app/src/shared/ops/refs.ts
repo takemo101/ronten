@@ -1,71 +1,31 @@
-// op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（論点・確認事項・回答・取り込みで 1 つの名前空間）。
-import { withdrawnReplyOf } from '../answers';
-import { ANSWER_ID, FACT_ID, ISSUE_ID, ITEM_ID } from '../ids';
-import type { Answer, Fact, Issue, Item, Letter, Rule, State } from '../model';
+// op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（人・論点・スレッド・メッセージ・決定で 1 つの名前空間）。
+// 人の参照（personRef）は、P-…・@ref・名前か別名（名簿との照らし合わせは people.ts）。
+import {
+  type DecisionId,
+  ID_KINDS,
+  type IdKind,
+  type IssueId,
+  idPattern,
+  type MessageId,
+  type PersonId,
+  type ThreadId,
+} from '../ids';
+import type { Decision, Issue, Message, Person, State, Thread } from '../model';
+import { personByName } from '../people';
 import { fail, invariant, ok, type Result } from '../result';
 
 const NO_REFS: ReadonlyMap<string, string> = new Map();
+const REF = /^@[\w-]+$/u;
 
-/** `@ref` を、この op の列で採番した ID にする（既存の ID はそのまま）。pattern は引きたい ID の形 */
-export function realId(
-  id: string,
-  refs: ReadonlyMap<string, string>,
-  pattern: RegExp,
-  what: string,
-): Result<string, string> {
-  if (!id.startsWith('@')) return ok(id);
-  const real = refs.get(id.slice(1));
-  if (real === undefined) return fail(`${id} は、この op の列のどこにも ref がありません`);
-  return pattern.test(real) ? ok(real) : fail(`${id} は${what}ではありません（${real}）`);
-}
-
-/** 論点を引く。`needOpen` なら、統合で閉じた論点はエラー */
-export function findIssue(
-  s: State,
-  id: string,
-  needOpen: boolean,
-  refs: ReadonlyMap<string, string> = NO_REFS,
-): Result<Issue, string> {
-  const real = realId(id, refs, ISSUE_ID, '論点');
-  if (!real.ok) return real;
-  const issue = s.issues[real.value];
-  if (!issue) return fail(`論点 ${real.value} がありません`);
-  if (needOpen && issue.status === 'closed')
-    return fail(`論点 ${issue.id} は${issue.mergedInto ? ` ${issue.mergedInto} にまとめられて` : ''}閉じています`);
-  return ok(issue);
-}
-
-/** 確認事項を引く。AI が取り下げた確認事項は引けない（記録だけが残る） */
-export function findItem(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Item, string> {
-  const real = realId(id, refs, ITEM_ID, '確認事項');
-  if (!real.ok) return real;
-  const item = s.items[real.value];
-  if (!item) return fail(`確認事項 ${real.value} がありません`);
-  return item.withdrawn === null ? ok(item) : fail(`確認事項 ${item.id} は AI が取り下げました（引けない）`);
-}
-
-/** 回答を引く（AI の op：深掘り・派生元）。人が取り消した返事の回答は引けない */
-export function findAnswer(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Answer, string> {
-  const real = realId(id, refs, ANSWER_ID, '回答');
-  if (!real.ok) return real;
-  const answer = s.answers[real.value];
-  if (!answer) return fail(`回答 ${real.value} がありません`);
-  const withdrawn = answer.evidence ? withdrawnReplyOf(s, answer.evidence.path) : undefined;
-  return withdrawn
-    ? fail(`回答 ${answer.id} は、人が取り消した返事 ${withdrawn.id} の回答です（答えとして扱わない）`)
-    : ok(answer);
-}
-
-export function findRule(s: State, id: string): Result<Rule, string> {
-  const rule = s.rules[id];
-  return rule ? ok(rule) : fail(`ルール ${id} がありません`);
-}
-
-export function findFact(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Fact, string> {
-  const real = realId(id, refs, FACT_ID, '決まり');
-  if (!real.ok) return real;
-  const fact = s.facts[real.value];
-  return fact ? ok(fact) : fail(`決まり ${real.value} がありません`);
+/** `@ref` を、この op の列で採番した ID にする（既存の ID はそのまま）。種類の違う ID はエラー */
+export function realId(id: string, refs: ReadonlyMap<string, string>, kind: IdKind): Result<string, string> {
+  const what = ID_KINDS[kind].label;
+  if (id.startsWith('@')) {
+    const real = refs.get(id.slice(1));
+    if (real === undefined) return fail(`${id} は、この op の列のどこにも ref がありません`);
+    return idPattern(kind).test(real) ? ok(real) : fail(`${id} は${what}ではありません（${real}）`);
+  }
+  return idPattern(kind).test(id) ? ok(id) : fail(`${id} は${what}の ID ではありません`);
 }
 
 /** `ref` を、この op の列の中で使えるようにする */
@@ -76,29 +36,120 @@ export function defineRef(refs: Map<string, string>, ref: string | undefined, id
   return ok(null);
 }
 
-// ---------- あるはずの参照（論点・確認事項・文は消さない＝設計原則 D。無いのは契約違反で、止める） ----------
+/** 論点を引く。まとめて閉じた論点はエラー（まとめた先を案内する） */
+export function findIssue(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Issue, string> {
+  const real = realId(id, refs, 'issue');
+  if (!real.ok) return real;
+  const issue = s.issues[real.value];
+  if (!issue) return fail(`論点 ${real.value} がありません`);
+  if (issue.status === 'closed')
+    return fail(`論点 ${issue.id} は${issue.mergedInto ? ` ${issue.mergedInto} にまとめられて` : ''}閉じています`);
+  return ok(issue);
+}
 
-export function mustIssue(s: State, id: string): Issue {
+export function findThread(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Thread, string> {
+  const real = realId(id, refs, 'thread');
+  if (!real.ok) return real;
+  const thread = s.threads[real.value];
+  return thread ? ok(thread) : fail(`スレッド ${real.value} がありません`);
+}
+
+export function findMessage(
+  s: State,
+  id: string,
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<Message, string> {
+  const real = realId(id, refs, 'message');
+  if (!real.ok) return real;
+  const message = s.messages[real.value];
+  return message ? ok(message) : fail(`メッセージ ${real.value} がありません`);
+}
+
+export function findDecision(
+  s: State,
+  id: string,
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<Decision, string> {
+  const real = realId(id, refs, 'decision');
+  if (!real.ok) return real;
+  const decision = s.decisions[real.value];
+  return decision ? ok(decision) : fail(`決定 ${real.value} がありません`);
+}
+
+export function findPerson(s: State, id: string): Result<Person, string> {
+  const person = s.people[id];
+  return person ? ok(person) : fail(`人 ${id} が名簿にありません`);
+}
+
+/**
+ * 人の参照を引く：P-… は名簿の ID、`@ref` は同じ列で足した人、ほかは名前か別名。
+ * 当たらなければ null（取り込みの発言者は名前のまま残すため。ほかの op は personOf でエラーにする）
+ */
+export function lookupPerson(
+  s: State,
+  ref: string,
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<Person | null, string> {
+  if (idPattern('person').test(ref)) return findPerson(s, ref);
+  // `@yamada` のような表示名もあるので、列の ref に無ければ名前として引く
+  if (REF.test(ref) && refs.has(ref.slice(1))) {
+    const real = realId(ref, refs, 'person');
+    return real.ok ? findPerson(s, real.value) : real;
+  }
+  return personByName(s, ref);
+}
+
+/** 人の参照を引く。名簿に無い名前はエラー */
+export function personOf(s: State, ref: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Person, string> {
+  const r = lookupPerson(s, ref, refs);
+  if (!r.ok) return r;
+  return r.value ? ok(r.value) : fail(`「${ref}」は名簿にいません（先に add_person で足す）`);
+}
+
+/** 人の参照の列を ID の列にする（重ねない）。名簿に無い名前はエラー */
+export function peopleOf(
+  s: State,
+  list: readonly string[],
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<PersonId[], string> {
+  const out: PersonId[] = [];
+  const errors: string[] = [];
+  for (const ref of list) {
+    const r = personOf(s, ref, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.includes(r.value.id)) out.push(r.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+
+// ---------- あるはずの参照（どれも消さない＝設計原則 D。無いのは契約違反で、止める） ----------
+
+export function mustIssue(s: State, id: IssueId | string): Issue {
   const issue = s.issues[id];
   invariant(issue, `論点 ${id} がありません（状態の参照が壊れています）`);
   return issue;
 }
 
-export function mustItem(s: State, id: string): Item {
-  const item = s.items[id];
-  invariant(item, `確認事項 ${id} がありません（状態の参照が壊れています）`);
-  return item;
+export function mustThread(s: State, id: ThreadId | string): Thread {
+  const thread = s.threads[id];
+  invariant(thread, `スレッド ${id} がありません（状態の参照が壊れています）`);
+  return thread;
 }
 
-export function mustLetter(s: State, id: string): Letter {
-  const letter = s.letters[id];
-  invariant(letter, `相手に出す文 ${id} がありません（状態の参照が壊れています）`);
-  return letter;
+export function mustMessage(s: State, id: MessageId | string): Message {
+  const message = s.messages[id];
+  invariant(message, `メッセージ ${id} がありません（状態の参照が壊れています）`);
+  return message;
 }
 
-/** 確認事項の論点（未分類は null） */
-export const issueOfItem = (s: State, item: Item): Issue | null =>
-  item.issue === null ? null : mustIssue(s, item.issue);
+export function mustDecision(s: State, id: DecisionId | string): Decision {
+  const decision = s.decisions[id];
+  invariant(decision, `決定 ${id} がありません（状態の参照が壊れています）`);
+  return decision;
+}
 
-/** 確認事項の論点の ID（未分類は null） */
-export const itemIssueId = (s: State, item: string): string | null => mustItem(s, item).issue;
+export function mustPerson(s: State, id: PersonId | string): Person {
+  const person = s.people[id];
+  invariant(person, `人 ${id} がありません（状態の参照が壊れています）`);
+  return person;
+}

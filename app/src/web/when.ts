@@ -2,15 +2,8 @@
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** `2026/12/03 14:05`（利用者の時刻） */
-export function formatAt(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** `14:05`（時刻だけ。日の見出しの下に並べるとき） */
-export function formatClock(iso: string): string {
+/** `14:05`（時刻だけ） */
+function formatClock(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -41,37 +34,15 @@ export function formatWhen(iso: string, now: Date): string {
   return `${dayLabel(iso, now)} ${formatClock(iso)}`;
 }
 
-/** 新しい順の並びを、日ごとに分ける（見出しは今日・昨日・12/3） */
-export function byDay<T>(
-  list: readonly T[],
-  at: (t: T) => string,
-  now: Date,
-): { readonly day: string; readonly list: T[] }[] {
-  const days: { day: string; list: T[] }[] = [];
-  for (const t of list) {
-    const day = dayLabel(at(t), now);
-    const last = days.at(-1);
-    if (last?.day === day) last.list.push(t);
-    else days.push({ day, list: [t] });
-  }
-  return days;
-}
-
-/** `12/3`（短い日付。やり取りの一覧・「送った」の印） */
+/** `12/3`（短い日付。確定日） */
 export function formatDay(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-/** その日の `YYYY-MM-DD`（その端末の暦で。論点の期限と比べる） */
-export function dateKey(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** 論点の期限（`YYYY-MM-DD`。暦の日なので時差で動かさない）を `12/3` に。日付の形でなければそのまま */
-export function formatDue(due: string): string {
-  const m = /^\d{4}-(\d{2})-(\d{2})$/u.exec(due);
-  return m ? `${Number(m[1])}/${Number(m[2])}` : due;
+/** 発言の日時（`YYYY-MM-DD` だけなら日付だけ。暦の日なので時差で動かさない。時刻つきは近い日を相対で） */
+export function formatSaid(at: string, now: Date): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/u.exec(at);
+  return m ? `${Number(m[1])}/${Number(m[2])}` : formatWhen(at, now);
 }

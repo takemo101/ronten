@@ -6,20 +6,12 @@ import { ensureServer, runningServer, serverUrl, stopServer } from '../server/se
 import {
   applyInputSchema,
   buildDigest,
-  buildExport,
-  buildFactsExport,
-  buildRecall,
   buildReport,
   buildView,
   countSources,
-  isFactsFormat,
-  isPending,
-  liveItems,
-  PHASES,
-  partyNormalizer,
+  type ReportAudience,
   type Result,
-  TURNS,
-  unexploredAnswers,
+  showRecord,
 } from '../shared';
 import { sourceReader } from '../store/evidence';
 import { clearAiWaiting, markAiWaiting } from '../store/live';
@@ -29,13 +21,11 @@ import { boardFile } from '../store/paths';
 import {
   applyAi,
   checkProject,
-  importTables,
   initProject,
   projectView,
   pullHumanRounds,
   readProject,
   scanProject,
-  writeKnowledge,
 } from '../store/project';
 import { type Args, positiveInt } from './args';
 import type { CliContext } from './context';
@@ -46,8 +36,8 @@ export const failure = (errors: readonly string[]): Output => ({ ok: false, erro
 const fromResult = <T extends object>(r: Result<T, string>): Output =>
   r.ok ? { ok: true, ...r.value } : failure(r.errors);
 
-export function init(root: string): Output {
-  return fromResult(initProject(root));
+export function init(root: string, ctx: CliContext): Output {
+  return fromResult(initProject(root, ctx.clock.now()));
 }
 
 /** 長い一覧は先頭だけを出し、総数を添える（数百件を AI の文脈に流さない） */
@@ -67,7 +57,7 @@ function capLists<T extends object>(value: T, keys: readonly (keyof T & string)[
 export async function scan(root: string, ctx: CliContext): Promise<Output> {
   const r = await scanProject(root, ctx.clock);
   if (!r.ok) return failure(r.errors);
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure(data.errors);
   return {
     ok: true,
@@ -76,13 +66,13 @@ export async function scan(root: string, ctx: CliContext): Promise<Output> {
   };
 }
 
-export function next(root: string, args: Args): Output {
+export function next(root: string, args: Args, ctx: CliContext): Output {
   const limit = positiveInt('limit', args.flags.limit);
   if (!limit.ok) return failure(limit.errors);
   const from = positiveInt('from', args.flags.from);
   if (!from.ok) return failure(from.errors);
   if (from.value !== undefined && args.flags.path === undefined) return failure(['--from は --path と一緒に使います']);
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure(data.errors);
   return fromResult(
     nextSources(root, data.value.config, data.value.state, sourceReader(root), {
@@ -99,35 +89,22 @@ export async function apply(root: string, ctx: CliContext): Promise<Output> {
   return fromResult(await applyAi(root, input.value, ctx.clock));
 }
 
-export async function importCommand(root: string, ctx: CliContext): Promise<Output> {
-  const r = await importTables(root, ctx.clock);
-  return r.ok ? { ok: true, ...capLists(r.value, ['changes']) } : failure(r.errors);
-}
-
 export function digest(root: string, ctx: CliContext): Output {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now: ctx.clock.now() }) };
+  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now }) };
 }
 
-export function recallCommand(root: string, args: Args): Output {
-  const limit = positiveInt('limit', args.flags.limit);
-  if (!limit.ok) return failure(limit.errors);
-  const data = readProject(root);
+/** `show <ID>`：論点・スレッド・人・決定の 1 件を、AI が読む Markdown で */
+export function show(root: string, args: Args, ctx: CliContext): Output {
+  const id = args.pos[0];
+  if (id === undefined) return failure(['show には ID を書いてください（例：show S-001）']);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  return fromResult(
-    buildRecall(data.value.state, data.value.config, {
-      ...(args.flags.query === undefined ? {} : { query: args.flags.query }),
-      ...(args.flags.issue === undefined ? {} : { issue: args.flags.issue }),
-      ...(args.flags.tag.length ? { tags: args.flags.tag } : {}),
-      ...(limit.value === undefined ? {} : { limit: limit.value }),
-    }),
-  );
-}
-
-export function knowledge(root: string, args: Args, ctx: CliContext): Output {
-  if (!args.flags.out) return failure(['--out で書き出す先のディレクトリを指定してください']);
-  return fromResult(writeKnowledge(root, path.resolve(ctx.cwd, args.flags.out)));
+  const text = showRecord(data.value.state, data.value.config, id, now);
+  return text.ok ? { ok: true, text: text.value } : failure(text.errors);
 }
 
 /** 画面で続けて決めている途中で割り込まないよう、受信箱の最後の操作から 2 秒静かになってから受け取る */
@@ -157,65 +134,55 @@ export async function pull(root: string, args: Args, ctx: CliContext): Promise<O
   }
 }
 
-export function check(root: string): Output {
-  return fromResult(checkProject(root));
+export function check(root: string, ctx: CliContext): Output {
+  return fromResult(checkProject(root, ctx.clock.now()));
 }
 
 export async function status(root: string, ctx: CliContext): Promise<Output> {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
   const { config, state } = data.value;
-  const view = buildView(state, config, { mode: 'static', now: ctx.clock.now() });
-  const items = liveItems(state);
+  const view = buildView(state, config, { mode: 'static', now });
   const server = await runningServer(root);
-  const byPhase = Object.fromEntries(PHASES.map((p) => [p, view.issues.filter((i) => i.phase === p).length]));
-  const byTurn = Object.fromEntries(TURNS.map((t) => [t, view.issues.filter((i) => i.turn === t).length]));
   return {
     ok: true,
     root,
     project: config.name,
     sources: view.sources,
-    // 人が取り消した返事は、もう読まない
-    intakes: {
-      total: view.intakes.length,
-      unread: view.intakes.filter((t) => !t.read && t.withdrawn === null).length,
-    },
+    people: { total: view.people.length, unknownSpeakers: view.unknownSpeakers.length },
     issues: {
-      open: view.issues.filter((i) => i.status === 'open').length,
-      parked: view.issues.filter((i) => i.status === 'parked').length,
-      byPhase,
-      byTurn,
+      open: view.issues.length,
+      approved: view.issues.filter((i) => i.conclusion?.state === 'approved' && !i.conclusion.review).length,
+      proposed: view.issues.filter((i) => i.conclusion?.state === 'proposed').length,
+      review: view.issues.filter((i) => i.conclusion?.review === true).length,
+      none: view.issues.filter((i) => i.conclusion === null || i.conclusion.state === 'rejected').length,
     },
-    items: {
-      total: items.length,
-      pending: items.filter((i) => isPending(i.status)).length,
-      unassigned: view.unassigned.length,
+    threads: {
+      total: view.threads.length,
+      unclassified: view.threads.filter((t) => t.issue === null).length,
+      waiting: view.threads.filter((t) => t.state === 'waiting').length,
+      late: view.threads.filter((t) => t.late).length,
+      unread: view.threads.filter((t) => t.unread).length,
     },
-    answers: {
-      total: Object.keys(state.answers).length,
-      unexplored: unexploredAnswers(state).length,
+    decisions: {
+      active: view.decisions.filter((d) => d.state === 'active').length,
+      proposed: view.decisions.filter((d) => d.state === 'proposed').length,
     },
     todo: view.todo.length,
-    story: state.story ? { at: state.story.at, round: state.story.round } : null,
-    rules: {
-      active: view.rules.filter((r) => r.status === 'active').length,
-      proposed: view.rules.filter((r) => r.status === 'proposed').length,
-    },
-    facts: {
-      active: view.facts.filter((f) => f.state === 'active').length,
-      proposed: view.facts.filter((f) => f.state === 'proposed').length,
-    },
+    asks: view.asks.filter((m) => m.kind === 'ask' && !m.answered && !m.hidden).length,
+    brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
     inbox: view.inbox.count,
-    unreadMessages: state.messages.filter((m) => !m.read).length,
     rounds: { last: state.seq.round, aiSeen: state.cursor.aiSeenRound },
     server: server ? { running: true, url: serverUrl(server), pid: server.pid } : { running: false },
   };
 }
 
 export function build(root: string, args: Args, ctx: CliContext): Output {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  const view = projectView(root, data.value, 'static', ctx.clock.now());
+  const view = projectView(root, data.value, 'static', now);
   if (!view.ok) return failure(view.errors);
   const { config } = data.value;
   const html = renderPage(loadTemplate(ctx.publicDir), config.name || 'ronten', { mode: 'static', view: view.value });
@@ -226,7 +193,7 @@ export function build(root: string, args: Args, ctx: CliContext): Output {
 }
 
 export async function open(root: string, args: Args, ctx: CliContext): Promise<Output> {
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure(data.errors);
   const { info, reused } = await ensureServer(root, ctx.launcher);
   const url = serverUrl(info);
@@ -238,40 +205,20 @@ export function stop(root: string): Output {
   return { ok: true, stopped: stopServer(root) };
 }
 
-export function exportCommand(root: string, args: Args): Output {
-  if (!args.flags.party) return failure(['--party で確認先の名前を指定してください']);
-  const format = args.flags.format ?? 'md';
-  if (format !== 'md' && format !== 'csv') return failure([`--format は md か csv です（"${format}"）`]);
-  const data = readProject(root);
-  if (!data.ok) return failure(data.errors);
-  const party = partyNormalizer(data.value.config)(args.flags.party);
-  if (!party.ok) return failure(party.errors);
-  const r = buildExport(data.value.state, data.value.config, party.value, format);
-  return { ok: true, format, ...r };
-}
+const AUDIENCES: readonly ReportAudience[] = ['team', 'client', 'ai'];
+const isAudience = (s: string): s is ReportAudience => (AUDIENCES as readonly string[]).includes(s);
 
-/** `facts`：決まりの書き出し（チーム向け）。-o で書けばファイル、省けば text に入れて返す */
-export function facts(root: string, args: Args, ctx: CliContext): Output {
-  const format = args.flags.format ?? 'md';
-  if (!isFactsFormat(format)) return failure([`--format は md・csv・brief のどれかです（"${format}"）`]);
-  const data = readProject(root);
-  if (!data.ok) return failure(data.errors);
-  const r = buildFactsExport(data.value.state, data.value.config, format, args.flags.all);
-  if (!args.flags.out) return { ok: true, format, ...r };
-  const file = path.resolve(ctx.cwd, args.flags.out);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, r.text);
-  return { ok: true, format, count: r.count, file };
-}
-
-/** `report`：現状のまとめ（AI が読む版：データの注意と ID つき）。-o で書けばファイル、省けば text に入れて返す */
+/** `report`：案件のまとめ（要件定義書の Markdown）。既定は AI が読む版。-o で書けばファイル、省けば text に入れて返す */
 export function report(root: string, args: Args, ctx: CliContext): Output {
-  const data = readProject(root);
+  const audience = args.flags.audience ?? 'ai';
+  if (!isAudience(audience)) return failure([`--audience は team・client・ai のどれかです（"${audience}"）`]);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  const text = buildReport(data.value.state, data.value.config, { now: ctx.clock.now(), audience: 'ai' });
-  if (!args.flags.out) return { ok: true, text };
+  const text = buildReport(data.value.state, data.value.config, { now, audience });
+  if (!args.flags.out) return { ok: true, audience, text };
   const file = path.resolve(ctx.cwd, args.flags.out);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
-  return { ok: true, file };
+  return { ok: true, audience, file };
 }

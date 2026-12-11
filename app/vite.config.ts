@@ -2,7 +2,8 @@
 // - root は src/web。出力は skills/ronten/public/app.html（JS・CSS を、すべて 1 つの HTML に埋め込んだ「雛形」）。
 //   CLI の build もサーバーも、この 1 ファイルの `__TITLE__`・`__BOOT_JSON__` を置き換えて使う。
 // - ファビコン（web/icon.ts）は、head に data: URL の `<link rel="icon">` として入れる（外のファイルを読まない）。
-// - `pnpm dev`：置換されていない雛形は、test/fixtures/view-sample.json を見るだけの画面で開く（main.tsx。本番には入らない）。
+// - `pnpm dev`：置換されていない雛形は、見本の view（test/web/sample.ts。alias `ronten-dev-sample`）を見るだけの画面で開く
+//   （main.tsx。本番には入らない）。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
@@ -26,6 +27,7 @@ export default defineConfig({
   root,
   base: './',
   plugins: [react(), tailwindcss(), viteSingleFile(), favicon],
+  resolve: { alias: { 'ronten-dev-sample': path.join(appDir, 'test', 'web', 'sample.ts') } },
   build: {
     outDir: '../../../skills/ronten/public',
     emptyOutDir: false,

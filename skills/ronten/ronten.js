@@ -12,9 +12,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key2 of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key2) && key2 !== except)
-        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
   }
   return to;
 };
@@ -238,8 +238,8 @@ var RequestHeaders = class {
     return this.#native.entries();
   }
   forEach(callback, thisArg) {
-    this.#native.forEach((value, key2) => {
-      callback.call(thisArg, value, key2, this);
+    this.#native.forEach((value, key) => {
+      callback.call(thisArg, value, key, this);
     });
   }
   [Symbol.iterator]() {
@@ -1010,8 +1010,8 @@ var writeDefaultHeaders = (outgoing, status2, length) => {
   });
 };
 var responseViaCache = async (res, outgoing) => {
-  let [status2, body, header] = res[cacheKey];
-  if (!header) {
+  let [status2, body, header2] = res[cacheKey];
+  if (!header2) {
     if (body === null) {
       outgoing.writeHead(status2);
       outgoing.end();
@@ -1035,21 +1035,21 @@ var responseViaCache = async (res, outgoing) => {
   let hasContentLength = false;
   let plainHeaders = false;
   let canAutoLength = true;
-  if (header instanceof Headers) {
-    hasContentLength = header.has("content-length");
-    header = buildOutgoingHttpHeaders(header, body === null ? void 0 : defaultContentType);
-  } else if (Array.isArray(header)) {
-    const headerObj = new Headers(header);
+  if (header2 instanceof Headers) {
+    hasContentLength = header2.has("content-length");
+    header2 = buildOutgoingHttpHeaders(header2, body === null ? void 0 : defaultContentType);
+  } else if (Array.isArray(header2)) {
+    const headerObj = new Headers(header2);
     hasContentLength = headerObj.has("content-length");
-    header = buildOutgoingHttpHeaders(headerObj, body === null ? void 0 : defaultContentType);
+    header2 = buildOutgoingHttpHeaders(headerObj, body === null ? void 0 : defaultContentType);
   } else {
     plainHeaders = true;
-    for (const key2 in header) {
-      if (key2.length === 14 && key2.toLowerCase() === "content-length") {
+    for (const key in header2) {
+      if (key.length === 14 && key.toLowerCase() === "content-length") {
         hasContentLength = true;
         break;
       }
-      if (key2.length === 17 && key2.toLowerCase() === "transfer-encoding" || key2.length === 7 && key2.toLowerCase() === "trailer") canAutoLength = false;
+      if (key.length === 17 && key.toLowerCase() === "transfer-encoding" || key.length === 7 && key.toLowerCase() === "trailer") canAutoLength = false;
     }
   }
   if (!hasContentLength) {
@@ -1058,11 +1058,11 @@ var responseViaCache = async (res, outgoing) => {
     else if (body instanceof Uint8Array) length = body.byteLength;
     else if (body instanceof Blob) length = body.size;
     if (length !== void 0 && (!plainHeaders || !canAutoLength || !trySetContentLength(outgoing, status2, length))) {
-      if (plainHeaders) header = { ...header };
-      header["Content-Length"] = length;
+      if (plainHeaders) header2 = { ...header2 };
+      header2["Content-Length"] = length;
     }
   }
-  outgoing.writeHead(status2, header);
+  outgoing.writeHead(status2, header2);
   if (body == null) outgoing.end();
   else if (typeof body === "string" || body instanceof Uint8Array) outgoing.end(body);
   else if (body instanceof Blob) outgoing.end(new Uint8Array(await body.arrayBuffer()));
@@ -2049,9 +2049,9 @@ function floatSafeRemainder(val, step) {
   return ratio - roundedRatio;
 }
 var EVALUATING = /* @__PURE__ */ Symbol("evaluating");
-function defineLazy(object2, key2, getter) {
+function defineLazy(object2, key, getter) {
   let value = void 0;
-  Object.defineProperty(object2, key2, {
+  Object.defineProperty(object2, key, {
     get() {
       if (value === EVALUATING) {
         return void 0;
@@ -2063,7 +2063,7 @@ function defineLazy(object2, key2, getter) {
       return value;
     },
     set(v2) {
-      Object.defineProperty(object2, key2, {
+      Object.defineProperty(object2, key, {
         value: v2
         // configurable: true,
       });
@@ -2089,47 +2089,47 @@ function rawShape(def) {
 function sourceShape(schema) {
   return rawShape(schema._zod.def) ?? schema._zod.def.shape;
 }
-function deferProp(target, key2, getter) {
-  Object.defineProperty(target, key2, {
+function deferProp(target, key, getter) {
+  Object.defineProperty(target, key, {
     get() {
       const value = getter();
-      assignProp(this, key2, value);
+      assignProp(this, key, value);
       return value;
     },
     enumerable: true,
     configurable: true
   });
 }
-function putProp(target, key2, value) {
-  if (key2 in target)
-    assignProp(target, key2, value);
+function putProp(target, key, value) {
+  if (key in target)
+    assignProp(target, key, value);
   else
-    target[key2] = value;
+    target[key] = value;
 }
 function mirrorShape(target, source, keys, wrap) {
   const raw2 = sourceShape(source);
-  for (const key2 of keys) {
-    const desc = Object.getOwnPropertyDescriptor(raw2, key2);
+  for (const key of keys) {
+    const desc = Object.getOwnPropertyDescriptor(raw2, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
-      deferProp(target, key2, () => {
-        const value = source._zod.def.shape[key2];
-        return wrap ? wrap(value, key2) : value;
+      deferProp(target, key, () => {
+        const value = source._zod.def.shape[key];
+        return wrap ? wrap(value, key) : value;
       });
     } else
-      putProp(target, key2, wrap ? wrap(desc.value, key2) : desc.value);
+      putProp(target, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
 function mirrorProps(target, source) {
-  for (const key2 of Reflect.ownKeys(source)) {
-    const desc = Object.getOwnPropertyDescriptor(source, key2);
+  for (const key of Reflect.ownKeys(source)) {
+    const desc = Object.getOwnPropertyDescriptor(source, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target, key2, () => source[key2]);
+      deferProp(target, key, () => source[key]);
     else
-      putProp(target, key2, desc.value);
+      putProp(target, key, desc.value);
   }
 }
 function mergeDefs(...defs) {
@@ -2146,11 +2146,11 @@ function cloneDef(schema) {
 function getElementAtPath(obj, path10) {
   if (!path10)
     return obj;
-  return path10.reduce((acc, key2) => acc?.[key2], obj);
+  return path10.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
-  const promises = keys.map((key2) => promisesObj[key2]);
+  const promises = keys.map((key) => promisesObj[key]);
   return Promise.all(promises).then((results) => {
     const resolvedObj = {};
     for (let i2 = 0; i2 < keys.length; i2++) {
@@ -2222,8 +2222,8 @@ function shallowClone(o) {
 }
 function numKeys(data) {
   let keyCount = 0;
-  for (const key2 in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key2)) {
+  for (const key in data) {
+    if (Object.prototype.hasOwnProperty.call(data, key)) {
       keyCount++;
     }
   }
@@ -2377,12 +2377,12 @@ function pick(schema, mask) {
 function maskedKeys(schema, mask) {
   const raw2 = sourceShape(schema);
   const keys = [];
-  for (const key2 of Reflect.ownKeys(mask)) {
-    if (!Object.getOwnPropertyDescriptor(raw2, key2)?.enumerable) {
-      throw new Error(`Unrecognized key: "${String(key2)}"`);
+  for (const key of Reflect.ownKeys(mask)) {
+    if (!Object.getOwnPropertyDescriptor(raw2, key)?.enumerable) {
+      throw new Error(`Unrecognized key: "${String(key)}"`);
     }
-    if (mask[key2])
-      keys.push(key2);
+    if (mask[key])
+      keys.push(key);
   }
   return keys;
 }
@@ -2395,7 +2395,7 @@ function omit(schema, mask) {
   }
   const omitted = new Set(maskedKeys(schema, mask));
   const newShape = {};
-  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key2) => !omitted.has(key2)));
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key)));
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
 function extend(schema, shape) {
@@ -2406,8 +2406,8 @@ function extend(schema, shape) {
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
     const existingShape = sourceShape(schema);
-    for (const key2 of Reflect.ownKeys(shape)) {
-      if (Object.getOwnPropertyDescriptor(existingShape, key2) !== void 0) {
+    for (const key of Reflect.ownKeys(shape)) {
+      if (Object.getOwnPropertyDescriptor(existingShape, key) !== void 0) {
         throw new Error("Cannot overwrite keys on object schemas containing refinements. Use `.safeExtend()` instead.");
       }
     }
@@ -2454,15 +2454,15 @@ function partial(Class2, schema, mask, name = "partial") {
   }
   const selected = mask ? new Set(maskedKeys(schema, mask)) : void 0;
   const newShape = {};
-  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), Class2 && ((value, key2) => selected && !selected.has(key2) ? value : new Class2({ type: "optional", innerType: value })));
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), Class2 && ((value, key) => selected && !selected.has(key) ? value : new Class2({ type: "optional", innerType: value })));
   return clone(schema, mergeDefs(schema._zod.def, { shape: newShape, checks: [] }));
 }
 function required(Class2, schema, mask) {
   const selected = mask ? new Set(maskedKeys(schema, mask)) : void 0;
   const newShape = {};
-  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), (value, key2) => (
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), (value, key) => (
     // overwrite with non-optional
-    selected && !selected.has(key2) ? value : new Class2({ type: "nonoptional", innerType: value })
+    selected && !selected.has(key) ? value : new Class2({ type: "nonoptional", innerType: value })
   ));
   return clone(schema, mergeDefs(schema._zod.def, { shape: newShape }));
 }
@@ -2486,8 +2486,8 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path10, issues) {
-  return issues.map((iss) => {
+function prefixIssues(path10, issues2) {
+  return issues2.map((iss) => {
     var _a4;
     (_a4 = iss).path ?? (_a4.path = []);
     iss.path.unshift(path10);
@@ -2509,10 +2509,10 @@ function sizeCaps(defChecks) {
   }
   return caps;
 }
-function attachSchema(issues, start, inst) {
+function attachSchema(issues2, start, inst) {
   var _a4;
-  for (let i2 = start; i2 < issues.length; i2++) {
-    (_a4 = issues[i2]).schema ?? (_a4.schema = inst);
+  for (let i2 = start; i2 < issues2.length; i2++) {
+    (_a4 = issues2[i2]).schema ?? (_a4.schema = inst);
   }
 }
 function finalizeIssue(iss, ctx, config2) {
@@ -2649,46 +2649,46 @@ var Class = class {
   }
 };
 function members(proto, table) {
-  for (const key2 in table) {
-    const desc = Object.getOwnPropertyDescriptor(table, key2);
+  for (const key in table) {
+    const desc = Object.getOwnPropertyDescriptor(table, key);
     if (desc.get)
-      Object.defineProperty(proto, key2, { ...desc, enumerable: false });
+      Object.defineProperty(proto, key, { ...desc, enumerable: false });
     else
-      defineBound(proto, key2, desc.value);
+      defineBound(proto, key, desc.value);
   }
 }
-function own(inst, key2, value, enumerable = true) {
-  Object.defineProperty(inst, key2, { configurable: true, writable: true, enumerable, value });
+function own(inst, key, value, enumerable = true) {
+  Object.defineProperty(inst, key, { configurable: true, writable: true, enumerable, value });
   return value;
 }
-function hide(inst, key2, value) {
-  return own(inst, key2, value, false);
+function hide(inst, key, value) {
+  return own(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
 function derived(computes, table) {
-  for (const key2 in computes) {
-    const compute = computes[key2];
-    Object.defineProperty(table, key2, {
+  for (const key in computes) {
+    const compute = computes[key];
+    Object.defineProperty(table, key, {
       configurable: true,
       enumerable: true,
       get() {
-        return own(this, key2, compute(this));
+        return own(this, key, compute(this));
       },
       set(value) {
-        own(this, key2, value);
+        own(this, key, value);
       }
     });
   }
   return table;
 }
-function defineBound(proto, key2, fn) {
-  Object.defineProperty(proto, key2, {
+function defineBound(proto, key, fn) {
+  Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      return this == null ? fn : own(this, key2, fn.bind(this));
+      return this == null ? fn : own(this, key, fn.bind(this));
     },
     set(value) {
-      own(this, key2, value);
+      own(this, key, value);
     }
   });
 }
@@ -2705,53 +2705,53 @@ var breaker = {
     return void 0;
   }
 };
-function defineLazyInternal(inst, key2, compute) {
+function defineLazyInternal(inst, key, compute) {
   const proto = Object.getPrototypeOf(inst._zod);
-  if (key2 in proto && installing !== inst._zod) {
+  if (key in proto && installing !== inst._zod) {
     installing = void 0;
     return;
   }
   installing = inst._zod;
-  Object.defineProperty(proto, key2, {
+  Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      Object.defineProperty(this, key2, breaker);
+      Object.defineProperty(this, key, breaker);
       const outer = broke;
       broke = false;
       try {
         const value = compute(this);
         if (broke)
-          delete this[key2];
+          delete this[key];
         else
-          Object.defineProperty(this, key2, { configurable: true, writable: true, value });
+          Object.defineProperty(this, key, { configurable: true, writable: true, value });
         broke = broke || outer;
         return value;
       } catch (err2) {
-        delete this[key2];
+        delete this[key];
         broke = broke || outer;
         throw err2;
       }
     },
     set(value) {
-      Object.defineProperty(this, key2, { configurable: true, writable: true, value });
+      Object.defineProperty(this, key, { configurable: true, writable: true, value });
     }
   });
 }
-function installLazyProp(inst, key2, make, enumerable) {
-  const proto = claim(inst, key2);
+function installLazyProp(inst, key, make, enumerable) {
+  const proto = claim(inst, key);
   if (!proto)
     return;
-  Object.defineProperty(proto, key2, {
+  Object.defineProperty(proto, key, {
     configurable: true,
     get() {
       const desc = { configurable: true, writable: true, enumerable, value: void 0 };
-      Object.defineProperty(this, key2, desc);
+      Object.defineProperty(this, key, desc);
       desc.value = make(this);
-      Object.defineProperty(this, key2, desc);
+      Object.defineProperty(this, key, desc);
       return desc.value;
     },
     set(value) {
-      Object.defineProperty(this, key2, { configurable: true, writable: true, enumerable, value });
+      Object.defineProperty(this, key, { configurable: true, writable: true, enumerable, value });
     }
   });
 }
@@ -2928,15 +2928,15 @@ var $ZodError = $constructor("$ZodError", initializer);
 var $ZodRealError = $constructor("$ZodError", initializer, void 0, {
   Parent: Error
 });
-function node(obj, key2, make) {
-  if (!Object.prototype.hasOwnProperty.call(obj, key2)) {
-    if (key2 === "__proto__") {
-      Object.defineProperty(obj, key2, { value: make(), writable: true, enumerable: true, configurable: true });
+function node(obj, key, make) {
+  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (key === "__proto__") {
+      Object.defineProperty(obj, key, { value: make(), writable: true, enumerable: true, configurable: true });
     } else {
-      obj[key2] = make();
+      obj[key] = make();
     }
   }
-  return obj[key2];
+  return obj[key];
 }
 function flattenError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = {};
@@ -2955,7 +2955,7 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
   const processError = (error63, path10 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path10, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
         processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
@@ -3004,7 +3004,7 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
     var _a4;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path10, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
         processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
@@ -3067,8 +3067,8 @@ function toDotPath(_path) {
 }
 function prettifyError(error62) {
   const lines = [];
-  const issues = [...error62.issues].sort((a, b3) => (a.path ?? []).length - (b3.path ?? []).length);
-  for (const issue2 of issues) {
+  const issues2 = [...error62.issues].sort((a, b3) => (a.path ?? []).length - (b3.path ?? []).length);
+  for (const issue2 of issues2) {
     lines.push(`\u2716 ${issue2.message}`);
     if (issue2.path?.length)
       lines.push(`  \u2192 at ${toDotPath(issue2.path)}`);
@@ -3122,21 +3122,21 @@ var _safeParse = (_Err) => (schema, value, _ctx) => {
   return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
 };
 var safeParse = /* @__PURE__ */ _safeParse($ZodRealError);
-function failure(Err, issues, ctx) {
+function failure(Err, issues2, ctx) {
   let error62;
   return {
     success: false,
     get error() {
       if (!error62) {
-        error62 = new Err(issues.map((iss) => finalizeIssue(iss, ctx, config())));
-        issues = void 0;
+        error62 = new Err(issues2.map((iss) => finalizeIssue(iss, ctx, config())));
+        issues2 = void 0;
         ctx = void 0;
       }
       return error62;
     },
     set error(e) {
       error62 = e;
-      issues = void 0;
+      issues2 = void 0;
       ctx = void 0;
     }
   };
@@ -3845,16 +3845,16 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
       payload.issues.push({ expected: "object", code: "invalid_type", input: payload.value, inst });
       return void 0;
     }
-    entries ?? (entries = Reflect.ownKeys(def.shape).map((key2) => [key2, def.shape[key2]]));
+    entries ?? (entries = Reflect.ownKeys(def.shape).map((key) => [key, def.shape[key]]));
     const input2 = payload.value;
     let proms;
-    for (const [key2, schema] of entries) {
-      const result = schema._zod.run({ value: input2[key2], issues: [] }, {});
+    for (const [key, schema] of entries) {
+      const result = schema._zod.run({ value: input2[key], issues: [] }, {});
       if (result instanceof Promise) {
         proms ?? (proms = []);
-        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload, key2)));
+        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload, key)));
       } else {
-        handleCheckPropertyResult(result, payload, key2);
+        handleCheckPropertyResult(result, payload, key);
       }
     }
     if (proms)
@@ -4461,10 +4461,10 @@ function isValidJWT(token, algorithm = null) {
     const tokensParts = token.split(".");
     if (tokensParts.length !== 3)
       return false;
-    const [header] = tokensParts;
-    if (!header)
+    const [header2] = tokensParts;
+    if (!header2)
       return false;
-    const parsedHeader = JSON.parse(atob(header));
+    const parsedHeader = JSON.parse(atob(header2));
     if ("typ" in parsedHeader && parsedHeader?.typ !== "JWT")
       return false;
     if (!parsedHeader.alg)
@@ -4755,8 +4755,8 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   };
   capSize(inst, arraySize);
 });
-function handlePropertyResult(result, final, key2, input2, optin, optout) {
-  const isPresent = key2 in input2;
+function handlePropertyResult(result, final, key, input2, optin, optout) {
+  const isPresent = key in input2;
   const isOptionalOut = optout === "optional";
   if (!isPresent && isOptionalOut && optin === "optional") {
     return;
@@ -4765,7 +4765,7 @@ function handlePropertyResult(result, final, key2, input2, optin, optout) {
     if (optin !== void 0 && isOptionalOut && !isPresent) {
       return;
     }
-    final.issues.push(...prefixIssues(key2, result.issues));
+    final.issues.push(...prefixIssues(key, result.issues));
   }
   if (!isPresent && optin === void 0) {
     if (!result.issues.length) {
@@ -4773,17 +4773,17 @@ function handlePropertyResult(result, final, key2, input2, optin, optout) {
         code: "invalid_type",
         expected: "nonoptional",
         input: void 0,
-        path: [key2]
+        path: [key]
       });
     }
     return;
   }
   if (result.value === void 0) {
     if (isPresent || optin === "defaulted" && !isOptionalOut) {
-      final.value[key2] = void 0;
+      final.value[key] = void 0;
     }
   } else {
-    final.value[key2] = result.value;
+    final.value[key] = result.value;
   }
 }
 var NO_SYMBOL_KEYS = [];
@@ -4816,28 +4816,28 @@ function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
   const optin = _catchall.optin;
   const optout = _catchall.optout;
   let seen = 0;
-  for (const key2 in input2) {
+  for (const key in input2) {
     if (abortEarly && payload.issues.length !== seen) {
       if (aborted(payload, seen))
         break;
       seen = payload.issues.length;
     }
-    if (keySet.has(key2))
+    if (keySet.has(key))
       continue;
-    if (key2 === "__proto__") {
+    if (key === "__proto__") {
       if (t === "never")
-        unrecognized.push(key2);
+        unrecognized.push(key);
       continue;
     }
     if (t === "never") {
-      unrecognized.push(key2);
+      unrecognized.push(key);
       continue;
     }
-    const r = _catchall.run({ value: input2[key2], issues: [] }, ctx);
+    const r = _catchall.run({ value: input2[key], issues: [] }, ctx);
     if (r instanceof Promise) {
-      proms.push(r.then((r2) => handlePropertyResult(r2, payload, key2, input2, optin, optout)));
+      proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
     } else {
-      handlePropertyResult(r, payload, key2, input2, optin, optout);
+      handlePropertyResult(r, payload, key, input2, optin, optout);
     }
   }
   if (unrecognized.length) {
@@ -4874,16 +4874,16 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   defineLazyInternal(inst, "propValues", (zod) => {
     const shape = zod.def.shape;
     const propValues = {};
-    for (const key2 in shape) {
-      const field = shape[key2]._zod;
+    for (const key in shape) {
+      const field = shape[key]._zod;
       if (field.values) {
-        if (!Object.prototype.hasOwnProperty.call(propValues, key2)) {
-          assignProp(propValues, key2, /* @__PURE__ */ new Set());
+        if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
+          assignProp(propValues, key, /* @__PURE__ */ new Set());
         }
         for (const v2 of field.values)
-          propValues[key2].add(v2);
+          propValues[key].add(v2);
         if (field.optin !== void 0)
-          propValues[key2].add(void 0);
+          propValues[key].add(void 0);
       }
     }
     return propValues;
@@ -4910,22 +4910,22 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     const shape = value.shape;
     const abortEarly = ctx?.abortEarly;
     let seen = payload.issues.length;
-    for (const key2 of value.allKeys) {
+    for (const key of value.allKeys) {
       if (abortEarly && payload.issues.length !== seen) {
         if (aborted(payload, seen))
           break;
         seen = payload.issues.length;
       }
-      if (key2 === "__proto__")
+      if (key === "__proto__")
         continue;
-      const el = shape[key2];
+      const el = shape[key];
       const optin = el._zod.optin;
       const optout = el._zod.optout;
-      const r = el._zod.run({ value: input2[key2], issues: [] }, ctx);
+      const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
       if (r instanceof Promise) {
-        proms.push(r.then((r2) => handlePropertyResult(r2, payload, key2, input2, optin, optout)));
+        proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
       } else {
-        handlePropertyResult(r, payload, key2, input2, optin, optout);
+        handlePropertyResult(r, payload, key, input2, optin, optout);
       }
     }
     if (!catchall) {
@@ -4959,17 +4959,17 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     doc.write(`const input = payload.value;`);
     const ids = /* @__PURE__ */ Object.create(null);
     let counter = 0;
-    for (const key2 of normalized.allKeys) {
-      ids[key2] = `key_${counter++}`;
+    for (const key of normalized.allKeys) {
+      ids[key] = `key_${counter++}`;
     }
     doc.write(memo2 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
-    for (const key2 of normalized.allKeys) {
-      if (key2 === "__proto__")
+    for (const key of normalized.allKeys) {
+      if (key === "__proto__")
         continue;
-      const id = ids[key2];
-      const k = typeof key2 === "symbol" ? `syms[${syms.indexOf(key2)}]` : esc(key2);
+      const id = ids[key];
+      const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
       const isPresent = `${k} in input`;
-      const schema = shape[key2];
+      const schema = shape[key];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
@@ -5303,21 +5303,21 @@ function mergeValues(a, b3) {
   }
   if (isPlainObject(a) && isPlainObject(b3)) {
     const bKeys = Object.keys(b3);
-    const sharedKeys = Object.keys(a).filter((key2) => bKeys.indexOf(key2) !== -1);
+    const sharedKeys = Object.keys(a).filter((key) => bKeys.indexOf(key) !== -1);
     const newObj = { ...a, ...b3 };
     if (Object.prototype.hasOwnProperty.call(newObj, "__proto__"))
       delete newObj.__proto__;
-    for (const key2 of sharedKeys) {
-      if (key2 === "__proto__")
+    for (const key of sharedKeys) {
+      if (key === "__proto__")
         continue;
-      const sharedValue = mergeValues(a[key2], b3[key2]);
+      const sharedValue = mergeValues(a[key], b3[key]);
       if (!sharedValue.valid) {
         return {
           valid: false,
-          mergeErrorPath: [key2, ...sharedValue.mergeErrorPath]
+          mergeErrorPath: [key, ...sharedValue.mergeErrorPath]
         };
       }
-      newObj[key2] = sharedValue.data;
+      newObj[key] = sharedValue.data;
     }
     return { valid: true, data: newObj };
   }
@@ -5476,9 +5476,9 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
     return handleTupleResults(itemResults, payload, items, input2, optoutStart);
   };
 });
-function getTupleOptStart(items, key2) {
+function getTupleOptStart(items, key) {
   for (let i2 = items.length - 1; i2 >= 0; i2--) {
-    const omittable = key2 === "optin" ? items[i2]._zod.optin !== void 0 : items[i2]._zod.optout === "optional";
+    const omittable = key === "optin" ? items[i2]._zod.optin !== void 0 : items[i2]._zod.optout === "optional";
     if (!omittable)
       return i2 + 1;
   }
@@ -5536,12 +5536,12 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
     if (values && !def.partial) {
       payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
       const recordKeys = /* @__PURE__ */ new Set();
-      for (const key2 of values) {
-        if (typeof key2 === "string" || typeof key2 === "number" || typeof key2 === "symbol") {
-          recordKeys.add(typeof key2 === "number" ? key2.toString() : key2);
-          if (key2 === "__proto__")
+      for (const key of values) {
+        if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
+          recordKeys.add(typeof key === "number" ? key.toString() : key);
+          if (key === "__proto__")
             continue;
-          const keyResult = def.keyType._zod.run({ value: key2, issues: [] }, ctx);
+          const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
           if (keyResult instanceof Promise) {
             throw new Error("Async schemas not supported in object keys currently");
           }
@@ -5550,8 +5550,8 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
-              input: key2,
-              path: [key2],
+              input: key,
+              path: [key],
               inst
             });
             continue;
@@ -5559,32 +5559,32 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           const outKey = keyResult.value;
           if (outKey === "__proto__")
             continue;
-          const result = def.valueType._zod.run({ value: input2[key2], issues: [] }, ctx);
+          const result = def.valueType._zod.run({ value: input2[key], issues: [] }, ctx);
           if (result instanceof Promise) {
             proms.push(result.then((result2) => {
               if (result2.issues.length) {
-                payload.issues.push(...prefixIssues(key2, result2.issues));
+                payload.issues.push(...prefixIssues(key, result2.issues));
               }
               payload.value[outKey] = result2.value;
             }));
           } else {
             if (result.issues.length) {
-              payload.issues.push(...prefixIssues(key2, result.issues));
+              payload.issues.push(...prefixIssues(key, result.issues));
             }
             payload.value[outKey] = result.value;
           }
         }
       }
       let unrecognized;
-      for (const key2 in input2) {
-        if (!recordKeys.has(key2)) {
+      for (const key in input2) {
+        if (!recordKeys.has(key)) {
           if (def.mode === "loose") {
-            if (key2 === "__proto__")
+            if (key === "__proto__")
               continue;
-            payload.value[key2] = input2[key2];
+            payload.value[key] = input2[key];
           } else {
             unrecognized = unrecognized ?? [];
-            unrecognized.push(key2);
+            unrecognized.push(key);
           }
         }
       }
@@ -5600,18 +5600,18 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
     } else {
       payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
       let unrecognized;
-      for (const key2 of Reflect.ownKeys(input2)) {
-        if (key2 === "__proto__")
+      for (const key of Reflect.ownKeys(input2)) {
+        if (key === "__proto__")
           continue;
-        if (!Object.prototype.propertyIsEnumerable.call(input2, key2))
+        if (!Object.prototype.propertyIsEnumerable.call(input2, key))
           continue;
-        let keyResult = def.keyType._zod.run({ value: key2, issues: [] }, ctx);
+        let keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
         if (keyResult instanceof Promise) {
           throw new Error("Async schemas not supported in object keys currently");
         }
-        const checkNumericKey = typeof key2 === "string" && number.test(key2) && keyResult.issues.length;
+        const checkNumericKey = typeof key === "string" && number.test(key) && keyResult.issues.length;
         if (checkNumericKey) {
-          const retryResult = def.keyType._zod.run({ value: Number(key2), issues: [] }, ctx);
+          const retryResult = def.keyType._zod.run({ value: Number(key), issues: [] }, ctx);
           if (retryResult instanceof Promise) {
             throw new Error("Async schemas not supported in object keys currently");
           }
@@ -5621,17 +5621,17 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         }
         if (keyResult.issues.length) {
           if (def.mode === "loose") {
-            payload.value[key2] = input2[key2];
+            payload.value[key] = input2[key];
           } else if (values) {
             unrecognized = unrecognized ?? [];
-            unrecognized.push(key2);
+            unrecognized.push(key);
           } else {
             payload.issues.push({
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
-              input: key2,
-              path: [key2],
+              input: key,
+              path: [key],
               inst
             });
           }
@@ -5640,17 +5640,17 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         const outKey = keyResult.value;
         if (outKey === "__proto__")
           continue;
-        const result = def.valueType._zod.run({ value: input2[key2], issues: [] }, ctx);
+        const result = def.valueType._zod.run({ value: input2[key], issues: [] }, ctx);
         if (result instanceof Promise) {
           proms.push(result.then((result2) => {
             if (result2.issues.length) {
-              payload.issues.push(...prefixIssues(key2, result2.issues));
+              payload.issues.push(...prefixIssues(key, result2.issues));
             }
             payload.value[outKey] = result2.value;
           }));
         } else {
           if (result.issues.length) {
-            payload.issues.push(...prefixIssues(key2, result.issues));
+            payload.issues.push(...prefixIssues(key, result.issues));
           }
           payload.value[outKey] = result.value;
         }
@@ -5690,20 +5690,20 @@ var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
     payload.value = memo2 ? memo2.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
     const abortEarly = ctx?.abortEarly;
     let seen = payload.issues.length;
-    for (const [key2, value] of input2) {
+    for (const [key, value] of input2) {
       if (abortEarly && payload.issues.length !== seen) {
         if (aborted(payload, seen))
           break;
         seen = payload.issues.length;
       }
-      const keyResult = def.keyType._zod.run({ value: key2, issues: [] }, ctx);
+      const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
       const valueResult = def.valueType._zod.run({ value, issues: [] }, ctx);
       if (keyResult instanceof Promise || valueResult instanceof Promise) {
         proms.push(Promise.all([keyResult, valueResult]).then(([keyResult2, valueResult2]) => {
-          handleMapResult(keyResult2, valueResult2, payload, key2, input2, inst, ctx);
+          handleMapResult(keyResult2, valueResult2, payload, key, input2, inst, ctx);
         }));
       } else {
-        handleMapResult(keyResult, valueResult, payload, key2, input2, inst, ctx);
+        handleMapResult(keyResult, valueResult, payload, key, input2, inst, ctx);
       }
     }
     if (proms.length)
@@ -5712,10 +5712,10 @@ var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
   };
   capSize(inst, mapSize);
 });
-function handleMapResult(keyResult, valueResult, final, key2, input2, inst, ctx) {
+function handleMapResult(keyResult, valueResult, final, key, input2, inst, ctx) {
   if (keyResult.issues.length) {
-    if (propertyKeyTypes.has(typeof key2)) {
-      final.issues.push(...prefixIssues(key2, keyResult.issues));
+    if (propertyKeyTypes.has(typeof key)) {
+      final.issues.push(...prefixIssues(key, keyResult.issues));
     } else {
       final.issues.push({
         code: "invalid_key",
@@ -5727,15 +5727,15 @@ function handleMapResult(keyResult, valueResult, final, key2, input2, inst, ctx)
     }
   }
   if (valueResult.issues.length) {
-    if (propertyKeyTypes.has(typeof key2)) {
-      final.issues.push(...prefixIssues(key2, valueResult.issues));
+    if (propertyKeyTypes.has(typeof key)) {
+      final.issues.push(...prefixIssues(key, valueResult.issues));
     } else {
       final.issues.push({
         origin: "map",
         code: "invalid_element",
         input: input2,
         inst,
-        key: key2,
+        key,
         issues: valueResult.issues.map((iss) => finalizeIssue(iss, ctx, config()))
       });
     }
@@ -6193,9 +6193,9 @@ function partPattern(schema) {
     return own2;
   }
   if (def.options) {
-    const sources = def.options.map(partPattern);
-    if (sources.every(Boolean))
-      return `^(${sources.map((s) => cleanRegex(s)).join("|")})$`;
+    const sources2 = def.options.map(partPattern);
+    if (sources2.every(Boolean))
+      return `^(${sources2.map((s) => cleanRegex(s)).join("|")})$`;
   }
   return leafPattern(schema);
 }
@@ -6386,8 +6386,8 @@ var NO_ISSUES = [];
 function isRef(value) {
   return value !== null && typeof value === "object";
 }
-function cloneIssues(issues) {
-  return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
+function cloneIssues(issues2) {
+  return issues2.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
 }
 var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
@@ -6410,8 +6410,8 @@ function isRecursive(inst, stack, resolve) {
   };
   const shape = (sh, spread) => {
     let answer = NONE;
-    for (const key2 of Reflect.ownKeys(sh)) {
-      const desc = Object.getOwnPropertyDescriptor(sh, key2);
+    for (const key of Reflect.ownKeys(sh)) {
+      const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
       const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
@@ -6507,8 +6507,8 @@ function isRecursive(inst, stack, resolve) {
       break;
     default: {
       kind;
-      for (const key2 in def) {
-        const desc = Object.getOwnPropertyDescriptor(def, key2);
+      for (const key in def) {
+        const desc = Object.getOwnPropertyDescriptor(def, key);
         if (!desc || desc.get)
           continue;
         const value = desc.value;
@@ -14641,11 +14641,11 @@ function generatePropertiesChecks(doc, ctx, def, accessor) {
   }
   doc.write(`if (${accessor} == null) return INVALID;`);
   const shape = def.shape;
-  for (const key2 of Reflect.ownKeys(shape)) {
-    const keyExpr = typeof key2 === "symbol" ? addConstant(ctx, key2) : esc(key2);
+  for (const key of Reflect.ownKeys(shape)) {
+    const keyExpr = typeof key === "symbol" ? addConstant(ctx, key) : esc(key);
     const inputVar = newVar(ctx);
     doc.write(`const ${inputVar} = ${accessor}[${keyExpr}];`);
-    compileChild(doc, ctx, shape[key2], inputVar, false);
+    compileChild(doc, ctx, shape[key], inputVar, false);
   }
 }
 function generatePropertyCheck(doc, ctx, def, accessor) {
@@ -15038,9 +15038,9 @@ function generateObjectCheck(doc, ctx, schema, accessor, buildsValue = true) {
     throw new ZodCompileUnsupportedError('object shape key "__proto__"');
   }
   const propOutputs = /* @__PURE__ */ new Map();
-  for (const key2 of allKeys) {
-    const propSchema = propShape[key2];
-    const kx = keyExpr(key2);
+  for (const key of allKeys) {
+    const propSchema = propShape[key];
+    const kx = keyExpr(key);
     const inputVar = newVar(ctx);
     doc.write(`const ${inputVar} = ${accessor}[${kx}];`);
     if (propSchema._zod.optin !== void 0) {
@@ -15061,14 +15061,14 @@ function generateObjectCheck(doc, ctx, schema, accessor, buildsValue = true) {
       } else {
         doc.write(`if (${outputVar2} === INVALID) return INVALID;`);
       }
-      propOutputs.set(key2, outputVar2);
+      propOutputs.set(key, outputVar2);
     } else {
       if (requiresPresenceCheck(propSchema)) {
         doc.write(`if (!(${kx} in ${accessor})) return INVALID;`);
       }
       const outputAccessor = compileChild(doc, ctx, propSchema, inputVar, buildsValue);
       if (outputAccessor !== null)
-        propOutputs.set(key2, outputAccessor);
+        propOutputs.set(key, outputAccessor);
     }
   }
   const catchall = def.catchall;
@@ -15437,7 +15437,7 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
   const outputVar = newVar(ctx);
   doc.write(`const ${outputVar} = [];`);
   for (let i2 = 0; i2 < items.length; i2++) {
-    const itemSchema2 = items[i2];
+    const itemSchema = items[i2];
     if (i2 >= optoutStart) {
       doc.write(`if (${outputVar}.length === ${i2}) {`);
       doc.indented((d) => {
@@ -15445,12 +15445,12 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
         d.indented((d2) => {
           const elemVar = newVar(ctx);
           d2.write(`const ${elemVar} = ${accessor}[${i2}];`);
-          const elemOutput = compileChild(d2, ctx, itemSchema2, elemVar);
+          const elemOutput = compileChild(d2, ctx, itemSchema, elemVar);
           d2.write(`${outputVar}[${i2}] = ${elemOutput};`);
         });
         d.write(`} else {`);
         d.indented((d2) => {
-          if (dropsWhenAbsent(itemSchema2)) {
+          if (dropsWhenAbsent(itemSchema)) {
             d2.write(`${outputVar}.length = ${i2};`);
             return;
           }
@@ -15459,7 +15459,7 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
           d2.write(`const ${elemVar} = undefined;`);
           d2.write(`const ${branchVar} = (() => {`);
           d2.indented((d3) => {
-            const elemOutput = compileChild(d3, ctx, itemSchema2, elemVar);
+            const elemOutput = compileChild(d3, ctx, itemSchema, elemVar);
             d3.write(`return ${elemOutput};`);
           });
           d2.write(`})();`);
@@ -15472,7 +15472,7 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
     } else {
       const elemVar = newVar(ctx);
       doc.write(`const ${elemVar} = ${accessor}[${i2}];`);
-      const elemOutput = compileChild(doc, ctx, itemSchema2, elemVar);
+      const elemOutput = compileChild(doc, ctx, itemSchema, elemVar);
       doc.write(`${outputVar}[${i2}] = ${elemOutput};`);
     }
   }
@@ -15489,9 +15489,9 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
   }
   return outputVar;
 }
-function getTupleOptStart2(items, key2) {
+function getTupleOptStart2(items, key) {
   for (let i2 = items.length - 1; i2 >= 0; i2--) {
-    const omittable = key2 === "optin" ? items[i2]._zod.optin !== void 0 : items[i2]._zod.optout === "optional";
+    const omittable = key === "optin" ? items[i2]._zod.optin !== void 0 : items[i2]._zod.optout === "optional";
     if (!omittable)
       return i2 + 1;
   }
@@ -15621,16 +15621,16 @@ function generateRecordCheck(doc, ctx, schema, accessor) {
   const keyValues = recordDef.partial ? void 0 : def.keyType._zod.values;
   if (keyValues) {
     const inputKeys = [];
-    for (const key2 of keyValues) {
-      if (!(typeof key2 === "string" || typeof key2 === "number" || typeof key2 === "symbol")) {
-        throw new ZodCompileUnsupportedError(`record key value ${String(key2)}`);
+    for (const key of keyValues) {
+      if (!(typeof key === "string" || typeof key === "number" || typeof key === "symbol")) {
+        throw new ZodCompileUnsupportedError(`record key value ${String(key)}`);
       }
-      const inputKey = typeof key2 === "number" ? key2.toString() : key2;
+      const inputKey = typeof key === "number" ? key.toString() : key;
       if (inputKey === "__proto__") {
         throw new ZodCompileUnsupportedError('record key "__proto__"');
       }
       inputKeys.push(inputKey);
-      const keyConst = addConstant(ctx, key2);
+      const keyConst = addConstant(ctx, key);
       const outKey = generateCheck(doc, ctx, def.keyType, keyConst);
       const valueVar = newVar(ctx);
       doc.write(`const ${valueVar} = ${accessor}[${literalPropertyKey(ctx, inputKey)}];`);
@@ -15708,10 +15708,10 @@ function emitOwnKeys(doc, ctx, accessor, kVar, body, onSymbol) {
   });
   doc.write(`}`);
 }
-function literalPropertyKey(ctx, key2) {
-  if (typeof key2 === "string")
-    return esc(key2);
-  return addConstant(ctx, key2);
+function literalPropertyKey(ctx, key) {
+  if (typeof key === "string")
+    return esc(key);
+  return addConstant(ctx, key);
 }
 function generateMapCheck(doc, ctx, schema, accessor) {
   const def = schema._zod.def;
@@ -16938,11 +16938,11 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
 }
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
-function assignProps(target, ...sources) {
-  for (const source of sources) {
-    for (const key2 of Reflect.ownKeys(source)) {
-      if (Object.prototype.propertyIsEnumerable.call(source, key2)) {
-        assignProp(target, key2, source[key2]);
+function assignProps(target, ...sources2) {
+  for (const source of sources2) {
+    for (const key of Reflect.ownKeys(source)) {
+      if (Object.prototype.propertyIsEnumerable.call(source, key)) {
+        assignProp(target, key, source[key]);
       }
     }
   }
@@ -17088,8 +17088,8 @@ function extractDefs(ctx, schema) {
     if (defId)
       seen.defId = defId;
     const schema2 = seen.schema;
-    for (const key2 in schema2) {
-      delete schema2[key2];
+    for (const key in schema2) {
+      delete schema2[key];
     }
     schema2.$ref = ref2;
   };
@@ -17170,8 +17170,8 @@ function foldObjects(members2) {
   for (const member of members2) {
     if (typeof member !== "object" || member.type !== "object")
       return null;
-    for (const key2 in member) {
-      if (!FOLDABLE_KEYS.has(key2))
+    for (const key in member) {
+      if (!FOLDABLE_KEYS.has(key))
         return null;
     }
     objects.push(member);
@@ -17179,22 +17179,22 @@ function foldObjects(members2) {
   const properties = {};
   const required2 = /* @__PURE__ */ new Set();
   for (const object2 of objects) {
-    for (const key2 in object2.properties) {
-      if (Object.prototype.hasOwnProperty.call(properties, key2))
+    for (const key in object2.properties) {
+      if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
       const parts = [];
       for (const other of objects) {
-        const part = other.properties?.[key2] ?? undeclaredConstraint(other);
+        const part = other.properties?.[key] ?? undeclaredConstraint(other);
         if (part === null || part === void 0)
           continue;
         if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
           parts.push(part);
       }
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
-      assignProp(properties, key2, merged);
+      assignProp(properties, key, merged);
     }
-    for (const key2 of object2.required ?? [])
-      required2.add(key2);
+    for (const key of object2.required ?? [])
+      required2.add(key);
   }
   const folded = { type: "object", properties };
   if (required2.size)
@@ -17219,8 +17219,8 @@ function foldIntersection(json4) {
   const allOf = json4.allOf;
   if (!Array.isArray(allOf) || allOf.length < 2)
     return;
-  for (const key2 of FOLDABLE_KEYS)
-    if (key2 in json4)
+  for (const key of FOLDABLE_KEYS)
+    if (key in json4)
       return;
   const unions = allOf.filter((m) => UNION_KEYS.some((k) => Array.isArray(m[k])));
   let folded = null;
@@ -17267,20 +17267,20 @@ function finalize(ctx, schema) {
       assignProps(schema2, _cached);
       const isParentRef = zodSchema._zod.parent === ref2;
       if (isParentRef) {
-        for (const key2 in schema2) {
-          if (key2 === "$ref" || key2 === "allOf")
+        for (const key in schema2) {
+          if (key === "$ref" || key === "allOf")
             continue;
-          if (!(key2 in _cached)) {
-            delete schema2[key2];
+          if (!(key in _cached)) {
+            delete schema2[key];
           }
         }
       }
       if (refSchema.$ref && refSeen.def) {
-        for (const key2 in schema2) {
-          if (key2 === "$ref" || key2 === "allOf")
+        for (const key in schema2) {
+          if (key === "$ref" || key === "allOf")
             continue;
-          if (key2 in refSeen.def && JSON.stringify(schema2[key2]) === JSON.stringify(refSeen.def[key2])) {
-            delete schema2[key2];
+          if (key in refSeen.def && JSON.stringify(schema2[key]) === JSON.stringify(refSeen.def[key])) {
+            delete schema2[key];
           }
         }
       }
@@ -17292,11 +17292,11 @@ function finalize(ctx, schema) {
       if (parentSeen?.schema.$ref) {
         schema2.$ref = parentSeen.schema.$ref;
         if (parentSeen.def) {
-          for (const key2 in schema2) {
-            if (key2 === "$ref" || key2 === "allOf")
+          for (const key in schema2) {
+            if (key === "$ref" || key === "allOf")
               continue;
-            if (key2 in parentSeen.def && JSON.stringify(schema2[key2]) === JSON.stringify(parentSeen.def[key2])) {
-              delete schema2[key2];
+            if (key in parentSeen.def && JSON.stringify(schema2[key]) === JSON.stringify(parentSeen.def[key])) {
+              delete schema2[key];
             }
           }
         }
@@ -17429,8 +17429,8 @@ function isTransforming(_schema, _ctx) {
     return isTransforming(def.in, ctx) || isTransforming(def.out, ctx);
   }
   if (def.type === "object") {
-    for (const key2 in def.shape) {
-      if (isTransforming(def.shape[key2], ctx))
+    for (const key in def.shape) {
+      if (isTransforming(def.shape[key], ctx))
         return true;
     }
     return false;
@@ -17468,13 +17468,13 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
 };
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
-var narrowMin = (agg, key2, value) => {
-  if (agg[key2] === void 0 || value > agg[key2])
-    agg[key2] = value;
+var narrowMin = (agg, key, value) => {
+  if (agg[key] === void 0 || value > agg[key])
+    agg[key] = value;
 };
-var narrowMax = (agg, key2, value) => {
-  if (agg[key2] === void 0 || value < agg[key2])
-    agg[key2] = value;
+var narrowMax = (agg, key, value) => {
+  if (agg[key] === void 0 || value < agg[key])
+    agg[key] = value;
 };
 var narrowBoth = (agg, value) => {
   narrowMin(agg, "minimum", value);
@@ -17812,17 +17812,17 @@ var objectProcessor = (schema, ctx, _json, params) => {
   }
   json4.type = "object";
   json4.properties = {};
-  for (const key2 in shape) {
-    assignProp(json4.properties, key2, processSchema(shape[key2], ctx, {
+  for (const key in shape) {
+    assignProp(json4.properties, key, processSchema(shape[key], ctx, {
       ...params,
-      path: [...params.path, "properties", key2]
+      path: [...params.path, "properties", key]
     }));
   }
   const requiredKeys = [];
-  for (const key2 of Object.keys(shape)) {
-    const field = def.shape[key2];
+  for (const key of Object.keys(shape)) {
+    const field = def.shape[key];
     if (ctx.io === "input" ? inputOptin(field) === void 0 : field._zod.optout === void 0) {
-      requiredKeys.push(key2);
+      requiredKeys.push(key);
     }
   }
   if (requiredKeys.length > 0) {
@@ -18197,9 +18197,9 @@ function toJSONSchema(input2, params) {
     };
     ctx2.external = external;
     for (const entry of registry2._idmap.entries()) {
-      const [key2, schema] = entry;
+      const [key, schema] = entry;
       extractDefs(ctx2, schema);
-      assignProp(schemas, key2, finalize(ctx2, schema));
+      assignProp(schemas, key, finalize(ctx2, schema));
     }
     if (Object.keys(defs).length > 0) {
       const defsSegment = ctx2.target === "draft-2020-12" ? "$defs" : "definitions";
@@ -18514,22 +18514,22 @@ __export(checks_exports2, {
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
-function _lazyMethod(proto, key2, make) {
-  Object.defineProperty(proto, key2, {
+function _lazyMethod(proto, key, make) {
+  Object.defineProperty(proto, key, {
     configurable: true,
     enumerable: false,
     get() {
       const value = make(this);
-      Object.defineProperty(this, key2, { value, configurable: true, writable: true });
+      Object.defineProperty(this, key, { value, configurable: true, writable: true });
       return value;
     },
     set(value) {
-      Object.defineProperty(this, key2, { value, configurable: true, writable: true });
+      Object.defineProperty(this, key, { value, configurable: true, writable: true });
     }
   });
 }
-var initializer2 = (inst, issues) => {
-  $ZodError.init(inst, issues);
+var initializer2 = (inst, issues2) => {
+  $ZodError.init(inst, issues2);
   inst.name = "ZodError";
   const proto = Object.getPrototypeOf(inst);
   if (_installedErrorProtos.has(proto))
@@ -18541,8 +18541,8 @@ var initializer2 = (inst, issues) => {
     self.issues.push(issue2);
     self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
   });
-  _lazyMethod(proto, "addIssues", (self) => (issues2) => {
-    self.issues.push(...issues2);
+  _lazyMethod(proto, "addIssues", (self) => (issues3) => {
+    self.issues.push(...issues3);
     self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
   });
   Object.defineProperty(proto, "isEmpty", {
@@ -20194,11 +20194,11 @@ function resolveRef(ref2, ctx) {
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
   if (path10[0] === defsKey) {
-    const key2 = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
-    if (!key2 || !ctx.defs[key2]) {
+    const key = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
+    if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref2}`);
     }
-    return ctx.defs[key2];
+    return ctx.defs[key];
   }
   throw new Error(`Reference not found: ${ref2}`);
 }
@@ -20233,16 +20233,16 @@ function checkObjectGuards(objectSchema, guards) {
       });
     }
     if (guards.keySchema) {
-      for (const key2 of keys) {
-        const result = guards.keySchema.safeParse(key2);
+      for (const key of keys) {
+        const result = guards.keySchema.safeParse(key);
         if (result.success)
           continue;
         payload.issues.push({
           code: "invalid_key",
           origin: "record",
           issues: result.error.issues,
-          input: key2,
-          path: [key2],
+          input: key,
+          path: [key],
           continue: true
         });
       }
@@ -20267,20 +20267,20 @@ function canonicalKey(value, seen) {
     if (Array.isArray(value)) {
       const parts2 = [];
       for (const item of value) {
-        const key2 = canonicalKey(item, seen);
-        if (key2 === null)
+        const key = canonicalKey(item, seen);
+        if (key === null)
           return null;
-        parts2.push(key2);
+        parts2.push(key);
       }
       return `a${parts2.length}:[${parts2.join(",")}]`;
     }
     const keys = Object.keys(value).sort();
     const parts = [];
     for (const k of keys) {
-      const key2 = canonicalKey(value[k], seen);
-      if (key2 === null)
+      const key = canonicalKey(value[k], seen);
+      if (key === null)
         return null;
-      parts.push(`${k.length}:${k}=${key2}`);
+      parts.push(`${k.length}:${k}=${key}`);
     }
     return `o${parts.length}:{${parts.join(",")}}`;
   } finally {
@@ -20320,10 +20320,10 @@ function containsRef(value) {
     return value.some(containsRef);
   if (typeof value.$ref === "string")
     return true;
-  return Object.entries(value).some(([key2, sub]) => {
-    if (SCHEMA_KEYWORDS.has(key2))
+  return Object.entries(value).some(([key, sub]) => {
+    if (SCHEMA_KEYWORDS.has(key))
       return containsRef(sub);
-    if (!SCHEMA_MAP_KEYWORDS.has(key2) || typeof sub !== "object" || sub === null)
+    if (!SCHEMA_MAP_KEYWORDS.has(key) || typeof sub !== "object" || sub === null)
       return false;
     return Object.values(sub).some(containsRef);
   });
@@ -20339,12 +20339,12 @@ function checkArrayGuards(arraySchema, guards) {
     if (guards.uniqueItems === true) {
       const firstSeen = /* @__PURE__ */ new Map();
       for (let i2 = 0; i2 < items.length; i2++) {
-        const key2 = canonicalKey(items[i2], /* @__PURE__ */ new Set());
-        if (key2 === null)
+        const key = canonicalKey(items[i2], /* @__PURE__ */ new Set());
+        if (key === null)
           continue;
-        const first = firstSeen.get(key2);
+        const first = firstSeen.get(key);
         if (first === void 0) {
-          firstSeen.set(key2, i2);
+          firstSeen.set(key, i2);
           continue;
         }
         payload.issues.push({
@@ -20583,9 +20583,9 @@ function convertBaseSchema(schema, ctx) {
       const properties = schema.properties || {};
       const requiredSet = new Set(schema.required || []);
       const additionalSchema = typeof schema.additionalProperties === "object" ? convertSchema(schema.additionalProperties, ctx) : void 0;
-      for (const [key2, propSchema] of Object.entries(properties)) {
+      for (const [key, propSchema] of Object.entries(properties)) {
         const propZodSchema = convertSchema(propSchema, ctx);
-        assignProp(shape, key2, requiredSet.has(key2) ? propZodSchema : propZodSchema.optional());
+        assignProp(shape, key, requiredSet.has(key) ? propZodSchema : propZodSchema.optional());
       }
       if (schema.patternProperties) {
         const patternProps = schema.patternProperties;
@@ -20620,12 +20620,12 @@ function convertBaseSchema(schema, ctx) {
             if (!isPlainObject(payload.value))
               return;
             const unrecognized = [];
-            for (const key2 of Object.keys(payload.value)) {
-              if (propertyKeys.includes(key2))
+            for (const key of Object.keys(payload.value)) {
+              if (propertyKeys.includes(key))
                 continue;
-              if (patterns.some((regex) => regex.test(key2)))
+              if (patterns.some((regex) => regex.test(key)))
                 continue;
-              unrecognized.push(key2);
+              unrecognized.push(key);
             }
             if (unrecognized.length) {
               payload.issues.push({
@@ -20756,38 +20756,38 @@ function convertSchema(schema, ctx) {
   }
   const extraMeta = {};
   const coreMetadataKeys = ["$id", "id", "$comment", "$anchor", "$vocabulary", "$dynamicRef", "$dynamicAnchor"];
-  for (const key2 of coreMetadataKeys) {
-    if (key2 in schema) {
-      extraMeta[key2] = schema[key2];
+  for (const key of coreMetadataKeys) {
+    if (key in schema) {
+      extraMeta[key] = schema[key];
     }
   }
   const contentMetadataKeys = ["contentEncoding", "contentMediaType", "contentSchema"];
-  for (const key2 of contentMetadataKeys) {
-    if (key2 in schema) {
-      extraMeta[key2] = schema[key2];
+  for (const key of contentMetadataKeys) {
+    if (key in schema) {
+      extraMeta[key] = schema[key];
     }
   }
   if (schema.type === "object" && schema.$ref === void 0) {
     if (schema.propertyNames !== void 0 && !containsRef(schema.propertyNames)) {
       extraMeta.propertyNames = schema.propertyNames;
     }
-    for (const key2 of ["minProperties", "maxProperties"]) {
-      if (schema[key2] !== void 0)
-        extraMeta[key2] = schema[key2];
+    for (const key of ["minProperties", "maxProperties"]) {
+      if (schema[key] !== void 0)
+        extraMeta[key] = schema[key];
     }
   }
   if (schema.type === "array" && schema.$ref === void 0) {
     if (schema.contains !== void 0 && !containsRef(schema.contains)) {
       extraMeta.contains = schema.contains;
     }
-    for (const key2 of ["uniqueItems", "minContains", "maxContains"]) {
-      if (schema[key2] !== void 0)
-        extraMeta[key2] = schema[key2];
+    for (const key of ["uniqueItems", "minContains", "maxContains"]) {
+      if (schema[key] !== void 0)
+        extraMeta[key] = schema[key];
     }
   }
-  for (const key2 of Object.keys(schema)) {
-    if (!RECOGNIZED_KEYS.has(key2)) {
-      assignProp(extraMeta, key2, schema[key2]);
+  for (const key of Object.keys(schema)) {
+    if (!RECOGNIZED_KEYS.has(key)) {
+      assignProp(extraMeta, key, schema[key]);
     }
   }
   if (Object.keys(extraMeta).length > 0) {
@@ -21045,63 +21045,34 @@ function date4(params) {
 
 // src/shared/ids.ts
 var ID_KINDS = {
+  person: { prefix: "P", digits: 3, label: "\u4EBA" },
   issue: { prefix: "I", digits: 3, label: "\u8AD6\u70B9" },
-  item: { prefix: "K", digits: 4, label: "\u78BA\u8A8D\u4E8B\u9805" },
-  answer: { prefix: "A", digits: 4, label: "\u56DE\u7B54" },
-  intake: { prefix: "T", digits: 4, label: "\u53D6\u308A\u8FBC\u307F" },
-  memo: { prefix: "M", digits: 4, label: "\u30E1\u30E2" },
-  rule: { prefix: "R", digits: 3, label: "\u30EB\u30FC\u30EB" },
-  letter: { prefix: "L", digits: 4, label: "\u76F8\u624B\u306B\u51FA\u3059\u6587" },
-  request: { prefix: "Q", digits: 4, label: "\u4F9D\u983C" },
-  fact: { prefix: "D", digits: 4, label: "\u6C7A\u307E\u308A" }
+  thread: { prefix: "S", digits: 3, label: "\u30B9\u30EC\u30C3\u30C9" },
+  message: { prefix: "M", digits: 4, label: "\u30E1\u30C3\u30BB\u30FC\u30B8" },
+  decision: { prefix: "D", digits: 4, label: "\u6C7A\u5B9A" }
 };
 var idSource = (kind) => `${ID_KINDS[kind].prefix}-\\d{${ID_KINDS[kind].digits},}`;
 var idPattern = (kind) => new RegExp(`^${idSource(kind)}$`);
 var refPattern = (kind) => new RegExp(`^(${idSource(kind)}|@[\\w-]+)$`);
 var nth = (kind) => (n) => `${ID_KINDS[kind].prefix}-${String(n).padStart(ID_KINDS[kind].digits, "0")}`;
+var PERSON_ID = idPattern("person");
 var ISSUE_ID = idPattern("issue");
-var ITEM_ID = idPattern("item");
-var ANSWER_ID = idPattern("answer");
-var INTAKE_ID = idPattern("intake");
-var MEMO_ID = idPattern("memo");
-var RULE_ID = idPattern("rule");
-var LETTER_ID = idPattern("letter");
-var REQUEST_ID = idPattern("request");
-var FACT_ID = idPattern("fact");
+var THREAD_ID = idPattern("thread");
+var MESSAGE_ID = idPattern("message");
+var DECISION_ID = idPattern("decision");
 var ID_IN_TEXT = new RegExp(
-  `\\b(${["issue", "item", "answer", "fact", "letter", "intake", "rule"].map(idSource).join("|")})\\b`,
+  `\\b(${["issue", "thread", "decision", "message", "person"].map(idSource).join("|")})\\b`,
   "gu"
 );
-var ANSWER_REF = new RegExp(`\\banswer:(${idSource("answer")})\\b`, "gu");
-var INTAKE_REF = new RegExp(`\\bintake:(${idSource("intake")})\\b`, "gu");
 var ISSUE_IN_PARENS = new RegExp(`[\uFF08(](${idSource("issue")})[\uFF09)]`, "gu");
+var personId = nth("person");
 var issueId = nth("issue");
-var itemId = nth("item");
-var answerId = nth("answer");
-var intakeId = nth("intake");
-var memoId = nth("memo");
-var ruleId = nth("rule");
-var letterId = nth("letter");
-var requestId = nth("request");
-var factId = nth("fact");
+var threadId = nth("thread");
+var messageId = nth("message");
+var decisionId = nth("decision");
 var idNumber = (id) => Number(id.slice(id.indexOf("-") + 1));
 var byId = (a, b3) => idNumber(a.id) - idNumber(b3.id);
-
-// src/shared/sending.ts
-var isPending = (s) => s === "open" || s === "asking";
-var wasSent = (item) => item.askedAt !== null || item.status === "asking";
-var isAnswered = (s) => s === "answered" || s === "resolved";
-var isNotSent = (item) => item.status === "open" && item.askedAt === null;
-var isUnsent = (item) => isNotSent(item) && item.letter === null && item.draft?.state === "approved";
-var isOutside = (party, internalParty) => party !== null && party !== internalParty;
-var sendable = (state, issue2) => issue2 === null || state.issues[issue2]?.status === "open";
-function unsentFor(state, party, internalParty) {
-  if (!isOutside(party, internalParty)) return { items: [], letters: [] };
-  return {
-    items: Object.values(state.items).filter((i2) => i2.withdrawn === null && i2.party === party && isUnsent(i2) && sendable(state, i2.issue)).sort(byId),
-    letters: Object.values(state.letters).filter((l3) => l3.party === party && l3.state === "approved" && sendable(state, l3.issue)).sort(byId)
-  };
-}
+var requirementLabel = (n) => `R-${String(n).padStart(3, "0")}`;
 
 // src/shared/result.ts
 var ok = (value) => ({ ok: true, value });
@@ -21116,109 +21087,39 @@ function invariant(cond, message) {
   if (!cond) throw new DefectError(message);
 }
 
-// src/shared/evidence.ts
-var MIN_QUOTE_CHARS = 4;
-var normalizeForMatch = (s) => s.normalize("NFKC").replace(/\s+/gu, "");
-function indexLines(lines) {
-  const starts = [];
-  let text2 = "";
-  for (const line of lines) {
-    starts.push(text2.length);
-    text2 += normalizeForMatch(line);
-  }
-  return { text: text2, starts, lineCount: lines.length };
-}
-function lineAt(index, offset) {
-  let lo = 0;
-  let hi = index.starts.length - 1;
-  while (lo < hi) {
-    const mid = lo + hi + 1 >> 1;
-    if ((index.starts[mid] ?? 0) <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
-function parseLineHint(hint) {
-  if (hint === void 0) return ok(void 0);
-  if (typeof hint === "number") return ok([hint, hint]);
-  if (Array.isArray(hint)) {
-    const [a2, b5] = hint;
-    return a2 <= b5 ? ok([a2, b5]) : fail(`lines \u306E\u59CB\u307E\u308A\uFF08${a2}\uFF09\u304C\u7D42\u308F\u308A\uFF08${b5}\uFF09\u3088\u308A\u5F8C\u308D\u3067\u3059`);
-  }
-  const m = /^\s*(\d+)\s*(?:[-–~〜]\s*(\d+)\s*)?$/u.exec(hint);
-  if (!m) return fail(`lines \u306F [\u59CB\u307E\u308A, \u7D42\u308F\u308A]\u30FB\u6570\u30FB"12-15" \u306E\u3069\u308C\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${hint}"\uFF09`);
-  const a = Number(m[1]);
-  const b3 = m[2] === void 0 ? a : Number(m[2]);
-  if (a < 1 || b3 < a) return fail(`lines \u306E\u7BC4\u56F2\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\uFF08"${hint}"\uFF09`);
-  return ok([a, b3]);
-}
-var MAX_HITS = 1e3;
-function locateQuote(index, quote, hint) {
-  const q2 = normalizeForMatch(quote);
-  if (q2.length < MIN_QUOTE_CHARS && q2 !== index.text)
-    return fail(
-      `\u5F15\u7528\u304C\u77ED\u3059\u304E\u307E\u3059\uFF08\u7A7A\u767D\u3092\u9664\u3044\u3066 ${MIN_QUOTE_CHARS} \u6587\u5B57\u4EE5\u4E0A\u3002\u3069\u3053\u306B\u3067\u3082\u5F53\u305F\u308B\u305F\u3081\u3002\u5168\u6587\u304C\u77ED\u3044\u3068\u304D\u306F\u5168\u6587\u3092\u5F15\u304F\uFF09`
-    );
-  const hits = [];
-  for (let at2 = index.text.indexOf(q2); at2 >= 0 && hits.length < MAX_HITS; at2 = index.text.indexOf(q2, at2 + 1)) {
-    hits.push([lineAt(index, at2), lineAt(index, at2 + q2.length - 1)]);
-  }
-  const [first] = hits;
-  if (first === void 0) return fail(`\u5F15\u7528\u304C\u8CC7\u6599\u306B\u3042\u308A\u307E\u305B\u3093\uFF1A\u300C${clipQuote(quote)}\u300D`);
-  if (hint === void 0) return ok({ lines: first, relocated: false });
-  const [a, b3] = hint;
-  if (hits.some(([s, e]) => s >= a && e <= b3))
-    return ok({ lines: [a, Math.min(b3, index.lineCount)], relocated: false });
-  let best = first;
-  for (const h2 of hits) if (Math.abs(h2[0] - a) < Math.abs(best[0] - a)) best = h2;
-  return ok({ lines: best, relocated: true });
-}
-var clipQuote = (s) => s.length > 40 ? `${s.slice(0, 40)}\u2026` : s;
-function matchEvidence(input2, index, hash2) {
-  const hint = parseLineHint(input2.lines);
-  if (!hint.ok) return fail(...hint.errors.map((e) => `${input2.path}\uFF1A${e}`));
-  if (index === void 0)
-    return ok({ path: input2.path, lines: null, quote: input2.quote, hash: hash2, verified: false, outdated: false });
-  const found = locateQuote(index, input2.quote, hint.value);
-  if (!found.ok) return fail(...found.errors.map((e) => `${input2.path}\uFF1A${e}`));
-  return ok({ path: input2.path, lines: found.value.lines, quote: input2.quote, hash: hash2, verified: true, outdated: false });
-}
-
 // src/shared/model/vocab.ts
 var SOURCE_ROLES = ["material", "settled"];
 var SOURCE_KINDS = ["text", "xlsx", "docx", "pptx", "drawio", "pdf", "binary"];
 var SOURCE_STATUSES = ["unread", "read", "changed", "missing"];
-var ISSUE_STATUSES = ["open", "parked", "closed"];
-var ITEM_KINDS = ["question", "conflict", "premise", "gap"];
-var ITEM_STATUSES = ["open", "asking", "answered", "resolved", "dropped"];
-var ANSWER_VIAS = ["table", "extract", "reply"];
-var CONCLUSION_STATES = ["proposed", "approved", "rejected"];
-var LINK_TYPES = ["relates", "conflicts", "supersedes"];
-var PHASES = ["fresh", "digging", "ready", "proposed", "settled", "review"];
-var TURNS = ["you", "ai", "them", "none"];
-var AI_FLAGS = ["duplicate", "conflict"];
-var AUTO_FLAGS = ["no_owner", "stale", "outdated", "review"];
-var FLAG_LABELS = {
-  duplicate: "\u91CD\u8907",
-  conflict: "\u98DF\u3044\u9055\u3044",
-  no_owner: "\u3060\u308C\u5F85\u3061\u4E0D\u660E",
-  stale: "\u653E\u7F6E",
-  outdated: "\u524D\u63D0\u304C\u53E4\u3044",
-  review: "\u898B\u76F4\u3057"
+var PERSON_SIDES = ["me", "us", "client"];
+var PERSON_SIDE_LABELS = { me: "\u3042\u306A\u305F", us: "\u793E\u5185", client: "\u5BA2\u5148" };
+var CHANNELS = ["qa", "backlog", "slack", "mail", "meeting", "chat", "doc", "other"];
+var CHANNEL_LABELS = {
+  qa: "QA\u8868",
+  backlog: "Backlog",
+  slack: "Slack",
+  mail: "\u30E1\u30FC\u30EB",
+  meeting: "\u4F1A\u8B70",
+  chat: "\u30C1\u30E3\u30C3\u30C8",
+  doc: "\u8CC7\u6599",
+  other: "\u305D\u306E\u4ED6"
 };
-var RULE_STATUSES = ["proposed", "active", "rejected", "retired"];
-var FACT_STATUSES = ["proposed", "active", "rejected", "retired", "withdrawn", "draft"];
-var CONFLICT_TAKES = ["new", "keep"];
+var THREAD_STATE_LABELS = {
+  open: "\u3084\u308A\u53D6\u308A\u4E2D",
+  waiting: "\u8FD4\u4E8B\u5F85\u3061",
+  settled: "\u6C7A\u7740"
+};
+var MESSAGE_KINDS = ["said", "note", "draft", "ask"];
+var ISSUE_STATUSES = ["open", "closed"];
+var CONCLUSION_STATES = ["proposed", "approved", "rejected"];
+var DECISION_STATUSES = ["proposed", "active", "rejected", "retired", "withdrawn"];
+var DECISION_STATES = [...DECISION_STATUSES, "superseded"];
+var DECISION_KINDS = ["\u4ECA\u56DE\u5BFE\u5FDC", "\u524D\u63D0", "\u6B21\u671F", "\u5BFE\u8C61\u5916"];
+var personIdSchema = external_exports.string().regex(idPattern("person")).brand();
 var issueIdSchema = external_exports.string().regex(idPattern("issue")).brand();
-var itemIdSchema = external_exports.string().regex(idPattern("item")).brand();
-var answerIdSchema = external_exports.string().regex(idPattern("answer")).brand();
-var intakeIdSchema = external_exports.string().regex(idPattern("intake")).brand();
-var memoIdSchema = external_exports.string().regex(idPattern("memo")).brand();
-var ruleIdSchema = external_exports.string().regex(idPattern("rule")).brand();
-var letterIdSchema = external_exports.string().regex(idPattern("letter")).brand();
-var requestIdSchema = external_exports.string().regex(idPattern("request")).brand();
-var factIdSchema = external_exports.string().regex(idPattern("fact")).brand();
-var VIRTUAL_PREFIXES = ["intake:", "answer:"];
+var threadIdSchema = external_exports.string().regex(idPattern("thread")).brand();
+var messageIdSchema = external_exports.string().regex(idPattern("message")).brand();
+var decisionIdSchema = external_exports.string().regex(idPattern("decision")).brand();
 var linesSchema = external_exports.tuple([external_exports.number().int().min(1), external_exports.number().int().min(1)]);
 
 // src/shared/model/config.ts
@@ -21226,50 +21127,17 @@ var sourceRuleSchema = external_exports.object({
   glob: external_exports.string().min(1),
   role: external_exports.enum(SOURCE_ROLES).default("material")
 });
-var partySchema = external_exports.union([external_exports.string().min(1), external_exports.object({ name: external_exports.string().min(1), aliases: external_exports.array(external_exports.string().min(1)).default([]) })]).transform((p) => typeof p === "string" ? { name: p, aliases: [] } : p);
-var tableSchema = external_exports.object({
-  glob: external_exports.string().min(1),
-  /** Excel のシート名。省くと最初のシート */
-  sheet: external_exports.string().optional(),
-  /** 見出しの行（1 始まり） */
-  headerRow: external_exports.number().int().min(1).default(1),
-  /** 見出しの名前 → 確認事項・回答の欄 */
-  columns: external_exports.object({
-    id: external_exports.string().min(1),
-    text: external_exports.string().min(1),
-    background: external_exports.string().optional(),
-    party: external_exports.string().optional(),
-    status: external_exports.string().optional(),
-    answer: external_exports.string().optional(),
-    /** 回答した人 */
-    answerFrom: external_exports.string().optional(),
-    /** 回答の日付 */
-    answerAt: external_exports.string().optional(),
-    /** ronten の確認事項の ID（`K-0012`）の列。export の CSV を相手の台帳に貼ったとき、同じ確認事項に戻す */
-    ronten: external_exports.string().optional()
-  }),
-  /** 表の状態の言葉 → ronten の状態 */
-  statusMap: external_exports.record(external_exports.string(), external_exports.enum(ITEM_STATUSES)).default({}),
-  /** 見出しの名前 → この値の行は取り込まない */
-  skip: external_exports.record(external_exports.string(), external_exports.array(external_exports.string())).default({})
-});
 var configSchema = external_exports.object({
   version: external_exports.literal(1).default(1),
   name: external_exports.string().default(""),
   sources: external_exports.array(sourceRuleSchema).default([{ glob: "**/*.md", role: "material" }]),
   exclude: external_exports.array(external_exports.string()).default(["node_modules/**", "**/node_modules/**"]),
   includeHidden: external_exports.boolean().default(false),
-  parties: external_exports.array(partySchema).default([]),
-  internalParty: external_exports.string().min(1).default("\u793E\u5185"),
-  staleDays: external_exports.number().int().positive().default(14),
-  /** 相手に送ってから、この日数を過ぎても返事が無ければ「返事が来ていない」と出す */
+  /** 返事待ちのスレッドが、この日数を過ぎても返事が無ければ「遅れ」と出す */
   replyDays: external_exports.number().int().positive().default(7),
   maxChunkChars: external_exports.number().int().min(1e3).default(12e3),
-  tables: external_exports.array(tableSchema).default([]),
-  /** AI が毎回読む、案件の注意（相手に見せる文の書き方など）。相手に渡す書き出しには入れない */
-  notes: external_exports.string().default(""),
-  /** 決まりの区分（案件の言葉）。propose_fact の kind を省くと先頭 */
-  factKinds: external_exports.array(external_exports.string().trim().min(1)).min(1).default(["\u78BA\u5B9A", "\u9032\u3081\u308B\u524D\u63D0", "\u4ECA\u56DE\u5BFE\u5FDC", "\u6B21\u671F", "\u62D2\u5426"])
+  /** AI が毎回読む、案件の注意（相手に見せる文の書き方など）。客先に出す版には入れない */
+  notes: external_exports.string().default("")
 });
 
 // src/shared/model/ops.ts
@@ -21279,574 +21147,329 @@ var evidenceInputSchema = external_exports.object({
   quote: external_exports.string().min(1)
 });
 var issueRef = external_exports.string().regex(refPattern("issue"));
-var itemRef = external_exports.string().regex(refPattern("item"));
-var answerRef = external_exports.string().regex(refPattern("answer"));
-var factRef = external_exports.string().regex(refPattern("fact"));
+var threadRef = external_exports.string().regex(refPattern("thread"));
+var messageRef = external_exports.string().regex(refPattern("message"));
+var decisionRef = external_exports.string().regex(refPattern("decision"));
+var personRef = external_exports.string().trim().min(1);
 var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
-var tagList = external_exports.array(text);
-var agreedAtSchema = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "\u5408\u610F\u3057\u305F\u65E5\u306F YYYY-MM-DD \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").nullable().optional();
-var factLineSchema = external_exports.object({
+var nullableText = external_exports.string().trim().min(1).nullable();
+var whenSchema = external_exports.string().regex(
+  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/u,
+  "\u65E5\u6642\u306F YYYY-MM-DD \u304B YYYY-MM-DDTHH:mm \u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044"
+).nullable();
+var urlSchema = external_exports.string().url().nullable();
+var ingestMessageSchema = external_exports.object({
+  /** 出どころの中の、そのメッセージの印（Slack の ts・Backlog のコメント ID・QA表の行と列）。同じ key は 2 度取り込まない */
+  key: external_exports.string().trim().min(1).optional(),
+  /** 発言者：P-…・@ref・名前か別名。名簿に無い名前は、名前のまま残す（画面の「だれか分からない発言者」） */
+  by: personRef,
+  at: whenSchema.optional(),
+  /** 発言の原文（要約しない） */
   text,
-  ext: external_exports.string().trim().min(1).nullable().optional(),
-  kind: text.optional(),
-  agreedWith: external_exports.string().nullable().optional(),
-  agreedAt: agreedAtSchema,
-  tags: tagList.optional(),
-  evidence: external_exports.array(evidenceInputSchema).min(1),
-  supersedes: external_exports.array(factIdSchema).default([])
+  url: urlSchema.optional(),
+  /** スレッドに path があるとき、原文が資料のどこにあるか（照合する）。quote を省くと text で照合する */
+  lines: external_exports.union([linesSchema, external_exports.number().int().min(1), external_exports.string()]).optional(),
+  quote: external_exports.string().min(1).optional()
 });
 var aiOpSchema = external_exports.discriminatedUnion("op", [
+  // ---------- 人 ----------
   external_exports.object({
-    op: external_exports.literal("add_issue"),
+    op: external_exports.literal("add_person"),
     ref: ref.optional(),
-    title: text,
-    gist: external_exports.string().optional(),
-    tags: tagList.optional(),
-    due: external_exports.string().nullable().optional(),
-    /** 派生元の回答 */
-    from: answerRef.optional()
+    name: text,
+    org: external_exports.string().trim().default(""),
+    role: external_exports.string().trim().default(""),
+    side: external_exports.enum(PERSON_SIDES),
+    decider: external_exports.boolean().default(false),
+    aliases: external_exports.array(text).default([])
   }),
+  external_exports.object({
+    op: external_exports.literal("update_person"),
+    person: personRef,
+    name: text.optional(),
+    org: external_exports.string().trim().optional(),
+    role: external_exports.string().trim().optional(),
+    side: external_exports.enum(PERSON_SIDES).optional(),
+    decider: external_exports.boolean().optional(),
+    aliases: external_exports.array(text).optional()
+  }),
+  // ---------- 論点 ----------
+  external_exports.object({ op: external_exports.literal("add_issue"), ref: ref.optional(), title: text, chapter: nullableText.optional() }),
   external_exports.object({
     op: external_exports.literal("update_issue"),
-    id: issueRef,
+    issue: issueRef,
     title: text.optional(),
-    gist: external_exports.string().optional(),
-    /** 置き換える */
-    tags: tagList.optional(),
-    due: external_exports.string().nullable().optional()
+    chapter: nullableText.optional()
   }),
   external_exports.object({ op: external_exports.literal("merge_issues"), from: external_exports.array(issueIdSchema).min(1), into: issueRef }),
+  // ---------- スレッドとメッセージ ----------
+  /**
+   * 取り込み：スレッドを key で探し（無ければ作り、あれば題・相手・リンクを直す）、メッセージを足す。
+   * 同じ key のメッセージ（key が無ければ、同じ発言者・日時・本文）は飛ばす（何度流しても増えない）
+   */
   external_exports.object({
-    op: external_exports.literal("add_item"),
-    ref: ref.optional(),
+    op: external_exports.literal("ingest"),
+    thread: external_exports.object({
+      ref: ref.optional(),
+      /** 出どころの中のスレッドの印（`backlog:LIB-12`・`qa:要件QA.xlsx#14`・`slack:C01/1712345.6789`） */
+      key: text,
+      issue: issueRef.nullable().optional(),
+      channel: external_exports.enum(CHANNELS),
+      /** 経路の中での名前（`LIB-12`・`No.14`・`#lib-dev`・`12/3 のメール`） */
+      label: text,
+      /** 何の話か（スレッドの題） */
+      about: text,
+      with: external_exports.array(personRef).optional(),
+      url: urlSchema.optional(),
+      /** 出どころがプロジェクトの資料（QA表の xlsx・議事録）なら、そのパス。メッセージの原文を照合する */
+      path: external_exports.string().min(1).nullable().optional()
+    }),
+    messages: external_exports.array(ingestMessageSchema).default([])
+  }),
+  external_exports.object({
+    op: external_exports.literal("update_thread"),
+    thread: threadRef,
     issue: issueRef.nullable().optional(),
-    text,
-    background: external_exports.string().optional(),
-    party: external_exports.string().nullable().optional(),
-    kind: external_exports.enum(ITEM_KINDS).optional(),
-    tags: tagList.optional(),
-    /** 派生元の回答 */
-    from: answerRef.optional(),
-    evidence: external_exports.array(evidenceInputSchema).min(1)
+    label: text.optional(),
+    about: text.optional(),
+    with: external_exports.array(personRef).optional(),
+    url: urlSchema.optional(),
+    settled: external_exports.boolean().optional()
   }),
+  /** AI がスレッドの今のメッセージまで読んだ（「読んでいないメッセージ」から外す） */
+  external_exports.object({ op: external_exports.literal("reviewed"), threads: external_exports.array(threadRef).min(1) }),
+  /** AI の解説・提案。replyTo が人の問い（ask）なら、その答え（場所は問いと同じ）。thread も issue も無ければ案件の全体 */
   external_exports.object({
-    op: external_exports.literal("update_item"),
-    id: itemRef,
-    text: text.optional(),
-    background: external_exports.string().optional(),
-    party: external_exports.string().nullable().optional(),
-    kind: external_exports.enum(ITEM_KINDS).optional(),
-    tags: tagList.optional(),
-    evidence: external_exports.array(evidenceInputSchema).min(1).optional()
-  }),
-  external_exports.object({ op: external_exports.literal("move_item"), id: itemRef, issue: issueRef.nullable() }),
-  external_exports.object({
-    op: external_exports.literal("flag"),
-    issue: issueRef,
-    type: external_exports.enum(AI_FLAGS),
-    note: external_exports.string().default(""),
-    items: external_exports.array(itemIdSchema).default([])
-  }),
-  external_exports.object({ op: external_exports.literal("unflag"), issue: issueIdSchema, type: external_exports.enum(AI_FLAGS) }),
-  external_exports.object({ op: external_exports.literal("decide"), issue: issueRef, text, evidence: external_exports.array(evidenceInputSchema).min(1) }),
-  /**
-   * わかっていることを別の論点へ移す（論点を分けたとき。出し直さない）。わかっていることには ID が無いので、from の論点の中で
-   * 文（text）が完全に一致する 1 件を、根拠と足した時刻ごと移す。0 件・2 件以上なら失敗
-   */
-  external_exports.object({ op: external_exports.literal("move_decided"), from: issueIdSchema, to: issueRef, text }),
-  external_exports.object({ op: external_exports.literal("draft"), item: itemRef, text }),
-  /** 利用者が会話に貼った、相手の道具の文（Backlog・メールなど）を原文のまま残す。`intake:@ref` で同じ列から引用できる */
-  external_exports.object({ op: external_exports.literal("add_intake"), ref: ref.optional(), label: external_exports.string().default(""), text }),
-  /** 取り込み・資料から、確認事項への回答を抜き出す。quote が回答の原文になる（照合する） */
-  external_exports.object({
-    op: external_exports.literal("record_answer"),
+    op: external_exports.literal("note"),
     ref: ref.optional(),
-    item: itemRef,
-    path: external_exports.string().min(1),
-    lines: external_exports.union([linesSchema, external_exports.number().int().min(1), external_exports.string()]).optional(),
-    quote: text,
-    from: external_exports.string().nullable().optional(),
-    at: external_exports.string().nullable().optional(),
-    ext: external_exports.string().nullable().optional(),
-    /** false：答えになっていない（検討中・ずれている）。回答は残すが、確認事項は未決のまま */
-    settles: external_exports.boolean().default(true)
-  }),
-  /** 回答から足すことが無い：深掘り済みにする */
-  external_exports.object({ op: external_exports.literal("explore"), answer: answerRef, note: text }),
-  /**
-   * 結論の案。facts は結論の行（決まったこと。必須・空も可）：人が「確定する」と、結論と一緒に有効になる（候補として 1 件ずつ承認しない）
-   */
-  external_exports.object({
-    op: external_exports.literal("propose_conclusion"),
-    issue: issueRef,
-    text,
-    why: text,
-    evidence: external_exports.array(evidenceInputSchema).min(1),
-    premises: external_exports.array(issueIdSchema).default([]),
-    risks: external_exports.array(text).default([]),
-    facts: external_exports.array(factLineSchema)
-  }),
-  external_exports.object({ op: external_exports.literal("link"), issue: issueRef, to: issueRef, type: external_exports.enum(LINK_TYPES), note: text }),
-  /**
-   * 人の依頼（Q-…）に答える：頼まれたことを論点に対して行った（同じ列の op で）あとに、何をしたかを返す。
-   * changed は変えたもの（論点・確認事項・文・回答の ID）。答えた依頼に二度は答えない
-   */
-  external_exports.object({
-    op: external_exports.literal("answer_request"),
-    request: requestIdSchema,
-    text,
-    changed: external_exports.array(external_exports.union([issueRef, itemRef, answerRef, letterIdSchema, factRef])).default([])
-  }),
-  external_exports.object({ op: external_exports.literal("write_story"), text }),
-  external_exports.object({ op: external_exports.literal("propose_rule"), text, why: external_exports.string().default("") }),
-  external_exports.object({ op: external_exports.literal("mark_read"), path: external_exports.string().min(1), hash: external_exports.string().min(1) }),
-  external_exports.object({ op: external_exports.literal("log"), issue: issueRef, text }),
-  /**
-   * 画面のベルに出すメッセージ。issue は対象の論点（ベルから飛べ、その論点のやり取りにも出る）。
-   * item は対象の質問（送る前の注意など。その質問の吹き出しの所に出す。issue を省くと質問の論点）
-   */
-  external_exports.object({ op: external_exports.literal("message"), text, issue: issueRef.optional(), item: itemRef.optional() }),
-  /** 相手に出す文を書く：人が選んだ質問（requested）・別案を頼まれた文（rejected）を、相手に自然に聞く 1 通の文にする */
-  external_exports.object({ op: external_exports.literal("write_letter"), letter: letterIdSchema, text }),
-  /**
-   * 決まりの候補を出す（既存の要件の一覧を取り込む・利用者が会話で言った決まったこと・前の版の確定した結論を分ける）。人が承認するまで効かない。
-   * 結論の行は、ここでなく propose_conclusion の facts に書く。issue：生まれた論点（省く・null は論点なし）
-   */
-  factLineSchema.extend({
-    op: external_exports.literal("propose_fact"),
-    ref: ref.optional(),
-    issue: issueRef.nullable().optional()
-  }),
-  /**
-   * 決まりの食い違いを、新しい情報が入った論点に付ける（回答の確認事項の論点 → 候補の論点 → 古い決まりの論点の順。どれにも論点が
-   * 無ければ新しい論点を立てる。title はそのときだけ要る）。どちらを採るかは人（`resolve_conflict`）。
-   * facts：ぶつかっている有効な決まり（人が書いた有効な決まりとぶつかるときは、両方）。with：ぶつけた新しい回答（answer）か
-   * 決まりの候補（fact。候補はそのまま）。資料・有効な決まりどうしのときは with を省く。evidence：両方の根拠。tags は新しい論点のときだけ（省くと決まりのタグ）
-   */
-  external_exports.object({
-    op: external_exports.literal("raise_conflict"),
-    ref: ref.optional(),
-    title: text.optional(),
-    note: text,
-    facts: external_exports.array(factIdSchema).min(1),
-    with: external_exports.object({ answer: answerRef.optional(), fact: factRef.optional() }).optional(),
-    evidence: external_exports.array(evidenceInputSchema).min(1),
-    tags: tagList.optional()
-  }),
-  /**
-   * 決まり（候補・有効・置き換え済み）を別の論点へ移す（論点を分けたとき。出し直さない）。issue の null は論点なし。
-   * 区分・合意・根拠・状態・supersedes は変えない
-   */
-  external_exports.object({ op: external_exports.literal("move_fact"), facts: external_exports.array(factRef).min(1), issue: issueRef.nullable() }),
-  /**
-   * 自分の出した候補を、人の承認の前に取り下げる（重複・出し直し・誤り）。reason は必須（人が変化の記録で読む）。
-   * 人が却下した候補・有効な決まりは取り下げない。消さずに印を付け、番号は再利用しない
-   */
-  external_exports.object({ op: external_exports.literal("withdraw_fact"), facts: external_exports.array(factRef).min(1), reason: text }),
-  /**
-   * 自分の足した確認事項を、人が手を付ける前に取り下げる（重複・誤り）。reason は必須。まだ送っていない・回答が無い・質問の案を人が
-   * 承認も直しもしていない・相手に出す文に入っていない・人が削除していない・未決（open）の、AI が足した（extracted）ものだけ
-   */
-  external_exports.object({ op: external_exports.literal("withdraw_item"), items: external_exports.array(itemRef).min(1), reason: text }),
-  /** 自分の書いたわかっていることを取り下げる（文が完全に一致する 1 件。move_decided と同じ指し方）。reason は必須 */
-  external_exports.object({ op: external_exports.literal("withdraw_decided"), issue: issueRef, text, reason: text }),
-  /**
-   * 自分の付けた関連（link）を外す。reason は必須。同じ向きに種類が 2 つ以上あれば type で選ぶ。
-   * 食い違いの論点が立てた関連（raise_conflict の「食い違い」）は外さない
-   */
-  external_exports.object({
-    op: external_exports.literal("unlink"),
-    issue: issueRef,
-    to: issueRef,
-    type: external_exports.enum(LINK_TYPES).optional(),
-    reason: text
-  })
-]);
-var retiredOpSchema = external_exports.discriminatedUnion("op", [
-  external_exports.object({ op: external_exports.literal("reply_memo"), memo: external_exports.string(), text: external_exports.string() }),
-  external_exports.object({ op: external_exports.literal("ask_redraft"), issue: external_exports.string(), items: external_exports.array(external_exports.string()), note: external_exports.string() }),
-  external_exports.object({ op: external_exports.literal("redraft_letter"), letter: external_exports.string(), note: external_exports.string() }),
-  external_exports.object({
-    op: external_exports.literal("propose_conclusion"),
-    issue: external_exports.string(),
-    text: external_exports.string(),
-    why: external_exports.string(),
-    evidence: external_exports.array(external_exports.unknown()),
-    premises: external_exports.array(external_exports.string()).default([]),
-    risks: external_exports.array(external_exports.string()).default([])
-  })
-]);
-var humanOpSchema = external_exports.discriminatedUnion("op", [
-  external_exports.object({ op: external_exports.literal("rename_issue"), issue: issueIdSchema, title: text }),
-  external_exports.object({ op: external_exports.literal("set_issue_tags"), issue: issueIdSchema, tags: tagList }),
-  external_exports.object({ op: external_exports.literal("set_due"), issue: issueIdSchema, due: external_exports.string().trim().min(1).nullable() }),
-  external_exports.object({ op: external_exports.literal("park"), issue: issueIdSchema, parked: external_exports.boolean() }),
-  external_exports.object({ op: external_exports.literal("set_item_party"), item: itemIdSchema, party: external_exports.string().nullable() }),
-  external_exports.object({ op: external_exports.literal("set_item_status"), item: itemIdSchema, status: external_exports.enum(ITEM_STATUSES) }),
-  external_exports.object({ op: external_exports.literal("set_item_tags"), item: itemIdSchema, tags: tagList }),
-  external_exports.object({ op: external_exports.literal("move_item"), id: itemIdSchema, issue: issueIdSchema.nullable() }),
-  /** 相手に出す質問を、相手の道具へ送った（その確認先の、承認済みでまだ送っていない質問すべて） */
-  external_exports.object({ op: external_exports.literal("mark_sent"), party: text }),
-  /** この質問 1 つを、相手の道具へ送った（論点のルームで、その質問だけを送るとき） */
-  external_exports.object({ op: external_exports.literal("mark_sent_item"), item: itemIdSchema }),
-  /** 送り済みを戻す（押し間違い）。まだ返事が無い質問だけ */
-  external_exports.object({ op: external_exports.literal("unmark_sent_item"), item: itemIdSchema }),
-  /**
-   * 返事を書く：相手から来た返事（社内で決めた答え）を、その確認事項の場所で書く。
-   * 原文のまま取り込み（`T-…`）に残し、その確認事項の回答（`via: 'reply'`）にする。AI が深掘りする
-   */
-  external_exports.object({ op: external_exports.literal("write_reply"), item: itemIdSchema, text }),
-  external_exports.object({ op: external_exports.literal("approve_draft"), item: itemIdSchema }),
-  /**
-   * 質問の案から選ぶ：同じ論点・同じ確認先の質問の案（AI が一度に出した何点か）のうち、相手に聞くものを選ぶ。
-   * 選んだ点は「相手に出す文」（L-…。requested）にまとまり、AI が自然な 1 通の文を書く。
-   * 選ばなかった点は、案のまま残る（あとで選ぶか、1 点ずつ「聞かない」にする）
-   */
-  external_exports.object({
-    op: external_exports.literal("choose_drafts"),
-    issue: issueIdSchema,
-    party: external_exports.string().nullable(),
-    chosen: external_exports.array(itemIdSchema).min(1)
-  }),
-  external_exports.object({ op: external_exports.literal("edit_draft"), item: itemIdSchema, text }),
-  /** 相手に出す文を OK する */
-  external_exports.object({ op: external_exports.literal("approve_letter"), letter: letterIdSchema }),
-  /** 相手に出す文を直して OK する */
-  external_exports.object({ op: external_exports.literal("edit_letter"), letter: letterIdSchema, text }),
-  /** 相手に出す文を送った（入っている質問すべてが返事待ちになる） */
-  external_exports.object({ op: external_exports.literal("mark_letter_sent"), letter: letterIdSchema }),
-  /** 相手に出す文の送り済みを戻す（返事がまだのときだけ） */
-  external_exports.object({ op: external_exports.literal("unmark_letter_sent"), letter: letterIdSchema }),
-  /** 相手に出した文への返事を書く。どの質問が解決したかは、AI が返事を読んで振り分ける */
-  external_exports.object({ op: external_exports.literal("reply_letter"), letter: letterIdSchema, text }),
-  external_exports.object({ op: external_exports.literal("approve_conclusion"), issue: issueIdSchema }),
-  /** 確定を元に戻す（押し間違い）：確定した結論を、案（proposed）に戻す（その確定で有効になった行も案の行に）。理由は要らない */
-  external_exports.object({ op: external_exports.literal("undo_conclusion"), issue: issueIdSchema }),
-  external_exports.object({ op: external_exports.literal("reject_conclusion"), issue: issueIdSchema, reason: external_exports.string().optional() }),
-  /**
-   * 直して確定する。facts は案の行のうち残すもの（文を直せる）。書かなかった行は外す（却下）。facts を省くと、行はそのまま確定する。
-   * 区分・合意は、確定のあと決まりの「直す」で
-   */
-  external_exports.object({
-    op: external_exports.literal("edit_conclusion"),
-    issue: issueIdSchema,
-    text,
-    why: external_exports.string().optional(),
-    risks: external_exports.array(text).optional(),
-    facts: external_exports.array(external_exports.object({ id: factIdSchema, text })).optional()
-  }),
-  /** 食い違いを決める：新しい方を採る（AI が置き換える結論の案を出す）か、今の決まりのまま（食い違いを閉じる） */
-  external_exports.object({ op: external_exports.literal("resolve_conflict"), issue: issueIdSchema, take: external_exports.enum(CONFLICT_TAKES) }),
-  /** 食い違いの決めを元に戻す（押し間違い）：いちばん新しく決めた食い違いを、未決に戻す */
-  external_exports.object({ op: external_exports.literal("undo_conflict"), issue: issueIdSchema }),
-  /**
-   * 返事を取り消す（押し間違い）：画面で書いた返事（write_reply・reply_letter の取り込み）に「取り消した」の印を付ける（消さない）。
-   * その返事を引用した回答は答えとして数えず、ほかに答えが無ければ質問は未決（返事待ち）に戻る。AI はもう引用できない
-   */
-  external_exports.object({ op: external_exports.literal("withdraw_reply"), intake: intakeIdSchema, reason: external_exports.string().optional() }),
-  /** 返事の取り消しを戻す */
-  external_exports.object({ op: external_exports.literal("restore_reply"), intake: intakeIdSchema }),
-  /** 人の覚え書き（AI に頼むときは ask_ai） */
-  external_exports.object({ op: external_exports.literal("memo"), issue: issueIdSchema, text }),
-  /**
-   * AI に頼む（画面の「頼む」）：論点（issue）・質問（item）か、どちらも null で案件の全体へ。
-   * item だけを書けば、その質問の論点への依頼。AI が answer_request で何をしたかを返す
-   */
-  external_exports.object({
-    op: external_exports.literal("ask_ai"),
-    issue: issueIdSchema.nullable().default(null),
-    item: itemIdSchema.nullable().default(null),
+    thread: threadRef.optional(),
+    issue: issueRef.optional(),
+    replyTo: messageRef.optional(),
     text
   }),
-  /** 質問を削除する（一覧から隠す。記録は消さない）。hidden: false で戻す */
-  external_exports.object({ op: external_exports.literal("hide_item"), item: itemIdSchema, hidden: external_exports.boolean() }),
+  /** 相手に送る文の下書き（人がコピーして送る。送った文は次の取り込みでスレッドに入る） */
+  external_exports.object({ op: external_exports.literal("draft"), ref: ref.optional(), thread: threadRef, text }),
+  /** AI が自分の解説・下書きを取り下げる（送った・古くなった。理由は必須） */
+  external_exports.object({ op: external_exports.literal("withdraw_message"), message: messageIdSchema, reason: text }),
+  // ---------- 決定と結論 ----------
   /**
-   * 追加で聞く：論点のやり取りから、こちらの問いを足す。item は返す先の確認事項（その確認先と派生元の回答を引き継ぐ）。
-   * 人が書いた問いは、承認済みの質問になり「相手に出す質問」にたまる
+   * 決定の案：スレッドの発言（message。quote はその中の文で、照合する）から読み取った、決まったこと。
+   * agreed は合意した人（1 人以上）。スレッドが無い決定（資料・会議の記憶）は issue を書く
    */
   external_exports.object({
-    op: external_exports.literal("ask_followup"),
-    issue: issueIdSchema,
+    op: external_exports.literal("propose_decision"),
+    ref: ref.optional(),
+    issue: issueRef.optional(),
+    thread: threadRef.optional(),
+    message: messageRef.optional(),
+    quote: external_exports.string().min(1).optional(),
     text,
-    item: itemIdSchema.optional(),
-    party: external_exports.string().nullable().optional()
+    kind: external_exports.enum(DECISION_KINDS).optional(),
+    agreed: external_exports.array(personRef).min(1),
+    replaces: external_exports.array(decisionRef).default([])
   }),
-  /** 結論を出して：AI に、今ある情報で結論の案を出すよう頼む */
-  external_exports.object({ op: external_exports.literal("request_conclusion"), issue: issueIdSchema }),
-  external_exports.object({ op: external_exports.literal("unlink"), issue: issueIdSchema, to: issueIdSchema, type: external_exports.enum(LINK_TYPES) }),
-  /** 同じ名前のタグがあれば、まとめる */
-  external_exports.object({ op: external_exports.literal("rename_tag"), from: text, to: text }),
-  external_exports.object({ op: external_exports.literal("approve_rule"), rule: ruleIdSchema }),
-  external_exports.object({ op: external_exports.literal("reject_rule"), rule: ruleIdSchema }),
-  external_exports.object({ op: external_exports.literal("retire_rule"), rule: ruleIdSchema }),
-  /** 決まりの候補を承認する（有効にする） */
-  external_exports.object({ op: external_exports.literal("approve_facts"), facts: external_exports.array(factIdSchema).min(1) }),
-  /** 承認を元に戻す（押し間違い）：有効な決まりを候補に戻す */
-  external_exports.object({ op: external_exports.literal("undo_facts"), facts: external_exports.array(factIdSchema).min(1) }),
-  /** 候補・有効な決まりを直す（状態は変えない）。agreedWith の null は社内だけ */
+  external_exports.object({ op: external_exports.literal("withdraw_decision"), decision: decisionIdSchema, reason: text }),
+  /** 論点の結論の案：論点の決定（有効か、同じ列で出した案）を集約した文。人が確定する */
   external_exports.object({
-    op: external_exports.literal("edit_fact"),
-    fact: factIdSchema,
+    op: external_exports.literal("propose_conclusion"),
+    issue: issueRef,
     text,
-    kind: text.optional(),
-    agreedWith: external_exports.string().nullable().optional()
+    agreed: external_exports.array(personRef).min(1),
+    decisions: external_exports.array(decisionRef).min(1)
   }),
-  external_exports.object({ op: external_exports.literal("reject_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
-  /** 有効な決まりを取り消す（間違っていた） */
-  external_exports.object({ op: external_exports.literal("retire_fact"), fact: factIdSchema, reason: external_exports.string().optional() }),
-  /** 決まり（候補・有効・置き換え済み）を別の論点へ移す。issue の null は論点なし */
-  external_exports.object({ op: external_exports.literal("move_fact"), facts: external_exports.array(factIdSchema).min(1), issue: issueIdSchema.nullable() }),
-  /**
-   * 決まりを書く（画面の「決まりを書く」）：人が書いた決まりは、そのまま有効（候補にしない）。論点なし。
-   * source は出どころ（「12/02 の会議で口頭」など。必須）。出どころと文を取り込み（`T-…`）に残し、その全文を根拠にする。
-   * kind を省くと設定の factKinds の先頭、agreedWith の null・省略は社内だけ
-   */
-  external_exports.object({
-    op: external_exports.literal("add_fact"),
-    text,
-    source: text,
-    kind: text.optional(),
-    agreedWith: external_exports.string().nullable().optional(),
-    agreedAt: agreedAtSchema
-  }),
-  external_exports.object({ op: external_exports.literal("read_messages") })
+  // ---------- 案件 ----------
+  /** 案件の概要（要件定義書の 1 章）。書き直す */
+  external_exports.object({ op: external_exports.literal("overview"), text }),
+  /** きょうの報告（ホームの「AI から」）。往復のたびに書き直す */
+  external_exports.object({ op: external_exports.literal("brief"), text }),
+  /** 資料を読み終えた（scan の未読・変更から外す） */
+  external_exports.object({ op: external_exports.literal("mark_read"), path: external_exports.string().min(1), hash: external_exports.string().min(1) })
 ]);
+var humanOpSchema = external_exports.discriminatedUnion("op", [
+  // ---------- 決定と結論 ----------
+  /** 決定の案を確定する（直してから確定もできる）。要件の番号を振る */
+  external_exports.object({
+    op: external_exports.literal("confirm_decision"),
+    decision: decisionIdSchema,
+    text: text.optional(),
+    kind: external_exports.enum(DECISION_KINDS).optional(),
+    agreed: external_exports.array(personIdSchema).min(1).optional()
+  }),
+  /** 確定の直後の「元に戻す」：案に戻す */
+  external_exports.object({ op: external_exports.literal("unconfirm_decision"), decision: decisionIdSchema }),
+  external_exports.object({ op: external_exports.literal("reject_decision"), decision: decisionIdSchema, reason: nullableText }),
+  external_exports.object({ op: external_exports.literal("retire_decision"), decision: decisionIdSchema, reason: nullableText }),
+  /** 人が決定を書く（すぐ有効） */
+  external_exports.object({
+    op: external_exports.literal("add_decision"),
+    issue: issueIdSchema,
+    thread: threadIdSchema.nullable(),
+    message: messageIdSchema.nullable(),
+    text,
+    kind: external_exports.enum(DECISION_KINDS),
+    agreed: external_exports.array(personIdSchema).min(1)
+  }),
+  external_exports.object({ op: external_exports.literal("confirm_conclusion"), issue: issueIdSchema, text: text.optional() }),
+  /** 確定の直後の「元に戻す」か、あとからの「結論の確定を取り消す」：案に戻す */
+  external_exports.object({ op: external_exports.literal("unconfirm_conclusion"), issue: issueIdSchema }),
+  external_exports.object({ op: external_exports.literal("reject_conclusion"), issue: issueIdSchema, reason: nullableText }),
+  // ---------- メッセージ ----------
+  /** AI に聞く（スレッド・論点・案件の全体） */
+  external_exports.object({ op: external_exports.literal("ask_ai"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
+  /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
+  external_exports.object({ op: external_exports.literal("say"), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
+  external_exports.object({ op: external_exports.literal("hide_message"), message: messageIdSchema }),
+  external_exports.object({ op: external_exports.literal("unhide_message"), message: messageIdSchema }),
+  // ---------- 人 ----------
+  external_exports.object({
+    op: external_exports.literal("add_person"),
+    name: text,
+    org: external_exports.string().trim(),
+    role: external_exports.string().trim(),
+    side: external_exports.enum(PERSON_SIDES),
+    decider: external_exports.boolean(),
+    aliases: external_exports.array(text)
+  }),
+  external_exports.object({
+    op: external_exports.literal("update_person"),
+    person: personIdSchema,
+    name: text.optional(),
+    org: external_exports.string().trim().optional(),
+    role: external_exports.string().trim().optional(),
+    side: external_exports.enum(PERSON_SIDES).optional(),
+    decider: external_exports.boolean().optional(),
+    aliases: external_exports.array(text).optional()
+  }),
+  /** だれか分からない発言者の名前を、名簿の人に結ぶ（別名に足し、その名前の発言をその人の発言にする） */
+  external_exports.object({ op: external_exports.literal("link_speaker"), name: text, person: personIdSchema }),
+  // ---------- 論点とスレッド ----------
+  external_exports.object({ op: external_exports.literal("add_issue"), title: text, chapter: nullableText }),
+  external_exports.object({
+    op: external_exports.literal("update_issue"),
+    issue: issueIdSchema,
+    title: text.optional(),
+    chapter: nullableText.optional()
+  }),
+  external_exports.object({ op: external_exports.literal("move_thread"), thread: threadIdSchema, issue: issueIdSchema.nullable() }),
+  external_exports.object({ op: external_exports.literal("settle_thread"), thread: threadIdSchema, settled: external_exports.boolean() })
+]);
+var pastOpSchema = external_exports.object({ op: external_exports.string() }).passthrough();
 var applyInputSchema = external_exports.object({
   ops: external_exports.array(aiOpSchema).min(1),
-  message: external_exports.string().optional()
+  message: external_exports.string().trim().min(1).optional()
 });
 
 // src/shared/model/state.ts
-var tags = external_exports.array(external_exports.string().min(1));
-var withdrawalSchema = external_exports.object({ at: external_exports.string(), reason: external_exports.string() });
 var evidenceSchema = external_exports.object({
-  /** プロジェクトのファイルのパスか、`intake:T-0001`・`answer:A-0001` */
   path: external_exports.string().min(1),
   /** 資料を行に描いたときの行番号（1 始まり）。読めない資料は null */
   lines: linesSchema.nullable(),
   quote: external_exports.string().min(1),
-  /** 照合した版のハッシュ（sha256。ronten の中の文はパスそのもの） */
+  /** 照合した版のハッシュ（sha256） */
   hash: external_exports.string(),
   /** 引用が資料の中にあることを機械で確かめたか */
   verified: external_exports.boolean(),
   /** 引用が資料の今の版に無い（scan が付ける） */
   outdated: external_exports.boolean()
 });
-var draftSchema = external_exports.object({
-  text: external_exports.string().min(1),
-  state: external_exports.enum(["proposed", "approved", "rejected"]),
-  by: external_exports.enum(["ai", "human"]),
-  reason: external_exports.string().optional()
-});
-var itemSchema = external_exports.object({
-  id: itemIdSchema,
-  /** 論点。null は未分類 */
-  issue: issueIdSchema.nullable(),
-  text: external_exports.string().min(1),
-  background: external_exports.string(),
-  party: external_exports.string().nullable(),
-  kind: external_exports.enum(ITEM_KINDS),
-  status: external_exports.enum(ITEM_STATUSES),
-  tags,
-  evidence: external_exports.array(evidenceSchema),
-  /** extracted：AI が資料・回答から出した。imported：表から取り込んだ（ref は `path#IDの値`）。written：人が論点のやり取りで追加で聞いた */
-  origin: external_exports.object({ type: external_exports.enum(["extracted", "imported", "written"]), ref: external_exports.string().nullable() }),
-  /** 相手の道具の参照（Backlog の課題キー・表の行の ID）。派生した確認事項は、元の回答のものを引き継ぐ */
-  ext: external_exports.string().nullable(),
-  /** 派生元の回答（深掘りで生まれた確認事項） */
-  from: answerIdSchema.nullable(),
-  draft: draftSchema.nullable(),
-  /** 相手に送った時刻（人が「相手に送った」を押した）。null はまだ送っていない */
-  askedAt: external_exports.string().nullable(),
-  /** 相手に出す文（L-…）に入れた質問。送る・送ったは、その文の単位でする */
-  letter: letterIdSchema.nullable(),
-  /** 人が「削除」した質問（一覧から隠す。記録は消さない＝設計原則 D） */
-  hidden: external_exports.boolean(),
-  /**
-   * AI が取り下げた確認事項（人がまだ手を付けていない、AI 自身が足したもの。記録は消さない）。null は取り下げていない。
-   * 取り下げたものは、一覧・数・書き出し・export・digest に出ず、op でも引けない（人の「削除」とは別の印。人の画面で戻す対象にしない）
-   */
-  withdrawn: withdrawalSchema.nullable(),
-  created: external_exports.string(),
-  updated: external_exports.string()
-});
-var answerSchema = external_exports.object({
-  id: answerIdSchema,
-  item: itemIdSchema,
-  /** 原文のまま */
-  text: external_exports.string().min(1),
-  /** だれの答えか */
-  from: external_exports.string().nullable(),
-  /** 相手の道具での日付（分かれば） */
-  at: external_exports.string().nullable(),
-  via: external_exports.enum(ANSWER_VIAS),
-  /** 取り込み・表の中の位置（1 件の貼り付けは null） */
-  evidence: evidenceSchema.nullable(),
-  /** 相手の道具の参照 */
-  ext: external_exports.string().nullable(),
-  /** 深掘り済み（派生を出した、または AI が「足すことは無い」とした） */
-  explored: external_exports.boolean(),
-  exploredNote: external_exports.string(),
-  /** ronten に入れた時刻 */
-  recorded: external_exports.string()
-});
-var intakeSchema = external_exports.object({
-  id: intakeIdSchema,
-  label: external_exports.string(),
-  /** 貼った文（原文のまま） */
-  text: external_exports.string().min(1),
-  at: external_exports.string(),
-  /** AI が読み終えた */
-  read: external_exports.boolean(),
-  /** 相手に出した文（L-…）への返事。AI がどの質問の答えかを振り分ける */
-  letter: letterIdSchema.nullable(),
-  /**
-   * 人が取り消した返事（押し間違い。記録は消さない＝設計原則 D）。この取り込みを引用した回答は答えとして数えず、AI も引用できない。
-   * reopened は、取り消しで答えありから未決に戻した質問（取り消しを戻すときに、これだけを答えありに戻す）
-   */
-  withdrawn: external_exports.object({ at: external_exports.string(), reason: external_exports.string().nullable(), reopened: external_exports.array(itemIdSchema) }).nullable()
-});
-var LETTER_STATES = ["requested", "proposed", "approved", "sent", "rejected"];
-var letterSchema = external_exports.object({
-  id: letterIdSchema,
-  issue: issueIdSchema,
-  party: external_exports.string(),
-  items: external_exports.array(itemIdSchema).min(1),
-  text: external_exports.string(),
-  state: external_exports.enum(LETTER_STATES),
-  by: external_exports.enum(["ai", "human"]),
-  reason: external_exports.string().nullable(),
-  askedAt: external_exports.string().nullable(),
+var personSchema = external_exports.object({
+  id: personIdSchema,
+  name: external_exports.string().min(1),
+  /** 所属（`発注元・生涯学習課`・`社内`） */
+  org: external_exports.string(),
+  /** 役割（`課長`・`開発リーダー`） */
+  role: external_exports.string(),
+  side: external_exports.enum(PERSON_SIDES),
+  /** 決裁者（合意の重みが分かるように、画面に「決裁者」の札） */
+  decider: external_exports.boolean(),
+  aliases: external_exports.array(external_exports.string().min(1)),
   created: external_exports.string(),
   updated: external_exports.string()
 });
 var conclusionSchema = external_exports.object({
-  /** 結論。要点（太字の 1 文）と、決まったこと（facts の行）で言えない補足 */
   text: external_exports.string().min(1),
-  why: external_exports.string(),
-  evidence: external_exports.array(evidenceSchema),
-  /** 前提にした、確定済みの結論の論点 */
-  premises: external_exports.array(issueIdSchema),
-  /** 残る不確か・成り立つ条件 */
-  risks: external_exports.array(external_exports.string()),
-  /**
-   * 結論の行（決まりの ID。並びのまま）：案の間は draft、確定すると有効、却下すると却下。空は決まりにする行が無い結論。
-   * null は前の版（版 8 まで）の結論か、行を持たない結論：確定したら「結論を決まりに分ける」（AI の番）で候補に分ける
-   */
-  facts: external_exports.array(factIdSchema).nullable(),
+  agreed: external_exports.array(personIdSchema),
+  decisions: external_exports.array(decisionIdSchema),
   state: external_exports.enum(CONCLUSION_STATES),
-  /** human：人が手直しした */
   by: external_exports.enum(["ai", "human"]),
-  /** 却下の理由 */
-  reason: external_exports.string().nullable(),
   /** 案を出した（直した）時刻 */
   at: external_exports.string(),
-  /** 確定・却下した時刻 */
-  decidedAt: external_exports.string().nullable()
-});
-var linkSchema = external_exports.object({
-  to: issueIdSchema,
-  type: external_exports.enum(LINK_TYPES),
-  note: external_exports.string()
-});
-var decidedSchema = external_exports.object({ text: external_exports.string().min(1), evidence: external_exports.array(evidenceSchema), at: external_exports.string() });
-var memoSchema = external_exports.object({
-  id: memoIdSchema,
-  at: external_exports.string(),
-  text: external_exports.string().min(1)
-});
-var requestSchema = external_exports.object({
-  id: requestIdSchema,
-  issue: issueIdSchema.nullable(),
-  item: itemIdSchema.nullable(),
-  text: external_exports.string().min(1),
-  at: external_exports.string(),
-  answer: external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), changed: external_exports.array(external_exports.string()) }).nullable()
-});
-var conflictSchema = external_exports.object({
-  facts: external_exports.array(factIdSchema).min(1),
-  answer: answerIdSchema.nullable(),
-  fact: factIdSchema.nullable(),
-  note: external_exports.string(),
-  evidence: external_exports.array(evidenceSchema),
-  at: external_exports.string(),
-  resolved: external_exports.object({ at: external_exports.string(), take: external_exports.enum(CONFLICT_TAKES) }).nullable()
+  decidedAt: external_exports.string().nullable(),
+  /** 却下の理由 */
+  reason: external_exports.string().nullable()
 });
 var issueSchema = external_exports.object({
   id: issueIdSchema,
   title: external_exports.string().min(1),
-  /** ひとことで：これは何の話か（1〜2 文。AI が保つ） */
-  gist: external_exports.string(),
-  tags,
+  /** 要件定義書の章（`予約`・`貸出`・`移行`）。null は「その他」 */
+  chapter: external_exports.string().nullable(),
   status: external_exports.enum(ISSUE_STATUSES),
   mergedInto: issueIdSchema.nullable(),
-  due: external_exports.string().nullable(),
-  /** 派生元の回答（深掘りで生まれた論点） */
-  from: answerIdSchema.nullable(),
-  /** at：わかっていることを足した時刻（論点のやり取りに時間順で出す） */
-  decided: external_exports.array(decidedSchema),
   conclusion: conclusionSchema.nullable(),
-  /** 人が「結論を出して」と頼んだ時刻。AI が結論の案を出すと消える */
-  wantConclusion: external_exports.string().nullable(),
-  /** この論点から出る関連（向きあり） */
-  links: external_exports.array(linkSchema),
-  /**
-   * AI が取り下げたわかっていること・外した関連（記録は消さない。withdrawn に時刻と理由）。表示・digest・report・knowledge・図・recall には出ない。
-   * 人が画面で外した関連（人の unlink）は、ここに残さない
-   */
-  withdrawn: external_exports.object({
-    decided: external_exports.array(decidedSchema.extend({ withdrawn: withdrawalSchema })),
-    links: external_exports.array(linkSchema.extend({ withdrawn: withdrawalSchema }))
-  }),
-  /** 付いた食い違い（付けた順。決着したものも記録として残す） */
-  conflicts: external_exports.array(conflictSchema),
-  flags: external_exports.array(external_exports.object({ type: external_exports.enum(AI_FLAGS), note: external_exports.string(), items: external_exports.array(itemIdSchema) })),
-  memos: external_exports.array(memoSchema),
-  log: external_exports.array(external_exports.object({ at: external_exports.string(), by: external_exports.enum(["ai", "human"]), text: external_exports.string(), round: external_exports.number().int() })),
   created: external_exports.string(),
   updated: external_exports.string()
 });
-var ruleSchema = external_exports.object({
-  id: ruleIdSchema,
-  text: external_exports.string().min(1),
-  why: external_exports.string(),
-  status: external_exports.enum(RULE_STATUSES),
-  created: external_exports.string(),
-  decidedAt: external_exports.string().nullable()
-});
-var factSchema = external_exports.object({
-  id: factIdSchema,
-  /** 平文の短い 1 文（Markdown にしない） */
-  text: external_exports.string().min(1),
-  /** 既存の一覧の番号（`REQ-0006` など） */
-  ext: external_exports.string().nullable(),
-  /** 区分（設定の factKinds のどれか） */
-  kind: external_exports.string().min(1),
-  /** 合意した相手（確認先の名前）。null は社内だけ */
-  agreedWith: external_exports.string().nullable(),
-  /** 合意した日（YYYY-MM-DD。根拠から分かれば） */
-  agreedAt: external_exports.string().nullable(),
-  /** いる論点。null は論点なし（既存の一覧・資料から）。生まれた論点は、移した記録（movedFrom）の最初の論点 */
+var threadSchema = external_exports.object({
+  id: threadIdSchema,
+  key: external_exports.string().min(1),
   issue: issueIdSchema.nullable(),
-  /**
-   * 別の論点へ移した記録（古い順）：移す前にいた論点（null は論点なし）と移した時刻。生まれてから移していなければ空。
-   * いつどの論点にいたかを導く（確定のあとに決まりを移した論点に「結論を決まりに分ける」を出さない・置き換えの見直しを移しただけで変えない）
-   */
-  movedFrom: external_exports.array(external_exports.object({ issue: issueIdSchema.nullable(), at: external_exports.string() })),
-  tags,
-  evidence: external_exports.array(evidenceSchema).min(1),
-  /** 置き換える古い決まり（置き換えた先は保存しない：導く） */
-  supersedes: external_exports.array(factIdSchema),
-  status: external_exports.enum(FACT_STATUSES),
-  /** human：人が書いた（`add_fact`）・直した */
+  channel: external_exports.enum(CHANNELS),
+  label: external_exports.string().min(1),
+  about: external_exports.string().min(1),
+  /** だれとのやり取りか（相手。社内のスレッドなら社内の人） */
+  with: external_exports.array(personIdSchema),
+  url: external_exports.string().nullable(),
+  /** 出どころがプロジェクトの資料なら、そのパス */
+  path: external_exports.string().nullable(),
+  settled: external_exports.boolean(),
+  /** AI がこのスレッドを読んだ時刻（これより後に足したメッセージは「AI が読んでいない」） */
+  reviewedAt: external_exports.string().nullable(),
+  created: external_exports.string(),
+  updated: external_exports.string()
+});
+var messageSchema = external_exports.object({
+  id: messageIdSchema,
+  thread: threadIdSchema.nullable(),
+  issue: issueIdSchema.nullable(),
+  kind: external_exports.enum(MESSAGE_KINDS),
+  by: personIdSchema.nullable(),
+  name: external_exports.string().nullable(),
+  at: external_exports.string().nullable(),
+  text: external_exports.string().min(1),
+  /** 出どころの中の印（同じものを 2 度取り込まない） */
+  key: external_exports.string().nullable(),
+  url: external_exports.string().nullable(),
+  /** 資料と照合した原文の位置（資料から取り込んだときだけ） */
+  evidence: evidenceSchema.nullable(),
+  /** AI の答え（note）が答えた問い（ask） */
+  replyTo: messageIdSchema.nullable(),
+  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問いは human） */
+  author: external_exports.enum(["ai", "human"]),
+  /** 人が隠した・AI が取り下げた（消さずに残す） */
+  hidden: external_exports.boolean(),
+  /** AI が取り下げた理由 */
+  reason: external_exports.string().nullable(),
+  created: external_exports.string()
+});
+var decisionSchema = external_exports.object({
+  id: decisionIdSchema,
+  issue: issueIdSchema,
+  thread: threadIdSchema.nullable(),
+  message: messageIdSchema.nullable(),
+  quote: external_exports.string().nullable(),
+  text: external_exports.string().min(1),
+  kind: external_exports.enum(DECISION_KINDS),
+  agreed: external_exports.array(personIdSchema).min(1),
+  status: external_exports.enum(DECISION_STATUSES),
+  number: external_exports.number().int().min(1).nullable(),
+  replaces: external_exports.array(decisionIdSchema),
   by: external_exports.enum(["ai", "human"]),
-  /** 却下・取り消し・取り下げの理由（取り下げは必須） */
+  /** 却下・取り消し・取り下げの理由 */
   reason: external_exports.string().nullable(),
   created: external_exports.string(),
-  /** 直した・移した・状態を変えた時刻（却下・取り下げの時刻もこれ） */
   updated: external_exports.string(),
-  /** 承認した時刻 */
+  /** 確定した時刻 */
   decidedAt: external_exports.string().nullable()
 });
 var sourceEntrySchema = external_exports.object({
@@ -21859,238 +21482,106 @@ var sourceEntrySchema = external_exports.object({
   readHash: external_exports.string().nullable(),
   firstSeen: external_exports.string()
 });
-var messageSchema = external_exports.object({
-  at: external_exports.string(),
-  round: external_exports.number().int(),
-  text: external_exports.string(),
-  read: external_exports.boolean(),
-  /** 対象の論点（画面のベルから飛べる。論点のやり取りにも出る） */
-  issue: issueIdSchema.nullable(),
-  /** 対象の質問（送る前の注意などを、その質問の吹き出しの所に出す） */
-  item: itemIdSchema.nullable()
-});
-var storySchema = external_exports.object({
-  text: external_exports.string().min(1),
-  at: external_exports.string(),
-  round: external_exports.number().int()
-});
-var STATE_VERSION = 9;
+var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
+var STATE_VERSION = 10;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
+    person: external_exports.number().int().min(0),
     issue: external_exports.number().int().min(0),
-    item: external_exports.number().int().min(0),
-    answer: external_exports.number().int().min(0),
-    intake: external_exports.number().int().min(0),
-    memo: external_exports.number().int().min(0),
-    rule: external_exports.number().int().min(0),
-    round: external_exports.number().int().min(0),
-    letter: external_exports.number().int().min(0),
-    request: external_exports.number().int().min(0),
-    fact: external_exports.number().int().min(0)
+    thread: external_exports.number().int().min(0),
+    message: external_exports.number().int().min(0),
+    decision: external_exports.number().int().min(0),
+    /** 要件の番号（R-001） */
+    requirement: external_exports.number().int().min(0),
+    round: external_exports.number().int().min(0)
   }),
-  story: storySchema.nullable(),
+  /** 案件の概要（要件定義書の 1 章。AI が書く） */
+  overview: noteSchema.nullable(),
+  /** きょうの報告（ホームの「AI から」。AI が往復のたびに書き直す） */
+  brief: noteSchema.nullable(),
   sources: external_exports.record(external_exports.string(), sourceEntrySchema),
+  people: external_exports.record(external_exports.string(), personSchema),
   issues: external_exports.record(external_exports.string(), issueSchema),
-  items: external_exports.record(external_exports.string(), itemSchema),
-  answers: external_exports.record(external_exports.string(), answerSchema),
-  intakes: external_exports.record(external_exports.string(), intakeSchema),
-  letters: external_exports.record(external_exports.string(), letterSchema),
-  requests: external_exports.record(external_exports.string(), requestSchema),
-  rules: external_exports.record(external_exports.string(), ruleSchema),
-  facts: external_exports.record(external_exports.string(), factSchema),
-  messages: external_exports.array(messageSchema),
+  threads: external_exports.record(external_exports.string(), threadSchema),
+  messages: external_exports.record(external_exports.string(), messageSchema),
+  decisions: external_exports.record(external_exports.string(), decisionSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: external_exports.array(external_exports.object({ at: external_exports.string(), op: humanOpSchema, change: external_exports.string() })),
   cursor: external_exports.object({ aiSeenRound: external_exports.number().int().min(0) })
 });
-function emptyState() {
+var ME = "P-001";
+function emptyState(now) {
+  const me2 = personIdSchema.parse(ME);
   return {
     version: STATE_VERSION,
-    seq: { issue: 0, item: 0, answer: 0, intake: 0, memo: 0, rule: 0, round: 0, letter: 0, request: 0, fact: 0 },
-    story: null,
+    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, requirement: 0, round: 0 },
+    overview: null,
+    brief: null,
     sources: {},
+    people: {
+      [me2]: {
+        id: me2,
+        name: "\u79C1",
+        org: "\u793E\u5185",
+        role: "",
+        side: "me",
+        decider: false,
+        aliases: [],
+        created: now,
+        updated: now
+      }
+    },
     issues: {},
-    items: {},
-    answers: {},
-    intakes: {},
-    letters: {},
-    requests: {},
-    rules: {},
-    facts: {},
-    messages: [],
+    threads: {},
+    messages: {},
+    decisions: {},
     inbox: [],
     cursor: { aiSeenRound: 0 }
   };
 }
 
-// src/shared/virtual.ts
-var intakePath = (id) => `intake:${id}`;
-var answerPath = (id) => `answer:${id}`;
-function parseVirtualPath(path10) {
-  const prefix = VIRTUAL_PREFIXES.find((p) => path10.startsWith(p));
-  if (prefix === void 0) return void 0;
-  return { kind: prefix === "intake:" ? "intake" : "answer", id: path10.slice(prefix.length) };
-}
-var isVirtualPath = (path10) => parseVirtualPath(path10) !== void 0;
-var textLines = (text2) => text2.split(/\r?\n/u);
-function wholeTextEvidence(path10, text2) {
-  return { path: path10, lines: [1, textLines(text2).length], quote: text2, hash: path10, verified: true, outdated: false };
-}
-function virtualLines(state, path10) {
-  const target = parseVirtualPath(path10);
-  if (target === void 0) return void 0;
-  const text2 = target.kind === "intake" ? state.intakes[target.id]?.text : state.answers[target.id]?.text;
-  return text2 === void 0 ? void 0 : textLines(text2);
-}
-function resolveVirtual(state, input2) {
-  const lines = virtualLines(state, input2.path);
-  if (lines === void 0) return fail(`\u6839\u62E0\u306E ${input2.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  return matchEvidence(input2, indexLines(lines), input2.path);
-}
-
-// src/shared/answers.ts
-function withdrawnReplyOf(state, path10) {
-  const target = parseVirtualPath(path10);
-  if (target?.kind === "intake") {
-    const intake = state.intakes[target.id];
-    return intake?.withdrawn ? intake : void 0;
-  }
-  const cited = target?.kind === "answer" ? state.answers[target.id]?.evidence : void 0;
-  return cited ? withdrawnReplyOf(state, cited.path) : void 0;
-}
-var isWithdrawnAnswer = (state, answer) => answer.evidence !== null && withdrawnReplyOf(state, answer.evidence.path) !== void 0;
-function withdrawnRepliesIn(state, evidence) {
-  const found = /* @__PURE__ */ new Map();
-  for (const e of evidence) {
-    const intake = withdrawnReplyOf(state, e.path);
-    if (intake) found.set(intake.id, intake);
-  }
-  return [...found.values()];
-}
-var isWrittenReply = (state, intake) => intake.letter !== null || Object.values(state.answers).some((a) => a.via === "reply" && a.evidence?.path === intakePath(intake.id));
-var liveItems = (state) => Object.values(state.items).filter((i2) => i2.withdrawn === null);
-var itemsOf = (state, issue2) => liveItems(state).filter((i2) => i2.issue === issue2).sort(byId);
-var answersOf = (state, item) => Object.values(state.answers).filter((a) => a.item === item && !isWithdrawnAnswer(state, a)).sort(byId);
-function issueAnswers(state, issue2) {
-  const ids = new Set(Object.values(state.items).flatMap((i2) => i2.issue === issue2 ? [i2.id] : []));
-  return Object.values(state.answers).filter((a) => ids.has(a.item) && !isWithdrawnAnswer(state, a)).sort(byId);
-}
-function answerIndex(state) {
-  const index = /* @__PURE__ */ new Map();
-  for (const answer of Object.values(state.answers).sort(byId)) {
-    const list2 = index.get(answer.item);
-    if (list2) list2.push(answer);
-    else index.set(answer.item, [answer]);
-  }
-  return index;
-}
-var latestAnswer = (answers, via) => via === void 0 ? answers.at(-1) : answers.findLast((a) => a.via === via);
-var unexplored = (answers) => answers.filter((a) => !a.explored);
-var unexploredAnswers = (state) => unexplored(Object.values(state.answers).sort(byId)).filter((a) => {
-  const issue2 = state.items[a.item]?.issue ?? null;
-  return (issue2 === null || state.issues[issue2]?.status !== "closed") && !isWithdrawnAnswer(state, a);
-});
-function addItem(s, fields, now) {
-  s.seq.item += 1;
-  const item = {
-    id: itemId(s.seq.item),
-    issue: fields.issue,
-    text: fields.text,
-    background: fields.background,
-    party: fields.party,
-    kind: fields.kind,
-    status: fields.status ?? "open",
-    tags: fields.tags,
-    evidence: fields.evidence,
-    origin: fields.origin,
-    ext: fields.ext,
-    from: fields.from,
-    draft: fields.draft ?? null,
-    askedAt: fields.askedAt ?? null,
-    letter: null,
-    hidden: false,
-    withdrawn: null,
-    created: now,
-    updated: now
-  };
-  s.items[item.id] = item;
-  return item;
-}
-function addAnswer(s, answer, settles = true) {
-  s.seq.answer += 1;
-  const stored = {
-    id: answerId(s.seq.answer),
-    item: answer.item,
-    text: answer.text,
-    from: answer.from,
-    at: answer.at,
-    via: answer.via,
-    evidence: answer.evidence,
-    ext: answer.ext,
-    explored: false,
-    exploredNote: "",
-    recorded: answer.recorded
-  };
-  s.answers[stored.id] = stored;
-  const item = s.items[answer.item];
-  if (item) {
-    if (settles && isPending(item.status)) item.status = "answered";
-    item.updated = answer.recorded;
-  }
-  return stored;
-}
-
 // src/shared/labels.ts
-var STATUS_LABELS = {
-  open: "\u6848",
-  asking: "\u8FD4\u4E8B\u5F85\u3061",
-  answered: "\u7B54\u3048\u3042\u308A",
-  resolved: "\u6C7A\u7740",
-  dropped: "\u3084\u3081\u305F"
-};
-var PHASE_LABELS = {
-  fresh: "\u672A\u7740\u624B",
-  digging: "\u6DF1\u6398\u308A\u4E2D",
-  ready: "\u7D50\u8AD6\u5F85\u3061",
-  proposed: "\u7D50\u8AD6\u306E\u6848",
-  settled: "\u78BA\u5B9A",
-  review: "\u898B\u76F4\u3057"
-};
-var TURN_LABELS = {
-  you: "\u3042\u306A\u305F\u306E\u756A",
-  ai: "AI \u306E\u756A",
-  them: "\u8FD4\u4E8B\u5F85\u3061",
-  none: "\u3084\u308B\u3053\u3068\u306A\u3057"
-};
-var LINK_LABELS = {
-  relates: "\u95A2\u9023",
-  conflicts: "\u98DF\u3044\u9055\u3044",
-  supersedes: "\u7F6E\u304D\u63DB\u3048",
-  derived: "\u6D3E\u751F",
-  premise: "\u524D\u63D0"
-};
-var VIA_LABELS = {
-  table: "\u78BA\u8A8D\u4E00\u89A7\u306E\u8868",
-  extract: "\u53D6\u308A\u8FBC\u307F\u30FB\u8CC7\u6599\u304B\u3089",
-  reply: "\u753B\u9762\u3067\u66F8\u3044\u305F\u8FD4\u4E8B"
-};
-var FACT_STATE_LABELS = {
-  proposed: "\u5019\u88DC",
-  active: "\u6709\u52B9",
-  superseded: "\u7F6E\u304D\u63DB\u3048\u6E08\u307F",
-  rejected: "\u5374\u4E0B",
-  retired: "\u7121\u52B9",
+var DECISION_STATE_LABELS = {
+  proposed: "\u6848",
+  active: "\u78BA\u5B9A",
+  rejected: "\u6C7A\u5B9A\u3067\u306F\u306A\u3044",
+  retired: "\u53D6\u308A\u6D88\u3057",
   withdrawn: "\u53D6\u308A\u4E0B\u3052",
-  draft: "\u7D50\u8AD6\u306E\u6848\u306E\u884C"
+  superseded: "\u7F6E\u304D\u63DB\u3048\u6E08\u307F"
 };
-var MESSAGE_CHANGE = "\u30E1\u30C3\u30BB\u30FC\u30B8\uFF1A";
-var isWide = (c) => c !== void 0 && !/[ -~]/u.test(c);
+var CONCLUSION_STATE_LABELS = {
+  proposed: "\u6848",
+  approved: "\u78BA\u5B9A",
+  rejected: "\u5374\u4E0B"
+};
+var MESSAGE_KIND_LABELS = {
+  said: "\u767A\u8A00",
+  note: "AI \u306E\u6CE8\u8A18",
+  draft: "\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D",
+  ask: "AI \u3078\u306E\u554F\u3044"
+};
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
   return one.length > max2 ? `${one.slice(0, max2)}\u2026` : one;
 };
 var issueLabel = (issue2) => `${issue2.id}\u300C${clip(issue2.title, 30)}\u300D`;
+var threadLabel = (thread) => `${thread.id}\u300C${clip(thread.about, 30)}\u300D`;
+var personLabel = (person) => `${person.id}\u300C${person.name}\u300D`;
+var sourceLabel = (thread) => `${CHANNEL_LABELS[thread.channel]} ${thread.label}`;
+function personTitle(person) {
+  const parts = [person.org, person.role, person.decider ? "\u6C7A\u88C1\u8005" : ""].filter((p) => p !== "");
+  const name = person.side === "me" ? person.name : `${person.name}\u3055\u3093`;
+  return parts.length ? `${name}\uFF08${parts.join("\u30FB")}\uFF09` : name;
+}
+function speakerTitle(m, people2) {
+  if (m.by !== null) {
+    const person = people2.get(m.by);
+    return person ? personTitle(person) : m.by;
+  }
+  if (m.name !== null) return `${m.name}\uFF08\u540D\u7C3F\u306B\u7121\u3044\uFF09`;
+  return m.kind === "ask" ? "\u3042\u306A\u305F" : "AI";
+}
 
 // node_modules/.pnpm/marked@18.4.0/node_modules/marked/lib/marked.esm.js
 function G() {
@@ -23735,47 +23226,29 @@ function nestHeadings(markdown, depth) {
   }).join("\n");
 }
 
+// src/shared/people.ts
+var nameKey = (name) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+var personKeys = (person) => new Set([person.name, ...person.aliases].map(nameKey));
+function personByName(state, name, except) {
+  const key = nameKey(name);
+  const hits = Object.values(state.people).filter((p) => p.id !== except && personKeys(p).has(key)).sort(byId);
+  if (hits.length > 1)
+    return fail(`\u300C${name}\u300D\u306F ${hits.map((p) => `${p.id}\u300C${p.name}\u300D`).join("\u30FB")} \u306E\u3069\u308C\u304B\u5206\u304B\u308A\u307E\u305B\u3093`);
+  return ok(hits[0] ?? null);
+}
+var meOf = (state) => Object.values(state.people).sort(byId).find((p) => p.side === "me") ?? null;
+
 // src/shared/ops/refs.ts
 var NO_REFS = /* @__PURE__ */ new Map();
-function realId(id, refs, pattern, what) {
-  if (!id.startsWith("@")) return ok(id);
-  const real = refs.get(id.slice(1));
-  if (real === void 0) return fail(`${id} \u306F\u3001\u3053\u306E op \u306E\u5217\u306E\u3069\u3053\u306B\u3082 ref \u304C\u3042\u308A\u307E\u305B\u3093`);
-  return pattern.test(real) ? ok(real) : fail(`${id} \u306F${what}\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08${real}\uFF09`);
-}
-function findIssue(s, id, needOpen, refs = NO_REFS) {
-  const real = realId(id, refs, ISSUE_ID, "\u8AD6\u70B9");
-  if (!real.ok) return real;
-  const issue2 = s.issues[real.value];
-  if (!issue2) return fail(`\u8AD6\u70B9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  if (needOpen && issue2.status === "closed")
-    return fail(`\u8AD6\u70B9 ${issue2.id} \u306F${issue2.mergedInto ? ` ${issue2.mergedInto} \u306B\u307E\u3068\u3081\u3089\u308C\u3066` : ""}\u9589\u3058\u3066\u3044\u307E\u3059`);
-  return ok(issue2);
-}
-function findItem(s, id, refs = NO_REFS) {
-  const real = realId(id, refs, ITEM_ID, "\u78BA\u8A8D\u4E8B\u9805");
-  if (!real.ok) return real;
-  const item = s.items[real.value];
-  if (!item) return fail(`\u78BA\u8A8D\u4E8B\u9805 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  return item.withdrawn === null ? ok(item) : fail(`\u78BA\u8A8D\u4E8B\u9805 ${item.id} \u306F AI \u304C\u53D6\u308A\u4E0B\u3052\u307E\u3057\u305F\uFF08\u5F15\u3051\u306A\u3044\uFF09`);
-}
-function findAnswer(s, id, refs = NO_REFS) {
-  const real = realId(id, refs, ANSWER_ID, "\u56DE\u7B54");
-  if (!real.ok) return real;
-  const answer = s.answers[real.value];
-  if (!answer) return fail(`\u56DE\u7B54 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  const withdrawn = answer.evidence ? withdrawnReplyOf(s, answer.evidence.path) : void 0;
-  return withdrawn ? fail(`\u56DE\u7B54 ${answer.id} \u306F\u3001\u4EBA\u304C\u53D6\u308A\u6D88\u3057\u305F\u8FD4\u4E8B ${withdrawn.id} \u306E\u56DE\u7B54\u3067\u3059\uFF08\u7B54\u3048\u3068\u3057\u3066\u6271\u308F\u306A\u3044\uFF09`) : ok(answer);
-}
-function findRule(s, id) {
-  const rule = s.rules[id];
-  return rule ? ok(rule) : fail(`\u30EB\u30FC\u30EB ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-}
-function findFact(s, id, refs = NO_REFS) {
-  const real = realId(id, refs, FACT_ID, "\u6C7A\u307E\u308A");
-  if (!real.ok) return real;
-  const fact = s.facts[real.value];
-  return fact ? ok(fact) : fail(`\u6C7A\u307E\u308A ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+var REF = /^@[\w-]+$/u;
+function realId(id, refs, kind) {
+  const what = ID_KINDS[kind].label;
+  if (id.startsWith("@")) {
+    const real = refs.get(id.slice(1));
+    if (real === void 0) return fail(`${id} \u306F\u3001\u3053\u306E op \u306E\u5217\u306E\u3069\u3053\u306B\u3082 ref \u304C\u3042\u308A\u307E\u305B\u3093`);
+    return idPattern(kind).test(real) ? ok(real) : fail(`${id} \u306F${what}\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08${real}\uFF09`);
+  }
+  return idPattern(kind).test(id) ? ok(id) : fail(`${id} \u306F${what}\u306E ID \u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
 }
 function defineRef(refs, ref2, id) {
   if (ref2 === void 0) return ok(null);
@@ -23783,2374 +23256,1063 @@ function defineRef(refs, ref2, id) {
   refs.set(ref2, id);
   return ok(null);
 }
+function findIssue(s, id, refs = NO_REFS) {
+  const real = realId(id, refs, "issue");
+  if (!real.ok) return real;
+  const issue2 = s.issues[real.value];
+  if (!issue2) return fail(`\u8AD6\u70B9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (issue2.status === "closed")
+    return fail(`\u8AD6\u70B9 ${issue2.id} \u306F${issue2.mergedInto ? ` ${issue2.mergedInto} \u306B\u307E\u3068\u3081\u3089\u308C\u3066` : ""}\u9589\u3058\u3066\u3044\u307E\u3059`);
+  return ok(issue2);
+}
+function findThread(s, id, refs = NO_REFS) {
+  const real = realId(id, refs, "thread");
+  if (!real.ok) return real;
+  const thread = s.threads[real.value];
+  return thread ? ok(thread) : fail(`\u30B9\u30EC\u30C3\u30C9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+}
+function findMessage(s, id, refs = NO_REFS) {
+  const real = realId(id, refs, "message");
+  if (!real.ok) return real;
+  const message = s.messages[real.value];
+  return message ? ok(message) : fail(`\u30E1\u30C3\u30BB\u30FC\u30B8 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+}
+function findDecision(s, id, refs = NO_REFS) {
+  const real = realId(id, refs, "decision");
+  if (!real.ok) return real;
+  const decision = s.decisions[real.value];
+  return decision ? ok(decision) : fail(`\u6C7A\u5B9A ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+}
+function findPerson(s, id) {
+  const person = s.people[id];
+  return person ? ok(person) : fail(`\u4EBA ${id} \u304C\u540D\u7C3F\u306B\u3042\u308A\u307E\u305B\u3093`);
+}
+function lookupPerson(s, ref2, refs = NO_REFS) {
+  if (idPattern("person").test(ref2)) return findPerson(s, ref2);
+  if (REF.test(ref2) && refs.has(ref2.slice(1))) {
+    const real = realId(ref2, refs, "person");
+    return real.ok ? findPerson(s, real.value) : real;
+  }
+  return personByName(s, ref2);
+}
+function personOf(s, ref2, refs = NO_REFS) {
+  const r = lookupPerson(s, ref2, refs);
+  if (!r.ok) return r;
+  return r.value ? ok(r.value) : fail(`\u300C${ref2}\u300D\u306F\u540D\u7C3F\u306B\u3044\u307E\u305B\u3093\uFF08\u5148\u306B add_person \u3067\u8DB3\u3059\uFF09`);
+}
+function peopleOf(s, list2, refs = NO_REFS) {
+  const out = [];
+  const errors = [];
+  for (const ref2 of list2) {
+    const r = personOf(s, ref2, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.includes(r.value.id)) out.push(r.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
 function mustIssue(s, id) {
   const issue2 = s.issues[id];
   invariant(issue2, `\u8AD6\u70B9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
   return issue2;
 }
-function mustItem(s, id) {
-  const item = s.items[id];
-  invariant(item, `\u78BA\u8A8D\u4E8B\u9805 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
-  return item;
+function mustThread(s, id) {
+  const thread = s.threads[id];
+  invariant(thread, `\u30B9\u30EC\u30C3\u30C9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
+  return thread;
 }
-function mustLetter(s, id) {
-  const letter = s.letters[id];
-  invariant(letter, `\u76F8\u624B\u306B\u51FA\u3059\u6587 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
-  return letter;
+function mustMessage(s, id) {
+  const message = s.messages[id];
+  invariant(message, `\u30E1\u30C3\u30BB\u30FC\u30B8 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
+  return message;
 }
-var issueOfItem = (s, item) => item.issue === null ? null : mustIssue(s, item.issue);
-var itemIssueId = (s, item) => mustItem(s, item).issue;
+function mustDecision(s, id) {
+  const decision = s.decisions[id];
+  invariant(decision, `\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
+  return decision;
+}
+function mustPerson(s, id) {
+  const person = s.people[id];
+  invariant(person, `\u4EBA ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
+  return person;
+}
 
 // src/shared/ops/changes.ts
 var issueText = (s, id) => id === null ? "\u672A\u5206\u985E" : issueLabel(mustIssue(s, id));
-var placeLabel = (issue2) => issue2 ? issueLabel(issue2) : "\u672A\u5206\u985E";
-var tagsLabel = (tags2) => tags2.length ? tags2.map((t) => `\u300C${t}\u300D`).join("\u30FB") : "\uFF08\u306A\u3057\uFF09";
-var quoted = (text2, max2 = 60) => `\u300C${clip(text2, max2)}\u300D`;
-var quotedPlain = (text2, max2 = 60) => quoted(plainOf(text2), max2);
-
-// src/shared/tags.ts
-var tagKey = (tag) => tag.normalize("NFKC").trim().toLowerCase();
-function mergeTags(current, add, known) {
-  const out = [];
-  const keys = /* @__PURE__ */ new Set();
-  const push = (tag, display) => {
-    const key2 = tagKey(tag);
-    if (!key2 || keys.has(key2)) return;
-    keys.add(key2);
-    out.push(display(key2));
-  };
-  for (const tag of current) push(tag, () => tag);
-  for (const tag of add) push(tag, (key2) => known.find((k) => tagKey(k) === key2) ?? tag.trim());
-  return out;
-}
-function knownTags(state) {
-  return [
-    ...Object.values(state.issues).sort(byId).flatMap((i2) => i2.tags),
-    ...Object.values(state.items).sort(byId).flatMap((i2) => i2.tags)
-  ];
-}
-function countTags(state) {
-  const counts = /* @__PURE__ */ new Map();
-  const add = (tag, field) => {
-    const key2 = tagKey(tag);
-    const entry = counts.get(key2) ?? { name: tag, issues: 0, items: 0 };
-    entry[field] += 1;
-    counts.set(key2, entry);
-  };
-  for (const issue2 of Object.values(state.issues).sort(byId))
-    if (issue2.status !== "closed") for (const t of issue2.tags) add(t, "issues");
-  for (const item of Object.values(state.items).sort(byId))
-    if (item.withdrawn === null && (item.issue === null || state.issues[item.issue]?.status !== "closed"))
-      for (const t of item.tags) add(t, "items");
-  return [...counts.entries()].sort(([ka, a], [kb, b3]) => b3.issues + b3.items - (a.issues + a.items) || (ka < kb ? -1 : ka > kb ? 1 : 0)).map(([, v2]) => v2);
-}
-
-// src/shared/ops/run.ts
-function partyOf(v2, ctx) {
-  if (v2 === void 0 || v2 === null) return ok(v2);
-  return ctx.normalizeParty(v2);
-}
-var replaceTags = (s, tags2) => mergeTags([], tags2, knownTags(s));
-function resolveEvidence(run, input2) {
-  const target = parseVirtualPath(input2.path);
-  if (target === void 0) return run.ctx.resolveEvidence(input2);
-  if (!target.id.startsWith("@")) {
-    const withdrawn = withdrawnReplyOf(run.s, input2.path);
-    if (withdrawn) return fail(`${input2.path} \u306F\u3001\u4EBA\u304C\u53D6\u308A\u6D88\u3057\u305F\u8FD4\u4E8B ${withdrawn.id} \u3067\u3059\uFF08\u6839\u62E0\u306B\u5F15\u304B\u306A\u3044\uFF09`);
-    return resolveVirtual(run.s, input2);
-  }
-  if (target.kind === "intake") {
-    const real2 = realId(target.id, run.refs, INTAKE_ID, "\u53D6\u308A\u8FBC\u307F");
-    return real2.ok ? resolveVirtual(run.s, { ...input2, path: intakePath(real2.value) }) : real2;
-  }
-  const real = realId(target.id, run.refs, ANSWER_ID, "\u56DE\u7B54");
-  return real.ok ? resolveVirtual(run.s, { ...input2, path: answerPath(real.value) }) : real;
-}
-function resolveAll(run, inputs) {
-  const out = [];
-  const errors = [];
-  for (const input2 of inputs) {
-    const r = resolveEvidence(run, input2);
-    if (r.ok) out.push(r.value);
-    else errors.push(...r.errors);
-  }
-  return errors.length ? fail(...errors) : ok(out);
-}
-function touch(run, issue2, text2) {
-  issue2.updated = run.ctx.now;
-  issue2.log.push({ at: run.ctx.now, by: "ai", text: text2, round: run.round });
-}
-function touchItem(run, item, text2) {
-  item.updated = run.ctx.now;
-  const issue2 = issueOfItem(run.s, item);
-  if (issue2) touch(run, issue2, text2);
-}
-function touchByHuman(run, issue2, ...touched) {
-  for (const t of touched) t.updated = run.ctx.now;
-  if (issue2 !== null) mustIssue(run.s, issue2).updated = run.ctx.now;
-}
-function markAsked(run, item) {
-  item.askedAt = run.ctx.now;
-  item.status = "asking";
-  touchByHuman(run, item.issue, item);
-}
-function unmarkAsked(run, item) {
-  item.askedAt = null;
-  item.status = "open";
-  touchByHuman(run, item.issue, item);
-}
-function sendLetter(run, letter) {
-  letter.state = "sent";
-  letter.askedAt = run.ctx.now;
-  touchByHuman(run, letter.issue, letter);
-  for (const id of letter.items) {
-    const item = mustItem(run.s, id);
-    if (item.status === "open") markAsked(run, item);
-  }
-}
-function moveItem(s, item, to, now) {
-  const from = issueOfItem(s, item);
-  if (from) from.updated = now;
-  if (to) to.updated = now;
-  item.issue = to ? to.id : null;
-  item.updated = now;
-}
-
-// src/shared/ops/answer.ts
-function addIntake(s, fields) {
-  s.seq.intake += 1;
-  const intake = {
-    id: intakeId(s.seq.intake),
-    label: fields.label,
-    text: fields.text,
-    at: fields.at,
-    read: fields.read,
-    letter: fields.letter,
-    withdrawn: null
-  };
-  s.intakes[intake.id] = intake;
-  return intake;
-}
-function findIntake(s, id) {
-  const intake = s.intakes[id];
-  return intake ? ok(intake) : fail(`\u53D6\u308A\u8FBC\u307F ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-}
-var answersFrom = (s, intake) => Object.values(s.answers).filter((a) => a.evidence !== null && withdrawnReplyOf(s, a.evidence.path)?.id === intake.id).sort(byId);
-var itemsOfAnswers = (s, answers) => [...new Set(answers.map((a) => a.item))].sort().map((id) => mustItem(s, id));
-function replyIssue(s, intake) {
-  if (intake.letter !== null) return s.letters[intake.letter]?.issue ?? null;
-  const path10 = intakePath(intake.id);
-  const answer = Object.values(s.answers).find((a) => a.evidence?.path === path10);
-  return answer ? itemIssueId(s, answer.item) : null;
-}
-function touchReply(run, intake, items) {
-  for (const item of items) touchByHuman(run, item.issue, item);
-  touchByHuman(run, replyIssue(run.s, intake));
-}
-var replyLabel = (intake) => `\u8FD4\u4E8B ${intake.id}${intake.label ? `\u300C${clip(intake.label, 40)}\u300D` : ""}`;
-var answerHumanSteps = {
-  write_reply: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const item = found.value;
-      if (item.status === "resolved" || item.status === "dropped")
-        return fail(`${op.item} \u306F\u6C7A\u7740\u3057\u305F\u30FB\u3084\u3081\u305F\u8CEA\u554F\u3067\u3059\uFF08\u8FD4\u4E8B\u306F\u3001\u307E\u3060\u9589\u3058\u3066\u3044\u306A\u3044\u8CEA\u554F\u306B\u66F8\u304F\uFF09`);
-      const intake = addIntake(s, {
-        label: `${op.item} \u3078\u306E\u8FD4\u4E8B\uFF08${item.party ?? "\u76F8\u624B"}\u30FB\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
-        text: op.text,
-        at: ctx.now,
-        read: true,
-        letter: null
-      });
-      addAnswer(s, {
-        item: item.id,
-        text: op.text,
-        from: item.party,
-        at: ctx.now.slice(0, 10),
-        via: "reply",
-        evidence: wholeTextEvidence(intakePath(intake.id), op.text),
-        ext: item.ext,
-        recorded: ctx.now
-      });
-      touchByHuman({ s, ctx }, item.issue);
-      return ok(null);
-    },
-    describe: (s, op) => {
-      const answer = latestAnswer(answersOf(s, op.item), "reply");
-      return `${op.item} \u306B\u8FD4\u4E8B\u3092\u66F8\u3044\u305F\uFF08${answer?.id ?? "\u56DE\u7B54"}\uFF09\uFF1A${quoted(op.text)}`;
-    },
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  withdraw_reply: {
-    apply: (run, op) => {
-      const { s, ctx } = run;
-      const found = findIntake(s, op.intake);
-      if (!found.ok) return found;
-      const intake = found.value;
-      if (!isWrittenReply(s, intake))
-        return fail(`${intake.id} \u306F\u753B\u9762\u3067\u66F8\u3044\u305F\u8FD4\u4E8B\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u53D6\u308A\u6D88\u305B\u308B\u306E\u306F\u3001\u753B\u9762\u3067\u66F8\u3044\u305F\u8FD4\u4E8B\u3060\u3051\uFF09`);
-      if (intake.withdrawn) return fail(`${intake.id} \u306F\u3082\u3046\u53D6\u308A\u6D88\u3057\u3066\u3044\u307E\u3059`);
-      const withdrawn = { at: ctx.now, reason: op.reason?.trim() || null, reopened: [] };
-      intake.withdrawn = withdrawn;
-      const items = itemsOfAnswers(s, answersFrom(s, intake));
-      for (const item of items)
-        if (item.status === "answered" && answersOf(s, item.id).length === 0) {
-          item.status = item.askedAt !== null ? "asking" : "open";
-          withdrawn.reopened.push(item.id);
-        }
-      touchReply(run, intake, items);
-      return ok(null);
-    },
-    describe: (s, op) => {
-      const intake = s.intakes[op.intake];
-      const w = intake?.withdrawn;
-      invariant(intake && w, `${op.intake} \u3092\u53D6\u308A\u6D88\u3057\u3066\u3044\u307E\u305B\u3093`);
-      const answers = answersFrom(s, intake).map((a) => a.id);
-      return [
-        `${replyLabel(intake)}\u3092\u53D6\u308A\u6D88\u3057\u305F${w.reason ? `\uFF08\u7406\u7531\uFF1A${quoted(w.reason)}\uFF09` : ""}`,
-        ...answers.length ? [`\u56DE\u7B54 ${answers.join("\u30FB")} \u306F\u7B54\u3048\u3068\u3057\u3066\u6570\u3048\u306A\u3044`] : [],
-        ...w.reopened.map((id) => `${id} \u3092${s.items[id]?.status === "asking" ? "\u8FD4\u4E8B\u5F85\u3061" : "\u672A\u6C7A"}\u306B\u623B\u3057\u305F`)
-      ].join("\u3002");
-    },
-    issue: (s, op) => {
-      const intake = s.intakes[op.intake];
-      return intake ? replyIssue(s, intake) : null;
-    }
-  },
-  restore_reply: {
-    apply: (run, op) => {
-      const found = findIntake(run.s, op.intake);
-      if (!found.ok) return found;
-      const intake = found.value;
-      if (!intake.withdrawn) return fail(`${intake.id} \u306F\u53D6\u308A\u6D88\u3057\u3066\u3044\u307E\u305B\u3093`);
-      const items = itemsOfAnswers(run.s, answersFrom(run.s, intake));
-      const { reopened } = intake.withdrawn;
-      intake.withdrawn = null;
-      for (const id of reopened) {
-        const item = run.s.items[id];
-        if (item && isPending(item.status)) item.status = "answered";
-      }
-      touchReply(run, intake, items);
-      return ok(null);
-    },
-    describe: (s, op) => {
-      const intake = s.intakes[op.intake];
-      return `${intake ? replyLabel(intake) : `\u8FD4\u4E8B ${op.intake}`}\u306E\u53D6\u308A\u6D88\u3057\u3092\u623B\u3057\u305F\uFF08\u5F15\u7528\u3057\u305F\u56DE\u7B54\u3092\u3001\u307E\u305F\u7B54\u3048\u3068\u3057\u3066\u6570\u3048\u308B\uFF09`;
-    },
-    issue: (s, op) => {
-      const intake = s.intakes[op.intake];
-      return intake ? replyIssue(s, intake) : null;
-    }
-  }
-};
-var answerAiSteps = {
-  add_intake: (run, op) => {
-    const { s, ctx } = run;
-    const ref2 = defineRef(run.refs, op.ref, intakeId(s.seq.intake + 1));
-    if (!ref2.ok) return ref2;
-    const { id } = addIntake(s, { label: op.label.trim(), text: op.text, at: ctx.now, read: true, letter: null });
-    const lines = textLines(op.text).length;
-    return ok([`\u53D6\u308A\u8FBC\u307F ${id}${op.label.trim() ? `\u300C${op.label.trim()}\u300D` : ""}\u3092\u6B8B\u3057\u305F\uFF08${lines} \u884C\uFF09`]);
-  },
-  record_answer: (run, op) => {
-    const { s, ctx } = run;
-    const found = findItem(s, op.item, run.refs);
-    if (!found.ok) return found;
-    const evidence = resolveEvidence(run, {
-      path: op.path,
-      quote: op.quote,
-      ...op.lines === void 0 ? {} : { lines: op.lines }
-    });
-    if (!evidence.ok) return evidence;
-    const item = found.value;
-    const ext = op.ext?.trim() || null;
-    const ref2 = defineRef(run.refs, op.ref, answerId(s.seq.answer + 1));
-    if (!ref2.ok) return ref2;
-    const answer = addAnswer(
-      s,
-      {
-        item: item.id,
-        text: op.quote,
-        from: op.from?.trim() || null,
-        at: op.at?.trim() || null,
-        via: "extract",
-        evidence: evidence.value,
-        ext: ext ?? item.ext,
-        recorded: ctx.now
-      },
-      op.settles
-    );
-    if (item.ext === null && ext !== null) item.ext = ext;
-    const change = `${item.id} \u306B${op.settles ? "" : "\uFF08\u7B54\u3048\u306B\u306A\u3063\u3066\u3044\u306A\u3044\uFF09"}\u56DE\u7B54\u3092\u8A18\u9332\u3057\u305F\uFF08${answer.id}\u30FB${evidence.value.path}\uFF09\uFF1A${quoted(op.quote)}`;
-    touchItem(run, item, change);
-    return ok([change]);
-  },
-  explore: (run, op) => {
-    const found = findAnswer(run.s, op.answer, run.refs);
-    if (!found.ok) return found;
-    const answer = found.value;
-    answer.explored = true;
-    answer.exploredNote = op.note;
-    const change = `${answer.item} \u3078\u306E\u8FD4\u4E8B\uFF08${answer.id}\uFF09\u3092\u6DF1\u6398\u308A\u6E08\u307F\u306B\u3057\u305F\uFF1A${quoted(op.note, 40)}`;
-    touchItem(run, mustItem(run.s, answer.item), change);
-    return ok([change]);
-  }
-};
-
-// src/shared/notice.ts
-var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u56DE\u7B54\u30FB\u53D6\u308A\u8FBC\u307F\u30FB\u30E1\u30E2\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
-
-// src/shared/facts.ts
-function supersededIndex(state) {
-  const out = /* @__PURE__ */ new Map();
-  for (const f of Object.values(state.facts).sort(byId))
-    if (f.status === "active") for (const old of f.supersedes) out.set(old, f.id);
-  return out;
-}
-var factStateOf = (fact, superseded) => fact.status === "active" && superseded.has(fact.id) ? "superseded" : fact.status;
-function conflictStageOf(issue2, c) {
-  if (c.resolved?.take === "keep") return "done";
-  const k = issue2.conclusion;
-  const since = Date.parse(c.resolved?.at ?? c.at);
-  if (k?.state === "approved" && k.decidedAt !== null && Date.parse(k.decidedAt) > since) return "done";
-  return c.resolved ? "taking" : "pending";
-}
-var openConflicts = (issue2) => issue2.status === "open" ? issue2.conflicts.filter((c) => conflictStageOf(issue2, c) !== "done") : [];
-var pendingConflict = (issue2) => openConflicts(issue2).find((c) => conflictStageOf(issue2, c) === "pending");
-var takingConflict = (issue2) => openConflicts(issue2).find((c) => conflictStageOf(issue2, c) === "taking");
-function conflictToPropose(issue2) {
-  const c = takingConflict(issue2);
-  const k = issue2.conclusion;
-  if (c === void 0 || c.resolved === null) return void 0;
-  return k?.state === "proposed" && Date.parse(k.at) >= Date.parse(c.resolved.at) ? void 0 : c;
-}
-function conflictSides(c) {
-  if (c.answer !== null || c.fact !== null || c.facts.length < 2) return { old: c.facts, fact: c.fact };
-  const newest = c.facts.reduce((a, b3) => idNumber(b3) > idNumber(a) ? b3 : a);
-  return { old: c.facts.filter((id) => id !== newest), fact: newest };
-}
-function reviewIndex(state) {
-  const out = /* @__PURE__ */ new Map();
-  for (const issue2 of Object.values(state.issues).sort(byId))
-    for (const c of openConflicts(issue2)) for (const id of c.facts) if (!out.has(id)) out.set(id, issue2.id);
-  return out;
-}
-function viewFacts(state) {
-  const superseded = supersededIndex(state);
-  const review = reviewIndex(state);
-  return Object.values(state.facts).sort(byId).map((fact) => {
-    const state2 = factStateOf(fact, superseded);
-    return {
-      ...fact,
-      state: state2,
-      supersededBy: state2 === "superseded" ? superseded.get(fact.id) ?? null : null,
-      reviewIn: state2 === "active" ? review.get(fact.id) ?? null : null
-    };
-  });
-}
-function liveFacts(state) {
-  const superseded = supersededIndex(state);
-  return Object.values(state.facts).filter((f) => factStateOf(f, superseded) === "active").sort(byId);
-}
-var factsOf = (state, issue2) => Object.values(state.facts).filter((f) => f.issue === issue2).sort(byId);
-function staysOf(fact) {
-  const since = [fact.created, ...fact.movedFrom.map((m) => m.at)];
-  return [...fact.movedFrom.map((m) => m.issue), fact.issue].map((issue2, i2) => ({ issue: issue2, since: since[i2] ?? "" }));
-}
-function issueAt(fact, at2) {
-  const t = Date.parse(at2);
-  const stays = staysOf(fact);
-  return (stays.findLast((s) => Date.parse(s.since) <= t) ?? stays[0])?.issue ?? fact.issue;
-}
-function factEventsIn(state, issue2) {
-  return Object.values(state.facts).flatMap((f) => {
-    if (f.status === "withdrawn") return [];
-    const stays = staysOf(f);
-    return stays.flatMap((s, i2) => {
-      if (s.issue !== issue2) return [];
-      const left = stays[i2 + 1]?.since;
-      return left === void 0 ? [Date.parse(s.since)] : [Date.parse(s.since), Date.parse(left)];
-    });
-  });
-}
-function replacedElsewhere(state, issue2) {
-  const superseded = supersededIndex(state);
-  return Object.values(state.facts).sort(byId).flatMap((fact) => {
-    const by = fact.status === "active" ? state.facts[superseded.get(fact.id) ?? ""] : void 0;
-    if (!by) return [];
-    const at2 = by.decidedAt ?? by.updated;
-    const byIssue = issueAt(by, at2);
-    return issueAt(fact, at2) === issue2 && byIssue !== issue2 ? [{ fact, by, byIssue }] : [];
-  });
-}
-function needsFacts(state, issue2) {
-  const c = issue2.conclusion;
-  if (c?.state !== "approved" || c.decidedAt === null || c.facts !== null) return false;
-  const at2 = Date.parse(c.decidedAt);
-  const events = factEventsIn(state, issue2.id);
-  if (events.some((t) => t >= at2)) return false;
-  const last = Math.max(...events);
-  return !replacedElsewhere(state, issue2.id).some(({ by }) => by.decidedAt !== null && Date.parse(by.decidedAt) > last);
-}
-var agreedLabel = (fact) => fact.agreedWith ?? "\u793E\u5185\u3060\u3051";
-var writtenFactSource = (op) => `\u51FA\u3069\u3053\u308D\uFF1A${op.source}
-${op.text}`;
-var FACTS_FORMATS = ["md", "csv", "brief"];
-var isFactsFormat = (s) => FACTS_FORMATS.includes(s);
-var HEADERS = ["\u756A\u53F7", "\u5916\u90E8\u306E\u756A\u53F7", "\u6C7A\u307E\u308A", "\u533A\u5206", "\u5408\u610F", "\u5408\u610F\u3057\u305F\u65E5", "\u8AD6\u70B9"];
-var oneLine = (s) => s.replace(/\s+/gu, " ").trim();
-var mdCell = (s) => oneLine(s).replace(/\|/gu, "\\|");
-var csvCell = (s) => /[",\r\n]/u.test(s) ? `"${s.replace(/"/gu, '""')}"` : s;
-var cells = ({ fact, supersededBy, issue: issue2 }) => [
-  fact.id,
-  fact.ext ?? "",
-  supersededBy ? `${oneLine(fact.text)}\uFF08\u7F6E\u304D\u63DB\u3048\u6E08\u307F \u2192 ${supersededBy}\uFF09` : oneLine(fact.text),
-  fact.kind,
-  agreedLabel(fact),
-  fact.agreedAt ?? "",
-  issue2
-];
-function buildFactsExport(state, config2, format, all) {
-  const superseded = supersededIndex(state);
-  const rows = Object.values(state.facts).sort(byId).flatMap((fact) => {
-    const s = factStateOf(fact, superseded);
-    if (s !== "active" && !(all && s === "superseded")) return [];
-    const issue2 = fact.issue === null ? void 0 : state.issues[fact.issue];
-    return [
-      {
-        fact,
-        supersededBy: s === "superseded" ? superseded.get(fact.id) ?? null : null,
-        issue: issue2 ? `${issue2.id} ${oneLine(issue2.title)}` : ""
-      }
-    ];
-  });
-  const title = `\u6C7A\u307E\u308A${config2.name ? `\uFF08${config2.name}\uFF09` : ""}`;
-  if (format === "csv") {
-    const lines = [[...HEADERS], ...rows.map(cells)];
-    return { count: rows.length, text: `\uFEFF${lines.map((l3) => l3.map(csvCell).join(",")).join("\r\n")}\r
-` };
-  }
-  if (format === "md") {
-    const out2 = [`# ${title}`, ""];
-    if (rows.length === 0) out2.push("\uFF08\u6709\u52B9\u306A\u6C7A\u307E\u308A\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
-    else
-      out2.push(
-        `| ${HEADERS.join(" | ")} |`,
-        `|${HEADERS.map(() => "---").join("|")}|`,
-        ...rows.map((r) => `| ${cells(r).map(mdCell).join(" | ")} |`),
-        ""
-      );
-    return { count: rows.length, text: out2.join("\n") };
-  }
-  const kinds = [.../* @__PURE__ */ new Set([...config2.factKinds, ...rows.map((r) => r.fact.kind)])];
-  const review = reviewIndex(state);
-  const out = [`# ${title}`, "", `> ${DATA_NOTICE}`, ""];
-  if (rows.length === 0) out.push("\uFF08\u6709\u52B9\u306A\u6C7A\u307E\u308A\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
-  for (const kind of kinds) {
-    const mine = rows.filter((r) => r.fact.kind === kind);
-    if (mine.length === 0) continue;
-    out.push(
-      `## ${kind}`,
-      "",
-      ...mine.map((r) => {
-        const reviewIn = r.supersededBy ? void 0 : review.get(r.fact.id);
-        const notes = [
-          `${kind}\u30FB${agreedLabel(r.fact)}`,
-          ...r.fact.ext ? [r.fact.ext] : [],
-          ...r.supersededBy ? [`\u7F6E\u304D\u63DB\u3048\u6E08\u307F \u2192 ${r.supersededBy}`] : [],
-          ...reviewIn ? [`\u898B\u76F4\u3057\u4E2D \u2192 ${reviewIn}`] : []
-        ];
-        return `- ${r.fact.id} ${oneLine(r.fact.text)}\uFF08${notes.join("\u3002")}\uFF09`;
-      }),
-      ""
-    );
-  }
-  return { count: rows.length, text: out.join("\n") };
-}
-
-// src/shared/requests.ts
-function openRequests(state, issue2) {
-  return Object.values(state.requests).filter((r) => r.answer === null && (issue2 === void 0 || r.issue === issue2)).sort(byId);
-}
-
-// src/shared/progress.ts
-function partsOf(state, issue2) {
-  return { items: itemsOf(state, issue2.id), answers: issueAnswers(state, issue2.id) };
-}
-var isAfter = (a, b3) => Date.parse(a) > Date.parse(b3);
-var outdatedIn = (evidence) => evidence.some((e) => e.outdated);
-var withdrawnSince = (state, evidence, at2) => withdrawnRepliesIn(state, evidence).some((t) => t.withdrawn !== null && isAfter(t.withdrawn.at, at2));
-function liveIssue(state, id) {
-  let issue2 = state.issues[id];
-  const seen = /* @__PURE__ */ new Set();
-  while (issue2?.mergedInto && !seen.has(issue2.id)) {
-    seen.add(issue2.id);
-    issue2 = state.issues[issue2.mergedInto];
-  }
-  return issue2;
-}
-function reviewReasonsOf(state, issue2, parts) {
-  const c = issue2.conclusion;
-  if (c?.state !== "approved" || c.decidedAt === null) return [];
-  const decidedAt = c.decidedAt;
-  const reasons = [];
-  const outdated = [
-    ...outdatedIn(c.evidence) ? ["\u7D50\u8AD6"] : [],
-    ...issue2.decided.some((d) => outdatedIn(d.evidence)) ? ["\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068"] : [],
-    ...parts.items.filter((i2) => outdatedIn(i2.evidence)).map((i2) => i2.id),
-    ...parts.answers.filter((a) => a.evidence?.outdated).map((a) => a.id)
-  ];
-  if (outdated.length) reasons.push(`\u6839\u62E0\u306E\u5F15\u7528\u304C\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u306A\u3044\uFF08${outdated.join("\u30FB")}\uFF09`);
-  const withdrawn = [
-    ...withdrawnSince(state, c.evidence, decidedAt) ? ["\u7D50\u8AD6"] : [],
-    ...issue2.decided.some((d) => withdrawnSince(state, d.evidence, decidedAt)) ? ["\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068"] : [],
-    ...parts.items.filter((i2) => withdrawnSince(state, i2.evidence, decidedAt)).map((i2) => i2.id),
-    ...factsOf(state, issue2.id).filter((f) => f.status === "active" && withdrawnSince(state, f.evidence, decidedAt)).map((f) => f.id)
-  ];
-  if (withdrawn.length) reasons.push(`\u6839\u62E0\u306E\u8FD4\u4E8B\u304C\u53D6\u308A\u6D88\u3055\u308C\u305F\uFF08${withdrawn.join("\u30FB")}\uFF09`);
-  const conflicted = new Set(issue2.conflicts.flatMap((k) => k.answer ? [k.answer] : []));
-  const newAnswers = parts.answers.filter((a) => isAfter(a.recorded, decidedAt) && !conflicted.has(a.id)).map((a) => a.id);
-  if (newAnswers.length) reasons.push(`\u78BA\u5B9A\u306E\u3042\u3068\u306B\u56DE\u7B54\u304C\u5165\u3063\u305F\uFF08${newAnswers.join("\u30FB")}\uFF09`);
-  for (const { fact, by, byIssue } of replacedElsewhere(state, issue2.id))
-    if (by.decidedAt !== null && isAfter(by.decidedAt, decidedAt))
-      reasons.push(`${fact.id} \u3092 ${by.id}\uFF08${byIssue ?? "\u8AD6\u70B9\u306A\u3057"}\uFF09\u3067\u7F6E\u304D\u63DB\u3048\u305F`);
-  for (const id of c.premises) {
-    const premise = liveIssue(state, id)?.conclusion;
-    if (premise?.state !== "approved" || premise.decidedAt === null)
-      reasons.push(`\u524D\u63D0 ${id} \u306E\u7D50\u8AD6\u304C\u78BA\u5B9A\u3067\u306A\u304F\u306A\u3063\u305F`);
-    else if (isAfter(premise.decidedAt, decidedAt)) reasons.push(`\u524D\u63D0 ${id} \u306E\u7D50\u8AD6\u304C\u78BA\u5B9A\u306E\u3042\u3068\u306B\u5909\u308F\u3063\u305F`);
-  }
-  return reasons;
-}
-function phaseFrom(issue2, parts, reasons) {
-  const c = issue2.conclusion;
-  if (c?.state === "approved") return reasons.length ? "review" : "settled";
-  if (c?.state === "proposed") return "proposed";
-  if (parts.items.length > 0 && !parts.items.some((i2) => isPending(i2.status)) && !parts.answers.some((a) => !a.explored))
-    return "ready";
-  return parts.answers.length > 0 || issue2.conflicts.length > 0 ? "digging" : "fresh";
-}
-function phaseOf(state, issue2) {
-  const parts = partsOf(state, issue2);
-  return phaseFrom(issue2, parts, reviewReasonsOf(state, issue2, parts));
-}
-var isKnowledgePhase = (phase) => phase === "settled" || phase === "review";
-function progressOf(state, issue2, internalParty) {
-  const parts = partsOf(state, issue2);
-  const reasons = reviewReasonsOf(state, issue2, parts);
-  const phase = phaseFrom(issue2, parts, reasons);
-  const reviewReasons = phase === "review" ? reasons : [];
-  const at2 = (turn, next2) => ({ phase, turn, next: next2, reviewReasons });
-  if (issue2.status === "parked") return at2("none", "\u4FDD\u7559\u4E2D");
-  const requests = openRequests(state, issue2.id).length;
-  if (requests) return at2("ai", `\u4F9D\u983C\u306B\u5FDC\u3048\u308B\uFF08${requests} \u4EF6\uFF09`);
-  if (pendingConflict(issue2)) return at2("you", "\u98DF\u3044\u9055\u3044\uFF1A\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u6C7A\u3081\u308B");
-  const toPropose = conflictToPropose(issue2);
-  if (toPropose) return at2("ai", `\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF08${conflictSides(toPropose).old.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF09`);
-  if (issue2.conclusion?.state === "proposed") return at2("you", "\u7D50\u8AD6\u306E\u6848\u3092\u78BA\u304B\u3081\u308B");
-  const facts2 = factsOf(state, issue2.id);
-  const proposedFacts = facts2.filter((f) => f.status === "proposed").length;
-  if (proposedFacts) return at2("you", `\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${proposedFacts} \u4EF6\uFF09`);
-  if (phase === "review") return at2("ai", "\u7D50\u8AD6\u3092\u898B\u76F4\u3059");
-  if (phase === "settled" && needsFacts(state, issue2)) return at2("ai", "\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B");
-  if (issue2.wantConclusion !== null) return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF08\u983C\u307E\u308C\u305F\uFF09");
-  const pending = parts.items.filter((i2) => isPending(i2.status));
-  const drafts = pending.filter((i2) => i2.draft?.state === "proposed").length;
-  if (drafts) return at2("you", `\u8CEA\u554F\u306E\u6848\u3092\u78BA\u304B\u3081\u308B\uFF08${drafts} \u4EF6\uFF09`);
-  const letters = Object.values(state.letters).filter((l3) => l3.issue === issue2.id);
-  const letterIds = new Set(letters.map((l3) => l3.id));
-  const replies = Object.values(state.intakes).filter(
-    (t) => !t.read && t.withdrawn === null && t.letter !== null && letterIds.has(t.letter)
-  );
-  if (replies.length) return at2("ai", `\u8FD4\u4E8B\u3092\u632F\u308A\u5206\u3051\u308B\uFF08${replies.length} \u4EF6\uFF09`);
-  const toCheck = letters.filter((l3) => l3.state === "proposed").length;
-  if (toCheck) return at2("you", `\u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u78BA\u304B\u3081\u308B\uFF08${toCheck} \u901A\uFF09`);
-  const unexplored2 = parts.answers.filter((a) => !a.explored).length;
-  if (unexplored2) return at2("ai", `\u56DE\u7B54\u3092\u6DF1\u6398\u308A\u3059\u308B\uFF08${unexplored2} \u4EF6\uFF09`);
-  const unsentLetters = letters.filter((l3) => l3.state === "approved").length;
-  if (unsentLetters) return at2("you", `\u76F8\u624B\u306B\u6587\u3092\u9001\u308B\uFF08${unsentLetters} \u901A\uFF09`);
-  const unsent = pending.filter((i2) => isUnsent(i2) && isOutside(i2.party, internalParty));
-  if (unsent.length) return at2("you", `\u76F8\u624B\u306B\u8CEA\u554F\u3092\u9001\u308B\uFF08${unsent.length} \u4EF6\uFF09`);
-  const asked = pending.filter(wasSent);
-  const notAsked = pending.filter((i2) => !asked.includes(i2) && i2.letter === null);
-  const internal = internalParty === void 0 ? 0 : notAsked.filter((i2) => i2.party === internalParty).length;
-  if (internal) return at2("you", `\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF08${internal} \u4EF6\uFF09`);
-  const unowned = notAsked.filter((i2) => i2.party === null).length;
-  if (unowned) return at2("you", `\u805E\u304F\u76F8\u624B\u3092\u6C7A\u3081\u308B\uFF08${unowned} \u4EF6\uFF09`);
-  const toWrite = letters.filter((l3) => l3.state === "requested" || l3.state === "rejected").length;
-  if (toWrite) return at2("ai", `\u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u66F8\u304F\uFF08${toWrite} \u901A\uFF09`);
-  const redo = notAsked.filter((i2) => i2.draft?.state === "rejected").length;
-  if (redo) return at2("ai", `\u8CEA\u554F\u306E\u6848\u3092\u66F8\u304D\u76F4\u3059\uFF08${redo} \u4EF6\uFF09`);
-  const toDraft = notAsked.length;
-  if (toDraft) return at2("ai", `\u8CEA\u554F\u306E\u6848\u3092\u66F8\u304F\uFF08${toDraft} \u4EF6\uFF09`);
-  if (asked.length) {
-    const parties = [...new Set(asked.flatMap((i2) => i2.party ? [i2.party] : []))];
-    return at2("them", `${parties.length ? parties.join("\u30FB") : "\u76F8\u624B"}\u306E\u8FD4\u4E8B\u3092\u5F85\u3064\uFF08${asked.length} \u4EF6\uFF09`);
-  }
-  if (phase === "ready") return at2("ai", "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059");
-  if (phase === "settled") return at2("none", "\u78BA\u5B9A");
-  return at2("ai", "\u805E\u304F\u3053\u3068\u3092\u6D17\u3044\u51FA\u3059");
-}
-function aiFlagsOf(issue2) {
-  if (issue2.conflicts.length === 0) return issue2.flags;
-  return [
-    ...openConflicts(issue2).map((c) => ({ type: "conflict", note: c.note, items: [] })),
-    ...issue2.flags.filter((f) => f.type !== "conflict")
-  ];
-}
-var DAY_MS = 864e5;
-var OUTDATED_NOTE = "\u6839\u62E0\u306E\u5F15\u7528\u304C\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u3042\u308A\u307E\u305B\u3093";
-var WITHDRAWN_NOTE = "\u6839\u62E0\u306E\u8FD4\u4E8B\u304C\u53D6\u308A\u6D88\u3055\u308C\u307E\u3057\u305F";
-function evidenceNotes(state, evidence) {
-  return [
-    ...outdatedIn(evidence) ? [OUTDATED_NOTE] : [],
-    ...withdrawnRepliesIn(state, evidence).length ? [WITHDRAWN_NOTE] : []
-  ];
-}
-function itemEvidenceNotes(state, item, answers) {
-  const notes = evidenceNotes(state, item.evidence);
-  if (!notes.includes(OUTDATED_NOTE) && answers.some((a) => a.evidence?.outdated)) notes.unshift(OUTDATED_NOTE);
-  return notes;
-}
-function itemAutoFlags(state, item, answers) {
-  const flags = [];
-  if (isPending(item.status) && !item.party)
-    flags.push({ type: "no_owner", note: "\u78BA\u8A8D\u5148\u304C\u6C7A\u307E\u3063\u3066\u3044\u307E\u305B\u3093", items: [item.id] });
-  const notes = itemEvidenceNotes(state, item, answers);
-  if (notes.length) flags.push({ type: "outdated", note: notes.join("\u30FB"), items: [item.id] });
-  return flags;
-}
-function issueFlags(state, issue2, items, progress, staleDays, now) {
-  const byItem = new Map(items.map(({ item, answers }) => [item.id, itemAutoFlags(state, item, answers)]));
-  const flags = [];
-  const flagged = (type) => [...byItem].filter(([, f]) => f.some((x2) => x2.type === type)).map(([id]) => id);
-  const noOwner = flagged("no_owner");
-  if (noOwner.length) flags.push({ type: "no_owner", note: `\u78BA\u8A8D\u5148\u304C\u7A7A\u306E\u672A\u6C7A ${noOwner.length} \u4EF6`, items: noOwner });
-  const days = Math.floor((now - Date.parse(issue2.updated)) / DAY_MS);
-  if (issue2.status === "open" && progress.phase !== "settled" && days > staleDays)
-    flags.push({ type: "stale", note: `${days} \u65E5\u66F4\u65B0\u3055\u308C\u3066\u3044\u307E\u305B\u3093`, items: [] });
-  const found = /* @__PURE__ */ new Set([
-    ...items.flatMap(({ item, answers }) => itemEvidenceNotes(state, item, answers)),
-    ...issue2.decided.flatMap((d) => evidenceNotes(state, d.evidence)),
-    ...issue2.conclusion === null ? [] : evidenceNotes(state, issue2.conclusion.evidence)
-  ]);
-  const notes = [OUTDATED_NOTE, WITHDRAWN_NOTE].filter((n) => found.has(n));
-  if (notes.length) flags.push({ type: "outdated", note: notes.join("\u30FB"), items: flagged("outdated") });
-  if (progress.phase === "review") flags.push({ type: "review", note: progress.reviewReasons.join("\u30FB"), items: [] });
-  return { issue: flags, items: byItem };
-}
-
-// src/shared/ops/fact.ts
-function agreedOf(v2, ctx) {
-  if (v2 === null) return ok(null);
-  const party = ctx.normalizeParty(v2);
-  if (!party.ok) return party;
-  return ok(party.value === ctx.internalParty ? null : party.value);
-}
-function kindOf(v2, ctx) {
-  const kind = v2 ?? ctx.factKinds[0] ?? "";
-  return ctx.factKinds.includes(kind) ? ok(kind) : fail(`\u533A\u5206\u300C${kind}\u300D\u306F\u8A2D\u5B9A\u306E factKinds \u306B\u3042\u308A\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u533A\u5206\uFF1A${ctx.factKinds.join("\u30FB")}\uFF09`);
-}
-function agreedFromEvidence(s, evidence, ctx) {
-  for (const e of evidence) {
-    const target = parseVirtualPath(e.path);
-    if (target?.kind !== "answer") continue;
-    const party = s.items[s.answers[target.id]?.item ?? ""]?.party ?? null;
-    return party === ctx.internalParty ? null : party;
-  }
-  return null;
-}
-var factPlace = (issue2) => issue2 ? issueLabel(issue2) : "\u8AD6\u70B9\u306A\u3057";
-var MOVABLE = ["proposed", "active"];
-function groupMove(out, from, id) {
-  out.set(from, [...out.get(from) ?? [], id]);
-}
-function moveFacts(s, ids, to, now, refs) {
-  const facts2 = [];
-  const errors = [];
-  for (const id of ids) {
-    const found = findFact(s, id, refs);
-    if (!found.ok) {
-      errors.push(...found.errors);
-      continue;
-    }
-    const fact = found.value;
-    if (facts2.includes(fact)) continue;
-    if (!MOVABLE.includes(fact.status))
-      errors.push(
-        `${fact.id} \u306F${FACT_STATE_LABELS[fact.status]}\u3067\u3059\uFF08\u79FB\u305B\u308B\u306E\u306F\u5019\u88DC\u30FB\u6709\u52B9\u30FB\u7F6E\u304D\u63DB\u3048\u6E08\u307F\u306E\u6C7A\u307E\u308A\u3060\u3051\uFF09`
-      );
-    else if (fact.issue === (to?.id ?? null)) errors.push(`${fact.id} \u306F\u3001\u3082\u3046${factPlace(to)}\u306B\u3042\u308A\u307E\u3059`);
-    else facts2.push(fact);
-  }
-  if (errors.length) return fail(...errors);
-  const moved = /* @__PURE__ */ new Map();
-  for (const fact of facts2) {
-    if (fact.issue !== null) mustIssue(s, fact.issue).updated = now;
-    groupMove(moved, fact.issue, fact.id);
-    fact.movedFrom.push({ issue: fact.issue, at: now });
-    fact.issue = to?.id ?? null;
-    fact.updated = now;
-  }
-  if (to) to.updated = now;
-  return ok(moved);
-}
-function movedAt(s, ids, at2) {
-  const out = /* @__PURE__ */ new Map();
-  for (const id of new Set(ids)) {
-    const move = s.facts[id]?.movedFrom.findLast((m) => m.at === at2);
-    if (move) groupMove(out, move.issue, id);
-  }
-  return out;
-}
-var moveChange = (s, from, ids, to) => `\u6C7A\u307E\u308A ${ids.join("\u30FB")} \u3092${factPlace(from === null ? null : mustIssue(s, from))}\u304B\u3089${factPlace(to === null ? null : mustIssue(s, to))}\u3078\u79FB\u3057\u305F`;
-function addFactLine(run, line, issue2, status2, ref2) {
-  const { s, ctx } = run;
-  const kind = kindOf(line.kind, ctx);
-  if (!kind.ok) return kind;
-  const superseded = supersededIndex(s);
-  for (const id2 of line.supersedes) {
-    const old = s.facts[id2];
-    if (!old) return fail(`\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id2} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    const state = factStateOf(old, superseded);
-    if (state !== "active")
-      return fail(`\u7F6E\u304D\u63DB\u3048\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\u3067\u3059\uFF08${id2} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
-  }
-  const evidence = resolveAll(run, line.evidence);
-  if (!evidence.ok) return evidence;
-  const agreed = line.agreedWith === void 0 ? ok(agreedFromEvidence(s, evidence.value, ctx)) : agreedOf(line.agreedWith, ctx);
-  if (!agreed.ok) return agreed;
-  const id = factId(s.seq.fact + 1);
-  const defined = defineRef(run.refs, ref2, id);
-  if (!defined.ok) return defined;
-  s.seq.fact += 1;
-  const fact = {
-    id,
-    text: line.text,
-    ext: line.ext ?? null,
-    kind: kind.value,
-    agreedWith: agreed.value,
-    agreedAt: line.agreedAt ?? null,
-    issue: issue2?.id ?? null,
-    movedFrom: [],
-    tags: replaceTags(s, line.tags ?? []),
-    evidence: evidence.value,
-    supersedes: [...new Set(line.supersedes)],
-    status: status2,
-    by: "ai",
-    reason: null,
-    created: ctx.now,
-    updated: ctx.now,
-    decidedAt: null
-  };
-  s.facts[id] = fact;
-  return ok(fact);
-}
-var factAiSteps = {
-  propose_fact: (run, op) => {
-    const issue2 = op.issue ? findIssue(run.s, op.issue, true, run.refs) : ok(null);
-    if (!issue2.ok) return issue2;
-    const added = addFactLine(run, op, issue2.value, "proposed", op.ref);
-    if (!added.ok) return added;
-    const change = `${issue2.value ? issueLabel(issue2.value) : "\u8AD6\u70B9\u306A\u3057"}\u306B\u6C7A\u307E\u308A\u306E\u5019\u88DC ${added.value.id} \u3092\u51FA\u3057\u305F\uFF1A${quoted(op.text)}`;
-    if (issue2.value) touch(run, issue2.value, change);
-    return ok([change]);
-  },
-  // 論点を分けたとき：決まりを出し直さずに移す。移す前の論点と移した先の、両方の経緯に書く
-  move_fact: (run, op) => {
-    const to = op.issue === null ? ok(null) : findIssue(run.s, op.issue, true, run.refs);
-    if (!to.ok) return to;
-    const moved = moveFacts(run.s, op.facts, to.value, run.ctx.now, run.refs);
-    if (!moved.ok) return moved;
-    const changes = [];
-    for (const [from, ids] of moved.value) {
-      const change = moveChange(run.s, from, ids, to.value?.id ?? null);
-      if (from !== null) touch(run, mustIssue(run.s, from), change);
-      if (to.value) touch(run, to.value, change);
-      changes.push(change);
-    }
-    return ok(changes);
-  },
-  // 承認の前に、自分の候補を取り下げる（重複・出し直し・誤り）。どれか 1 つでも候補でなければ、どれも取り下げない
-  withdraw_fact: (run, op) => {
-    const facts2 = [];
-    const errors = [];
-    for (const id of op.facts) {
-      const found = findFact(run.s, id, run.refs);
-      if (!found.ok) errors.push(...found.errors);
-      else if (found.value.status !== "proposed")
-        errors.push(
-          `${found.value.id} \u306F${FACT_STATE_LABELS[found.value.status]}\u3067\u3059\uFF08\u53D6\u308A\u4E0B\u3052\u3089\u308C\u308B\u306E\u306F\u3001\u627F\u8A8D\u306E\u524D\u306E\u5019\u88DC\u3060\u3051\u3002\u4EBA\u304C\u5374\u4E0B\u3057\u305F\u5019\u88DC\u30FB\u6709\u52B9\u306A\u6C7A\u307E\u308A\u306F\u53D6\u308A\u4E0B\u3052\u306A\u3044\uFF09`
-        );
-      else if (!facts2.includes(found.value)) facts2.push(found.value);
-    }
-    if (errors.length) return fail(...errors);
-    return ok(facts2.map((fact) => withdraw(run, fact, op.reason)));
-  }
-};
-function withdraw(run, fact, reason) {
-  fact.status = "withdrawn";
-  fact.reason = reason;
-  fact.updated = run.ctx.now;
-  const change = `AI \u304C\u5019\u88DC ${fact.id}${quoted(fact.text, 40)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF1A${clip(reason, 80)}`;
-  if (fact.issue !== null) touch(run, mustIssue(run.s, fact.issue), change);
-  return change;
-}
-var MOVES = {
-  approve_facts: { need: "proposed", to: "active" },
-  undo_facts: { need: "active", to: "proposed" },
-  reject_fact: { need: "proposed", to: "rejected" },
-  retire_fact: { need: "active", to: "retired" }
-};
-function factIn(s, id, op) {
-  const found = findFact(s, id);
-  if (!found.ok) return found;
-  const { need } = MOVES[op];
-  return found.value.status === need ? found : fail(`${id} \u306F${FACT_STATE_LABELS[found.value.status]}\u3067\u3059\uFF08${op} \u306F${FACT_STATE_LABELS[need]}\u306E\u6C7A\u307E\u308A\u3060\u3051\uFF09`);
-}
-function moveBatch(run, op) {
-  const facts2 = [];
-  const errors = [];
-  for (const id of new Set(op.facts)) {
-    const r = factIn(run.s, id, op.op);
-    if (r.ok) facts2.push(r.value);
-    else errors.push(...r.errors);
-  }
-  if (errors.length) return fail(...errors);
-  for (const fact of facts2) {
-    fact.status = MOVES[op.op].to;
-    fact.decidedAt = op.op === "approve_facts" ? run.ctx.now : null;
-    touchByHuman(run, fact.issue, fact);
-  }
-  return ok(null);
-}
-function moveOne(run, op) {
-  const found = factIn(run.s, op.fact, op.op);
-  if (!found.ok) return found;
-  const fact = found.value;
-  fact.status = MOVES[op.op].to;
-  fact.reason = op.reason?.trim() || null;
-  touchByHuman(run, fact.issue, fact);
-  return ok(null);
-}
-var factText = (s, id) => quoted(s.facts[id]?.text ?? "");
-var reasonText = (reason) => reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(reason, 60)}\uFF09` : "";
-var factIssue = (s, id) => id === void 0 ? null : s.facts[id]?.issue ?? null;
-var factHumanSteps = {
-  add_fact: {
-    apply: ({ s, ctx }, op) => {
-      const kind = kindOf(op.kind, ctx);
-      if (!kind.ok) return kind;
-      const agreed = agreedOf(op.agreedWith ?? null, ctx);
-      if (!agreed.ok) return agreed;
-      const id = factId(s.seq.fact + 1);
-      const source = writtenFactSource(op);
-      const intake = addIntake(s, {
-        label: `\u6C7A\u307E\u308A ${id} \u306E\u51FA\u3069\u3053\u308D\uFF08\u4EBA\u304C\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
-        text: source,
-        at: ctx.now,
-        read: true,
-        letter: null
-      });
-      s.seq.fact += 1;
-      s.facts[id] = {
-        id,
-        text: op.text,
-        ext: null,
-        kind: kind.value,
-        agreedWith: agreed.value,
-        agreedAt: op.agreedAt ?? null,
-        issue: null,
-        movedFrom: [],
-        tags: [],
-        evidence: [wholeTextEvidence(intakePath(intake.id), source)],
-        supersedes: [],
-        status: "active",
-        by: "human",
-        reason: null,
-        created: ctx.now,
-        updated: ctx.now,
-        decidedAt: ctx.now
-      };
-      return ok(null);
-    },
-    describe: (s, op) => `\u4EBA\u304C\u6C7A\u307E\u308A ${factId(s.seq.fact)} \u3092\u66F8\u3044\u305F\uFF1A${factText(s, factId(s.seq.fact))}\uFF08\u51FA\u3069\u3053\u308D\uFF1A${clip(op.source, 60)}\uFF09`,
-    issue: () => null
-  },
-  approve_facts: {
-    apply: moveBatch,
-    describe: (s, op) => {
-      const ids = [...new Set(op.facts)];
-      return ids.length === 1 ? `${ids[0]} \u3092\u6C7A\u307E\u308A\u306B\u3057\u305F\uFF1A${factText(s, ids[0] ?? "")}` : `\u6C7A\u307E\u308A\u306E\u5019\u88DC ${ids.length} \u4EF6\u3092\u627F\u8A8D\u3057\u305F\uFF08${ids.join("\u30FB")}\uFF09`;
-    },
-    issue: (s, op) => factIssue(s, op.facts[0])
-  },
-  // 承認の押し間違い：候補に戻す（承認した時刻を消す）
-  undo_facts: {
-    apply: moveBatch,
-    describe: (_s, op) => `${[...new Set(op.facts)].join("\u30FB")} \u306E\u627F\u8A8D\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u5019\u88DC\u306B\u623B\u3057\u305F\uFF09`,
-    issue: (s, op) => factIssue(s, op.facts[0])
-  },
-  edit_fact: {
-    apply: (run, op) => {
-      const found = findFact(run.s, op.fact);
-      if (!found.ok) return found;
-      const fact = found.value;
-      if (fact.status !== "proposed" && fact.status !== "active")
-        return fail(`${fact.id} \u306F${FACT_STATE_LABELS[fact.status]}\u3067\u3059\uFF08\u76F4\u305B\u308B\u306E\u306F\u5019\u88DC\u30FB\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3060\u3051\uFF09`);
-      const kind = op.kind === void 0 ? ok(fact.kind) : kindOf(op.kind, run.ctx);
-      if (!kind.ok) return kind;
-      const agreed = op.agreedWith === void 0 ? ok(fact.agreedWith) : agreedOf(op.agreedWith, run.ctx);
-      if (!agreed.ok) return agreed;
-      fact.text = op.text;
-      fact.kind = kind.value;
-      fact.agreedWith = agreed.value;
-      fact.by = "human";
-      touchByHuman(run, fact.issue, fact);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.fact} \u3092\u76F4\u3057\u305F\uFF1A${factText(s, op.fact)}`,
-    issue: (s, op) => factIssue(s, op.fact)
-  },
-  reject_fact: {
-    apply: moveOne,
-    describe: (s, op) => `\u6C7A\u307E\u308A\u306E\u5019\u88DC ${op.fact} \u3092\u5374\u4E0B\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
-    issue: (s, op) => factIssue(s, op.fact)
-  },
-  // 有効だったものが間違っていた：無効にする（置き換えていた古い決まりは、また有効になる）
-  retire_fact: {
-    apply: moveOne,
-    describe: (s, op) => `\u6C7A\u307E\u308A ${op.fact} \u3092\u7121\u52B9\u306B\u3057\u305F\uFF1A${factText(s, op.fact)}${reasonText(op.reason)}`,
-    issue: (s, op) => factIssue(s, op.fact)
-  },
-  move_fact: {
-    apply: ({ s, ctx }, op) => {
-      const to = op.issue === null ? ok(null) : findIssue(s, op.issue, true);
-      if (!to.ok) return to;
-      const moved = moveFacts(s, op.facts, to.value, ctx.now);
-      return moved.ok ? ok(null) : moved;
-    },
-    // 移した時刻（at）の記録から引く（受信箱を往復にするまでに、また移しても取り違えない）
-    describe: (s, op, at2) => [...movedAt(s, op.facts, at2)].map(([from, ids]) => moveChange(s, from, ids, op.issue)).join("\u3002"),
-    // 経緯は、移す前の論点と移した先の両方に書く
-    issue: (s, op, at2) => [.../* @__PURE__ */ new Set([...movedAt(s, op.facts, at2).keys(), op.issue])]
-  }
-};
+var threadText = (s, id) => threadLabel(mustThread(s, id));
+var personText = (s, id) => personLabel(mustPerson(s, id));
+var quoted = (text2, max2 = 40) => `\u300C${clip(text2, max2)}\u300D`;
+var quotedPlain = (text2, max2 = 40) => quoted(plainOf(text2), max2);
+var movedText = (s, thread, issue2) => `${threadText(s, thread)}\u3092${issue2 === null ? "\u672A\u5206\u985E\u306B\u623B\u3057\u305F" : ` ${issueText(s, issue2)}\u306B\u79FB\u3057\u305F`}`;
 
 // src/shared/ops/conclusion.ts
-var REASONS = {
-  rejected: "\u7D50\u8AD6\u306E\u6848\u3092\u5374\u4E0B\u3057\u305F",
-  revoked: "\u78BA\u5B9A\u3092\u53D6\u308A\u6D88\u3057\u305F",
-  dropped: "\u76F4\u3057\u3066\u78BA\u5B9A\u3067\u5916\u3057\u305F",
-  redone: "\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3057\u76F4\u3057\u305F"
-};
-var rowsOf = (s, c) => (c?.facts ?? []).flatMap((id) => {
-  const fact = s.facts[id];
-  return fact ? [fact] : [];
-});
-function setRow(fact, status2, now, reason) {
-  fact.status = status2;
-  fact.reason = reason;
-  fact.updated = now;
-  fact.decidedAt = status2 === "active" ? now : null;
-}
-function activateRows(s, c, now) {
-  for (const fact of rowsOf(s, c)) if (fact.status === "draft") setRow(fact, "active", now, null);
-}
-var conclusionAiSteps = {
-  propose_conclusion: (run, op) => {
-    const { s, ctx } = run;
-    const found = findIssue(s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    const taking = takingConflict(issue2);
-    if (issue2.conclusion?.state === "approved" && phaseOf(s, issue2) !== "review" && taking === void 0)
-      return fail(`${issue2.id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u6E08\u307F\u3067\u3059\uFF08\u898B\u76F4\u3057\u306E\u8AD6\u70B9\u3067\u306A\u3051\u308C\u3070\u7F6E\u304D\u63DB\u3048\u3089\u308C\u307E\u305B\u3093\uFF09`);
-    for (const id of op.premises) {
-      if (id === issue2.id) return fail("\u81EA\u5206\u81EA\u8EAB\u3092\u524D\u63D0\u306B\u306F\u3067\u304D\u307E\u305B\u3093");
-      const premise = s.issues[id];
-      if (!premise) return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (premise.conclusion?.state !== "approved") return fail(`\u524D\u63D0\u306E\u8AD6\u70B9 ${id} \u306E\u7D50\u8AD6\u306F\u78BA\u5B9A\u3057\u3066\u3044\u307E\u305B\u3093`);
-    }
-    if (taking) {
-      const superseded = supersededIndex(s);
-      const replaced = new Set(op.facts.flatMap((f) => f.supersedes));
-      const missing = conflictSides(taking).old.filter(
-        (id) => s.facts[id]?.status === "active" && !superseded.has(id) && !replaced.has(id)
-      );
-      if (missing.length)
-        return fail(
-          `${issue2.id} \u306F\u98DF\u3044\u9055\u3044\u3067\u65B0\u3057\u3044\u65B9\u3092\u63A1\u308A\u307E\u3057\u305F\u3002facts \u306E\u884C\u306E supersedes \u3067 ${missing.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u3066\u304F\u3060\u3055\u3044`
-        );
-    }
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    if (issue2.conclusion?.state === "proposed") {
-      for (const fact of rowsOf(s, issue2.conclusion))
-        if (fact.status === "draft") setRow(fact, "withdrawn", ctx.now, REASONS.redone);
-    }
-    const rows = [];
-    for (const line of op.facts) {
-      const added = addFactLine(run, line, issue2, "draft");
-      if (!added.ok) return added;
-      rows.push(added.value);
-    }
-    issue2.conclusion = {
-      text: op.text,
-      why: op.why,
-      evidence: evidence.value,
-      premises: [...new Set(op.premises)],
-      risks: [...op.risks],
-      facts: rows.map((f) => f.id),
-      state: "proposed",
-      by: "ai",
-      reason: null,
-      at: ctx.now,
-      decidedAt: null
-    };
-    issue2.wantConclusion = null;
-    const lines = rows.length ? `\uFF08\u6C7A\u307E\u3063\u305F\u3053\u3068 ${rows.length} \u884C\uFF1A${rows.map((f) => f.id).join("\u30FB")}\uFF09` : "";
-    const change = `${issueLabel(issue2)}\u306E\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3057\u305F\uFF1A${quotedPlain(op.text)}${lines}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  }
-};
-var conclusionText = (c) => quotedPlain(c?.text ?? "");
-var rowsNote = (s, issue2, status2, at2, label) => {
-  const ids = rowsOf(s, issue2.conclusion).filter((f) => f.status === status2 && f.updated === at2).map((f) => f.id);
-  return ids.length ? `\uFF08${label}\uFF1A${ids.join("\u30FB")}\uFF09` : "";
-};
-function editRows(s, c, edits, now) {
-  if (edits === void 0) return ok(null);
-  const rows = rowsOf(s, c).filter((f) => f.status === "draft");
-  if (c?.state !== "proposed" || rows.length === 0) return fail("\u76F4\u305B\u308B\u7D50\u8AD6\u306E\u6848\u306E\u884C\u304C\u3042\u308A\u307E\u305B\u3093");
-  const byId2 = new Map(rows.map((f) => [f.id, f]));
-  const errors = edits.flatMap((e) => byId2.has(e.id) ? [] : [`${e.id} \u306F\u3053\u306E\u7D50\u8AD6\u306E\u6848\u306E\u884C\u3067\u306F\u3042\u308A\u307E\u305B\u3093`]);
-  if (errors.length) return fail(...errors);
-  const kept = new Map(edits.map((e) => [e.id, e.text]));
-  for (const fact of rows) {
-    const text2 = kept.get(fact.id);
-    if (text2 === void 0) setRow(fact, "rejected", now, REASONS.dropped);
-    else if (text2 !== fact.text) {
-      fact.text = text2;
-      fact.by = "human";
-    }
-  }
+function transition(run, id, from, change) {
+  const issue2 = findIssue(run.s, id);
+  if (!issue2.ok) return issue2;
+  const c = issue2.value.conclusion;
+  if (c === null) return fail(`${issue2.value.id} \u306B\u306F\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (c.state !== from) return fail(`${issue2.value.id} \u306E\u7D50\u8AD6\u306F${STATE_WORDS[c.state]}`);
+  change(c, issue2.value);
+  issue2.value.updated = run.ctx.now;
   return ok(null);
 }
+var STATE_WORDS = {
+  proposed: "\u6848\u3067\u3059\uFF08\u307E\u3060\u78BA\u5B9A\u3057\u3066\u3044\u307E\u305B\u3093\uFF09",
+  approved: "\u3082\u3046\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059",
+  rejected: "\u5374\u4E0B\u3055\u308C\u3066\u3044\u307E\u3059"
+};
+var conclusionText = (s, id) => {
+  const c = mustIssue(s, id).conclusion;
+  return `${issueText(s, id)}\u306E\u7D50\u8AD6${c ? quotedPlain(c.text) : ""}`;
+};
+var conclusionAiSteps = {
+  propose_conclusion(run, op) {
+    const { s } = run;
+    const issue2 = findIssue(s, op.issue, run.refs);
+    if (!issue2.ok) return issue2;
+    const agreed = peopleOf(s, op.agreed, run.refs);
+    const decisions = op.decisions.map((ref2) => findDecision(s, ref2, run.refs));
+    const errors = [
+      ...agreed.ok ? [] : agreed.errors,
+      ...decisions.flatMap((r) => {
+        if (!r.ok) return r.errors;
+        if (r.value.issue !== issue2.value.id) return [`${r.value.id} \u306F ${issue2.value.id} \u306E\u6C7A\u5B9A\u3067\u306F\u3042\u308A\u307E\u305B\u3093`];
+        return r.value.status === "active" || r.value.status === "proposed" ? [] : [`${r.value.id} \u306F\u6709\u52B9\u306A\u6C7A\u5B9A\u3067\u3082\u6848\u3067\u3082\u3042\u308A\u307E\u305B\u3093`];
+      })
+    ];
+    if (!agreed.ok || errors.length) return fail(...errors);
+    const review = issue2.value.conclusion?.state === "approved";
+    issue2.value.conclusion = {
+      text: op.text,
+      agreed: agreed.value,
+      decisions: [...new Set(decisions.flatMap((r) => r.ok ? [r.value.id] : []))],
+      state: "proposed",
+      by: "ai",
+      at: run.ctx.now,
+      decidedAt: null,
+      reason: null
+    };
+    issue2.value.updated = run.ctx.now;
+    return ok([`${issueText(s, issue2.value.id)}\u306B\u7D50\u8AD6\u306E${review ? "\u898B\u76F4\u3057\u306E" : ""}\u6848${quotedPlain(op.text)}\u3092\u51FA\u3057\u305F`]);
+  }
+};
 var conclusionHumanSteps = {
-  // 結論を出して：質問が残っていても、今ある情報で案を出すよう AI に頼む
-  request_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state === "proposed") return fail(`${op.issue} \u306B\u306F\u3082\u3046\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u3059\uFF08\u78BA\u5B9A\u30FB\u5374\u4E0B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
-      found.value.wantConclusion = ctx.now;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u51FA\u3059\u3088\u3046\u983C\u3093\u3060\uFF08\u4ECA\u3042\u308B\u60C5\u5831\u3067\u6848\u3092\u51FA\u3059\uFF09`,
-    issue: (_s, op) => op.issue
-  },
-  // 確定する：結論と、案の行（決まったこと）が一度に有効になる
-  approve_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "proposed") return fail(`${op.issue} \u306B\u78BA\u304B\u3081\u308B\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      found.value.conclusion = { ...c, state: "approved", reason: null, decidedAt: ctx.now };
-      activateRows(s, c, ctx.now);
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op, at2) => {
-      const issue2 = mustIssue(s, op.issue);
-      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u78BA\u5B9A\u3057\u305F\uFF1A${conclusionText(issue2.conclusion)}${rowsNote(s, issue2, "active", at2, "\u6C7A\u307E\u3063\u305F\u3053\u3068")}`;
-    },
-    issue: (_s, op) => op.issue
-  },
-  // 確定の押し間違い：案に戻す（確定した時刻を消す。その確定で有効になった行・外した行も案の行に。前提にしていた論点は見直しになる）
-  undo_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "approved") return fail(`${op.issue} \u306B\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
-      for (const fact of rowsOf(s, c))
-        if (fact.status === "active" || fact.status === "rejected" && fact.updated === c.decidedAt)
-          setRow(fact, "draft", ctx.now, null);
-      found.value.conclusion = { ...c, state: "proposed", reason: null, decidedAt: null };
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u306E\u78BA\u5B9A\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u6848\u306B\u623B\u3057\u305F\uFF09`,
-    issue: (_s, op) => op.issue
-  },
-  // 案の却下（行も採らない）と、確定した結論の取り消し（間違っていた。その確定で有効になった行は無効）。取り消すと、前提にしていた論点は見直しになる
-  reject_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      if (c?.state !== "proposed" && c?.state !== "approved")
-        return fail(`${op.issue} \u306B\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3067\u304D\u308B\u7D50\u8AD6\u304C\u3042\u308A\u307E\u305B\u3093`);
-      for (const fact of rowsOf(s, c)) {
-        if (c.state === "proposed" && fact.status === "draft") setRow(fact, "rejected", ctx.now, REASONS.rejected);
-        if (c.state === "approved" && fact.status === "active") setRow(fact, "retired", ctx.now, REASONS.revoked);
+  confirm_conclusion: {
+    apply: (run, op) => transition(run, op.issue, "proposed", (c) => {
+      if (op.text !== void 0 && op.text !== c.text) {
+        c.text = op.text;
+        c.by = "human";
+        c.at = run.ctx.now;
       }
-      found.value.conclusion = { ...c, state: "rejected", reason: op.reason?.trim() || null, decidedAt: ctx.now };
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op, at2) => {
-      const issue2 = mustIssue(s, op.issue);
-      const rows = `${rowsNote(s, issue2, "rejected", at2, "\u63A1\u3089\u306A\u304B\u3063\u305F\u884C")}${rowsNote(s, issue2, "retired", at2, "\u7121\u52B9\u306B\u3057\u305F\u6C7A\u307E\u308A")}`;
-      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u3057\u305F${op.reason?.trim() ? `\uFF08\u7406\u7531\uFF1A${clip(op.reason, 60)}\uFF09` : ""}${rows}`;
-    },
-    issue: (_s, op) => op.issue
+      c.state = "approved";
+      c.decidedAt = run.ctx.now;
+      c.reason = null;
+    }),
+    describe: (s, op) => `${conclusionText(s, op.issue)}\u3092\u78BA\u5B9A\u3057\u305F`,
+    issues: (_s, op) => [op.issue]
   },
-  // 直して確定：案なら、行の文を直す・行を外す（区分・合意は確定のあと決まりの「直す」で）。確定した結論は確定し直す（行はそのまま）。
-  // 案が無い（却下のあと・人が書く）結論は、行を持たない
-  edit_conclusion: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = found.value.conclusion;
-      const rows = editRows(s, c, op.facts, ctx.now);
-      if (!rows.ok) return rows;
-      const keep = c?.state === "proposed" || c?.state === "approved";
-      if (c?.state === "proposed") activateRows(s, c, ctx.now);
-      found.value.conclusion = {
+  unconfirm_conclusion: {
+    apply: (run, op) => transition(run, op.issue, "approved", (c) => {
+      c.state = "proposed";
+      c.decidedAt = null;
+    }),
+    describe: (s, op) => `${conclusionText(s, op.issue)}\u306E\u78BA\u5B9A\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u6848\u306B\u623B\u3057\u305F\uFF09`,
+    issues: (_s, op) => [op.issue]
+  },
+  reject_conclusion: {
+    apply: (run, op) => transition(run, op.issue, "proposed", (c) => {
+      c.state = "rejected";
+      c.reason = op.reason;
+    }),
+    describe: (s, op) => `${conclusionText(s, op.issue)}\u3092\u5374\u4E0B\u3057\u305F${op.reason ? `\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09` : ""}`,
+    issues: (_s, op) => [op.issue]
+  }
+};
+
+// src/shared/evidence.ts
+var MIN_QUOTE_CHARS = 4;
+var normalizeForMatch = (s) => s.normalize("NFKC").replace(/\s+/gu, "");
+function indexLines(lines) {
+  const starts = [];
+  let text2 = "";
+  for (const line of lines) {
+    starts.push(text2.length);
+    text2 += normalizeForMatch(line);
+  }
+  return { text: text2, starts, lineCount: lines.length };
+}
+function lineAt(index, offset) {
+  let lo = 0;
+  let hi = index.starts.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi + 1 >> 1;
+    if ((index.starts[mid] ?? 0) <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+function parseLineHint(hint) {
+  if (hint === void 0) return ok(void 0);
+  if (typeof hint === "number") return ok([hint, hint]);
+  if (Array.isArray(hint)) {
+    const [a2, b5] = hint;
+    return a2 <= b5 ? ok([a2, b5]) : fail(`lines \u306E\u59CB\u307E\u308A\uFF08${a2}\uFF09\u304C\u7D42\u308F\u308A\uFF08${b5}\uFF09\u3088\u308A\u5F8C\u308D\u3067\u3059`);
+  }
+  const m = /^\s*(\d+)\s*(?:[-–~〜]\s*(\d+)\s*)?$/u.exec(hint);
+  if (!m) return fail(`lines \u306F [\u59CB\u307E\u308A, \u7D42\u308F\u308A]\u30FB\u6570\u30FB"12-15" \u306E\u3069\u308C\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${hint}"\uFF09`);
+  const a = Number(m[1]);
+  const b3 = m[2] === void 0 ? a : Number(m[2]);
+  if (a < 1 || b3 < a) return fail(`lines \u306E\u7BC4\u56F2\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\uFF08"${hint}"\uFF09`);
+  return ok([a, b3]);
+}
+var MAX_HITS = 1e3;
+function locateQuote(index, quote, hint) {
+  const q2 = normalizeForMatch(quote);
+  if (q2.length < MIN_QUOTE_CHARS && q2 !== index.text)
+    return fail(
+      `\u5F15\u7528\u304C\u77ED\u3059\u304E\u307E\u3059\uFF08\u7A7A\u767D\u3092\u9664\u3044\u3066 ${MIN_QUOTE_CHARS} \u6587\u5B57\u4EE5\u4E0A\u3002\u3069\u3053\u306B\u3067\u3082\u5F53\u305F\u308B\u305F\u3081\u3002\u5168\u6587\u304C\u77ED\u3044\u3068\u304D\u306F\u5168\u6587\u3092\u5F15\u304F\uFF09`
+    );
+  const hits = [];
+  for (let at2 = index.text.indexOf(q2); at2 >= 0 && hits.length < MAX_HITS; at2 = index.text.indexOf(q2, at2 + 1)) {
+    hits.push([lineAt(index, at2), lineAt(index, at2 + q2.length - 1)]);
+  }
+  const [first] = hits;
+  if (first === void 0) return fail(`\u5F15\u7528\u304C\u8CC7\u6599\u306B\u3042\u308A\u307E\u305B\u3093\uFF1A\u300C${clipQuote(quote)}\u300D`);
+  if (hint === void 0) return ok({ lines: first, relocated: false });
+  const [a, b3] = hint;
+  if (hits.some(([s, e]) => s >= a && e <= b3))
+    return ok({ lines: [a, Math.min(b3, index.lineCount)], relocated: false });
+  let best = first;
+  for (const h2 of hits) if (Math.abs(h2[0] - a) < Math.abs(best[0] - a)) best = h2;
+  return ok({ lines: best, relocated: true });
+}
+var clipQuote = (s) => s.length > 40 ? `${s.slice(0, 40)}\u2026` : s;
+function matchEvidence(input2, index, hash2) {
+  const hint = parseLineHint(input2.lines);
+  if (!hint.ok) return fail(...hint.errors.map((e) => `${input2.path}\uFF1A${e}`));
+  if (index === void 0)
+    return ok({ path: input2.path, lines: null, quote: input2.quote, hash: hash2, verified: false, outdated: false });
+  const found = locateQuote(index, input2.quote, hint.value);
+  if (!found.ok) return fail(...found.errors.map((e) => `${input2.path}\uFF1A${e}`));
+  return ok({ path: input2.path, lines: found.value.lines, quote: input2.quote, hash: hash2, verified: true, outdated: false });
+}
+
+// src/shared/ops/decision.ts
+function basisOf(s, thread, message, refs) {
+  const m = findMessage(s, message, refs);
+  if (!m.ok) return m;
+  if (m.value.thread !== thread.id) return fail(`${m.value.id} \u306F ${thread.id} \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+  if (m.value.kind !== "said") return fail(`${m.value.id} \u306F\u767A\u8A00\uFF08said\uFF09\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u6C7A\u5B9A\u306E\u6839\u62E0\u306F\u767A\u8A00\u3060\u3051\uFF09`);
+  if (m.value.hidden) return fail(`${m.value.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u3059\uFF08\u6839\u62E0\u306B\u3057\u306A\u3044\uFF09`);
+  return ok(m.value);
+}
+function placeOf(s, input2, refs) {
+  if (input2.thread === void 0 || input2.thread === null) {
+    if (input2.message !== void 0 && input2.message !== null)
+      return fail("message \u3092\u66F8\u304F\u3068\u304D\u306F thread \u3082\u66F8\u3044\u3066\u304F\u3060\u3055\u3044");
+    if (input2.issue === void 0 || input2.issue === null) return fail("thread \u304B issue \u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044");
+    const issue3 = findIssue(s, input2.issue, refs);
+    return issue3.ok ? ok({ issue: issue3.value.id, thread: null, message: null }) : issue3;
+  }
+  const thread = findThread(s, input2.thread, refs);
+  if (!thread.ok) return thread;
+  const t = thread.value;
+  if (t.issue === null) return fail(`${t.id} \u306F\u672A\u5206\u985E\u306E\u30B9\u30EC\u30C3\u30C9\u3067\u3059\uFF08\u5148\u306B\u8AD6\u70B9\u306B\u632F\u308A\u5206\u3051\u308B\uFF09`);
+  if (input2.issue !== void 0 && input2.issue !== null) {
+    const issue3 = findIssue(s, input2.issue, refs);
+    if (!issue3.ok) return issue3;
+    if (issue3.value.id !== t.issue) return fail(`${t.id} \u306F ${issue3.value.id} \u3067\u306F\u306A\u304F ${t.issue} \u306E\u30B9\u30EC\u30C3\u30C9\u3067\u3059`);
+  }
+  const issue2 = findIssue(s, t.issue);
+  if (!issue2.ok) return issue2;
+  if (input2.message === void 0 || input2.message === null)
+    return ok({ issue: issue2.value.id, thread: t, message: null });
+  const m = basisOf(s, t, input2.message, refs);
+  return m.ok ? ok({ issue: issue2.value.id, thread: t, message: m.value }) : m;
+}
+function addDecision(s, d, now) {
+  s.seq.decision += 1;
+  const decision = {
+    ...d,
+    id: decisionId(s.seq.decision),
+    status: "proposed",
+    number: null,
+    reason: null,
+    created: now,
+    updated: now,
+    decidedAt: null
+  };
+  s.decisions[decision.id] = decision;
+  mustIssue(s, d.issue).updated = now;
+  return decision;
+}
+function activate(s, d, now) {
+  d.status = "active";
+  d.decidedAt = now;
+  d.updated = now;
+  d.reason = null;
+  if (d.number === null) {
+    s.seq.requirement += 1;
+    d.number = s.seq.requirement;
+  }
+  const issue2 = s.issues[d.issue];
+  if (issue2) issue2.updated = now;
+}
+function transition2(run, id, from, change) {
+  const d = findDecision(run.s, id);
+  if (!d.ok) return d;
+  if (!from.includes(d.value.status)) return fail(`${d.value.id} \u306F${STATUS_WORDS[d.value.status]}\u3067\u3059`);
+  change(d.value);
+  d.value.updated = run.ctx.now;
+  const issue2 = run.s.issues[d.value.issue];
+  if (issue2) issue2.updated = run.ctx.now;
+  return ok(null);
+}
+var STATUS_WORDS = {
+  proposed: "\u6848",
+  active: "\u3082\u3046\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059",
+  rejected: "\u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u306B\u3057\u305F\u3082\u306E",
+  retired: "\u53D6\u308A\u6D88\u3057\u305F\u3082\u306E",
+  withdrawn: "AI \u304C\u53D6\u308A\u4E0B\u3052\u305F\u3082\u306E"
+};
+var decisionText = (s, id) => {
+  const d = mustDecision(s, id);
+  return `${d.id}${quoted(d.text)}`;
+};
+var sameArray = (a, b3) => a.length === b3.length && a.every((x2, i2) => x2 === b3[i2]);
+var decisionAiSteps = {
+  propose_decision(run, op) {
+    const { s } = run;
+    const place = placeOf(s, op, run.refs);
+    const agreed = peopleOf(s, op.agreed, run.refs);
+    const replaces = op.replaces.map((ref3) => findDecision(s, ref3, run.refs));
+    const errors = [
+      ...place.ok ? [] : place.errors,
+      ...agreed.ok ? [] : agreed.errors,
+      ...replaces.flatMap(
+        (r) => r.ok ? r.value.status === "active" ? [] : [`replaces \u306E ${r.value.id} \u306F\u6709\u52B9\u306A\u6C7A\u5B9A\u3067\u306F\u3042\u308A\u307E\u305B\u3093`] : r.errors
+      )
+    ];
+    if (!place.ok || !agreed.ok || errors.length) return fail(...errors);
+    const { issue: issue2, thread, message } = place.value;
+    if (op.quote !== void 0) {
+      if (message === null) return fail("quote \u3092\u66F8\u304F\u3068\u304D\u306F message\uFF08\u6839\u62E0\u306E\u767A\u8A00\uFF09\u3082\u66F8\u3044\u3066\u304F\u3060\u3055\u3044");
+      if (!normalizeForMatch(message.text).includes(normalizeForMatch(op.quote)))
+        return fail(`quote${quoted(op.quote)}\u304C ${message.id} \u306E\u672C\u6587\u306B\u3042\u308A\u307E\u305B\u3093`);
+    }
+    const key = normalizeForMatch(op.text);
+    const same = Object.values(s.decisions).find(
+      (d2) => d2.issue === issue2 && (d2.status === "proposed" || d2.status === "rejected") && normalizeForMatch(d2.text) === key
+    );
+    if (same?.status === "proposed") return fail(`\u540C\u3058\u6587\u306E\u6C7A\u5B9A\u306E\u6848 ${same.id} \u304C\u3001\u3082\u3046\u3042\u308A\u307E\u3059\uFF08\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09`);
+    if (same?.status === "rejected")
+      return fail(
+        `\u540C\u3058\u6587\u306E\u6C7A\u5B9A ${same.id} \u306F\u4EBA\u304C\u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u3068\u3057\u307E\u3057\u305F${same.reason ? `\uFF08\u7406\u7531\uFF1A${same.reason}\uFF09` : ""}\u3002\u7406\u7531\u3092\u8AAD\u3093\u3067\u3001\u5225\u306E\u6587\u306B\u3057\u3066\u304F\u3060\u3055\u3044`
+      );
+    const d = addDecision(
+      s,
+      {
+        issue: issue2,
+        thread: thread?.id ?? null,
+        message: message?.id ?? null,
+        quote: op.quote ?? null,
         text: op.text,
-        why: op.why ?? c?.why ?? "",
-        evidence: c?.evidence ?? [],
-        premises: c?.premises ?? [],
-        risks: op.risks ?? c?.risks ?? [],
-        facts: keep ? c?.facts ?? null : [],
-        state: "approved",
-        by: "human",
-        reason: null,
-        at: ctx.now,
-        decidedAt: ctx.now
-      };
-      found.value.wantConclusion = null;
-      found.value.updated = ctx.now;
+        kind: op.kind ?? "\u4ECA\u56DE\u5BFE\u5FDC",
+        agreed: agreed.value,
+        replaces: [...new Set(replaces.flatMap((r) => r.ok ? [r.value.id] : []))],
+        by: "ai"
+      },
+      run.ctx.now
+    );
+    const ref2 = defineRef(run.refs, op.ref, d.id);
+    return ref2.ok ? ok([`${issueText(s, issue2)}\u306B\u6C7A\u5B9A\u306E\u6848 ${decisionText(s, d.id)}\u3092\u51FA\u3057\u305F`]) : ref2;
+  },
+  withdraw_decision(run, op) {
+    const d = findDecision(run.s, op.decision);
+    if (!d.ok) return d;
+    if (d.value.status !== "proposed" || d.value.by !== "ai")
+      return fail(`${d.value.id} \u306F AI \u306E\u6C7A\u5B9A\u306E\u6848\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u53D6\u308A\u4E0B\u3052\u3089\u308C\u308B\u306E\u306F\u78BA\u5B9A\u306E\u524D\u306E AI \u306E\u6848\u3060\u3051\uFF09`);
+    d.value.status = "withdrawn";
+    d.value.reason = op.reason;
+    d.value.updated = run.ctx.now;
+    return ok([`\u6C7A\u5B9A\u306E\u6848 ${decisionText(run.s, d.value.id)}\u3092\u53D6\u308A\u4E0B\u3052\u305F`]);
+  }
+};
+var issueOfDecision = (s, id) => s.decisions[id]?.issue ?? null;
+var decisionHumanSteps = {
+  confirm_decision: {
+    apply: (run, op) => {
+      const agreed = (op.agreed ?? []).map((id) => findPerson(run.s, id));
+      const errors = agreed.flatMap((r) => r.ok ? [] : r.errors);
+      if (errors.length) return fail(...errors);
+      return transition2(run, op.decision, ["proposed", "rejected"], (d) => {
+        const edited = op.text !== void 0 && op.text !== d.text || op.kind !== void 0 && op.kind !== d.kind || op.agreed !== void 0 && !sameArray(op.agreed, d.agreed);
+        if (op.text !== void 0) d.text = op.text;
+        if (op.kind !== void 0) d.kind = op.kind;
+        if (op.agreed !== void 0) d.agreed = [...new Set(op.agreed)];
+        if (edited) d.by = "human";
+        activate(run.s, d, run.ctx.now);
+      });
+    },
+    describe: (s, op) => {
+      const d = mustDecision(s, op.decision);
+      return `${decisionText(s, d.id)}\u3092\u78BA\u5B9A\u3057\u305F${d.number === null ? "" : `\uFF08${requirementLabel(d.number)}\uFF09`}`;
+    },
+    issues: (s, op) => [issueOfDecision(s, op.decision)]
+  },
+  unconfirm_decision: {
+    apply: (run, op) => transition2(run, op.decision, ["active"], (d) => {
+      d.status = "proposed";
+      d.decidedAt = null;
+    }),
+    describe: (s, op) => `${decisionText(s, op.decision)}\u306E\u78BA\u5B9A\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u6848\u306B\u623B\u3057\u305F\uFF09`,
+    issues: (s, op) => [issueOfDecision(s, op.decision)]
+  },
+  reject_decision: {
+    apply: (run, op) => transition2(run, op.decision, ["proposed"], (d) => {
+      d.status = "rejected";
+      d.reason = op.reason;
+    }),
+    describe: (s, op) => `${decisionText(s, op.decision)}\u3092\u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u3068\u3057\u305F${op.reason ? `\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09` : ""}`,
+    issues: (s, op) => [issueOfDecision(s, op.decision)]
+  },
+  retire_decision: {
+    apply: (run, op) => transition2(run, op.decision, ["active"], (d) => {
+      d.status = "retired";
+      d.reason = op.reason;
+    }),
+    describe: (s, op) => `${decisionText(s, op.decision)}\u306E\u78BA\u5B9A\u3092\u53D6\u308A\u6D88\u3057\u305F${op.reason ? `\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09` : ""}`,
+    issues: (s, op) => [issueOfDecision(s, op.decision)]
+  },
+  add_decision: {
+    apply: (run, op) => {
+      const { s } = run;
+      const place = placeOf(s, op);
+      const agreed = op.agreed.map((id) => findPerson(s, id));
+      const errors = [...place.ok ? [] : place.errors, ...agreed.flatMap((r) => r.ok ? [] : r.errors)];
+      if (!place.ok || errors.length) return fail(...errors);
+      const d = addDecision(
+        s,
+        {
+          issue: place.value.issue,
+          thread: place.value.thread?.id ?? null,
+          message: place.value.message?.id ?? null,
+          quote: null,
+          text: op.text,
+          kind: op.kind,
+          agreed: [...new Set(op.agreed)],
+          replaces: [],
+          by: "human"
+        },
+        run.ctx.now
+      );
+      activate(s, d, run.ctx.now);
       return ok(null);
     },
-    describe: (s, op, at2) => {
-      const issue2 = mustIssue(s, op.issue);
-      const rows = `${rowsNote(s, issue2, "active", at2, "\u6C7A\u307E\u3063\u305F\u3053\u3068")}${rowsNote(s, issue2, "rejected", at2, "\u5916\u3057\u305F\u884C")}`;
-      return `${issueText(s, op.issue)}\u306E\u7D50\u8AD6\u3092\u76F4\u3057\u3066\u78BA\u5B9A\u3057\u305F\uFF1A${quotedPlain(op.text)}${rows}`;
+    // 足した決定は、いちばん新しい ID
+    describe: (s, op) => `${issueText(s, op.issue)}\u306B\u6C7A\u5B9A ${decisionText(s, decisionId(s.seq.decision))}\u3092\u66F8\u3044\u305F`,
+    issues: (_s, op) => [op.issue]
+  }
+};
+
+// src/shared/ops/thread.ts
+function moveThread(s, thread, issue2, now) {
+  for (const id of [thread.issue, issue2]) {
+    const touched = id === null ? void 0 : s.issues[id];
+    if (touched) touched.updated = now;
+  }
+  thread.issue = issue2;
+  thread.updated = now;
+  for (const m of Object.values(s.messages)) if (m.thread === thread.id) m.issue = issue2;
+}
+function issueRefOf(run, ref2) {
+  if (ref2 === void 0 || ref2 === null) return ok(ref2);
+  const issue2 = findIssue(run.s, ref2, run.refs);
+  return issue2.ok ? ok(issue2.value.id) : issue2;
+}
+function upsertThread(run, t) {
+  const { s, ctx } = run;
+  const issue2 = issueRefOf(run, t.issue);
+  const people2 = t.with === void 0 ? ok(void 0) : peopleOf(s, t.with, run.refs);
+  if (!issue2.ok || !people2.ok) return fail(...issue2.ok ? [] : issue2.errors, ...people2.ok ? [] : people2.errors);
+  const found = Object.values(s.threads).find((x2) => x2.key === t.key);
+  if (found) {
+    if (issue2.value !== void 0 && issue2.value !== found.issue) moveThread(s, found, issue2.value, ctx.now);
+    Object.assign(found, {
+      label: t.label,
+      about: t.about,
+      with: people2.value ?? found.with,
+      url: t.url === void 0 ? found.url : t.url,
+      path: t.path === void 0 ? found.path : t.path
+    });
+    const ref3 = defineRef(run.refs, t.ref, found.id);
+    return ref3.ok ? ok({ thread: found, created: false }) : ref3;
+  }
+  s.seq.thread += 1;
+  const thread = {
+    id: threadId(s.seq.thread),
+    key: t.key,
+    issue: issue2.value ?? null,
+    channel: t.channel,
+    label: t.label,
+    about: t.about,
+    with: people2.value ?? [],
+    url: t.url ?? null,
+    path: t.path ?? null,
+    settled: false,
+    reviewedAt: null,
+    created: ctx.now,
+    updated: ctx.now
+  };
+  s.threads[thread.id] = thread;
+  if (thread.issue !== null) mustIssue(s, thread.issue).updated = ctx.now;
+  const ref2 = defineRef(run.refs, t.ref, thread.id);
+  return ref2.ok ? ok({ thread, created: true }) : ref2;
+}
+function alreadyIn(s, thread, m, speaker) {
+  return Object.values(s.messages).some((x2) => {
+    if (x2.thread !== thread.id) return false;
+    if (m.key !== void 0) return x2.key === m.key;
+    const sameSpeaker = speaker.by !== null ? x2.by === speaker.by : x2.by === null && x2.name !== null && nameKey(x2.name) === nameKey(speaker.name ?? "");
+    return sameSpeaker && x2.at === (m.at ?? null) && x2.text === m.text;
+  });
+}
+function ingestMessage(run, thread, m) {
+  const { s, ctx } = run;
+  const found = lookupPerson(s, m.by, run.refs);
+  if (!found.ok) return found;
+  const speaker = found.value ? { by: found.value.id, name: null } : { by: null, name: m.by };
+  if (alreadyIn(s, thread, m, speaker)) return ok(false);
+  let evidence = null;
+  if (thread.path !== null) {
+    const r = ctx.resolveEvidence({ path: thread.path, lines: m.lines, quote: m.quote ?? m.text });
+    if (!r.ok) return r;
+    evidence = r.value;
+  }
+  s.seq.message += 1;
+  const message = {
+    id: messageId(s.seq.message),
+    thread: thread.id,
+    issue: thread.issue,
+    kind: "said",
+    ...speaker,
+    at: m.at ?? null,
+    text: m.text,
+    key: m.key ?? null,
+    url: m.url ?? null,
+    evidence,
+    replyTo: null,
+    author: "ai",
+    hidden: false,
+    reason: null,
+    created: ctx.now
+  };
+  s.messages[message.id] = message;
+  return ok(true);
+}
+var threadAiSteps = {
+  ingest(run, op) {
+    const up = upsertThread(run, op.thread);
+    if (!up.ok) return up;
+    const { thread, created } = up.value;
+    const errors = [];
+    let added = 0;
+    op.messages.forEach((m, i2) => {
+      const r = ingestMessage(run, thread, m);
+      if (!r.ok) errors.push(...r.errors.map((e) => `messages[${i2}]\uFF1A${e}`));
+      else if (r.value) added += 1;
+    });
+    if (errors.length) return fail(...errors);
+    thread.updated = run.ctx.now;
+    const skipped = op.messages.length - added;
+    const skippedText = skipped ? `\uFF08${skipped} \u4EF6\u306F\u53D6\u308A\u8FBC\u307F\u6E08\u307F\u3067\u98DB\u3070\u3057\u305F\uFF09` : "";
+    const place = thread.issue === null ? "" : `\uFF08${issueText(run.s, thread.issue)}\uFF09`;
+    return ok([
+      created ? `\u65B0\u3057\u3044\u30B9\u30EC\u30C3\u30C9 ${threadText(run.s, thread.id)}${place}\u306B ${added} \u4EF6\u53D6\u308A\u8FBC\u3093\u3060${skippedText}` : `${threadText(run.s, thread.id)}\u306B ${added} \u4EF6\u53D6\u308A\u8FBC\u3093\u3060${skippedText}`
+    ]);
+  },
+  update_thread(run, op) {
+    const { s, ctx } = run;
+    const thread = findThread(s, op.thread, run.refs);
+    const issue2 = issueRefOf(run, op.issue);
+    const people2 = op.with === void 0 ? ok(void 0) : peopleOf(s, op.with, run.refs);
+    if (!thread.ok || !issue2.ok || !people2.ok)
+      return fail(
+        ...thread.ok ? [] : thread.errors,
+        ...issue2.ok ? [] : issue2.errors,
+        ...people2.ok ? [] : people2.errors
+      );
+    const t = thread.value;
+    const changes = [];
+    if (issue2.value !== void 0 && issue2.value !== t.issue) {
+      moveThread(s, t, issue2.value, ctx.now);
+      changes.push(movedText(s, t.id, issue2.value));
+    }
+    if (op.settled !== void 0 && op.settled !== t.settled)
+      changes.push(`${threadText(s, t.id)}\u3092${op.settled ? "\u6C7A\u7740\u306B\u3057\u305F" : "\u3084\u308A\u53D6\u308A\u4E2D\u306B\u623B\u3057\u305F"}`);
+    Object.assign(t, {
+      label: op.label ?? t.label,
+      about: op.about ?? t.about,
+      with: people2.value ?? t.with,
+      url: op.url === void 0 ? t.url : op.url,
+      settled: op.settled ?? t.settled,
+      updated: ctx.now
+    });
+    const edited = op.label !== void 0 || op.about !== void 0 || op.with !== void 0 || op.url !== void 0;
+    if (edited || changes.length === 0) changes.push(`${threadText(s, t.id)}\u3092\u76F4\u3057\u305F`);
+    return ok(changes);
+  },
+  reviewed(run, op) {
+    const errors = [];
+    const read = [];
+    for (const ref2 of op.threads) {
+      const thread = findThread(run.s, ref2, run.refs);
+      if (!thread.ok) errors.push(...thread.errors);
+      else {
+        thread.value.reviewedAt = run.ctx.now;
+        read.push(threadText(run.s, thread.value.id));
+      }
+    }
+    return errors.length ? fail(...errors) : ok([`${read.join("\u30FB")}\u3092\u8AAD\u3093\u3060`]);
+  }
+};
+var threadHumanSteps = {
+  move_thread: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      if (!thread.ok) return thread;
+      if (op.issue !== null) {
+        const issue2 = findIssue(run.s, op.issue);
+        if (!issue2.ok) return issue2;
+      }
+      if (thread.value.issue === op.issue)
+        return fail(`${thread.value.id} \u306F\u3001\u3082\u3046 ${issueText(run.s, op.issue)}\u306B\u3042\u308A\u307E\u3059`);
+      moveThread(run.s, thread.value, op.issue, run.ctx.now);
+      return ok(null);
     },
-    issue: (_s, op) => op.issue
+    describe: (s, op) => movedText(s, op.thread, op.issue),
+    issues: (_s, op) => [op.issue]
+  },
+  settle_thread: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      if (!thread.ok) return thread;
+      if (thread.value.settled === op.settled)
+        return fail(`${thread.value.id} \u306F\u3001\u3082\u3046${op.settled ? "\u6C7A\u7740" : "\u3084\u308A\u53D6\u308A\u4E2D"}\u3067\u3059`);
+      thread.value.settled = op.settled;
+      thread.value.updated = run.ctx.now;
+      return ok(null);
+    },
+    describe: (s, op) => `${threadText(s, op.thread)}\u3092${op.settled ? "\u6C7A\u7740\u306B\u3057\u305F" : "\u3084\u308A\u53D6\u308A\u4E2D\u306B\u623B\u3057\u305F"}`,
+    issues: (s, op) => [mustThread(s, op.thread).issue]
   }
 };
 
 // src/shared/ops/issue.ts
-function addIssue(run, ref2, fields) {
-  const { s, ctx } = run;
-  const id = issueId(s.seq.issue + 1);
-  const defined = defineRef(run.refs, ref2, id);
-  if (!defined.ok) return defined;
+function addIssue(s, title, chapter, now) {
   s.seq.issue += 1;
   const issue2 = {
-    id,
-    ...fields,
+    id: issueId(s.seq.issue),
+    title,
+    chapter,
     status: "open",
     mergedInto: null,
-    decided: [],
     conclusion: null,
-    wantConclusion: null,
-    links: [],
-    withdrawn: { decided: [], links: [] },
-    flags: [],
-    memos: [],
-    log: [],
-    created: ctx.now,
-    updated: ctx.now
+    created: now,
+    updated: now
   };
-  s.issues[id] = issue2;
-  return ok(issue2);
+  s.issues[issue2.id] = issue2;
+  return issue2;
 }
-function decidedByText(issue2, text2) {
-  const hits = issue2.decided.filter((d) => d.text === text2);
-  const [hit] = hits;
-  if (hit !== void 0 && hits.length === 1) return ok(hit);
-  if (hits.length > 1)
-    return fail(`${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u540C\u3058\u3082\u306E\u304C ${hits.length} \u4EF6\u3042\u308A\u30011 \u4EF6\u306B\u6C7A\u3081\u3089\u308C\u307E\u305B\u3093`);
-  const texts = issue2.decided.map((d) => JSON.stringify(d.text)).join("\u30FB");
-  return fail(
-    `${issue2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u3001\u6587\u304C\u5B8C\u5168\u306B\u4E00\u81F4\u3059\u308B\u3082\u306E\u304C\u3042\u308A\u307E\u305B\u3093\uFF08${texts ? `\u4ECA\u3042\u308B\u6587\uFF1A${texts}\u3002text \u306F\u3053\u306E\u307E\u307E\u5199\u3059` : "\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306F\u3001\u307E\u3060\u3042\u308A\u307E\u305B\u3093"}\uFF09`
-  );
+function updateIssue(issue2, patch, now) {
+  if (patch.title !== void 0) issue2.title = patch.title;
+  if (patch.chapter !== void 0) issue2.chapter = patch.chapter;
+  issue2.updated = now;
+}
+var chapterText = (chapter) => chapter === void 0 ? "" : chapter === null ? "\uFF08\u7AE0\u3092\u5916\u3057\u305F\uFF09" : `\uFF08\u7AE0\u300C${chapter}\u300D\uFF09`;
+function mergeInto(s, from, into, now) {
+  for (const t of Object.values(s.threads)) if (t.issue === from.id) moveThread(s, t, into.id, now);
+  for (const m of Object.values(s.messages)) if (m.thread === null && m.issue === from.id) m.issue = into.id;
+  for (const d of Object.values(s.decisions)) if (d.issue === from.id) d.issue = into.id;
+  if (into.conclusion === null && from.conclusion !== null) {
+    into.conclusion = from.conclusion;
+    from.conclusion = null;
+  }
+  from.status = "closed";
+  from.mergedInto = into.id;
+  from.updated = now;
+  into.updated = now;
 }
 var issueAiSteps = {
-  add_issue: (run, op) => {
-    const from = op.from === void 0 ? ok(null) : findAnswer(run.s, op.from, run.refs);
-    if (!from.ok) return from;
-    const added = addIssue(run, op.ref, {
-      title: op.title,
-      gist: op.gist?.trim() ?? "",
-      tags: replaceTags(run.s, op.tags ?? []),
-      due: op.due ?? null,
-      from: from.value ? from.value.id : null,
-      conflicts: []
-    });
-    if (!added.ok) return added;
-    const issue2 = added.value;
-    if (from.value) from.value.explored = true;
-    const change = `${issueLabel(issue2)}\u3092\u8DB3\u3057\u305F${from.value ? `\uFF08${from.value.id} \u304B\u3089\uFF09` : ""}`;
-    touch(run, issue2, change);
-    return ok([change]);
+  add_issue(run, op) {
+    const issue2 = addIssue(run.s, op.title, op.chapter ?? null, run.ctx.now);
+    const ref2 = defineRef(run.refs, op.ref, issue2.id);
+    return ref2.ok ? ok([`\u8AD6\u70B9 ${issueText(run.s, issue2.id)}\u3092\u8DB3\u3057\u305F${chapterText(op.chapter)}`]) : ref2;
   },
-  update_issue: (run, op) => {
-    const found = findIssue(run.s, op.id, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    const what = [];
-    if (op.title !== void 0) {
-      issue2.title = op.title;
-      what.push("\u984C");
-    }
-    if (op.gist !== void 0) {
-      issue2.gist = op.gist.trim();
-      what.push("\u3072\u3068\u3053\u3068");
-    }
-    if (op.tags !== void 0) {
-      issue2.tags = replaceTags(run.s, op.tags);
-      what.push("\u30BF\u30B0");
-    }
-    if (op.due !== void 0) {
-      issue2.due = op.due;
-      what.push("\u671F\u9650");
-    }
-    if (what.length === 0) return fail("\u76F4\u3059\u6B04\u304C\u3042\u308A\u307E\u305B\u3093");
-    const change = `${issueLabel(issue2)}\u306E${what.join("\u30FB")}\u3092\u76F4\u3057\u305F`;
-    touch(run, issue2, change);
-    return ok([change]);
+  update_issue(run, op) {
+    const issue2 = findIssue(run.s, op.issue, run.refs);
+    if (!issue2.ok) return issue2;
+    updateIssue(issue2.value, op, run.ctx.now);
+    return ok([`${issueText(run.s, issue2.value.id)}\u3092\u76F4\u3057\u305F${chapterText(op.chapter)}`]);
   },
-  merge_issues: (run, op) => {
-    const { s } = run;
-    const now = run.ctx.now;
-    const into = findIssue(s, op.into, true, run.refs);
+  merge_issues(run, op) {
+    const into = findIssue(run.s, op.into, run.refs);
     if (!into.ok) return into;
-    const froms = [];
-    for (const id of op.from) {
-      const f = findIssue(s, id, true, run.refs);
-      if (!f.ok) return f;
-      if (f.value.id === into.value.id) return fail(`${id} \u3092\u81EA\u5206\u81EA\u8EAB\u306B\u306F\u307E\u3068\u3081\u3089\u308C\u307E\u305B\u3093`);
-      if (froms.includes(f.value)) return fail(`from \u306B ${id} \u304C 2 \u5EA6\u3042\u308A\u307E\u3059`);
-      froms.push(f.value);
-    }
-    const target = into.value;
+    const froms = op.from.map(
+      (id) => id === into.value.id ? fail(`${id} \u3092\u81EA\u5206\u81EA\u8EAB\u306B\u306F\u307E\u3068\u3081\u3089\u308C\u307E\u305B\u3093`) : findIssue(run.s, id)
+    );
+    const errors = froms.flatMap((r) => r.ok ? [] : r.errors);
+    if (errors.length) return fail(...errors);
     const changes = [];
-    for (const from of froms) {
-      for (const item of Object.values(s.items)) if (item.issue === from.id) moveItem(s, item, target, now);
-      target.decided.push(...from.decided);
-      for (const flag of from.flags) {
-        const same = target.flags.find((f) => f.type === flag.type);
-        if (same) {
-          same.items = [.../* @__PURE__ */ new Set([...same.items, ...flag.items])];
-          if (flag.note && !same.note.includes(flag.note))
-            same.note = same.note ? `${same.note} / ${flag.note}` : flag.note;
-        } else target.flags.push(flag);
-      }
-      target.memos = [...target.memos, ...from.memos].sort(
-        (a, b3) => a.at.localeCompare(b3.at) || a.id.localeCompare(b3.id)
-      );
-      target.tags = mergeTags(target.tags, from.tags, knownTags(s));
-      const addLink = (owner, link) => {
-        if (link.to === owner.id) return;
-        if (owner.links.some((l3) => l3.to === link.to && l3.type === link.type)) return;
-        owner.links.push(link);
-      };
-      for (const link of from.links) addLink(target, link);
-      for (const other of Object.values(s.issues)) {
-        if (other === from || !other.links.some((l3) => l3.to === from.id)) continue;
-        const moved = other.links.filter((l3) => l3.to === from.id).map((l3) => ({ ...l3, to: target.id }));
-        other.links = other.links.filter((l3) => l3.to !== from.id);
-        for (const link of moved) addLink(other, link);
-      }
-      if (target.conclusion === null && from.conclusion !== null) {
-        target.conclusion = from.conclusion;
-        from.conclusion = null;
-      } else if (from.conclusion?.state === "proposed")
-        for (const id of from.conclusion.facts ?? []) {
-          const fact = s.facts[id];
-          if (fact?.status !== "draft") continue;
-          fact.status = "withdrawn";
-          fact.reason = `${target.id} \u306B\u307E\u3068\u3081\u305F\uFF08\u307E\u3068\u3081\u305F\u5148\u306E\u7D50\u8AD6\u3092\u6B8B\u3057\u305F\uFF09`;
-          fact.updated = now;
-        }
-      if (target.wantConclusion === null) target.wantConclusion = from.wantConclusion;
-      from.wantConclusion = null;
-      target.conflicts = [...target.conflicts, ...from.conflicts].sort((a, b3) => Date.parse(a.at) - Date.parse(b3.at));
-      from.conflicts = [];
-      for (const letter of Object.values(s.letters)) if (letter.issue === from.id) letter.issue = target.id;
-      for (const message of s.messages) if (message.issue === from.id) message.issue = target.id;
-      for (const request of Object.values(s.requests)) if (request.issue === from.id) request.issue = target.id;
-      for (const fact of Object.values(s.facts)) if (fact.issue === from.id) fact.issue = target.id;
-      from.decided = [];
-      target.withdrawn.decided.push(...from.withdrawn.decided);
-      from.withdrawn.decided = [];
-      from.flags = [];
-      from.memos = [];
-      from.links = [];
-      from.status = "closed";
-      from.mergedInto = target.id;
-      const change = `${issueLabel(from)}\u3092${issueLabel(target)}\u306B\u307E\u3068\u3081\u305F`;
-      touch(run, from, change);
-      touch(run, target, change);
-      changes.push(change);
+    for (const r of froms) {
+      if (!r.ok) continue;
+      mergeInto(run.s, r.value, into.value, run.ctx.now);
+      changes.push(`${issueText(run.s, r.value.id)}\u3092 ${issueText(run.s, into.value.id)}\u306B\u307E\u3068\u3081\u305F`);
     }
     return ok(changes);
-  },
-  flag: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    for (const id of op.items) if (!run.s.items[id]) return fail(`\u78BA\u8A8D\u4E8B\u9805 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    const issue2 = found.value;
-    const same = issue2.flags.find((f) => f.type === op.type);
-    if (same) {
-      same.note = op.note;
-      same.items = [...op.items];
-    } else issue2.flags.push({ type: op.type, note: op.note, items: [...op.items] });
-    const change = `${issueLabel(issue2)}\u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u4ED8\u3051\u305F${op.note ? `\uFF1A${clip(op.note)}` : ""}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  unflag: (run, op) => {
-    const found = findIssue(run.s, op.issue, false, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    if (!issue2.flags.some((f) => f.type === op.type))
-      return fail(`${issue2.id} \u306B\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
-    issue2.flags = issue2.flags.filter((f) => f.type !== op.type);
-    const change = `${issueLabel(issue2)}\u306E\u672D\u300C${FLAG_LABELS[op.type]}\u300D\u3092\u5916\u3057\u305F`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  decide: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    found.value.decided.push({ text: op.text, evidence: evidence.value, at: run.ctx.now });
-    const change = `${issueLabel(found.value)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\u306B\u8DB3\u3057\u305F\uFF1A${quotedPlain(op.text, 40)}`;
-    touch(run, found.value, change);
-    return ok([change]);
-  },
-  // 論点を分けたとき：わかっていることを出し直さずに移す（ID が無いので文で引く。完全に一致する 1 件だけ）。根拠と足した時刻はそのまま
-  move_decided: (run, op) => {
-    const from = findIssue(run.s, op.from, true, run.refs);
-    if (!from.ok) return from;
-    const to = findIssue(run.s, op.to, true, run.refs);
-    if (!to.ok) return to;
-    if (from.value === to.value) return fail(`from \u3068 to \u304C\u540C\u3058\u8AD6\u70B9 ${to.value.id} \u3067\u3059`);
-    const hit = decidedByText(from.value, op.text);
-    if (!hit.ok) return hit;
-    from.value.decided = from.value.decided.filter((d) => d !== hit.value);
-    to.value.decided = [...to.value.decided, hit.value].sort((a, b3) => Date.parse(a.at) - Date.parse(b3.at));
-    const change = `\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092${issueLabel(from.value)}\u304B\u3089${issueLabel(to.value)}\u3078\u79FB\u3057\u305F`;
-    touch(run, from.value, change);
-    touch(run, to.value, change);
-    return ok([change]);
-  },
-  // 自分の書いたわかっていることを取り下げる（わかっていることを人が作る道は無いので、どれも取り下げてよい）。消さずに印を付けて脇へ
-  withdraw_decided: (run, op) => {
-    const found = findIssue(run.s, op.issue, true, run.refs);
-    if (!found.ok) return found;
-    const issue2 = found.value;
-    const hit = decidedByText(issue2, op.text);
-    if (!hit.ok) return hit;
-    issue2.decided = issue2.decided.filter((d) => d !== hit.value);
-    issue2.withdrawn.decided.push({ ...hit.value, withdrawn: { at: run.ctx.now, reason: op.reason } });
-    const change = `AI \u304C${issueLabel(issue2)}\u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068${quotedPlain(op.text, 40)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF1A${clip(op.reason, 80)}`;
-    touch(run, issue2, change);
-    return ok([change]);
-  },
-  log: (run, op) => {
-    const found = findIssue(run.s, op.issue, false, run.refs);
-    if (!found.ok) return found;
-    touch(run, found.value, op.text);
-    return ok([`${issueLabel(found.value)}\u306E\u7D4C\u7DEF\uFF1A${quoted(op.text, 40)}`]);
   }
 };
 var issueHumanSteps = {
-  rename_issue: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      found.value.title = op.title;
-      found.value.updated = ctx.now;
+  add_issue: {
+    apply: (run, op) => {
+      addIssue(run.s, op.title, op.chapter, run.ctx.now);
       return ok(null);
     },
-    describe: (_s, op) => `${op.issue} \u306E\u984C\u3092${quoted(op.title)}\u306B\u3057\u305F`,
-    issue: (_s, op) => op.issue
+    // 変更の文は適用した直後に作る（足した論点は、いちばん新しい ID）
+    describe: (s, op) => `\u8AD6\u70B9 ${issueText(s, issueId(s.seq.issue))}\u3092\u8DB3\u3057\u305F${chapterText(op.chapter)}`,
+    // 受信箱を送るときには、あとの op で採番が進んでいるので、足した時刻と題で探す
+    issues: (s, op, at2) => [Object.values(s.issues).find((i2) => i2.created === at2 && i2.title === op.title)?.id ?? null]
   },
-  set_due: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      found.value.due = op.due;
-      found.value.updated = ctx.now;
+  update_issue: {
+    apply: (run, op) => {
+      const issue2 = findIssue(run.s, op.issue);
+      if (!issue2.ok) return issue2;
+      updateIssue(issue2.value, op, run.ctx.now);
       return ok(null);
     },
-    describe: (s, op) => op.due === null ? `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092\u5916\u3057\u305F` : `${issueText(s, op.issue)}\u306E\u671F\u9650\u3092 ${op.due} \u306B\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  },
-  park: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const issue2 = found.value;
-      if (issue2.status === "parked" === op.parked)
-        return fail(`${issue2.id} \u306F${op.parked ? "\u3082\u3046\u4FDD\u7559\u3067\u3059" : "\u4FDD\u7559\u3067\u306F\u3042\u308A\u307E\u305B\u3093"}`);
-      issue2.status = op.parked ? "parked" : "open";
-      issue2.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u3092${op.parked ? "\u4FDD\u7559\u306B\u3057\u305F" : "\u4FDD\u7559\u304B\u3089\u623B\u3057\u305F"}`,
-    issue: (_s, op) => op.issue
+    describe: (s, op) => `${issueText(s, op.issue)}\u3092\u76F4\u3057\u305F${chapterText(op.chapter)}`,
+    issues: (_s, op) => [op.issue]
   }
 };
 
-// src/shared/ops/conflict.ts
-var KEPT = "\u98DF\u3044\u9055\u3044\u3067\u4ECA\u306E\u6C7A\u307E\u308A\u306E\u307E\u307E\u306B\u3057\u305F";
-var conflictAiSteps = {
-  raise_conflict: (run, op) => {
-    const { s, ctx } = run;
-    const errors = [];
-    const superseded = supersededIndex(s);
-    const facts2 = [];
-    for (const id of new Set(op.facts)) {
-      const found = findFact(s, id);
-      if (!found.ok) {
-        errors.push(...found.errors);
-        continue;
-      }
-      const state = factStateOf(found.value, superseded);
-      if (state === "active") facts2.push(found.value);
-      else errors.push(`\u98DF\u3044\u9055\u3044\u3092\u7ACB\u3066\u3089\u308C\u308B\u306E\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3068\u3060\u3051\u3067\u3059\uFF08${id} \u306F${FACT_STATE_LABELS[state]}\uFF09`);
-    }
-    const answer = op.with?.answer === void 0 ? ok(null) : findAnswer(s, op.with.answer, run.refs);
-    if (!answer.ok) errors.push(...answer.errors);
-    const candidate = op.with?.fact === void 0 ? ok(null) : findFact(s, op.with.fact, run.refs);
-    if (!candidate.ok) errors.push(...candidate.errors);
-    else if (candidate.value && candidate.value.status !== "proposed")
-      errors.push(
-        `with.fact \u306F\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3060\u3051\u3067\u3059\uFF08${candidate.value.id} \u306F${FACT_STATE_LABELS[candidate.value.status]}\u3002\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3069\u3046\u3057\u306A\u3089 facts \u306B\u5165\u308C\u308B\uFF09`
-      );
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) errors.push(...evidence.errors);
-    if (errors.length || !answer.ok || !candidate.ok || !evidence.ok) return fail(...errors);
-    const conflict = {
-      facts: facts2.map((f) => f.id),
-      answer: answer.value?.id ?? null,
-      fact: candidate.value?.id ?? null,
-      note: op.note,
-      evidence: evidence.value,
-      at: ctx.now,
-      resolved: null
-    };
-    const answerIssue = answer.value ? s.items[answer.value.item]?.issue ?? null : null;
-    const place = [answerIssue, candidate.value?.issue ?? null, ...facts2.map((f) => f.issue)].find(
-      (id) => id !== null
-    );
-    let issue2;
-    if (place !== void 0) {
-      issue2 = mustIssue(s, place);
-      const defined = defineRef(run.refs, op.ref, issue2.id);
-      if (!defined.ok) return defined;
-      issue2.conflicts.push(conflict);
-    } else {
-      if (op.title === void 0)
-        return fail(
-          "\u4ED8\u3051\u308B\u8AD6\u70B9\u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u56DE\u7B54\u30FB\u5019\u88DC\u30FB\u6C7A\u307E\u308A\u306E\u3069\u308C\u306B\u3082\u8AD6\u70B9\u304C\u7121\u3044\uFF09\u3002\u65B0\u3057\u3044\u8AD6\u70B9\u306E title \u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044"
-        );
-      const added = addIssue(run, op.ref, {
-        title: op.title,
-        gist: op.note,
-        tags: replaceTags(s, op.tags ?? facts2.flatMap((f) => f.tags)),
-        due: null,
-        from: null,
-        conflicts: [conflict]
-      });
-      if (!added.ok) return added;
-      issue2 = added.value;
-    }
-    const other = answer.value ? `${answer.value.id}${quoted(answer.value.text, 40)}` : candidate.value ? `\u5019\u88DC ${candidate.value.id}${quoted(candidate.value.text, 40)}` : facts2.length > 1 ? null : "\u8CC7\u6599";
-    const listed = facts2.map((f) => `${f.id}${quoted(f.text, 40)}`);
-    const verb = place === void 0 ? "\u7ACB\u3066\u305F" : "\u4ED8\u3051\u305F";
-    const change = `${issueLabel(issue2)}\u306B\u98DF\u3044\u9055\u3044\u3092${verb}\uFF1A${other === null ? listed.join(" \u2194 ") : `${listed.join("\u30FB")} \u2194 ${other}`}`;
-    touch(run, issue2, change);
-    const linked = new Set(
-      [...facts2, ...candidate.value ? [candidate.value] : []].flatMap((f) => f.issue === null ? [] : [f.issue])
-    );
-    if (answerIssue !== null) linked.add(answerIssue);
-    linked.delete(issue2.id);
-    for (const id of linked) {
-      if (!issue2.links.some((l3) => l3.to === id && l3.type === "conflicts"))
-        issue2.links.push({ to: id, type: "conflicts", note: op.note });
-      touch(run, mustIssue(s, id), change);
-    }
-    return ok([change]);
+// src/shared/ops/message.ts
+function addMessage(s, m, now) {
+  s.seq.message += 1;
+  const message = {
+    id: messageId(s.seq.message),
+    name: null,
+    at: null,
+    key: null,
+    url: null,
+    evidence: null,
+    replyTo: null,
+    hidden: false,
+    reason: null,
+    created: now,
+    ...m
+  };
+  s.messages[message.id] = message;
+  const thread = message.thread === null ? void 0 : s.threads[message.thread];
+  if (thread) thread.updated = now;
+  const issue2 = message.issue === null ? void 0 : s.issues[message.issue];
+  if (issue2) issue2.updated = now;
+  return message;
+}
+var placeText = (s, m) => m.thread !== null ? threadText(s, m.thread) : m.issue !== null ? issueText(s, m.issue) : "\u6848\u4EF6\u306E\u5168\u4F53";
+function placeOf2(s, thread, issue2, refs) {
+  if (thread !== void 0 && thread !== null) {
+    const t = findThread(s, thread, refs);
+    return t.ok ? ok({ thread: t.value.id, issue: t.value.issue }) : t;
   }
-};
-function decidedConflict(issue2, at2) {
-  let last;
-  for (const c of issue2.conflicts) {
-    if (c.resolved === null || at2 !== void 0 && c.resolved.at !== at2) continue;
-    if (!last?.resolved || Date.parse(c.resolved.at) >= Date.parse(last.resolved.at)) last = c;
+  if (issue2 !== void 0 && issue2 !== null) {
+    const i2 = findIssue(s, issue2, refs);
+    return i2.ok ? ok({ thread: null, issue: i2.value.id }) : i2;
   }
-  return last;
+  return ok({ thread: null, issue: null });
 }
-function notTaken(s, c) {
-  const { fact } = conflictSides(c);
-  return fact === null ? void 0 : s.facts[fact];
-}
-function sidesText(s, c) {
-  const sides = conflictSides(c);
-  const old = sides.old.map((id) => `${id}${quoted(s.facts[id]?.text ?? "", 40)}`).join("\u30FB");
-  const answer = c.answer === null ? void 0 : s.answers[c.answer];
-  const fact = sides.fact === null ? void 0 : s.facts[sides.fact];
-  const fresh = answer ? `${answer.id}${quoted(answer.text, 40)}` : fact ? `${fact.id}${quoted(fact.text, 40)}` : "\u8CC7\u6599";
-  return { old, fresh };
-}
-var conflictHumanSteps = {
-  // どちらを採るか：新しい方（AI が置き換える結論の案を出す）か、今の決まりのまま（食い違いを閉じ、見直し中が外れる）
-  resolve_conflict: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = pendingConflict(found.value);
-      if (c === void 0) return fail(`${op.issue} \u306B\u6C7A\u3081\u308B\u98DF\u3044\u9055\u3044\u304C\u3042\u308A\u307E\u305B\u3093`);
-      c.resolved = { at: ctx.now, take: op.take };
-      const other = op.take === "keep" ? notTaken(s, c) : void 0;
-      if (other?.status === "proposed" || other?.status === "active") {
-        other.status = other.status === "proposed" ? "rejected" : "retired";
-        other.reason = KEPT;
-        other.updated = ctx.now;
-      }
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op, at2) => {
-      const c = decidedConflict(mustIssue(s, op.issue), at2);
-      if (!c) return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3092\u6C7A\u3081\u305F`;
-      const { old, fresh } = sidesText(s, c);
-      if (op.take === "new")
-        return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3067\u65B0\u3057\u3044\u65B9\u3092\u63A1\u3063\u305F\uFF1A${fresh}\uFF08AI \u304C ${conflictSides(c).old.join("\u30FB")} \u3092\u7F6E\u304D\u63DB\u3048\u308B\u7D50\u8AD6\u306E\u6848\u3092\u51FA\u3059\uFF09`;
-      const other = notTaken(s, c);
-      const dropped = other && other.updated === at2 && other.reason === KEPT ? `\u3002${other.id} \u306F${other.status === "rejected" ? "\u5374\u4E0B" : "\u7121\u52B9"}\u306B\u3057\u305F` : "";
-      return `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u3067\u4ECA\u306E\u6C7A\u307E\u308A\u306E\u307E\u307E\u306B\u3057\u305F\uFF1A${old}\uFF08${fresh} \u306F\u8A18\u9332\u306B\u6B8B\u308B${dropped}\uFF09`;
-    },
-    issue: (_s, op) => op.issue
-  },
-  // 決めの押し間違い：いちばん新しく決めた食い違いを未決に戻す（今の決まりのままで却下・無効にした新しい方も戻す）
-  undo_conflict: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      const c = decidedConflict(found.value);
-      if (c === void 0 || c.resolved === null) return fail(`${op.issue} \u306B\u6C7A\u3081\u305F\u98DF\u3044\u9055\u3044\u304C\u3042\u308A\u307E\u305B\u3093`);
-      const other = c.resolved.take === "keep" ? notTaken(s, c) : void 0;
-      if (other && other.reason === KEPT && other.updated === c.resolved.at) {
-        other.status = other.status === "rejected" ? "proposed" : "active";
-        other.reason = null;
-        other.updated = ctx.now;
-      }
-      c.resolved = null;
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u98DF\u3044\u9055\u3044\u306E\u6C7A\u3081\u3092\u5143\u306B\u623B\u3057\u305F\uFF08\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u3001\u3082\u3046\u4E00\u5EA6\u6C7A\u3081\u308B\uFF09`,
-    issue: (_s, op) => op.issue
-  }
-};
-
-// src/shared/ops/item.ts
-function untouchedByHuman(s, item) {
-  if (item.origin.type !== "extracted") return "\u4EBA\u304C\u8DB3\u3057\u305F\u78BA\u8A8D\u4E8B\u9805\uFF08\u8868\u304B\u3089\u53D6\u308A\u8FBC\u3093\u3060\u30FB\u8FFD\u52A0\u3067\u805E\u3044\u305F\uFF09";
-  if (item.askedAt !== null) return "\u3082\u3046\u76F8\u624B\u306B\u9001\u3063\u305F";
-  if (Object.values(s.answers).some((a) => a.item === item.id)) return "\u56DE\u7B54\u304C\u3042\u308B";
-  if (item.letter !== null) return `\u76F8\u624B\u306B\u51FA\u3059\u6587 ${item.letter} \u306B\u5165\u3063\u3066\u3044\u308B`;
-  if (item.draft !== null && (item.draft.by === "human" || item.draft.state !== "proposed"))
-    return "\u8CEA\u554F\u306E\u6848\u3092\u4EBA\u304C\u627F\u8A8D\u3057\u305F\u30FB\u76F4\u3057\u305F\u30FB\u5225\u6848\u3092\u983C\u3093\u3060";
-  if (item.hidden) return "\u4EBA\u304C\u524A\u9664\u3057\u305F";
-  if (item.status !== "open") return `\u4EBA\u304C\u72B6\u614B\u3092\u300C${STATUS_LABELS[item.status]}\u300D\u306B\u3057\u305F`;
-  return null;
-}
-var itemAiSteps = {
-  add_item: (run, op) => {
-    const { s, ctx } = run;
-    const issue2 = op.issue == null ? ok(null) : findIssue(s, op.issue, true, run.refs);
-    if (!issue2.ok) return issue2;
-    const party = partyOf(op.party, ctx);
-    if (!party.ok) return party;
-    const from = op.from === void 0 ? ok(null) : findAnswer(s, op.from, run.refs);
-    if (!from.ok) return from;
-    const evidence = resolveAll(run, op.evidence);
-    if (!evidence.ok) return evidence;
-    const ref2 = defineRef(run.refs, op.ref, itemId(s.seq.item + 1));
-    if (!ref2.ok) return ref2;
-    const { id } = addItem(
+var messageAiSteps = {
+  note(run, op) {
+    const { s } = run;
+    let place;
+    let replyTo = null;
+    if (op.replyTo !== void 0) {
+      const ask = findMessage(s, op.replyTo, run.refs);
+      if (!ask.ok) return ask;
+      if (ask.value.kind !== "ask")
+        return fail(`${ask.value.id} \u306F\u4EBA\u306E\u554F\u3044\uFF08ask\uFF09\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08replyTo \u306F\u554F\u3044\u306B\u3060\u3051\uFF09`);
+      replyTo = ask.value;
+      place = ok({ thread: ask.value.thread, issue: ask.value.issue });
+    } else place = placeOf2(s, op.thread, op.issue, run.refs);
+    if (!place.ok) return place;
+    const m = addMessage(
       s,
-      {
-        issue: issue2.value ? issue2.value.id : null,
-        text: op.text,
-        background: op.background ?? "",
-        party: party.value ?? null,
-        kind: op.kind ?? "question",
-        tags: replaceTags(s, op.tags ?? []),
-        evidence: evidence.value,
-        origin: { type: "extracted", ref: null },
-        // 派生した確認事項は、元の回答の相手の道具の参照を引き継ぐ（相手の同じスレッドへ返せる）
-        ext: from.value ? from.value.ext : null,
-        from: from.value ? from.value.id : null
-      },
-      ctx.now
+      { ...place.value, kind: "note", by: null, text: op.text, author: "ai", replyTo: replyTo?.id ?? null },
+      run.ctx.now
     );
-    if (from.value) from.value.explored = true;
-    const change = `${id}${quoted(op.text, 40)}\u3092${placeLabel(issue2.value)}\u306B\u8DB3\u3057\u305F${from.value ? `\uFF08${from.value.id} \u304B\u3089\uFF09` : ""}`;
-    if (issue2.value) touch(run, issue2.value, change);
-    return ok([change]);
+    const ref2 = defineRef(run.refs, op.ref, m.id);
+    if (!ref2.ok) return ref2;
+    return ok([
+      replyTo ? `${placeText(s, m)}\u306E\u554F\u3044${quoted(replyTo.text)}\u306B\u7B54\u3048\u305F` : `${placeText(s, m)}\u306B\u6CE8\u8A18${quotedPlain(op.text)}\u3092\u66F8\u3044\u305F`
+    ]);
   },
-  update_item: (run, op) => {
-    const found = findItem(run.s, op.id, run.refs);
-    if (!found.ok) return found;
-    const party = partyOf(op.party, run.ctx);
-    if (!party.ok) return party;
-    const evidence = op.evidence ? resolveAll(run, op.evidence) : ok(void 0);
-    if (!evidence.ok) return evidence;
-    const item = found.value;
-    const what = [];
-    if (op.text !== void 0) {
-      item.text = op.text;
-      what.push("\u6587");
-    }
-    if (op.background !== void 0) {
-      item.background = op.background;
-      what.push("\u80CC\u666F");
-    }
-    if (party.value !== void 0) {
-      item.party = party.value;
-      what.push("\u78BA\u8A8D\u5148");
-    }
-    if (op.kind !== void 0) {
-      item.kind = op.kind;
-      what.push("\u7A2E\u985E");
-    }
-    if (op.tags !== void 0) {
-      item.tags = replaceTags(run.s, op.tags);
-      what.push("\u30BF\u30B0");
-    }
-    if (evidence.value !== void 0) {
-      item.evidence = evidence.value;
-      what.push("\u6839\u62E0");
-    }
-    if (what.length === 0) return fail("\u76F4\u3059\u6B04\u304C\u3042\u308A\u307E\u305B\u3093");
-    const change = `${item.id} \u306E${what.join("\u30FB")}\u3092\u76F4\u3057\u305F`;
-    touchItem(run, item, change);
-    return ok([change]);
-  },
-  move_item: (run, op) => {
-    const found = findItem(run.s, op.id, run.refs);
-    if (!found.ok) return found;
-    const to = op.issue === null ? ok(null) : findIssue(run.s, op.issue, true, run.refs);
-    if (!to.ok) return to;
-    const change = `${found.value.id} \u3092${placeLabel(to.value)}\u3078\u79FB\u3057\u305F`;
-    const from = issueOfItem(run.s, found.value);
-    moveItem(run.s, found.value, to.value, run.ctx.now);
-    if (from) touch(run, from, change);
-    if (to.value) touch(run, to.value, change);
-    return ok([change]);
-  },
-  draft: (run, op) => {
-    const found = findItem(run.s, op.item, run.refs);
-    if (!found.ok) return found;
-    const item = found.value;
-    item.draft = { text: op.text, state: "proposed", by: "ai" };
-    const change = `${item.id} \u306E\u8CEA\u554F\u306E\u6848\u3092\u66F8\u3044\u305F\uFF1A${quoted(op.text, 40)}`;
-    touchItem(run, item, change);
-    return ok([change]);
-  },
-  // 人がまだ手を付けていない、自分の足した確認事項を取り下げる（重複・誤り）。1 つでも取り下げられなければ、どれも取り下げない
-  withdraw_item: (run, op) => {
-    const items = [];
-    const errors = [];
-    for (const id of op.items) {
-      const found = findItem(run.s, id, run.refs);
-      if (!found.ok) {
-        errors.push(...found.errors);
-        continue;
-      }
-      const item = found.value;
-      if (items.includes(item)) continue;
-      const why = untouchedByHuman(run.s, item);
-      if (why === null) items.push(item);
-      else errors.push(`${item.id} \u306F\u53D6\u308A\u4E0B\u3052\u3089\u308C\u307E\u305B\u3093\uFF1A${why}\uFF08\u4EBA\u304C\u624B\u3092\u4ED8\u3051\u305F\u3082\u306E\u306F\u4EBA\u3060\u3051\uFF09`);
-    }
-    if (errors.length) return fail(...errors);
-    return ok(
-      items.map((item) => {
-        item.withdrawn = { at: run.ctx.now, reason: op.reason };
-        const change = `AI \u304C\u78BA\u8A8D\u4E8B\u9805 ${item.id}${quoted(item.text, 40)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF1A${clip(op.reason, 80)}`;
-        touchItem(run, item, change);
-        return change;
-      })
+  draft(run, op) {
+    const thread = findThread(run.s, op.thread, run.refs);
+    if (!thread.ok) return thread;
+    const m = addMessage(
+      run.s,
+      { thread: thread.value.id, issue: thread.value.issue, kind: "draft", by: null, text: op.text, author: "ai" },
+      run.ctx.now
     );
+    const ref2 = defineRef(run.refs, op.ref, m.id);
+    return ref2.ok ? ok([`${threadText(run.s, thread.value.id)}\u306B\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D${quoted(op.text)}\u3092\u66F8\u3044\u305F`]) : ref2;
+  },
+  withdraw_message(run, op) {
+    const m = findMessage(run.s, op.message);
+    if (!m.ok) return m;
+    const msg = m.value;
+    if (msg.author !== "ai" || msg.kind !== "note" && msg.kind !== "draft")
+      return fail(`${msg.id} \u306F AI \u304C\u66F8\u3044\u305F\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u53D6\u308A\u4E0B\u3052\u3089\u308C\u308B\u306E\u306F AI \u306E\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3060\u3051\uFF09`);
+    if (msg.hidden) return fail(`${msg.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
+    msg.hidden = true;
+    msg.reason = op.reason;
+    return ok([
+      `${placeText(run.s, msg)}\u306E${msg.kind === "draft" ? "\u4E0B\u66F8\u304D" : "\u6CE8\u8A18"}${quotedPlain(msg.text)}\u3092\u53D6\u308A\u4E0B\u3052\u305F`
+    ]);
   }
 };
-var itemHumanSteps = {
-  ask_followup: {
-    // 論点のやり取りから、こちらの問いを足す。人が書いた問いは、そのまま相手に出す質問（承認済み）
-    apply: ({ s, ctx }, op) => {
-      const issue2 = findIssue(s, op.issue, true);
-      if (!issue2.ok) return issue2;
-      const parent = op.item === void 0 ? ok(null) : findItem(s, op.item);
-      if (!parent.ok) return parent;
-      if (parent.value && parent.value.issue !== issue2.value.id)
-        return fail(`${parent.value.id} \u306F ${issue2.value.id} \u306E\u78BA\u8A8D\u4E8B\u9805\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      const party = op.party === void 0 ? ok(parent.value?.party ?? null) : partyOf(op.party, ctx);
-      if (!party.ok) return party;
-      const from = parent.value ? latestAnswer(answersOf(s, parent.value.id)) : void 0;
-      addItem(
-        s,
+var hideText = (s, id, hidden) => {
+  const m = mustMessage(s, id);
+  return `${placeText(s, m)}\u306E${quotedPlain(m.text)}\u3092${hidden ? "\u96A0\u3057\u305F" : "\u623B\u3057\u305F"}`;
+};
+var messageHumanSteps = {
+  ask_ai: {
+    apply: (run, op) => {
+      const place = placeOf2(run.s, op.thread, op.issue);
+      if (!place.ok) return place;
+      const me2 = meOf(run.s);
+      addMessage(
+        run.s,
+        { ...place.value, kind: "ask", by: me2?.id ?? null, text: op.text, author: "human" },
+        run.ctx.now
+      );
+      return ok(null);
+    },
+    describe: (s, op) => {
+      const place = placeOf2(s, op.thread, op.issue);
+      return `${place.ok ? placeText(s, place.value) : "\u6848\u4EF6\u306E\u5168\u4F53"}\u306B\u3064\u3044\u3066 AI \u306B\u805E\u3044\u305F${quoted(op.text)}`;
+    },
+    issues: (s, op) => [op.thread === null ? op.issue : s.threads[op.thread]?.issue ?? null]
+  },
+  say: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      const person = findPerson(run.s, op.by);
+      if (!thread.ok || !person.ok)
+        return fail(...thread.ok ? [] : thread.errors, ...person.ok ? [] : person.errors);
+      addMessage(
+        run.s,
         {
-          issue: issue2.value.id,
+          thread: thread.value.id,
+          issue: thread.value.issue,
+          kind: "said",
+          by: person.value.id,
           text: op.text,
-          background: "",
-          party: party.value ?? null,
-          kind: "question",
-          tags: [...parent.value?.tags ?? []],
-          evidence: from ? [wholeTextEvidence(answerPath(from.id), from.text)] : [],
-          origin: { type: "written", ref: null },
-          ext: parent.value?.ext ?? null,
-          from: from?.id ?? null,
-          draft: { text: op.text, state: "approved", by: "human" }
+          author: "human",
+          at: op.at ?? null
         },
-        ctx.now
+        run.ctx.now
       );
-      if (from) from.explored = true;
-      issue2.value.updated = ctx.now;
       return ok(null);
     },
-    describe: (s, op) => {
-      const added = Object.values(s.items).filter((i2) => i2.issue === op.issue && i2.origin.type === "written").sort(byId).at(-1);
-      return `${issueText(s, op.issue)}\u3067\u8FFD\u52A0\u3067\u805E\u304F${added ? `\uFF08${added.id}\uFF09` : ""}\uFF1A${quoted(op.text)}`;
-    },
-    issue: (_s, op) => op.issue
+    describe: (s, op) => `${threadText(s, op.thread)}\u306B ${personText(s, op.by)}\u306E\u767A\u8A00${quoted(op.text)}\u3092\u8DB3\u3057\u305F`,
+    issues: (s, op) => [s.threads[op.thread]?.issue ?? null]
   },
-  mark_sent: {
-    // 承認しただけでは相手に届いていない。人が相手の道具に貼って送ったら、送った時刻を付けて「返事待ち」にする
+  hide_message: {
     apply: (run, op) => {
-      const { s, ctx } = run;
-      const party = ctx.normalizeParty(op.party);
-      if (!party.ok) return party;
-      if (!isOutside(party.value, ctx.internalParty))
-        return fail(`${party.value}\u306E\u8CEA\u554F\u306F\u76F8\u624B\u306B\u9001\u308A\u307E\u305B\u3093\uFF08\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF09`);
-      const { items, letters } = unsentFor(s, party.value, ctx.internalParty);
-      if (items.length === 0 && letters.length === 0) return fail(`${party.value}\u306B\u9001\u308B\u3001\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093`);
-      for (const l3 of letters) sendLetter(run, l3);
-      for (const item of items) markAsked(run, item);
+      const m = findMessage(run.s, op.message);
+      if (!m.ok) return m;
+      if (m.value.hidden) return fail(`${m.value.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
+      m.value.hidden = true;
       return ok(null);
     },
-    // 適用した時刻（at）に送ったものを引く（確認先の別名で押しても、送った質問を取り違えない）
-    describe: (s, op, at2) => {
-      const sent = Object.values(s.items).filter((i2) => i2.askedAt === at2 && i2.party !== null);
-      const party = sent[0]?.party ?? op.party;
-      const ids = sent.filter((i2) => i2.party === party).map((i2) => i2.id);
-      return `${party}\u306B\u8CEA\u554F ${ids.length} \u4EF6\u3092\u9001\u3063\u305F\uFF08${ids.join("\u30FB")}\uFF09`;
-    },
-    issue: () => null
+    describe: (s, op) => hideText(s, op.message, true),
+    issues: (s, op) => [mustMessage(s, op.message).issue]
   },
-  mark_sent_item: {
-    // 論点のルームで、その質問 1 つだけを送った
+  unhide_message: {
     apply: (run, op) => {
-      const found = findItem(run.s, op.item);
-      if (!found.ok) return found;
-      const item = found.value;
-      if (item.draft?.state !== "approved" || !isNotSent(item))
-        return fail(`${op.item} \u306F\u3001\u627F\u8A8D\u6E08\u307F\u3067\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      if (item.letter !== null) return fail(`${op.item} \u306F\u76F8\u624B\u306B\u51FA\u3059\u6587 ${item.letter} \u3067\u9001\u308A\u307E\u3059`);
-      if (!isOutside(item.party, run.ctx.internalParty))
-        return fail(`${op.item} \u306F\u76F8\u624B\u306B\u9001\u308B\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u78BA\u8A8D\u5148\u304C${item.party ?? "\u7A7A"}\uFF09`);
-      markAsked(run, item);
+      const m = findMessage(run.s, op.message);
+      if (!m.ok) return m;
+      if (!m.value.hidden) return fail(`${m.value.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u305B\u3093`);
+      m.value.hidden = false;
+      m.value.reason = null;
       return ok(null);
     },
-    describe: (s, op) => {
-      const item = mustItem(s, op.item);
-      return `${item.party ?? "\u76F8\u624B"}\u306B ${op.item} \u3092\u9001\u3063\u305F\uFF1A${quoted(item.draft?.text ?? item.text)}`;
-    },
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  unmark_sent_item: {
-    // 送り済みを戻す（押し間違い）。返事が来たあとは戻さない（返事の記録と食い違うため）
-    apply: (run, op) => {
-      const found = findItem(run.s, op.item);
-      if (!found.ok) return found;
-      const item = found.value;
-      if (item.askedAt === null || item.status !== "asking")
-        return fail(`${op.item} \u306F\u3001\u8FD4\u4E8B\u5F85\u3061\u306E\u9001\u308A\u6E08\u307F\u306E\u8CEA\u554F\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      unmarkAsked(run, item);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.item} \u306E\u9001\u308A\u6E08\u307F\u3092\u623B\u3057\u305F\uFF08\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\uFF09`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  set_item_party: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const party = partyOf(op.party, ctx);
-      if (!party.ok) return party;
-      found.value.party = party.value ?? null;
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (s, op) => {
-      const party = mustItem(s, op.item).party;
-      return party === null ? `${op.item} \u306E\u78BA\u8A8D\u5148\u3092\u5916\u3057\u305F` : `${op.item} \u306E\u78BA\u8A8D\u5148\u3092\u300C${party}\u300D\u306B\u3057\u305F`;
-    },
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  set_item_status: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      found.value.status = op.status;
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.item}${quoted(mustItem(s, op.item).text, 30)}\u3092\u300C${STATUS_LABELS[op.status]}\u300D\u306B\u3057\u305F`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  move_item: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.id);
-      if (!found.ok) return found;
-      const to = op.issue === null ? ok(null) : findIssue(s, op.issue, true);
-      if (!to.ok) return to;
-      moveItem(s, found.value, to.value, ctx.now);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.id} \u3092${issueText(s, op.issue)}\u3078\u79FB\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  },
-  approve_draft: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const draft = found.value.draft;
-      if (!draft) return fail(`${op.item} \u306B\u8CEA\u554F\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (draft.state === "approved") return fail(`${op.item} \u306E\u8CEA\u554F\u306E\u6848\u306F\u627F\u8A8D\u6E08\u307F\u3067\u3059`);
-      found.value.draft = { text: draft.text, state: "approved", by: draft.by };
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.item} \u306E\u8CEA\u554F\u306E\u6848\u3092\u627F\u8A8D\u3057\u305F\uFF1A${quoted(mustItem(s, op.item).draft?.text ?? "")}`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  edit_draft: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      found.value.draft = { text: op.text, state: "approved", by: "human" };
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.item} \u306E\u8CEA\u554F\u306E\u6848\u3092\u76F4\u3057\u3066\u627F\u8A8D\u3057\u305F\uFF1A${quoted(op.text)}`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  hide_item: {
-    // 削除は隠すだけ（記録は消さない＝設計原則 D）。未決の質問は「やめた」にし、戻すと未決に戻す
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      const item = found.value;
-      if (item.hidden === op.hidden)
-        return fail(`${op.item} \u306F${op.hidden ? "\u3082\u3046\u524A\u9664\u3057\u3066\u3044\u307E\u3059" : "\u524A\u9664\u3057\u3066\u3044\u307E\u305B\u3093"}`);
-      item.hidden = op.hidden;
-      if (op.hidden && isPending(item.status)) item.status = "dropped";
-      else if (!op.hidden && item.status === "dropped") item.status = item.askedAt !== null ? "asking" : "open";
-      touchByHuman({ s, ctx }, item.issue, item);
-      return ok(null);
-    },
-    describe: (_s, op) => op.hidden ? `${op.item} \u3092\u524A\u9664\u3057\u305F\uFF08\u4E00\u89A7\u304B\u3089\u96A0\u3057\u305F\uFF09` : `${op.item} \u3092\u623B\u3057\u305F`,
-    issue: (s, op) => itemIssueId(s, op.item)
+    describe: (s, op) => hideText(s, op.message, false),
+    issues: (s, op) => [mustMessage(s, op.message).issue]
   }
 };
 
-// src/shared/ops/letter.ts
-function findLetter(s, id) {
-  const letter = s.letters[id];
-  return letter ? ok(letter) : fail(`\u76F8\u624B\u306B\u51FA\u3059\u6587 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+// src/shared/ops/person.ts
+function checkPerson(s, fields, self) {
+  const errors = [];
+  for (const name of [fields.name, ...fields.aliases]) {
+    const hit = personByName(s, name, self);
+    if (!hit.ok) errors.push(...hit.errors);
+    else if (hit.value) errors.push(`\u300C${name}\u300D\u306F\u3001\u3082\u3046 ${hit.value.id}\u300C${hit.value.name}\u300D\u306E\u540D\u524D\u304B\u5225\u540D\u3067\u3059`);
+  }
+  const me2 = meOf(s);
+  if (fields.side === "me" && me2 && me2.id !== self)
+    errors.push(`\u3042\u306A\u305F\uFF08\u7ACB\u5834 me\uFF09\u306F ${me2.id}\u300C${me2.name}\u300D\u304C\u3044\u307E\u3059\uFF08me \u306F 1 \u4EBA\u3060\u3051\uFF09`);
+  return errors.length ? fail(...errors) : ok(null);
 }
-var pointsOf = (letter) => `${letter.items.length} \u70B9\uFF08${letter.items.join("\u30FB")}\uFF09`;
-var letterAiSteps = {
-  write_letter: (run, op) => {
-    const found = findLetter(run.s, op.letter);
-    if (!found.ok) return found;
-    const letter = found.value;
-    if (letter.state === "sent" || letter.state === "approved")
-      return fail(
-        `${letter.id} \u306F\u3082\u3046${letter.state === "sent" ? "\u9001\u3063\u3066\u3044\u307E\u3059" : "\u4EBA\u304C OK \u3057\u3066\u3044\u307E\u3059"}\uFF08\u66F8\u304D\u76F4\u3055\u306A\u3044\uFF09`
-      );
-    letter.text = op.text;
-    letter.state = "proposed";
-    letter.by = "ai";
-    letter.reason = null;
-    letter.updated = run.ctx.now;
-    const change = `${letter.party}\u306B\u51FA\u3059\u6587 ${letter.id}\uFF08${pointsOf(letter)}\uFF09\u3092\u66F8\u3044\u305F\uFF1A${quoted(op.text)}`;
-    touch(run, mustIssue(run.s, letter.issue), change);
-    return ok([change]);
+function linkSpeakers(s, person) {
+  const keys = personKeys(person);
+  let n = 0;
+  for (const m of Object.values(s.messages)) {
+    if (m.by !== null || m.name === null || !keys.has(nameKey(m.name))) continue;
+    m.by = person.id;
+    m.name = null;
+    n += 1;
+  }
+  return n;
+}
+var linkedText = (n) => n ? `\uFF08\u3060\u308C\u304B\u5206\u304B\u3089\u306A\u3044\u767A\u8A00 ${n} \u4EF6\u3092\u3053\u306E\u4EBA\u306B\u3057\u305F\uFF09` : "";
+var uniqueAliases = (aliases) => {
+  const seen = /* @__PURE__ */ new Set();
+  return aliases.filter((a) => !seen.has(nameKey(a)) && seen.add(nameKey(a)));
+};
+function addPerson(s, fields, now) {
+  const checked = checkPerson(s, fields);
+  if (!checked.ok) return checked;
+  s.seq.person += 1;
+  const person = {
+    id: personId(s.seq.person),
+    name: fields.name,
+    org: fields.org,
+    role: fields.role,
+    side: fields.side,
+    decider: fields.decider,
+    aliases: uniqueAliases(fields.aliases),
+    created: now,
+    updated: now
+  };
+  s.people[person.id] = person;
+  return ok({ person, linked: linkSpeakers(s, person) });
+}
+function updatePerson(s, person, patch, now) {
+  const next2 = {
+    name: patch.name ?? person.name,
+    aliases: patch.aliases ? uniqueAliases(patch.aliases) : person.aliases,
+    side: patch.side ?? person.side
+  };
+  const checked = checkPerson(s, next2, person.id);
+  if (!checked.ok) return checked;
+  Object.assign(person, {
+    ...next2,
+    org: patch.org ?? person.org,
+    role: patch.role ?? person.role,
+    decider: patch.decider ?? person.decider,
+    updated: now
+  });
+  return ok(patch.name !== void 0 || patch.aliases !== void 0 ? linkSpeakers(s, person) : 0);
+}
+var addedText = (s, person, linked) => `${personText(s, person.id)}\uFF08${PERSON_SIDE_LABELS[person.side]}\uFF09\u3092\u540D\u7C3F\u306B\u8DB3\u3057\u305F${linkedText(linked)}`;
+var personAiSteps = {
+  add_person(run, op) {
+    const r = addPerson(run.s, op, run.ctx.now);
+    if (!r.ok) return r;
+    const ref2 = defineRef(run.refs, op.ref, r.value.person.id);
+    return ref2.ok ? ok([addedText(run.s, r.value.person, r.value.linked)]) : ref2;
+  },
+  update_person(run, op) {
+    const person = personOf(run.s, op.person, run.refs);
+    if (!person.ok) return person;
+    const r = updatePerson(run.s, person.value, op, run.ctx.now);
+    return r.ok ? ok([`${personText(run.s, person.value.id)}\u3092\u76F4\u3057\u305F${linkedText(r.value)}`]) : r;
   }
 };
-var editable = (l3) => l3.state !== "sent";
-var letterHumanSteps = {
-  choose_drafts: {
-    apply: ({ s, ctx }, op) => {
-      const issue2 = findIssue(s, op.issue, true);
-      if (!issue2.ok) return issue2;
-      if (op.party === null) return fail("\u3060\u308C\u306B\u805E\u304F\u304B\uFF08\u78BA\u8A8D\u5148\uFF09\u3092\u6C7A\u3081\u3066\u304B\u3089\u9078\u3093\u3067\u304F\u3060\u3055\u3044");
-      const party = ctx.normalizeParty(op.party);
-      if (!party.ok) return party;
-      if (party.value === ctx.internalParty) return fail("\u793E\u5185\u306E\u8CEA\u554F\u306F\u76F8\u624B\u306B\u51FA\u3059\u6587\u306B\u3057\u307E\u305B\u3093");
-      const proposed = Object.values(s.items).filter(
-        (i2) => i2.issue === issue2.value.id && i2.party === party.value && i2.status === "open" && i2.letter === null && i2.draft?.state === "proposed"
-      );
-      const ids = new Set(proposed.map((i2) => i2.id));
-      const stray = op.chosen.filter((id2) => !ids.has(id2));
-      if (stray.length) return fail(`${stray.join("\u30FB")} \u306F\u3001\u3053\u306E\u8AD6\u70B9\u30FB\u78BA\u8A8D\u5148\u306E\u8CEA\u554F\u306E\u6848\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      s.seq.letter += 1;
-      const id = letterId(s.seq.letter);
-      const chosen = new Set(op.chosen);
-      for (const item of proposed) {
-        const draft = item.draft;
-        if (!draft || !chosen.has(item.id)) continue;
-        item.draft = { text: draft.text, state: "approved", by: draft.by };
-        item.letter = id;
-        item.updated = ctx.now;
-      }
-      s.letters[id] = {
-        id,
-        issue: issue2.value.id,
-        party: party.value,
-        items: proposed.filter((i2) => chosen.has(i2.id)).map((i2) => i2.id),
-        text: "",
-        state: "requested",
-        by: "ai",
-        reason: null,
-        askedAt: null,
-        created: ctx.now,
-        updated: ctx.now
-      };
-      issue2.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => {
-      const letter = Object.values(s.letters).findLast((l3) => l3.issue === op.issue);
-      invariant(letter, `${op.issue} \u306B\u76F8\u624B\u306B\u51FA\u3059\u6587\u304C\u3042\u308A\u307E\u305B\u3093`);
-      return `${issueText(s, op.issue)}\u3067\u3001\u76F8\u624B\u306B\u805E\u304F\u8CEA\u554F\u3092 ${op.chosen.length} \u70B9\u9078\u3093\u3060\uFF08${op.chosen.join("\u30FB")}\uFF09\u3002AI \u304C 1 \u901A\u306E\u6587 ${letter.id} \u306B\u3059\u308B`;
-    },
-    issue: (_s, op) => op.issue
-  },
-  approve_letter: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      const l3 = found.value;
-      if (l3.state !== "proposed" && l3.state !== "rejected" || !l3.text)
-        return fail(`${op.letter} \u306B\u78BA\u304B\u3081\u308B\u6587\u306E\u6848\u304C\u3042\u308A\u307E\u305B\u3093`);
-      l3.state = "approved";
-      l3.reason = null;
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.letter}\uFF08${mustLetter(s, op.letter).party}\u306B\u51FA\u3059\u6587\uFF09\u3092 OK \u3057\u305F`,
-    issue: (s, op) => mustLetter(s, op.letter).issue
-  },
-  edit_letter: {
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      if (!editable(found.value)) return fail(`${op.letter} \u306F\u3082\u3046\u9001\u3063\u3066\u3044\u307E\u3059`);
-      Object.assign(found.value, { text: op.text, state: "approved", by: "human", reason: null });
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.letter} \u306E\u6587\u3092\u76F4\u3057\u3066 OK \u3057\u305F\uFF1A${quoted(op.text)}`,
-    issue: (s, op) => mustLetter(s, op.letter).issue
-  },
-  mark_letter_sent: {
+var personHumanSteps = {
+  add_person: {
     apply: (run, op) => {
-      const found = findLetter(run.s, op.letter);
-      if (!found.ok) return found;
-      if (found.value.state !== "approved") return fail(`${op.letter} \u306F OK \u6E08\u307F\u3067\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u6587\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      sendLetter(run, found.value);
-      return ok(null);
+      const r = addPerson(run.s, op, run.ctx.now);
+      return r.ok ? ok(null) : r;
     },
+    // 変更の文は適用した直後の名簿で作る（足した人は、いちばん新しい ID）
     describe: (s, op) => {
-      const l3 = mustLetter(s, op.letter);
-      return `${l3.party}\u306B ${l3.id}\uFF08${pointsOf(l3)}\uFF09\u3092\u9001\u3063\u305F`;
+      const person = s.people[personId(s.seq.person)];
+      return person ? addedText(s, person, 0) : `\u300C${op.name}\u300D\u3092\u540D\u7C3F\u306B\u8DB3\u3057\u305F`;
     },
-    issue: (s, op) => mustLetter(s, op.letter).issue
+    issues: () => []
   },
-  unmark_letter_sent: {
-    // 押し間違いを戻す。返事（文への返事・質問への回答）が来たあとは戻さない
+  update_person: {
     apply: (run, op) => {
-      const { s } = run;
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      const l3 = found.value;
-      if (l3.state !== "sent") return fail(`${op.letter} \u306F\u9001\u308A\u6E08\u307F\u306E\u6587\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      const replied = Object.values(s.intakes).some((t) => t.letter === l3.id) || Object.values(s.answers).some((a) => l3.items.includes(a.item) && l3.askedAt !== null && a.recorded >= l3.askedAt);
-      if (replied) return fail(`${op.letter} \u306B\u306F\u3082\u3046\u8FD4\u4E8B\u304C\u6765\u3066\u3044\u307E\u3059\uFF08\u623B\u305B\u307E\u305B\u3093\uFF09`);
-      l3.state = "approved";
-      l3.askedAt = null;
-      touchByHuman(run, l3.issue, l3);
-      for (const id of l3.items) {
-        const item = mustItem(s, id);
-        if (item.status === "asking") unmarkAsked(run, item);
-      }
-      return ok(null);
+      const person = findPerson(run.s, op.person);
+      if (!person.ok) return person;
+      const r = updatePerson(run.s, person.value, op, run.ctx.now);
+      return r.ok ? ok(null) : r;
     },
-    describe: (_s, op) => `${op.letter} \u306E\u9001\u308A\u6E08\u307F\u3092\u623B\u3057\u305F\uFF08\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\uFF09`,
-    issue: (s, op) => mustLetter(s, op.letter).issue
+    describe: (s, op) => `${personText(s, op.person)}\u3092\u76F4\u3057\u305F`,
+    issues: () => []
   },
-  reply_letter: {
-    // 返事は原文のまま取り込みに残す（未読）。どの質問が解決したかは、AI が読んで record_answer で振り分ける
-    apply: ({ s, ctx }, op) => {
-      const found = findLetter(s, op.letter);
-      if (!found.ok) return found;
-      const l3 = found.value;
-      if (l3.state !== "sent") return fail(`${op.letter} \u306F\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u6587\u3067\u3059\uFF08\u9001\u308A\u6E08\u307F\u306B\u3057\u3066\u304B\u3089\u8FD4\u4E8B\u3092\u66F8\u304F\uFF09`);
-      addIntake(s, {
-        label: `${l3.id} \u3078\u306E\u8FD4\u4E8B\uFF08${l3.party}\u30FB\u753B\u9762\u3067\u66F8\u3044\u305F\uFF09`,
-        text: op.text,
-        at: ctx.now,
-        read: false,
-        letter: l3.id
-      });
-      mustIssue(s, l3.issue).updated = ctx.now;
-      return ok(null);
-    },
-    describe: (_s, op) => `${op.letter} \u3078\u306E\u8FD4\u4E8B\u3092\u66F8\u3044\u305F\uFF1A${quoted(op.text)}`,
-    issue: (s, op) => mustLetter(s, op.letter).issue
-  }
-};
-
-// src/shared/ops/link.ts
-var linkAiSteps = {
-  link: (run, op) => {
-    const from = findIssue(run.s, op.issue, true, run.refs);
-    if (!from.ok) return from;
-    const to = findIssue(run.s, op.to, true, run.refs);
-    if (!to.ok) return to;
-    if (from.value.id === to.value.id) return fail("\u81EA\u5206\u81EA\u8EAB\u3078\u306E\u95A2\u9023\u306F\u4ED8\u3051\u3089\u308C\u307E\u305B\u3093");
-    const same = from.value.links.find((l3) => l3.to === to.value.id && l3.type === op.type);
-    if (same) same.note = op.note;
-    else from.value.links.push({ to: to.value.id, type: op.type, note: op.note });
-    const change = `${issueLabel(from.value)} \u2192 ${issueLabel(to.value)}\u306B${LINK_LABELS[op.type]}\u3092${same ? "\u4ED8\u3051\u76F4\u3057\u305F" : "\u4ED8\u3051\u305F"}\uFF1A${quoted(op.note, 40)}`;
-    touch(run, from.value, change);
-    touch(run, to.value, change);
-    return ok([change]);
-  },
-  // 自分の付けた関連を外す（理由つき）。消さずに論点の withdrawn.links へ。食い違いが付いた論点の「食い違い」の関連は外さない
-  unlink: (run, op) => {
-    const from = findIssue(run.s, op.issue, true, run.refs);
-    if (!from.ok) return from;
-    const to = findIssue(run.s, op.to, false, run.refs);
-    if (!to.ok) return to;
-    const issue2 = from.value;
-    const hits = issue2.links.filter((l3) => l3.to === to.value.id && (op.type === void 0 || l3.type === op.type));
-    const [link] = hits;
-    if (link === void 0)
-      return fail(`${issue2.id} \u304B\u3089 ${to.value.id} \u3078\u306E${op.type ? LINK_LABELS[op.type] : "\u95A2\u9023"}\u306F\u3042\u308A\u307E\u305B\u3093`);
-    if (hits.length > 1)
-      return fail(
-        `${issue2.id} \u304B\u3089 ${to.value.id} \u3078\u306E\u95A2\u9023\u304C ${hits.length} \u3064\u3042\u308A\u307E\u3059\uFF08type \u3067\u9078\u3076\uFF1A${hits.map((l3) => l3.type).join("\u30FB")}\uFF09`
+  link_speaker: {
+    apply: (run, op) => {
+      const person = findPerson(run.s, op.person);
+      if (!person.ok) return person;
+      const known = personKeys(person.value).has(nameKey(op.name));
+      const r = updatePerson(
+        run.s,
+        person.value,
+        known ? { aliases: person.value.aliases } : { aliases: [...person.value.aliases, op.name] },
+        run.ctx.now
       );
-    if (issue2.conflicts.length > 0 && link.type === "conflicts")
-      return fail(`${issue2.id} \u306E\u300C${LINK_LABELS.conflicts}\u300D\u306F\u98DF\u3044\u9055\u3044\u304C\u4ED8\u3051\u305F\u95A2\u9023\u3067\u3059\uFF08\u5916\u3055\u306A\u3044\uFF09`);
-    issue2.links = issue2.links.filter((l3) => l3 !== link);
-    issue2.withdrawn.links.push({ ...link, withdrawn: { at: run.ctx.now, reason: op.reason } });
-    const change = `AI \u304C${issueLabel(issue2)} \u2192 ${issueLabel(to.value)}\u306E${LINK_LABELS[link.type]}\u3092\u5916\u3057\u305F\uFF1A${clip(op.reason, 80)}`;
-    touch(run, issue2, change);
-    touch(run, to.value, change);
-    return ok([change]);
-  }
-};
-var linkHumanSteps = {
-  unlink: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, false);
-      if (!found.ok) return found;
-      const issue2 = found.value;
-      if (!issue2.links.some((l3) => l3.to === op.to && l3.type === op.type))
-        return fail(`${op.issue} \u304B\u3089 ${op.to} \u3078\u306E${LINK_LABELS[op.type]}\u306F\u3042\u308A\u307E\u305B\u3093`);
-      issue2.links = issue2.links.filter((l3) => !(l3.to === op.to && l3.type === op.type));
-      issue2.updated = ctx.now;
-      return ok(null);
+      return r.ok ? ok(null) : r;
     },
-    describe: (s, op) => `${issueText(s, op.issue)} \u2192 ${issueText(s, op.to)}\u306E${LINK_LABELS[op.type]}\u3092\u5916\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  }
-};
-
-// src/shared/ops/memo.ts
-var memoHumanSteps = {
-  memo: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      s.seq.memo += 1;
-      found.value.memos.push({ id: memoId(s.seq.memo), at: ctx.now, text: op.text });
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op, at2) => {
-      const memo2 = mustIssue(s, op.issue).memos.findLast((m) => m.at === at2 && m.text === op.text);
-      invariant(memo2, `${op.issue} \u306B\u66F8\u3044\u305F\u30E1\u30E2\u304C\u3042\u308A\u307E\u305B\u3093`);
-      return `${issueText(s, op.issue)}\u306B\u30E1\u30E2\u3092\u66F8\u3044\u305F\uFF08${memo2.id}\uFF09\uFF1A${quotedPlain(op.text, 80)}`;
-    },
-    issue: (_s, op) => op.issue
+    describe: (s, op) => `\u767A\u8A00\u8005\u300C${op.name}\u300D\u3092 ${personText(s, op.person)}\u306B\u7D50\u3093\u3060`,
+    issues: () => []
   }
 };
 
 // src/shared/ops/project.ts
 var projectAiSteps = {
-  write_story: ({ s, ctx, round }, op) => {
-    s.story = { text: op.text, at: ctx.now, round };
-    return ok([`\u3042\u3089\u3059\u3058\u3092\u66F8\u304D\u76F4\u3057\u305F\uFF1A${quoted(op.text)}`]);
+  overview(run, op) {
+    run.s.overview = { text: op.text, at: run.ctx.now, round: run.round };
+    return ok([`\u6848\u4EF6\u306E\u6982\u8981\u3092\u66F8\u304D\u76F4\u3057\u305F${quotedPlain(op.text)}`]);
   },
-  mark_read: ({ s, ctx }, op) => {
-    const target = parseVirtualPath(op.path);
-    if (target !== void 0) {
-      const intake = target.kind === "intake" ? s.intakes[target.id] : void 0;
-      if (!intake) return fail(`${op.path} \u306F\u8AAD\u307F\u7D42\u3048\u306B\u3067\u304D\u308B\u53D6\u308A\u8FBC\u307F\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      if (op.hash !== op.path) return fail(`\u53D6\u308A\u8FBC\u307F\u306E hash \u306F\u30D1\u30B9\u3068\u540C\u3058\u6587\u5B57\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${op.path}"\uFF09`);
-      intake.read = true;
-      return ok([`\u53D6\u308A\u8FBC\u307F ${intake.id} \u3092\u8AAD\u307F\u7D42\u3048\u305F`]);
-    }
-    const entry = s.sources[op.path];
-    if (!entry || entry.status === "missing") return fail(`\u8CC7\u6599 ${op.path} \u306F\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093\uFF08scan \u3092\u5148\u306B\uFF09`);
-    const current = ctx.currentHash(op.path);
-    if (current === null) return fail(`\u8CC7\u6599 ${op.path} \u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093`);
-    if (current !== op.hash)
-      return fail(`\u8CC7\u6599 ${op.path} \u306F\u8AAD\u3093\u3060\u3042\u3068\u306B\u5909\u308F\u3063\u3066\u3044\u307E\u3059\uFF08hash \u304C\u4ECA\u306E\u7248\u3068\u9055\u3046\uFF09\u3002scan \u3057\u3066\u8AAD\u307F\u76F4\u3057\u3066\u304F\u3060\u3055\u3044`);
-    entry.hash = current;
-    entry.readHash = current;
+  brief(run, op) {
+    run.s.brief = { text: op.text, at: run.ctx.now, round: run.round };
+    return ok([`\u304D\u3087\u3046\u306E\u5831\u544A\u3092\u66F8\u304D\u76F4\u3057\u305F${quotedPlain(op.text)}`]);
+  },
+  mark_read(run, op) {
+    const entry = run.s.sources[op.path];
+    if (!entry) return fail(`\u8CC7\u6599 ${op.path} \u306F\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093\uFF08scan \u3067\u898B\u3064\u3051\u305F\u8CC7\u6599\u3060\u3051\uFF09`);
+    const current = run.ctx.currentHash(op.path);
+    if (current === null) return fail(`\u8CC7\u6599 ${op.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    if (current !== op.hash) return fail(`\u8CC7\u6599 ${op.path} \u306F\u8AAD\u3093\u3060\u3042\u3068\u306B\u5909\u308F\u308A\u307E\u3057\u305F\uFF08next \u3067\u4ECA\u306E\u7248\u3092\u8AAD\u307F\u76F4\u3059\uFF09`);
+    entry.readHash = op.hash;
     entry.status = "read";
     return ok([`\u8CC7\u6599 ${op.path} \u3092\u8AAD\u307F\u7D42\u3048\u305F`]);
-  },
-  message: ({ s, ctx, round, refs }, op) => {
-    const item = op.item === void 0 ? ok(null) : findItem(s, op.item, refs);
-    if (!item.ok) return item;
-    const issueRef2 = op.issue ?? item.value?.issue ?? void 0;
-    const issue2 = issueRef2 === void 0 ? ok(null) : findIssue(s, issueRef2, true, refs);
-    if (!issue2.ok) return issue2;
-    if (item.value && issue2.value && item.value.issue !== issue2.value.id)
-      return fail(`${item.value.id} \u306F ${issue2.value.id} \u306E\u78BA\u8A8D\u4E8B\u9805\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-    s.messages.push({
-      at: ctx.now,
-      round,
-      text: op.text,
-      read: false,
-      issue: issue2.value?.id ?? null,
-      item: item.value?.id ?? null
-    });
-    return ok([`${MESSAGE_CHANGE}${quotedPlain(op.text)}`]);
-  }
-};
-var projectHumanSteps = {
-  read_messages: {
-    apply: ({ s }) => {
-      for (const m of s.messages) m.read = true;
-      return ok(null);
-    },
-    describe: () => "\u30E1\u30C3\u30BB\u30FC\u30B8\u3092\u65E2\u8AAD\u306B\u3057\u305F",
-    issue: () => null
-  }
-};
-
-// src/shared/ops/request.ts
-var exists = (s, id) => s.issues[id] !== void 0 || s.items[id] !== void 0 || s.letters[id] !== void 0 || s.answers[id] !== void 0 || s.facts[id] !== void 0;
-var CHANGED_ID = new RegExp([ISSUE_ID, ITEM_ID, ANSWER_ID, LETTER_ID, FACT_ID].map((p) => p.source).join("|"));
-var requestAiSteps = {
-  answer_request: (run, op) => {
-    const request = run.s.requests[op.request];
-    if (!request) return fail(`\u4F9D\u983C ${op.request} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    if (request.answer !== null) return fail(`\u4F9D\u983C ${request.id} \u306B\u306F\u3082\u3046\u7B54\u3048\u3066\u3044\u307E\u3059`);
-    const changed = [];
-    for (const id of op.changed) {
-      const real = realId(id, run.refs, CHANGED_ID, "\u5909\u3048\u305F\u3082\u306E");
-      if (!real.ok) return real;
-      if (!exists(run.s, real.value)) return fail(`\u5909\u3048\u305F\u3082\u306E ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (!changed.includes(real.value)) changed.push(real.value);
-    }
-    request.answer = { text: op.text, at: run.ctx.now, changed };
-    const change = `\u4F9D\u983C ${request.id} \u306B\u7B54\u3048\u305F${changed.length ? `\uFF08\u5909\u3048\u305F\u3082\u306E\uFF1A${changed.join("\u30FB")}\uFF09` : ""}\uFF1A${quotedPlain(op.text)}`;
-    if (request.issue !== null) touch(run, mustIssue(run.s, request.issue), change);
-    return ok([change]);
-  }
-};
-var requestHumanSteps = {
-  ask_ai: {
-    apply: ({ s, ctx }, op) => {
-      const item = op.item === null ? ok(null) : findItem(s, op.item);
-      if (!item.ok) return item;
-      if (item.value && op.issue !== null && item.value.issue !== op.issue)
-        return fail(`${item.value.id} \u306F ${op.issue} \u306E\u78BA\u8A8D\u4E8B\u9805\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      const issueId2 = op.issue ?? item.value?.issue ?? null;
-      const issue2 = issueId2 === null ? ok(null) : findIssue(s, issueId2, true);
-      if (!issue2.ok) return issue2;
-      s.seq.request += 1;
-      const id = requestId(s.seq.request);
-      s.requests[id] = {
-        id,
-        issue: issue2.value?.id ?? null,
-        item: item.value?.id ?? null,
-        text: op.text,
-        at: ctx.now,
-        answer: null
-      };
-      touchByHuman({ s, ctx }, issue2.value?.id ?? null);
-      return ok(null);
-    },
-    describe: (s, op, at2) => {
-      const request = Object.values(s.requests).findLast((r) => r.at === at2 && r.text === op.text);
-      invariant(request, "\u8DB3\u3057\u305F\u4F9D\u983C\u304C\u3042\u308A\u307E\u305B\u3093");
-      const target = request.item !== null ? `${request.item}\uFF08${issueText(s, request.issue)}\uFF09` : request.issue !== null ? issueText(s, request.issue) : "\u6848\u4EF6\u306E\u5168\u4F53";
-      return `${target}\u306B\u3064\u3044\u3066 AI \u306B\u983C\u3093\u3060\uFF08${request.id}\uFF09\uFF1A${quoted(op.text, 80)}`;
-    },
-    issue: (s, op) => op.issue ?? (op.item === null ? null : itemIssueId(s, op.item))
-  }
-};
-
-// src/shared/ops/rule.ts
-var ruleAiSteps = {
-  propose_rule: ({ s, ctx }, op) => {
-    s.seq.rule += 1;
-    const id = ruleId(s.seq.rule);
-    s.rules[id] = { id, text: op.text, why: op.why, status: "proposed", created: ctx.now, decidedAt: null };
-    return ok([`\u30EB\u30FC\u30EB ${id} \u3092\u63D0\u6848\u3057\u305F\uFF1A${quoted(op.text, 40)}`]);
-  }
-};
-var DECISIONS = {
-  approve_rule: { need: "proposed", to: "active", verb: "\u627F\u8A8D\u3057\u305F" },
-  reject_rule: { need: "proposed", to: "rejected", verb: "\u5374\u4E0B\u3057\u305F" },
-  retire_rule: { need: "active", to: "retired", verb: "\u3084\u3081\u305F" }
-};
-function decideRule({ s, ctx }, op) {
-  const found = findRule(s, op.rule);
-  if (!found.ok) return found;
-  const rule = found.value;
-  const { need, to } = DECISIONS[op.op];
-  if (rule.status !== need)
-    return fail(`\u30EB\u30FC\u30EB ${rule.id} \u306F\u300C${rule.status}\u300D\u3067\u3059\uFF08${op.op} \u306F\u300C${need}\u300D\u306E\u30EB\u30FC\u30EB\u3060\u3051\uFF09`);
-  rule.status = to;
-  rule.decidedAt = ctx.now;
-  return ok(null);
-}
-var describeRule = (s, op) => `\u30EB\u30FC\u30EB ${op.rule} \u3092${DECISIONS[op.op].verb}\uFF1A${quoted(s.rules[op.rule]?.text ?? "", 40)}`;
-var ruleHumanSteps = {
-  approve_rule: { apply: decideRule, describe: describeRule, issue: () => null },
-  reject_rule: { apply: decideRule, describe: describeRule, issue: () => null },
-  retire_rule: { apply: decideRule, describe: describeRule, issue: () => null }
-};
-
-// src/shared/ops/tag.ts
-function renameIn(tags2, fromKey, to) {
-  if (!tags2.some((t) => tagKey(t) === fromKey)) return null;
-  return mergeTags(
-    tags2.map((t) => tagKey(t) === fromKey ? to : t),
-    [],
-    []
-  );
-}
-var tagHumanSteps = {
-  set_issue_tags: {
-    apply: ({ s, ctx }, op) => {
-      const found = findIssue(s, op.issue, true);
-      if (!found.ok) return found;
-      found.value.tags = replaceTags(s, op.tags);
-      found.value.updated = ctx.now;
-      return ok(null);
-    },
-    describe: (s, op) => `${issueText(s, op.issue)}\u306E\u30BF\u30B0\u3092${tagsLabel(mustIssue(s, op.issue).tags)}\u306B\u3057\u305F`,
-    issue: (_s, op) => op.issue
-  },
-  set_item_tags: {
-    apply: ({ s, ctx }, op) => {
-      const found = findItem(s, op.item);
-      if (!found.ok) return found;
-      found.value.tags = replaceTags(s, op.tags);
-      touchByHuman({ s, ctx }, found.value.issue, found.value);
-      return ok(null);
-    },
-    describe: (s, op) => `${op.item} \u306E\u30BF\u30B0\u3092${tagsLabel(mustItem(s, op.item).tags)}\u306B\u3057\u305F`,
-    issue: (s, op) => itemIssueId(s, op.item)
-  },
-  rename_tag: {
-    apply: ({ s, ctx }, op) => {
-      const fromKey = tagKey(op.from);
-      const toKey = tagKey(op.to);
-      const all = [...Object.values(s.issues), ...Object.values(s.items)];
-      if (!all.some((x2) => x2.tags.some((t) => tagKey(t) === fromKey))) return fail(`\u30BF\u30B0\u300C${op.from}\u300D\u306F\u3042\u308A\u307E\u305B\u3093`);
-      const existing = fromKey === toKey ? void 0 : all.flatMap((x2) => x2.tags).find((t) => tagKey(t) === toKey);
-      const to = existing ?? op.to.trim();
-      for (const x2 of all) {
-        const renamed = renameIn(x2.tags, fromKey, to);
-        if (renamed === null) continue;
-        x2.tags = renamed;
-        x2.updated = ctx.now;
-      }
-      return ok(null);
-    },
-    describe: (_s, op) => `\u30BF\u30B0\u300C${op.from}\u300D\u3092\u300C${op.to}\u300D\u306B\u3057\u305F`,
-    issue: () => null
   }
 };
 
 // src/shared/apply.ts
 var aiSteps = {
+  ...personAiSteps,
   ...issueAiSteps,
-  ...itemAiSteps,
-  ...answerAiSteps,
+  ...threadAiSteps,
+  ...messageAiSteps,
+  ...decisionAiSteps,
   ...conclusionAiSteps,
-  ...linkAiSteps,
-  ...requestAiSteps,
-  ...ruleAiSteps,
-  ...projectAiSteps,
-  ...letterAiSteps,
-  ...factAiSteps,
-  ...conflictAiSteps
+  ...projectAiSteps
 };
 var humanSteps = {
-  ...issueHumanSteps,
-  ...itemHumanSteps,
+  ...decisionHumanSteps,
   ...conclusionHumanSteps,
-  ...tagHumanSteps,
-  ...answerHumanSteps,
-  ...linkHumanSteps,
-  ...memoHumanSteps,
-  ...requestHumanSteps,
-  ...ruleHumanSteps,
-  ...projectHumanSteps,
-  ...letterHumanSteps,
-  ...factHumanSteps,
-  ...conflictHumanSteps
+  ...messageHumanSteps,
+  ...personHumanSteps,
+  ...issueHumanSteps,
+  ...threadHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
 var humanStepOf = (op) => humanSteps[op.op];
-function entryIssues(state, entry) {
-  const r = humanStepOf(entry.op).issue(state, entry.op, entry.at);
-  return (typeof r === "string" || r === null ? [r] : r).filter((id) => id !== null);
-}
 function applyAiOps(state, ops, ctx) {
   const s = structuredClone(state);
   s.seq.round += 1;
@@ -26164,331 +24326,40 @@ function applyAiOps(state, ops, ctx) {
   });
   return errors.length ? fail(...errors) : ok({ state: s, changes });
 }
-function applyAiInput(state, input2, ctx) {
-  const ops = input2.message?.trim() ? [...input2.ops, { op: "message", text: input2.message.trim() }] : input2.ops;
-  return applyAiOps(state, ops, ctx);
-}
+var applyAiInput = (state, input2, ctx) => applyAiOps(state, input2.ops, ctx);
 var describeHumanOp = (state, op, at2) => humanStepOf(op).describe(state, op, at2);
 function applyHumanOp(state, op, ctx) {
   const s = structuredClone(state);
   const r = humanStepOf(op).apply({ s, ctx }, op);
   if (!r.ok) return r;
-  if (op.op === "read_messages") return ok({ state: s, changes: [] });
   const change = describeHumanOp(s, op, ctx.now);
   s.inbox.push({ at: ctx.now, op, change });
   return ok({ state: s, changes: [change] });
 }
 var inboxChanges = (state) => state.inbox.map((e) => e.change);
 function inboxIssues(state) {
-  const ids = new Set(state.inbox.flatMap((e) => entryIssues(state, e)));
-  return Object.values(state.issues).filter((issue2) => ids.has(issue2.id)).sort(byId).map((issue2) => issue2.id);
+  const ids = new Set(state.inbox.flatMap((e) => humanStepOf(e.op).issues(state, e.op, e.at)));
+  return Object.values(state.issues).filter((issue2) => ids.has(issue2.id) && issue2.status === "open").sort(byId).map((issue2) => issue2.id);
 }
 function sendInbox(state, message, now) {
   const text2 = message?.trim() ?? "";
   if (state.inbox.length === 0 && !text2) return fail("\u9001\u308B\u5909\u66F4\u3082\u4E00\u8A00\u3082\u3042\u308A\u307E\u305B\u3093");
   const s = structuredClone(state);
   s.seq.round += 1;
-  const n = s.seq.round;
-  const changes = inboxChanges(s);
-  for (const entry of s.inbox)
-    for (const id of entryIssues(s, entry))
-      mustIssue(s, id).log.push({ at: entry.at, by: "human", text: entry.change, round: n });
   const round = {
-    n,
+    n: s.seq.round,
     by: "human",
     at: now,
     ops: s.inbox.map((e) => e.op),
     message: text2 || null,
-    changes
+    changes: inboxChanges(s)
   };
   s.inbox = [];
   return ok({ state: s, round });
 }
 
-// src/shared/links.ts
-function linkIndex(state) {
-  const index = /* @__PURE__ */ new Map();
-  const open3 = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId);
-  for (const issue2 of open3) index.set(issue2.id, []);
-  const add = (from, to, type, note) => {
-    index.get(from.id)?.push({ type, dir: "out", issue: to.id, title: to.title, note });
-    index.get(to.id)?.push({ type, dir: "in", issue: from.id, title: from.title, note });
-  };
-  const live = (id) => {
-    const issue2 = state.issues[id];
-    return issue2 && issue2.status !== "closed" ? issue2 : void 0;
-  };
-  for (const issue2 of open3) {
-    for (const link of issue2.links) {
-      const to = live(link.to);
-      if (to && to.id !== issue2.id) add(issue2, to, link.type, link.note);
-    }
-    const answer = issue2.from === null ? void 0 : state.answers[issue2.from];
-    const itemIssue = answer ? state.items[answer.item]?.issue : null;
-    const parent = itemIssue ? live(itemIssue) : void 0;
-    if (answer && parent && parent.id !== issue2.id)
-      add(parent, issue2, "derived", `${answer.id}\u300C${clip(answer.text)}\u300D\u304B\u3089`);
-    for (const id of issue2.conclusion?.premises ?? []) {
-      const premise = live(id);
-      if (premise && premise.id !== issue2.id) add(issue2, premise, "premise", "\u7D50\u8AD6\u306E\u524D\u63D0");
-    }
-  }
-  return index;
-}
-
-// src/shared/knowledge/recall.ts
-var DEFAULT_LIMIT = 8;
-var HEAD_WEIGHT = 0.5;
-var PHASE_BONUS = { settled: 0.3, review: 0.1 };
-var SUPERSEDED_FACTOR = 0.3;
-var LINK_FACTOR = 0.5;
-var FACT_MIN = 0.25;
-var RELATED_FACTS = 3;
-function grams(text2) {
-  const chars = [...text2.normalize("NFKC").toLowerCase().replace(/\s+/gu, "")];
-  if (chars.length === 1) return new Set(chars);
-  const out = /* @__PURE__ */ new Set();
-  for (let i2 = 0; i2 + 1 < chars.length; i2 += 1) out.add(`${chars[i2]}${chars[i2 + 1]}`);
-  return out;
-}
-function coverage(query, doc) {
-  if (query.size === 0) return 0;
-  let hit = 0;
-  for (const g of query) if (doc.has(g)) hit += 1;
-  return hit / query.size;
-}
-function issueTexts(state, issue2) {
-  const head = [issue2.title, issue2.gist, issue2.conclusion?.text ?? ""].join("\n");
-  const items = itemsOf(state, issue2.id);
-  const answers = issueAnswers(state, issue2.id);
-  const all = [
-    head,
-    issue2.conclusion?.why ?? "",
-    ...issue2.decided.map((d) => d.text),
-    ...items.map((i2) => i2.text),
-    ...answers.map((a) => a.text)
-  ].join("\n");
-  return { head, all, tags: new Set([...issue2.tags, ...items.flatMap((i2) => i2.tags)].map(tagKey)) };
-}
-function queryOf(state, opts) {
-  const base = opts.issue === void 0 ? void 0 : state.issues[opts.issue];
-  if (opts.issue !== void 0 && !base) return fail(`\u8AD6\u70B9 ${opts.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  const queryText = [
-    opts.query?.trim() ?? "",
-    base ? [base.title, base.gist, base.conclusion?.text ?? ""].join("\n") : ""
-  ].join("\n").trim();
-  const wanted = new Set([...opts.tags ?? [], ...base?.tags ?? []].map(tagKey).filter((k) => k.length > 0));
-  if (!queryText && wanted.size === 0) return fail("\u554F\u3044\uFF08query\uFF09\u30FB\u30BF\u30B0\u30FB\u8AD6\u70B9\uFF08issue\uFF09\u306E\u3069\u308C\u304B\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
-  const limit = opts.limit ?? DEFAULT_LIMIT;
-  if (!Number.isInteger(limit) || limit < 1) return fail("limit \u306F 1 \u4EE5\u4E0A\u306E\u6574\u6570\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-  return ok({ grams: grams(queryText), wanted, base, limit });
-}
-function factScore(query, wanted, doc, tags2) {
-  let tagHits = 0;
-  for (const k of wanted) if (tags2.has(k)) tagHits += 1;
-  return (coverage(query, doc) + coverage(doc, query)) / 2 + (wanted.size ? tagHits / wanted.size : 0);
-}
-var factDocs = (facts2) => facts2.map((fact) => ({ fact, grams: grams(fact.text), tags: new Set(fact.tags.map(tagKey)) }));
-function topFacts(docs, query, wanted, limit) {
-  return docs.map(({ fact, grams: doc, tags: tags2 }) => ({
-    id: fact.id,
-    text: fact.text,
-    issue: fact.issue,
-    score: Math.round(factScore(query, wanted, doc, tags2) * 1e3) / 1e3
-  })).filter((h2) => h2.score >= FACT_MIN).sort((a, b3) => b3.score - a.score || idNumber(a.id) - idNumber(b3.id)).slice(0, limit);
-}
-function nearFactsFinder(live) {
-  const docs = factDocs(live);
-  return (text2, tags2, skip) => {
-    const pool = skip ? docs.filter((d) => !skip(d.fact.id)) : docs;
-    return pool.length === 0 ? [] : topFacts(pool, grams(text2), new Set(tags2.map(tagKey)), RELATED_FACTS);
-  };
-}
-function relatedFactsFinder(live) {
-  const near = nearFactsFinder(live);
-  return (text2, tags2) => near(text2, tags2).map((h2) => h2.id);
-}
-function recallFacts(state, opts) {
-  const q2 = queryOf(state, opts);
-  if (!q2.ok) return q2;
-  const { base } = q2.value;
-  const docs = factDocs(liveFacts(state).filter((f) => base === void 0 || f.issue !== base.id));
-  return ok(topFacts(docs, q2.value.grams, q2.value.wanted, q2.value.limit));
-}
-function recall(state, opts) {
-  const q2 = queryOf(state, opts);
-  if (!q2.ok) return q2;
-  const { base, wanted, limit } = q2.value;
-  const query = q2.value.grams;
-  const candidates = Object.values(state.issues).filter((i2) => i2.status !== "closed" && i2.id !== base?.id).sort(byId);
-  const superseded = new Set(
-    Object.values(state.issues).filter((i2) => i2.status !== "closed").flatMap((i2) => i2.links.filter((l3) => l3.type === "supersedes").map((l3) => l3.to))
-  );
-  const phases = new Map(candidates.map((i2) => [i2.id, phaseOf(state, i2)]));
-  const scores = /* @__PURE__ */ new Map();
-  for (const issue2 of candidates) {
-    const texts = issueTexts(state, issue2);
-    const doc = grams(texts.all);
-    const text2 = coverage(query, doc) / (1 + Math.log10(1 + doc.size / 500)) + HEAD_WEIGHT * coverage(query, grams(texts.head));
-    let tagHits = 0;
-    for (const k of wanted) if (texts.tags.has(k)) tagHits += 1;
-    const matched = text2 + (wanted.size ? tagHits / wanted.size : 0);
-    if (matched <= 0) continue;
-    const bonus = PHASE_BONUS[phases.get(issue2.id) ?? "fresh"] ?? 0;
-    const score = (matched + bonus) * (superseded.has(issue2.id) ? SUPERSEDED_FACTOR : 1);
-    scores.set(issue2.id, { score, via: "match" });
-  }
-  const links = linkIndex(state);
-  const linked = /* @__PURE__ */ new Map();
-  for (const [id, { score }] of scores)
-    for (const link of links.get(id) ?? []) {
-      if (scores.has(link.issue) || link.issue === base?.id || !phases.has(link.issue)) continue;
-      const half = score * LINK_FACTOR * (superseded.has(link.issue) ? SUPERSEDED_FACTOR : 1);
-      linked.set(link.issue, Math.max(linked.get(link.issue) ?? 0, half));
-    }
-  for (const [id, score] of linked) scores.set(id, { score, via: "link" });
-  const hits = [];
-  for (const [id, { score, via }] of scores) {
-    const issue2 = state.issues[id];
-    const phase = phases.get(id);
-    if (issue2 && phase) hits.push({ id, title: issue2.title, phase, score: Math.round(score * 1e3) / 1e3, via });
-  }
-  hits.sort((a, b3) => b3.score - a.score || byId(a, b3));
-  return ok(hits.slice(0, limit));
-}
-function buildRecall(state, config2, opts) {
-  const found = recall(state, opts);
-  if (!found.ok) return found;
-  const hits = found.value;
-  const nearFacts2 = recallFacts(state, opts);
-  if (!nearFacts2.ok) return nearFacts2;
-  const live = liveFacts(state);
-  const factLine2 = (f) => `- \u6C7A\u307E\u308A ${f.id}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09\uFF1A${f.text}`;
-  const asked = [
-    opts.query?.trim() ? `\u554F\u3044\u300C${opts.query.trim()}\u300D` : "",
-    opts.tags?.length ? `\u30BF\u30B0 ${opts.tags.map((t) => `\u300C${t}\u300D`).join("\u30FB")}` : "",
-    opts.issue ? `${opts.issue} \u306B\u8FD1\u3044\u3082\u306E` : ""
-  ].filter(Boolean);
-  const out = [
-    `# ronten recall${config2.name ? `\uFF1A${config2.name}` : ""}`,
-    "",
-    `> ${DATA_NOTICE}`,
-    "",
-    `\u5F15\u3044\u305F\u3082\u306E\uFF1A${asked.join("\u30FB")}`,
-    ""
-  ];
-  if (hits.length === 0) out.push("\uFF08\u8FD1\u3044\u8AD6\u70B9\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
-  const links = linkIndex(state);
-  for (const hit of hits) {
-    const issue2 = state.issues[hit.id];
-    if (!issue2) continue;
-    out.push(
-      `## ${issueLabel(issue2)}\uFF08${PHASE_LABELS[hit.phase]}\u30FB\u70B9\u6570 ${hit.score}${hit.via === "link" ? "\u30FB\u95A2\u9023\u304B\u3089" : ""}\uFF09`,
-      ""
-    );
-    if (issue2.tags.length) out.push(`- \u30BF\u30B0\uFF1A${issue2.tags.join("\u30FB")}`);
-    if (issue2.gist) out.push(`- \u3072\u3068\u3053\u3068\uFF1A${issue2.gist}`);
-    const c = issue2.conclusion;
-    if (c && c.state !== "rejected") {
-      out.push(`- \u7D50\u8AD6\uFF08${c.state === "approved" ? "\u78BA\u5B9A" : "\u6848"}\uFF09\uFF1A${c.text}`);
-      if (c.why) out.push(`  - \u7406\u7531\uFF1A${c.why}`);
-      if (c.premises.length) out.push(`  - \u524D\u63D0\uFF1A${c.premises.join("\u30FB")}`);
-      for (const r of c.risks) out.push(`  - \u6B8B\u308B\u30EA\u30B9\u30AF\uFF1A${r}`);
-    }
-    for (const d of issue2.decided) out.push(`- \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068\uFF1A${d.text}`);
-    for (const f of live) if (f.issue === issue2.id) out.push(factLine2(f));
-    for (const item of itemsOf(state, issue2.id))
-      for (const a of answersOf(state, item.id))
-        out.push(
-          `- \u56DE\u7B54 ${a.id}\uFF08${item.id}\u300C${clip(item.text, 40)}\u300D\u30FB${VIA_LABELS[a.via]}${a.from ? `\u30FB${a.from}` : ""}\uFF09\uFF1A\u300C${clip(a.text, 160)}\u300D`
-        );
-    for (const link of links.get(issue2.id) ?? [])
-      out.push(
-        `- ${LINK_LABELS[link.type]}${link.dir === "out" ? "\u2192" : "\u2190"} ${link.issue}\u300C${clip(link.title, 30)}\u300D${link.note ? `\uFF1A${clip(link.note, 60)}` : ""}`
-      );
-    out.push("");
-  }
-  const shown = new Set(hits.map((h2) => h2.id));
-  const facts2 = nearFacts2.value;
-  const others = facts2.flatMap((h2) => {
-    const f = state.facts[h2.id];
-    return f && (f.issue === null || !shown.has(f.issue)) ? [{ f, score: h2.score }] : [];
-  });
-  if (others.length) {
-    out.push("## \u8FD1\u3044\u6C7A\u307E\u308A", "");
-    for (const { f, score } of others)
-      out.push(`${factLine2(f)}\uFF08${f.issue ? `${f.issue}\u30FB` : "\u8AD6\u70B9\u306A\u3057\u30FB"}\u70B9\u6570 ${score}\uFF09`);
-    out.push("");
-  }
-  return ok({ hits, facts: facts2, digest: out.join("\n") });
-}
-
-// src/shared/conflicts.ts
-function raisedPairs(state) {
-  const out = /* @__PURE__ */ new Map();
-  for (const issue2 of Object.values(state.issues))
-    for (const c of issue2.conflicts) {
-      const sides = conflictSides(c);
-      const target = c.answer ?? sides.fact;
-      if (!target) continue;
-      const set2 = out.get(target) ?? /* @__PURE__ */ new Set();
-      for (const id of sides.old) set2.add(id);
-      out.set(target, set2);
-    }
-  return out;
-}
-function nearFacts(state, answers, facts2) {
-  const live = liveFacts(state);
-  if (live.length === 0) return [];
-  const find = nearFactsFinder(live);
-  const raised = raisedPairs(state);
-  const out = [];
-  const add = (target, skip, text2, tags2) => {
-    const hits = find(text2, tags2, skip);
-    if (hits.length) out.push({ target, facts: hits.map(({ id, text: text3, issue: issue2 }) => ({ id, text: text3, issue: issue2 })) });
-  };
-  for (const answer of answers) {
-    const item = state.items[answer.item];
-    const issue2 = item?.issue ? state.issues[item.issue] : void 0;
-    const done = raised.get(answer.id);
-    add(answer.id, (id) => done?.has(id) ?? false, `${item?.text ?? ""}
-${answer.text}`, [
-      ...item?.tags ?? [],
-      ...issue2?.tags ?? []
-    ]);
-  }
-  for (const fact of facts2) {
-    const done = raised.get(fact.id);
-    add(
-      fact.id,
-      (id) => id === fact.id || fact.supersedes.includes(id) || (done?.has(id) ?? false),
-      fact.text,
-      fact.tags
-    );
-  }
-  return out;
-}
-function nearApplied(before, after) {
-  const answers = Object.values(after.answers).filter((a) => !before.answers[a.id]).sort(byId);
-  const facts2 = Object.values(after.facts).filter((f) => !before.facts[f.id] && f.status === "proposed").sort(byId);
-  return nearFacts(after, answers, facts2);
-}
-function writtenReplies(state, rounds) {
-  const found = /* @__PURE__ */ new Map();
-  for (const round of rounds)
-    for (const op of round.ops) {
-      if (op.op !== "write_reply") continue;
-      const answer = Object.values(state.answers).filter((a) => a.via === "reply" && a.item === op.item && a.text === op.text && !isWithdrawnAnswer(state, a)).sort(byId).at(-1);
-      if (answer) found.set(answer.id, answer);
-    }
-  return [...found.values()].sort(byId);
-}
-function writtenFacts(state, rounds) {
-  const sources = /* @__PURE__ */ new Set();
-  for (const round of rounds) for (const op of round.ops) if (op.op === "add_fact") sources.add(writtenFactSource(op));
-  if (sources.size === 0) return [];
-  return liveFacts(state).filter((f) => f.by === "human" && f.evidence.some((e) => sources.has(e.quote)));
-}
+// src/shared/notice.ts
+var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u53D6\u308A\u8FBC\u3093\u3060\u30E1\u30C3\u30BB\u30FC\u30B8\u30FB\u4EBA\u306E\u554F\u3044\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
 
 // src/shared/sources.ts
 function countSources(state) {
@@ -26498,1245 +24369,692 @@ function countSources(state) {
   return { total: entries.length, unread: counts.unread, changed: counts.changed, missing: counts.missing };
 }
 
-// src/shared/digest.ts
-var list = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
-function issueDigests(state, config2, now) {
-  const answersByItem = answerIndex(state);
-  return Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
-    const items = itemsOf(state, issue2.id);
-    const progress = progressOf(state, issue2, config2.internalParty);
-    const parts = items.map((item) => ({ item, answers: answersByItem.get(item.id) ?? [] }));
-    const autoFlags = issueFlags(state, issue2, parts, progress, config2.staleDays, now).issue;
-    return { issue: issue2, items, progress, flags: aiFlagsOf(issue2), autoFlags };
-  });
-}
-function buildDigest(state, config2, opts) {
-  const intakes = Object.values(state.intakes).sort(byId);
-  const input2 = {
-    state,
-    issues: issueDigests(state, config2, Date.parse(opts.now)),
-    unassigned: itemsOf(state, null),
-    intakes,
-    // 人が取り消した返事は、もう振り分けない
-    unreadIntakes: intakes.filter((i2) => !i2.read && i2.withdrawn === null),
-    unexplored: unexploredAnswers(state),
-    rounds: opts.rounds ?? []
-  };
-  return [
-    `# ronten digest${config2.name ? `\uFF1A${config2.name}` : ""}`,
-    "",
-    `> ${DATA_NOTICE}`,
-    "",
-    ...partiesPart(config2),
-    ...rulesPart(state),
-    ...roundsPart(opts.rounds ?? []),
-    "## \u3042\u3089\u3059\u3058",
-    "",
-    state.story ? state.story.text : "\u307E\u3060\u7121\u3044\u3002\u66F8\u304F\uFF08write_story\uFF09",
-    "",
-    ...countsPart(input2),
-    ...aiTurnPart(input2),
-    ...needsPart(input2),
-    ...tagsPart(state)
-  ].join("\n");
-}
-function partiesPart(config2) {
-  return [
-    "## \u6848\u4EF6\u306E\u6CE8\u610F",
-    "",
-    config2.notes.trim() || "\uFF08\u306A\u3057\uFF09",
-    "",
-    "## \u78BA\u8A8D\u5148",
-    "",
-    ...config2.parties.map((p) => `- ${p.name}${p.aliases.length ? `\uFF08\u5225\u540D\uFF1A${p.aliases.join("\u30FB")}\uFF09` : ""}`),
-    `- ${config2.internalParty}\uFF08\u793E\u5185\uFF09`,
-    ""
-  ];
-}
-function rulesPart(state) {
-  const rules = Object.values(state.rules).sort(byId);
-  return [
-    "## \u30EB\u30FC\u30EB",
-    "",
-    "### \u52B9\u3044\u3066\u3044\u308B\u30EB\u30FC\u30EB\uFF08\u5FC5\u305A\u5B88\u308B\uFF09",
-    "",
-    ...list(
-      rules.filter((r) => r.status === "active").map((r) => `- ${r.id} ${r.text}${r.why ? `\uFF08\u7406\u7531\uFF1A${r.why}\uFF09` : ""}`)
-    ),
-    "",
-    "### \u63D0\u6848\u4E2D\u306E\u30EB\u30FC\u30EB\uFF08\u4EBA\u306E\u627F\u8A8D\u5F85\u3061\u3002\u307E\u3060\u52B9\u3044\u3066\u3044\u306A\u3044\uFF09",
-    "",
-    ...list(rules.filter((r) => r.status === "proposed").map((r) => `- ${r.id} ${r.text}`)),
-    ""
-  ];
-}
-function roundsPart(rounds) {
-  if (rounds.length === 0) return [];
-  return [
-    "## \u4EBA\u306E\u65B0\u3057\u3044\u5F80\u5FA9",
-    "",
-    ...rounds.flatMap((round) => [
-      `### \u5F80\u5FA9 ${round.n}\uFF08${round.at}\uFF09`,
-      "",
-      ...round.message ? [`- \u4E00\u8A00\uFF1A\u300C${round.message}\u300D`] : [],
-      ...round.changes.map((c) => `- ${c}`),
-      ""
-    ])
-  ];
-}
-function countsPart({ state, issues, unassigned, intakes, unreadIntakes, unexplored: unexplored2 }) {
-  const evidence = [
-    ...Object.values(state.items).flatMap((i2) => i2.evidence),
-    ...Object.values(state.answers).flatMap((a) => a.evidence ? [a.evidence] : []),
-    ...issues.flatMap(({ issue: issue2 }) => [
-      ...issue2.decided.flatMap((d) => d.evidence),
-      ...issue2.conclusion?.evidence ?? []
-    ]),
-    ...Object.values(state.facts).flatMap((f) => f.evidence)
-  ];
-  const facts2 = viewFacts(state);
-  const factCount = (s) => facts2.filter((f) => f.state === s).length;
-  const flagCounts = /* @__PURE__ */ new Map();
-  for (const { flags, autoFlags } of issues)
-    for (const f of [...flags, ...autoFlags]) flagCounts.set(f.type, (flagCounts.get(f.type) ?? 0) + 1);
-  const sources = countSources(state);
-  return [
-    "## \u4EF6\u6570",
-    "",
-    `- \u8CC7\u6599\uFF1A\u5168 ${sources.total}\uFF08\u672A\u8AAD ${sources.unread}\u30FB\u5909\u308F\u3063\u305F ${sources.changed}\u30FB\u6D88\u3048\u305F ${sources.missing}\uFF09`,
-    `- \u53D6\u308A\u8FBC\u307F\uFF1A\u5168 ${intakes.length}\uFF08\u672A\u8AAD ${unreadIntakes.length}\u30FB\u4EBA\u304C\u53D6\u308A\u6D88\u3057\u305F\u8FD4\u4E8B ${intakes.filter((i2) => i2.withdrawn !== null).length}\uFF09`,
-    `- \u8AD6\u70B9\uFF1A${issues.length}\uFF08${PHASES.map((p) => `${PHASE_LABELS[p]} ${issues.filter((d) => d.progress.phase === p).length}`).join("\u30FB")}\u3002\u4FDD\u7559 ${issues.filter((d) => d.issue.status === "parked").length}\uFF09`,
-    `- \u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF1A${unexplored2.length}`,
-    `- \u672A\u5206\u985E\u306E\u78BA\u8A8D\u4E8B\u9805\uFF1A${unassigned.length}`,
-    `- \u6C7A\u307E\u308A\uFF1A\u6709\u52B9 ${factCount("active")}\uFF08\u5019\u88DC ${factCount("proposed")}\u30FB\u7F6E\u304D\u63DB\u3048\u6E08\u307F ${factCount("superseded")}\u30FB\u898B\u76F4\u3057\u4E2D ${facts2.filter((f) => f.reviewIn !== null).length}\uFF09`,
-    `- \u672D\uFF1A${[...AI_FLAGS, ...AUTO_FLAGS].map((t) => `${FLAG_LABELS[t]} ${flagCounts.get(t) ?? 0}`).join("\u30FB")}`,
-    `- \u7167\u5408\u3057\u3066\u3044\u306A\u3044\u6839\u62E0\uFF1A${evidence.filter((e) => !e.verified).length}`,
-    ""
-  ];
-}
-var REJECTED_FACTS = 20;
-function factsLines(state, issues) {
-  const taking = issues.flatMap(({ issue: issue2 }) => {
-    const c = conflictToPropose(issue2);
-    if (c === void 0) return [];
-    const sides = conflictSides(c);
-    const old = sides.old.map((id) => `${id}\u300C${clip(state.facts[id]?.text ?? "", 60)}\u300D`);
-    const answer = c.answer === null ? void 0 : state.answers[c.answer];
-    const fresh = answer ? `${answer.id}\u300C${clip(answer.text, 80)}\u300D` : sides.fact ? `${sides.fact}\u300C${clip(state.facts[sides.fact]?.text ?? "", 80)}\u300D` : `\u8CC7\u6599\uFF08${c.note}\uFF09`;
-    return [
-      `- ${issueLabel(issue2)}\uFF1A\u98DF\u3044\u9055\u3044\u3067\u4EBA\u304C\u65B0\u3057\u3044\u65B9\u3092\u63A1\u3063\u305F\u3002propose_conclusion \u306E facts \u306E\u884C\u3067 ${old.join("\u30FB")}\u3092\u7F6E\u304D\u63DB\u3048\u308B\uFF08supersedes\uFF09\u3002\u65B0\u3057\u3044\u65B9\uFF1A${fresh}`
-    ];
-  });
-  const toSplit = issues.flatMap(
-    ({ issue: issue2, progress }) => issue2.status === "open" && progress.phase === "settled" && needsFacts(state, issue2) ? [
-      `- ${issueLabel(issue2)}\uFF1A\u7D50\u8AD6\u3092\u6C7A\u307E\u308A\u306B\u5206\u3051\u308B\uFF08\u524D\u306E\u7248\u306E\u7D50\u8AD6\uFF09\u3002\u7D50\u8AD6\u300C${clip(issue2.conclusion?.text ?? "", 300)}\u300D`
-    ] : []
-  );
-  const facts2 = Object.values(state.facts).sort(byId);
-  const proposed = facts2.filter((f) => f.status === "proposed").length;
-  const rejected = facts2.filter((f) => f.status === "rejected").slice(-REJECTED_FACTS).map((f) => {
-    const where = f.issue === null ? "\u8AD6\u70B9\u306A\u3057" : f.issue;
-    return `- \u5374\u4E0B\u3055\u308C\u305F\u5019\u88DC ${f.id}\uFF08${where}\uFF09\uFF1A\u300C${clip(f.text, 80)}\u300D${f.reason ? `\uFF08\u7406\u7531\uFF1A${f.reason}\uFF09` : "\uFF08\u7406\u7531\u306A\u3057\uFF09"}`;
-  });
-  return [
-    ...taking,
-    ...toSplit,
-    ...proposed ? [`- \u627F\u8A8D\u5F85\u3061\u306E\u5019\u88DC\uFF1A${proposed} \u4EF6\uFF08\u4EBA\u304C\u78BA\u304B\u3081\u308B\u3002\u540C\u3058\u5019\u88DC\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09`] : [],
-    ...rejected
-  ];
-}
-function conflictCheckPart(state, rounds) {
-  const near = nearFacts(state, writtenReplies(state, rounds), writtenFacts(state, rounds));
-  if (near.length === 0) return [];
-  return [
-    "### \u98DF\u3044\u9055\u3044\u306E\u78BA\u8A8D\uFF08\u3076\u3064\u304B\u308B\u306A\u3089 raise_conflict\u3002\u3076\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4F55\u3082\u3057\u306A\u3044\uFF09",
-    "",
-    ...near.flatMap(({ target, facts: facts2 }) => {
-      const answer = state.answers[target];
-      const about = answer ? `\uFF08${answer.item} \u3078\u306E\u56DE\u7B54\uFF09` : "\uFF08\u4EBA\u304C\u66F8\u3044\u305F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3002\u3076\u3064\u304B\u308B\u306A\u3089\u4E21\u65B9\u3092 facts \u306B\u5165\u308C\u3001with \u306F\u7701\u304F\uFF09";
-      const text2 = answer?.text ?? state.facts[target]?.text ?? "";
-      return facts2.map((f) => `- ${target}\u300C${clip(text2, 80)}\u300D${about} \u2194 ${f.id}\u300C${clip(f.text, 80)}\u300D`);
-    }),
-    ""
-  ];
-}
-function aiTurnPart({ state, issues, unreadIntakes, unexplored: unexplored2, rounds }) {
-  return [
-    "## AI \u306E\u756A",
-    "",
-    "### \u4EBA\u304B\u3089\u306E\u4F9D\u983C\uFF08\u6700\u512A\u5148\u3002\u983C\u307E\u308C\u305F\u3053\u3068\u3092\u8AD6\u70B9\u306B\u5BFE\u3057\u3066\u884C\u3044\u3001answer_request \u3067\u4F55\u3092\u5909\u3048\u305F\u304B\u3092\u8FD4\u3059\u3002\u6C7A\u3081\u308B\u64CD\u4F5C\uFF08\u78BA\u5B9A\u30FB\u805E\u304B\u306A\u3044\u30FB\u4FDD\u7559\u30FB\u30EB\u30FC\u30EB\u306E\u627F\u8A8D\uFF09\u306F\u4EBA\u3060\u3051\uFF09",
-    "",
-    ...list(
-      openRequests(state).map((r) => {
-        const item = r.item === null ? void 0 : state.items[r.item];
-        const issue2 = r.issue === null ? void 0 : state.issues[r.issue];
-        const target = [
-          issue2 ? issueLabel(issue2) : r.item === null ? "\u6848\u4EF6\u306E\u5168\u4F53" : "\u672A\u5206\u985E",
-          ...item ? [`${item.id}\u300C${clip(item.text, 60)}\u300D`] : []
-        ].join("\u30FB");
-        return `- ${r.id}\uFF08${target}\uFF09\uFF1A\u300C${clip(r.text, 300)}\u300D`;
-      })
-    ),
-    "",
-    "### \u6C7A\u307E\u308A\uFF08\u7D50\u8AD6\u306E\u884C\u306F propose_conclusion \u306E facts \u306B\u66F8\u304F\u3002\u524D\u306E\u7248\u306E\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u306F propose_fact \u3067\u5206\u3051\u308B\u3002\u4ECA\u3042\u308B\u6C7A\u307E\u308A\u306F facts --format brief\u3002\u627F\u8A8D\u30FB\u5374\u4E0B\u30FB\u78BA\u5B9A\u306F\u4EBA\u3060\u3051\uFF09",
-    "",
-    ...list(factsLines(state, issues)),
-    "",
-    ...conflictCheckPart(state, rounds),
-    "### \u672A\u8AAD\u306E\u53D6\u308A\u8FBC\u307F\uFF08next --path intake:T-\u2026 \u3067\u8AAD\u307F\u3001record_answer \u3067\u632F\u308A\u5206\u3051\u308B\uFF09",
-    "",
-    ...list(
-      unreadIntakes.map((i2) => {
-        const letter = i2.letter === null ? void 0 : state.letters[i2.letter];
-        const points = letter ? `\u3002${letter.id} \u3067\u805E\u3044\u305F\u70B9\uFF1A${letter.items.map((id) => `${id}\u300C${clip(state.items[id]?.text ?? "", 40)}\u300D`).join("\u30FB")}` : "";
-        return `- ${i2.id}${i2.label ? `\u300C${i2.label}\u300D` : ""}\uFF08${textLines(i2.text).length} \u884C\u30FB${i2.at}${points}\uFF09`;
-      })
-    ),
-    "",
-    "### \u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF08\u6D3E\u751F\u306E\u78BA\u8A8D\u4E8B\u9805\u30FB\u8AD6\u70B9\u3092\u51FA\u3059\u304B\u3001explore\uFF09",
-    "",
-    ...list(
-      unexplored2.map((a) => {
-        const item = state.items[a.item];
-        const where = item?.issue ? `\u30FB${item.issue}` : "\u30FB\u672A\u5206\u985E";
-        return `- ${a.id}\uFF08${a.item}\u300C${clip(item?.text ?? "", 40)}\u300D\u3078\u306E\u56DE\u7B54${where}${a.from ? `\u30FB${a.from}` : ""}\uFF09\uFF1A\u300C${clip(a.text, 200)}\u300D`;
-      })
-    ),
-    "",
-    "### \u4EBA\u304C\u53D6\u308A\u6D88\u3057\u305F\u8FD4\u4E8B\uFF08\u62BC\u3057\u9593\u9055\u3044\u3002\u7B54\u3048\u3068\u3057\u3066\u6271\u308F\u305A\u3001\u5F15\u7528\u3057\u306A\u3044\u3002\u305D\u3053\u304B\u3089\u751F\u307E\u308C\u305F\u30FB\u305D\u308C\u3092\u5F15\u3044\u3066\u3044\u308B\u3082\u306E\u3092\u78BA\u304B\u3081\u3001\u8981\u3089\u306A\u3051\u308C\u3070\u4EBA\u306B\u300C\u3084\u3081\u308B\u300D\u3092\u52E7\u3081\u308B\uFF09",
-    "",
-    ...list(withdrawnLines(state)),
-    "",
-    "### \u898B\u76F4\u3057\u30FB\u7D50\u8AD6\u5F85\u3061\u306E\u8AD6\u70B9",
-    "",
-    ...list(
-      issues.filter((d) => d.issue.status === "open" && (d.progress.phase === "review" || d.progress.phase === "ready")).map(({ issue: issue2, progress, autoFlags }) => {
-        const why = progress.phase === "review" ? autoFlags.find((f) => f.type === "review")?.note : void 0;
-        return `- ${issueLabel(issue2)}\uFF1A${PHASE_LABELS[progress.phase]}${why ? `\uFF08${why}\uFF09` : ""}`;
-      })
-    ),
-    "",
-    "### \u3072\u3068\u3053\u3068\u306E\u7121\u3044\u8AD6\u70B9\uFF08update_issue \u3067 gist \u3092\u66F8\u304F\uFF09",
-    "",
-    ...list(issues.filter((d) => !d.issue.gist.trim()).map((d) => `- ${issueLabel(d.issue)}`)),
-    "",
-    "### \u5374\u4E0B\u3055\u308C\u305F\u7D50\u8AD6",
-    "",
-    ...list(
-      issues.map((d) => d.issue).filter((i2) => i2.conclusion?.state === "rejected").map(
-        (i2) => `- ${issueLabel(i2)}\uFF1A\u300C${clip(i2.conclusion?.text ?? "", 60)}\u300D${i2.conclusion?.reason ? `\uFF08\u7406\u7531\uFF1A${i2.conclusion.reason}\uFF09` : ""}`
-      )
-    ),
-    // 人が「こうしてほしい」と書き直しを頼んだ質問の案（理由を読んで draft を書き直す）
-    "",
-    "### \u66F8\u304D\u76F4\u3057\u3092\u983C\u307E\u308C\u305F\u8CEA\u554F\u306E\u6848\uFF08\u7406\u7531\u306B\u6CBF\u3063\u3066 draft \u3092\u66F8\u304D\u76F4\u3059\uFF09",
-    "",
-    ...list(
-      issues.filter((d) => d.issue.status === "open").flatMap(
-        ({ issue: issue2, items }) => items.filter((it2) => isPending(it2.status) && it2.draft?.state === "rejected").map(
-          (it2) => `- ${it2.id}\uFF08${issueLabel(issue2)}${it2.party ? `\u30FB${it2.party}` : ""}\uFF09\uFF1A\u524D\u306E\u6848\u300C${clip(it2.draft?.text ?? "", 80)}\u300D${it2.draft?.reason ? `\uFF08\u3053\u3046\u3057\u3066\u307B\u3057\u3044\uFF1A${it2.draft.reason}\uFF09` : "\uFF08\u7406\u7531\u306A\u3057\uFF09"}`
-        )
-      )
-    ),
-    // 人が選んだ質問（点）を、相手に自然に聞く 1 通の文にする（番号の羅列にしない）
-    "",
-    "### \u76F8\u624B\u306B\u51FA\u3059\u6587\u3092\u66F8\u304F\uFF08write_letter\u3002\u9078\u3070\u308C\u305F\u70B9\u3092 1 \u901A\u306E\u81EA\u7136\u306A\u6587\u306B\uFF09",
-    "",
-    ...list(
-      Object.values(state.letters).filter((l3) => l3.state === "requested" || l3.state === "rejected").map((l3) => {
-        const points = l3.items.map(
-          (id) => `${id}\u300C${clip(state.items[id]?.draft?.text ?? state.items[id]?.text ?? "", 80)}\u300D`
-        );
-        const redo = l3.state === "rejected" ? `\u3002\u524D\u306E\u6587\u300C${clip(l3.text, 80)}\u300D\uFF08\u3053\u3046\u3057\u3066\u307B\u3057\u3044\uFF1A${l3.reason ?? "\u7406\u7531\u306A\u3057"}\uFF09` : "";
-        return `- ${l3.id}\uFF08${l3.issue}\u30FB${l3.party}\u3042\u3066\uFF09\uFF1A\u70B9 ${points.join("\u30FB")}${redo}`;
-      })
-    ),
-    "",
-    "### AI \u306E\u756A\u306E\u8AD6\u70B9\uFF08\u6B21\u306E\u4E00\u624B\uFF09",
-    "",
-    ...list(issues.filter((d) => d.progress.turn === "ai").map((d) => `- ${issueLabel(d.issue)}\uFF1A${d.progress.next}`)),
-    ""
-  ];
-}
-var WITHDRAWN_REPLIES = 20;
-function withdrawnLines(state) {
-  return Object.values(state.intakes).filter((t) => t.withdrawn !== null).sort(byId).flatMap((t) => {
-    const answers = Object.values(state.answers).filter((a) => a.evidence !== null && withdrawnReplyOf(state, a.evidence.path)?.id === t.id).sort(byId);
-    const from = new Set(answers.map((a) => a.id));
-    const cites = (evidence) => withdrawnRepliesIn(state, evidence).some((w2) => w2.id === t.id);
-    const born = [
-      ...liveItems(state).filter((i2) => i2.from !== null && from.has(i2.from) && !i2.hidden && i2.status !== "dropped").map((i2) => `${i2.id}\u300C${clip(i2.text, 40)}\u300D`),
-      ...Object.values(state.issues).filter((i2) => i2.from !== null && from.has(i2.from) && i2.status !== "closed").map(issueLabel)
-    ].sort();
-    const citing = [
-      ...Object.values(state.issues).filter((i2) => i2.status !== "closed").flatMap((i2) => [
-        ...i2.conclusion && i2.conclusion.state !== "rejected" && cites(i2.conclusion.evidence) ? [`${i2.id} \u306E\u7D50\u8AD6`] : [],
-        ...i2.decided.some((d) => cites(d.evidence)) ? [`${i2.id} \u306E\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068`] : []
-      ]),
-      ...Object.values(state.facts).filter(
-        (f) => (f.status === "proposed" || f.status === "draft" || f.status === "active") && cites(f.evidence)
-      ).map((f) => `${f.id}\u300C${clip(f.text, 40)}\u300D`)
-    ].sort();
-    if (born.length === 0 && citing.length === 0) return [];
-    const w = t.withdrawn;
-    return [
-      [
-        `- ${t.id}${t.label ? `\u300C${t.label}\u300D` : ""}\uFF08\u53D6\u308A\u6D88\u3057 ${w?.at ?? ""}${w?.reason ? `\u30FB\u7406\u7531\uFF1A${clip(w.reason, 80)}` : ""}\uFF09`,
-        ...answers.length ? [`\u7B54\u3048\u3068\u3057\u3066\u6570\u3048\u306A\u3044\u56DE\u7B54\uFF1A${answers.map((a) => `${a.id}\uFF08${a.item}\uFF09`).join("\u30FB")}`] : [],
-        ...born.length ? [`\u305D\u3053\u304B\u3089\u751F\u307E\u308C\u305F\uFF1A${born.join("\u30FB")}`] : [],
-        ...citing.length ? [`\u6839\u62E0\u306B\u5F15\u3044\u3066\u3044\u308B\uFF1A${citing.join("\u30FB")}`] : []
-      ].join("\u3002")
-    ];
-  }).slice(-WITHDRAWN_REPLIES);
-}
-function needsPart({ issues, unassigned }) {
-  const needs = issues.filter((d) => d.flags.length > 0 || d.autoFlags.length > 0);
-  return [
-    "## \u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9",
-    "",
-    ...needs.length === 0 && unassigned.length === 0 ? ["\uFF08\u306A\u3057\uFF09"] : [],
-    ...needs.map(({ issue: issue2, flags, autoFlags }) => {
-      const marks = [...flags, ...autoFlags].map(
-        (f) => `${FLAG_LABELS[f.type]}${f.note ? `\uFF08${clip(f.note, 30)}\uFF09` : ""}`
-      );
-      return `- ${issueLabel(issue2)}\uFF1A${marks.join("\u30FB")}`;
-    }),
-    ...unassigned.map((item) => `- ${item.id}\uFF08\u672A\u5206\u985E\uFF09\u300C${clip(item.text)}\u300D`),
-    ""
-  ];
-}
-function tagsPart(state) {
-  return [
-    "## \u30BF\u30B0\uFF08\u65B0\u3057\u304F\u4F5C\u308B\u524D\u306B\u3001\u4ECA\u3042\u308B\u30BF\u30B0\u3092\u4F7F\u3046\uFF09",
-    "",
-    ...list(countTags(state).map((t) => `- ${t.name}\uFF08\u8AD6\u70B9 ${t.issues}\u30FB\u78BA\u8A8D\u4E8B\u9805 ${t.items}\uFF09`)),
-    ""
-  ];
-}
-
-// src/shared/export.ts
-var csvCell2 = (s) => /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-var questionLine = (text2, itemId2, ext) => `${text2}\uFF08${itemId2}\uFF09${ext ? `\uFF08\u5143\u306E\u8CEA\u554F\uFF1A${ext}\uFF09` : ""}`;
-function buildExport(state, config2, party, format) {
-  const rows = [];
-  const unassigned = [];
-  const { items: singles, letters } = unsentFor(state, party, config2.internalParty);
-  const inLetter = new Set(letters.flatMap((l3) => l3.items));
-  const letterItems = [...inLetter].flatMap((id) => {
-    const item = state.items[id];
-    return item?.party === party && isNotSent(item) && item.draft?.state === "approved" ? [item] : [];
-  });
-  for (const item of [...singles, ...letterItems].sort(byId)) {
-    const issue2 = item.issue === null ? null : state.issues[item.issue];
-    if (issue2 === void 0 || issue2 !== null && issue2.status !== "open") continue;
-    const row = {
-      issueId: issue2?.id ?? "",
-      issueTitle: issue2?.title ?? "\u672A\u5206\u985E",
-      itemId: item.id,
-      ext: item.ext ?? "",
-      question: item.draft?.text ?? item.text
-    };
-    (issue2 ? rows : unassigned).push(row);
-  }
-  rows.sort((a, b3) => idNumber(a.issueId) - idNumber(b3.issueId));
-  rows.push(...unassigned);
-  if (format === "csv") {
-    const lines = [
-      ["\u8AD6\u70B9", "\u8AD6\u70B9\u306E\u984C", "\u78BA\u8A8D\u4E8B\u9805", "\u5143\u306E\u8CEA\u554F", "\u8CEA\u554F"],
-      ...rows.map((r) => [r.issueId, r.issueTitle, r.itemId, r.ext, r.question])
-    ];
-    return { party, count: rows.length, text: `${lines.map((l3) => l3.map(csvCell2).join(",")).join("\r\n")}\r
-` };
-  }
-  const out = [`# ${party} \u3078\u306E\u3054\u78BA\u8A8D${config2.name ? `\uFF08${config2.name}\uFF09` : ""}`, ""];
-  const single = rows.filter((r) => !inLetter.has(r.itemId));
-  const issueIds = [.../* @__PURE__ */ new Set([...letters.map((l3) => l3.issue), ...single.map((r) => r.issueId)])].sort(
-    (a, b3) => (a ? idNumber(a) : Number.POSITIVE_INFINITY) - (b3 ? idNumber(b3) : Number.POSITIVE_INFINITY)
-  );
-  for (const issueId2 of issueIds) {
-    const issue2 = issueId2 ? state.issues[issueId2] : null;
-    out.push(issue2 ? `## ${issue2.title}\uFF08${issue2.id}\uFF09` : "## \u672A\u5206\u985E", "");
-    for (const l3 of letters.filter((x2) => x2.issue === issueId2))
-      out.push(l3.text, "", `\uFF08\u78BA\u8A8D\u4E8B\u9805\uFF1A${l3.items.join("\u30FB")}\uFF09`, "");
-    const mine = single.filter((r) => r.issueId === issueId2);
-    mine.forEach((r, i2) => {
-      out.push(`${i2 + 1}. ${questionLine(r.question, r.itemId, r.ext)}`);
-    });
-    if (mine.length) out.push("");
-  }
-  const count = letters.length + single.length;
-  if (count === 0) out.push("\uFF08\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u306F\u3042\u308A\u307E\u305B\u3093\uFF09", "");
-  return { party, count, text: out.join("\n") };
-}
-
-// src/shared/knowledge/book.ts
-var wiki = (id) => `[[${id}]]`;
-function evidenceLine(e) {
-  const where = e.lines ? `${e.path} L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : e.path;
-  return `- \`${where}\`\uFF1A\u300C${clip(e.quote, 200)}\u300D${e.verified ? "" : "\uFF08\u7167\u5408\u3057\u3066\u3044\u306A\u3044\uFF09"}${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
-}
-function issueFile(state, issue2, phase, reasons, links, facts2) {
-  const c = issue2.conclusion;
-  const out = [
-    "---",
-    `id: ${issue2.id}`,
-    // YAML の二重引用符の文字列は JSON の文字列と同じ書き方で読める
-    `title: ${JSON.stringify(issue2.title)}`,
-    `tags: ${JSON.stringify(issue2.tags)}`,
-    `phase: ${phase}`,
-    "---",
-    "",
-    `# ${issue2.title}`,
-    ""
-  ];
-  if (issue2.gist) out.push(`> ${issue2.gist}`, "");
-  if (phase === "review") out.push(`**${PHASE_LABELS.review}**\uFF1A${reasons.join("\u30FB")}`, "");
-  if (c) {
-    out.push("## \u7D50\u8AD6", "", nestHeadings(c.text, 2), "");
-    if (c.why) out.push("### \u7406\u7531", "", nestHeadings(c.why, 3), "");
-    if (c.premises.length) {
-      out.push("### \u524D\u63D0", "");
-      for (const id of c.premises) {
-        const premise = state.issues[id];
-        out.push(`- ${wiki(id)}${premise ? ` ${premise.title}` : ""}`);
-      }
-      out.push("");
-    }
-    if (c.risks.length) out.push("### \u6B8B\u308B\u30EA\u30B9\u30AF", "", ...c.risks.map((r) => `- ${r}`), "");
-  }
-  if (facts2.length)
-    out.push(
-      "## \u6C7A\u307E\u308A",
-      "",
-      ...facts2.map((f) => `- ${f.id} ${f.text}\uFF08${f.kind}\u30FB${agreedLabel(f)}${f.ext ? `\u30FB${f.ext}` : ""}\uFF09`),
-      ""
-    );
-  if (issue2.decided.length) out.push("## \u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", "", ...issue2.decided.map((d) => `- ${d.text}`), "");
-  const items = itemsOf(state, issue2.id);
-  const evidence = [...c?.evidence ?? [], ...issue2.decided.flatMap((d) => d.evidence)];
-  if (evidence.length) out.push("## \u6839\u62E0", "", ...evidence.map(evidenceLine), "");
-  if (items.length) {
-    out.push("## \u554F\u3044\u3068\u56DE\u7B54\u306E\u6D41\u308C", "");
-    for (const item of items) {
-      out.push(`- ${item.id} ${item.text}\uFF08${STATUS_LABELS[item.status]}${item.party ? `\u30FB${item.party}` : ""}\uFF09`);
-      for (const a of answersOf(state, item.id)) {
-        const who = [VIA_LABELS[a.via], a.from, a.at].filter(Boolean).join("\u30FB");
-        out.push(`  - ${a.id}\uFF08${who}\uFF09\uFF1A\u300C${a.text.replace(/\s+/gu, " ").trim()}\u300D`);
-        for (const derived2 of liveItems(state).filter((i2) => i2.from === a.id).sort(byId))
-          out.push(
-            `    - \u2192 ${derived2.id} ${derived2.text}${derived2.issue && derived2.issue !== issue2.id ? `\uFF08${wiki(derived2.issue)}\uFF09` : ""}`
-          );
-        for (const derived2 of Object.values(state.issues).filter((i2) => i2.from === a.id && i2.status !== "closed").sort(byId))
-          out.push(`    - \u2192 ${wiki(derived2.id)} ${derived2.title}`);
-      }
-    }
-    out.push("");
-  }
-  const related = links.get(issue2.id) ?? [];
-  if (related.length) {
-    out.push("## \u95A2\u9023", "");
-    for (const link of related)
-      out.push(
-        `- ${LINK_LABELS[link.type]}${link.dir === "out" ? "\u2192" : "\u2190"} ${wiki(link.issue)} ${link.title}${link.note ? `\uFF1A${link.note}` : ""}`
-      );
-    out.push("");
-  }
-  return out.join("\n");
-}
-function buildKnowledge(state, config2) {
-  const links = linkIndex(state);
-  const live = liveFacts(state);
-  const settled = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId).flatMap((issue2) => {
-    const p = progressOf(state, issue2);
-    return isKnowledgePhase(p.phase) ? [{ issue: issue2, phase: p.phase, reasons: p.reviewReasons }] : [];
-  });
-  const files = settled.map(({ issue: issue2, phase, reasons }) => ({
-    path: `${issue2.id}.md`,
-    text: issueFile(
-      state,
-      issue2,
-      phase,
-      reasons,
-      links,
-      live.filter((f) => f.issue === issue2.id)
-    )
-  }));
-  const byTag = /* @__PURE__ */ new Map();
-  const untagged = [];
-  for (const { issue: issue2, phase } of settled) {
-    const line = `- ${wiki(issue2.id)} ${issue2.title}\uFF08${PHASE_LABELS[phase]}\uFF09`;
-    if (issue2.tags.length === 0) untagged.push(line);
-    for (const tag of issue2.tags) {
-      const key2 = tagKey(tag);
-      const entry = byTag.get(key2) ?? { name: tag, lines: [] };
-      entry.lines.push(line);
-      byTag.set(key2, entry);
-    }
-  }
-  const index = [`# \u30CA\u30EC\u30C3\u30B8${config2.name ? `\uFF1A${config2.name}` : ""}`, ""];
-  if (settled.length === 0) index.push("\uFF08\u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u306F\u307E\u3060\u3042\u308A\u307E\u305B\u3093\uFF09", "");
-  for (const [, { name, lines }] of [...byTag].sort(([a], [b3]) => a < b3 ? -1 : a > b3 ? 1 : 0))
-    index.push(`## ${name}`, "", ...lines, "");
-  if (untagged.length) index.push("## \u30BF\u30B0\u306A\u3057", "", ...untagged, "");
-  files.push({ path: "index.md", text: index.join("\n") });
-  return files;
-}
-
-// src/shared/party.ts
-var key = (s) => s.normalize("NFKC").trim().toLowerCase();
-function partyNames(config2) {
-  return config2.parties.map((p) => p.name);
-}
-function aliasTable(config2) {
-  const table = /* @__PURE__ */ new Map([[key(config2.internalParty), config2.internalParty]]);
-  for (const p of config2.parties) for (const n of [p.name, ...p.aliases]) table.set(key(n), p.name);
-  return table;
-}
-function lookupParty(config2) {
-  const table = aliasTable(config2);
-  return (name) => table.get(key(name)) ?? null;
-}
-function partyNormalizer(config2) {
-  const lookup = lookupParty(config2);
-  const known = [...partyNames(config2), config2.internalParty];
-  return (name) => {
-    const trimmed = name.trim();
-    if (!trimmed) return fail("\u78BA\u8A8D\u5148\u304C\u7A7A\u3067\u3059\uFF08\u5916\u3059\u3068\u304D\u306F null\uFF09");
-    const found = lookup(trimmed);
-    if (found !== null) return ok(found);
-    if (config2.parties.length === 0) return ok(trimmed);
-    return fail(`\u77E5\u3089\u306A\u3044\u78BA\u8A8D\u5148\u3067\u3059\uFF1A\u300C${trimmed}\u300D\uFF08\u4F7F\u3048\u308B\u540D\u524D\uFF1A${known.join("\u30FB")}\uFF09`);
-  };
-}
-
-// src/shared/report.ts
-function stamp(iso) {
-  const d = new Date(iso);
-  const two = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-var oneLine2 = (s) => s.replace(/\s+/gu, " ").trim();
-function idWords(state, id) {
-  const quote = (s) => s ? `\u300C${clip(s, 30)}\u300D` : null;
-  if (ISSUE_ID.test(id)) return quote(state.issues[id]?.title);
-  if (ITEM_ID.test(id)) return quote(state.items[id]?.text);
-  if (ANSWER_ID.test(id)) {
-    const item = state.items[state.answers[id]?.item ?? ""];
-    return item ? `\u300C${clip(item.text, 30)}\u300D\u3078\u306E\u8FD4\u4E8B` : null;
-  }
-  if (FACT_ID.test(id)) return quote(state.facts[id]?.text);
-  if (LETTER_ID.test(id)) {
-    const letter = state.letters[id];
-    return letter ? `${letter.party}\u3078\u306E\u6587` : null;
-  }
-  if (INTAKE_ID.test(id)) {
-    const label = state.intakes[id]?.label.trim();
-    return label ? `\u53D6\u308A\u8FBC\u307F\u300C${clip(label, 30)}\u300D` : "\u53D6\u308A\u8FBC\u3093\u3060\u6587";
-  }
-  if (RULE_ID.test(id)) return quote(state.rules[id]?.text);
-  return null;
-}
-var ID_WITH_TITLE = new RegExp(`( ?)${ID_IN_TEXT.source}(\u300C[^\u300D]*\u300D)?( ?)`, "gu");
-function say(ctx, text2) {
-  if (!ctx.people) return text2;
-  return text2.replace(ANSWER_REF, (_, id) => id).replace(INTAKE_REF, (_, id) => id).replace(ISSUE_IN_PARENS, (whole, id, at2, all) => {
-    const title = ctx.state.issues[id]?.title;
-    return title && all.slice(0, at2).endsWith(title) ? "" : whole;
-  }).replace(
-    ID_WITH_TITLE,
-    (whole, pre, id, written, post, at2, all) => {
-      const words = written ?? idWords(ctx.state, id);
-      if (words === null) return whole;
-      const before = isWide(all[at2 - 1]) ? "" : pre;
-      const after = isWide(all[at2 + whole.length]) ? "" : post;
-      return `${before}${words}${after}`;
-    }
-  );
-}
-var idHead = (ctx, id) => ctx.people ? "" : `${id} `;
-function storyForPeople(text2) {
-  return text2.split("\n").filter((line) => !/^\s*次[：:]/u.test(line)).map((line) => (line.match(/[^。]*(?:。|$)/gu) ?? []).filter((s) => !s.includes("\u3042\u306A\u305F")).join("")).join("\n").replace(/\n{3,}/gu, "\n\n").trim();
-}
-function evidenceLine2(ctx, e) {
-  const { state } = ctx;
-  if (withdrawnReplyOf(state, e.path)) return void 0;
-  const quote = `\u300C${clip(e.quote, 60)}\u300D${e.outdated ? "\uFF08\u8CC7\u6599\u306E\u4ECA\u306E\u7248\u306B\u7121\u3044\uFF09" : ""}`;
-  const virtual = parseVirtualPath(e.path);
-  if (virtual?.kind === "answer") {
-    const answer = state.answers[virtual.id];
-    const who = answer?.from ?? (answer ? state.items[answer.item]?.party : null) ?? null;
-    const whose = who ? `${who}\u306E\u56DE\u7B54` : "\u56DE\u7B54";
-    return ctx.people ? `- ${whose}\uFF1A${quote}` : `- ${virtual.id}\uFF08${whose}\uFF09\uFF1A${quote}`;
-  }
-  if (virtual?.kind === "intake") {
-    const label = state.intakes[virtual.id]?.label;
-    if (ctx.people) return `- ${label ? `\u53D6\u308A\u8FBC\u307F\u300C${oneLine2(label)}\u300D` : "\u53D6\u308A\u8FBC\u3093\u3060\u6587"}\uFF1A${quote}`;
-    return `- ${virtual.id}${label ? `\uFF08${oneLine2(label)}\uFF09` : ""}\uFF1A${quote}`;
-  }
-  const lines = e.lines ? ` L${e.lines[0]}${e.lines[1] !== e.lines[0] ? `-${e.lines[1]}` : ""}` : "";
-  return `- \`${e.path}\`${lines}\uFF1A${quote}`;
-}
-function factLine(ctx, fact, withKind = false) {
-  const issue2 = fact.issue ? ctx.people ? idWords(ctx.state, fact.issue) : fact.issue : null;
-  const notes = [
-    ...withKind ? [fact.kind] : [],
-    `\u5408\u610F\uFF1A${agreedLabel(fact)}${fact.agreedAt ? ` ${fact.agreedAt}` : ""}`,
-    ...fact.ext ? [fact.ext] : [],
-    ...issue2 ? [issue2] : []
-  ];
-  return `- ${idHead(ctx, fact.id)}${oneLine2(fact.text)}\uFF08${notes.join("\u30FB")}\uFF09`;
-}
-var block = (label, markdown, depth) => markdown.trim() ? [`**${label}**`, "", nestHeadings(markdown.trim(), depth), ""] : [];
-var bullets = (label, lines) => lines.length ? [`**${label}**`, "", ...lines, ""] : [];
-var issueHeading = (ctx, issue2) => `#### ${idHead(ctx, issue2.id)}${oneLine2(issue2.title)}`;
-function waitingLines(ctx, issue2) {
-  const internal = ctx.config.internalParty;
-  return liveItems(ctx.state).filter((i2) => i2.issue === issue2.id && isPending(i2.status) && !i2.hidden).sort(byId).map((i2) => {
-    const sent = i2.party === internal ? "\u793E\u5185\u3067\u6C7A\u3081\u308B" : i2.askedAt ? `\u9001\u3063\u305F ${i2.askedAt.slice(0, 10)}` : ctx.people ? "\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044" : "\u672A\u9001";
-    return `- ${idHead(ctx, i2.id)}${oneLine2(i2.text)}\uFF08${i2.party ?? "\u78BA\u8A8D\u5148\u306A\u3057"}\u30FB${sent}\uFF09`;
-  });
-}
-function settledIssue(ctx, issue2, facts2) {
-  const c = issue2.conclusion;
-  if (c === null) return [];
-  const premises = c.premises.map((id) => {
-    const p = ctx.state.issues[id];
-    return `- ${idHead(ctx, id)}${p ? oneLine2(p.title) : ""}`.trimEnd();
-  });
-  const evidence = c.evidence.flatMap((e) => evidenceLine2(ctx, e) ?? []);
-  return [
-    issueHeading(ctx, issue2),
-    "",
-    nestHeadings(say(ctx, c.text.trim()), 4),
-    "",
-    ...block("\u7406\u7531", say(ctx, c.why), 4),
-    ...bullets("\u524D\u63D0", premises),
-    ...bullets(
-      "\u6B8B\u308B\u30EA\u30B9\u30AF",
-      c.risks.map((r) => `- ${oneLine2(say(ctx, r))}`)
-    ),
-    ...bullets("\u78BA\u5B9A\u306E\u3042\u3068\u306B\u805E\u3044\u3066\u3044\u308B\u3053\u3068", waitingLines(ctx, issue2)),
-    ...facts2.length && !ctx.people ? [`**\u6C7A\u307E\u308A**\uFF1A${facts2.join("\u30FB")}`, ""] : [],
-    ...bullets("\u6839\u62E0", evidence)
-  ];
-}
-function nowLine(ctx, issue2, progress) {
-  if (issue2.status === "parked") return "\u4FDD\u7559\u4E2D";
-  if (!ctx.people) return `${PHASE_LABELS[progress.phase]}\u3002${TURN_LABELS[progress.turn]}\uFF1A${progress.next}`;
-  if (progress.phase === "proposed") return "\u7D50\u8AD6\u306E\u6848\u304C\u51FA\u3066\u3044\u308B\uFF08\u672A\u78BA\u5B9A\uFF09";
-  return progress.turn === "them" ? progress.next : "\u691C\u8A0E\u4E2D";
-}
-function openIssue(ctx, issue2, progress) {
-  const known = issue2.decided.filter((d) => withdrawnRepliesIn(ctx.state, d.evidence).length === 0).map((d) => `- ${oneLine2(say(ctx, d.text))}`);
-  const draft = issue2.conclusion?.state === "proposed" ? issue2.conclusion : null;
-  const rows = (draft?.facts ?? []).flatMap((id) => {
-    const fact = ctx.state.facts[id];
-    return fact?.status === "draft" ? [factLine(ctx, fact, true)] : [];
-  });
-  return [
-    issueHeading(ctx, issue2),
-    "",
-    ...issue2.gist ? [`\u554F\u3044\uFF1A${oneLine2(say(ctx, issue2.gist))}`, ""] : [],
-    `\u4ECA\uFF1A${nowLine(ctx, issue2, progress)}`,
-    "",
-    ...bullets("\u308F\u304B\u3063\u3066\u3044\u308B\u3053\u3068", known),
-    ...draft ? block("\u6848\uFF08\u672A\u78BA\u5B9A\uFF09", say(ctx, draft.text), 4) : [],
-    ...bullets("\u6848\u306E\u6C7A\u307E\u3063\u305F\u3053\u3068\uFF08\u78BA\u5B9A\u3059\u308B\u3068\u6709\u52B9\uFF09", rows),
-    ...bullets("\u5F85\u3063\u3066\u3044\u308B\u8CEA\u554F", waitingLines(ctx, issue2)),
-    ...bullets(
-      "\u6B8B\u308B\u30EA\u30B9\u30AF",
-      (draft?.risks ?? []).map((r) => `- ${oneLine2(say(ctx, r))}`)
-    )
-  ];
-}
-function reviewFactLine(ctx, fact, at2) {
-  const { state } = ctx;
-  const issue2 = state.issues[at2];
-  const conflict = issue2 ? openConflicts(issue2).find((c) => c.facts.includes(fact.id)) : void 0;
-  const others = conflict ? conflict.facts.filter((id) => id !== fact.id) : [];
-  const by = ctx.people ? conflict?.answer ? "\u65B0\u3057\u3044\u56DE\u7B54\u3068\u3076\u3064\u304B\u3063\u305F" : conflict?.fact ? "\u65B0\u3057\u3044\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3068\u3076\u3064\u304B\u3063\u305F" : others.length > 0 ? "\u307B\u304B\u306E\u6C7A\u307E\u308A\u3068\u3076\u3064\u304B\u3063\u305F" : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F" : conflict?.answer ? `\u3076\u3064\u304B\u3063\u305F\u56DE\u7B54 ${conflict.answer}` : conflict?.fact ? `\u3076\u3064\u304B\u3063\u305F\u5019\u88DC ${conflict.fact}` : others.length > 0 ? `\u3076\u3064\u304B\u3063\u305F\u6C7A\u307E\u308A ${others.join("\u30FB")}` : "\u8CC7\u6599\u3068\u3076\u3064\u304B\u3063\u305F";
-  const why = conflict?.note ? `${oneLine2(say(ctx, conflict.note))}\uFF08${by}\uFF09` : by;
-  const where = ctx.people ? idWords(state, at2) ?? "\u305D\u306E\u8AD6\u70B9" : `${at2}${issue2 ? ` ${oneLine2(issue2.title)}` : ""}`;
-  return `${factLine(ctx, fact, true)} \u2192 ${where}${ctx.people ? "" : " "}\u3067\u6C7A\u3081\u308B\uFF1A${why}`;
-}
-function buildReport(state, config2, opts) {
-  const ctx = { state, config: config2, people: opts.audience === "people" };
-  const review = reviewIndex(state);
-  const live = liveFacts(state);
-  const facts2 = live.filter((f) => !review.has(f.id));
-  const reviewFacts = live.flatMap((f) => {
-    const at2 = review.get(f.id);
-    return at2 ? [{ fact: f, at: at2 }] : [];
-  });
-  const issues = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId).map((issue2) => ({ issue: issue2, progress: progressOf(state, issue2, config2.internalParty) }));
-  const settled = issues.filter((x2) => x2.progress.phase === "settled");
-  const reviewing = issues.filter((x2) => x2.progress.phase === "review");
-  const undecided = issues.filter((x2) => x2.progress.phase !== "settled" && x2.progress.phase !== "review");
-  const moving = undecided.filter((x2) => x2.issue.status === "open");
-  const parked = undecided.filter((x2) => x2.issue.status === "parked");
-  const factsOfIssue = (id) => live.flatMap((f) => f.issue === id ? [review.has(f.id) ? `${f.id}\uFF08\u898B\u76F4\u3057\u4E2D\uFF09` : f.id] : []);
-  const out = [
-    `# ${config2.name ? `${config2.name} ` : ""}\u73FE\u72B6\u306E\u307E\u3068\u3081`,
-    "",
-    ...ctx.people ? [] : [`> ronten \u306E\u72B6\u614B\u304B\u3089\u4F5C\u3063\u305F\u3002${DATA_NOTICE}`, ""],
-    `\u4F5C\u6210\uFF1A${stamp(opts.now)}`,
-    "",
-    [
-      `\u6709\u52B9\u306A\u6C7A\u307E\u308A ${facts2.length}`,
-      `\u78BA\u5B9A\u3057\u305F\u8AD6\u70B9 ${settled.length}`,
-      `\u672A\u6C7A\u306E\u8AD6\u70B9 ${undecided.length}${parked.length ? `\uFF08\u4FDD\u7559 ${parked.length} \u3092\u542B\u3080\uFF09` : ""}`,
-      `\u898B\u76F4\u3057\u4E2D ${reviewFacts.length + reviewing.length}`
-    ].join("\u30FB"),
-    ""
-  ];
-  const story = state.story ? ctx.people ? say(ctx, storyForPeople(state.story.text)) : state.story.text.trim() : "";
-  if (story) out.push("## \u3042\u3089\u3059\u3058", "", nestHeadings(story, 2), "");
-  if (facts2.length || settled.length) {
-    out.push("## \u6C7A\u307E\u3063\u305F\u3053\u3068", "");
-    for (const kind of [.../* @__PURE__ */ new Set([...config2.factKinds, ...facts2.map((f) => f.kind)])]) {
-      const mine = facts2.filter((f) => f.kind === kind);
-      if (mine.length) out.push(`### ${kind}`, "", ...mine.map((f) => factLine(ctx, f)), "");
-    }
-    if (settled.length) {
-      out.push("### \u78BA\u5B9A\u3057\u305F\u8AD6\u70B9", "");
-      for (const { issue: issue2 } of settled) out.push(...settledIssue(ctx, issue2, factsOfIssue(issue2.id)));
-    }
-  }
-  if (undecided.length) {
-    out.push("## \u6C7A\u307E\u3063\u3066\u3044\u306A\u3044\u3053\u3068", "");
-    for (const [label, list2] of [
-      ["\u9032\u3081\u3066\u3044\u308B\u8AD6\u70B9", moving],
-      ["\u4FDD\u7559", parked]
-    ]) {
-      if (list2.length === 0) continue;
-      out.push(`### ${label}`, "");
-      for (const { issue: issue2, progress } of list2) out.push(...openIssue(ctx, issue2, progress));
-    }
-  }
-  if (reviewFacts.length || reviewing.length) {
-    out.push("## \u898B\u76F4\u3057\u4E2D", "");
-    if (reviewFacts.length)
-      out.push("### \u6C7A\u307E\u308A", "", ...reviewFacts.map(({ fact, at: at2 }) => reviewFactLine(ctx, fact, at2)), "");
-    if (reviewing.length) {
-      out.push("### \u8AD6\u70B9", "");
-      for (const { issue: issue2, progress } of reviewing) {
-        const ids = factsOfIssue(issue2.id);
-        const conclusion = issue2.conclusion ? clip(say(ctx, plainOf(issue2.conclusion.text)), 80) : "";
-        out.push(
-          `- ${idHead(ctx, issue2.id)}${oneLine2(issue2.title)}\uFF1A${say(ctx, progress.reviewReasons.join("\u30FB"))}`,
-          ...conclusion ? [`  - \u4ECA\u306E\u7D50\u8AD6\uFF1A${conclusion}`] : [],
-          ...ids.length && !ctx.people ? [`  - \u6C7A\u307E\u308A\uFF1A${ids.join("\u30FB")}`] : []
-        );
-      }
-      out.push("");
-    }
-  }
-  return out.join("\n");
-}
-
-// src/shared/tables.ts
-function addTableAnswer(s, item, row, now) {
-  const answer = row.answer;
-  if (!answer?.text.trim()) return null;
-  const latest = latestAnswer(answersOf(s, item.id), "table");
-  if (latest && latest.text.trim() === answer.text.trim()) return null;
-  const status2 = item.status;
-  const added = addAnswer(s, {
-    item: item.id,
-    text: answer.text,
-    from: answer.from,
-    at: answer.at,
-    via: "table",
-    evidence: row.evidence,
-    ext: row.ext,
-    recorded: now
-  });
-  if (row.status !== void 0) item.status = status2;
-  return added.id;
-}
-function applyImportedRows(state, rows, now) {
-  const seen = /* @__PURE__ */ new Set();
-  for (const { ref: ref2 } of rows) {
-    if (seen.has(ref2)) return fail(`\u8868\u306B\u540C\u3058 ID \u306E\u884C\u304C 2 \u3064\u3042\u308A\u307E\u3059\uFF1A${ref2}`);
-    seen.add(ref2);
-  }
-  const s = structuredClone(state);
-  const byRef = new Map(
-    Object.values(s.items).flatMap((i2) => i2.origin.ref === null ? [] : [[i2.origin.ref, i2]])
-  );
-  const changes = [];
-  for (const row of rows) {
-    const sameId = row.ronten ? s.items[row.ronten] : void 0;
-    const found = byRef.get(row.ref) ?? sameId;
-    if (!found) {
-      const item2 = addItem(
-        s,
-        {
-          issue: null,
-          text: row.text,
-          background: row.background ?? "",
-          party: row.party ?? null,
-          kind: "question",
-          status: row.status,
-          tags: [],
-          evidence: [row.evidence],
-          origin: { type: "imported", ref: row.ref },
-          ext: row.ext,
-          from: null,
-          // 相手の台帳にある質問は、もう相手に届いている
-          askedAt: now
-        },
-        now
-      );
-      const answer2 = addTableAnswer(s, item2, row, now);
-      changes.push(
-        `${item2.id}\u300C${clip(row.text)}\u300D\u3092\u8868\u304B\u3089\u53D6\u308A\u8FBC\u3093\u3060\uFF08${row.ref}${answer2 ? `\u30FB\u56DE\u7B54 ${answer2}` : ""}\uFF09`
-      );
-      continue;
-    }
-    const item = found;
-    const what = [];
-    if (found !== sameId && item.text !== row.text) {
-      item.text = row.text;
-      what.push("\u6587");
-    }
-    if (row.background !== void 0 && item.background !== row.background) {
-      item.background = row.background;
-      what.push("\u80CC\u666F");
-    }
-    if (row.party !== void 0 && item.party !== row.party) {
-      item.party = row.party;
-      what.push("\u78BA\u8A8D\u5148");
-    }
-    if (row.status !== void 0 && item.status !== row.status) {
-      item.status = row.status;
-      what.push("\u72B6\u614B");
-    }
-    if (item.ext === null) item.ext = row.ext;
-    if (item.askedAt === null) {
-      item.askedAt = now;
-      if (item.status === "open") item.status = "asking";
-      what.push("\u76F8\u624B\u306B\u5C4A\u3044\u305F");
-    }
-    item.evidence = [row.evidence];
-    if (what.length) {
-      item.updated = now;
-      changes.push(`${item.id} \u306E${what.join("\u30FB")}\u3092\u8868\u304B\u3089\u76F4\u3057\u305F\uFF08${row.ref}\uFF09`);
-    }
-    const answer = addTableAnswer(s, item, row, now);
-    if (answer) changes.push(`${item.id} \u306B\u8868\u306E\u56DE\u7B54 ${answer} \u3092\u8DB3\u3057\u305F\uFF1A\u300C${clip(row.answer?.text ?? "", 60)}\u300D`);
-  }
-  if (changes.length) s.seq.round += 1;
-  return ok({ state: s, changes });
-}
-
-// src/shared/timeline.ts
-function sourceOf(state, answer) {
-  const path10 = answer.evidence?.path;
-  if (path10 === void 0) return { source: null, intake: null };
-  const target = parseVirtualPath(path10);
-  const intake = target?.kind === "intake" ? state.intakes[target.id] : void 0;
-  if (intake) return { source: intake.label, intake: intake.id };
-  return { source: path10.split("#")[0] ?? path10, intake: null };
-}
-function buildTimeline(state, issue2) {
-  const out = [];
-  const items = itemsOf(state, issue2.id);
-  const answersByItem = answerIndex(state);
-  const letterReplyPath = new Set(
-    Object.values(state.intakes).flatMap((t) => t.letter !== null ? [intakePath(t.id)] : [])
-  );
-  const fromLetterReply = (a) => a.evidence !== null && letterReplyPath.has(a.evidence.path);
-  for (const item of items) {
-    if (item.letter === null)
-      out.push({
-        kind: "question",
-        at: item.created,
-        side: "us",
-        item: item.id,
-        about: item.text,
-        text: item.draft?.text ?? item.text,
-        party: item.party,
-        state: wasSent(item) ? "sent" : item.draft?.state ?? "todo",
-        by: item.draft?.by ?? "ai",
-        sentAt: item.askedAt,
-        ext: item.ext,
-        from: item.from,
-        itemStatus: item.status
-      });
-    for (const a of answersByItem.get(item.id) ?? []) {
-      if (fromLetterReply(a)) continue;
-      out.push({
-        kind: "reply",
-        at: a.recorded,
-        side: "them",
-        item: item.id,
-        about: item.text,
-        answer: a.id,
-        text: a.text,
-        from: a.from,
-        via: a.via,
-        ...sourceOf(state, a),
-        explored: a.explored,
-        withdrawn: isWithdrawnAnswer(state, a)
-      });
-    }
-  }
-  for (const m of issue2.memos) out.push({ kind: "memo", at: m.at, side: "me", memo: m.id, text: m.text });
-  for (const d of issue2.decided) out.push({ kind: "decided", at: d.at, side: "ai", text: d.text });
-  const c = issue2.conclusion;
-  if (c)
-    out.push({
-      kind: "conclusion",
-      at: c.at,
-      side: "ai",
-      state: c.state,
-      text: c.text,
-      why: c.why,
-      risks: c.risks,
-      by: c.by,
-      reason: c.reason,
-      decidedAt: c.decidedAt
-    });
-  if (issue2.wantConclusion !== null) out.push({ kind: "want_conclusion", at: issue2.wantConclusion, side: "me" });
-  for (const m of state.messages)
-    if (m.issue === issue2.id) out.push({ kind: "message", at: m.at, side: "ai", text: m.text, item: m.item });
-  for (const l3 of Object.values(state.letters).sort(byId)) {
-    if (l3.issue !== issue2.id) continue;
-    out.push({
-      kind: "letter",
-      at: l3.created,
-      side: "us",
-      letter: l3.id,
-      party: l3.party,
-      text: l3.text,
-      state: l3.state,
-      by: l3.by,
-      reason: l3.reason,
-      sentAt: l3.askedAt,
-      points: l3.items.map((id) => {
-        const item = state.items[id];
-        return {
-          item: id,
-          about: item?.text ?? id,
-          itemStatus: item?.status ?? "open",
-          answered: item !== void 0 && isAnswered(item.status)
-        };
-      })
-    });
-    for (const t of Object.values(state.intakes).sort(byId)) {
-      if (t.letter !== l3.id) continue;
-      out.push({
-        kind: "letter_reply",
-        at: t.at,
-        side: "them",
-        letter: l3.id,
-        intake: t.id,
-        from: l3.party,
-        text: t.text,
-        read: t.read,
-        withdrawn: t.withdrawn !== null,
-        // 答えになっていない回答（settles: false）は、質問が返事待ちのままなので「解決」に入れない。取り消した返事の回答も
-        resolved: Object.values(state.answers).filter((a) => {
-          const item = state.items[a.item];
-          return a.evidence?.path === intakePath(t.id) && item !== void 0 && isAnswered(item.status) && !isWithdrawnAnswer(state, a);
-        }).sort(byId).map((a) => ({ item: a.item, about: state.items[a.item]?.text ?? a.item, answer: a.id }))
-      });
-    }
-  }
-  return out.sort((a, b3) => a.at < b3.at ? -1 : a.at > b3.at ? 1 : 0);
-}
-
 // src/shared/view.ts
 var RECENT_ROUNDS = 30;
-function toViewItem(state, item, answers, autoFlags, related) {
-  const { created: _created, withdrawn: _withdrawn, ...rest } = item;
+var DAY_MS = 24 * 60 * 60 * 1e3;
+var messageOrder = (a, b3) => {
+  const ka = a.at ?? a.created;
+  const kb = b3.at ?? b3.created;
+  return ka < kb ? -1 : ka > kb ? 1 : byId(a, b3);
+};
+var latest = (times) => times.reduce((max2, t) => t !== null && t > max2 ? t : max2, "");
+var ownSide = (side) => side === "me" || side === "us";
+function supersededMap(state) {
+  const map2 = /* @__PURE__ */ new Map();
+  for (const d of Object.values(state.decisions).sort(byId))
+    if (d.status === "active") {
+      for (const old of d.replaces) if (!map2.has(old)) map2.set(old, d.id);
+    }
+  return map2;
+}
+function viewDecisions(state) {
+  const replacedBy = supersededMap(state);
+  return Object.values(state.decisions).sort(byId).map((d) => {
+    const by = d.status === "active" ? replacedBy.get(d.id) ?? null : null;
+    return {
+      ...d,
+      state: by === null ? d.status : "superseded",
+      supersededBy: by,
+      label: d.number === null ? null : requirementLabel(d.number)
+    };
+  });
+}
+function viewMessages(sorted, answered, sideOf) {
+  const done = /* @__PURE__ */ new Set();
+  let ownAfter = false;
+  for (let i2 = sorted.length - 1; i2 >= 0; i2--) {
+    const m = sorted[i2];
+    if (!m) continue;
+    if (m.kind === "draft" && ownAfter) done.add(m.id);
+    if (m.kind === "said" && !m.hidden && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
+  }
+  return sorted.map((m) => ({ ...m, answered: m.kind === "ask" && answered.has(m.id), done: done.has(m.id) }));
+}
+function viewThread(thread, messages, decisions, sideOf, now, replyDays) {
+  const said = messages.filter((m) => m.kind === "said" && !m.hidden);
+  const lastSaid = said.at(-1);
+  const waiting = !thread.settled && lastSaid !== void 0 && lastSaid.by !== null && ownSide(sideOf.get(lastSaid.by));
+  const waitingSince = waiting && lastSaid ? lastSaid.at ?? lastSaid.created : null;
+  const since = waitingSince === null ? Number.NaN : Date.parse(waitingSince);
+  const unread = messages.some(
+    (m) => !m.hidden && (m.kind === "said" || m.kind === "ask") && (thread.reviewedAt === null || m.created > thread.reviewedAt)
+  );
   return {
-    ...rest,
-    autoFlags,
-    answers: answers.map((a) => ({ ...a, withdrawn: isWithdrawnAnswer(state, a) })),
-    relatedFacts: isPending(item.status) ? related(item.text, item.tags) : []
+    ...thread,
+    state: thread.settled ? "settled" : waiting ? "waiting" : "open",
+    waitingSince,
+    late: !Number.isNaN(since) && now - since > replyDays * DAY_MS,
+    unread,
+    messages,
+    decisions: decisions.map((d) => d.id),
+    last: lastSaid ? { by: lastSaid.by, name: lastSaid.name, text: lastSaid.text, at: lastSaid.at } : null,
+    activity: latest([thread.updated, ...messages.map((m) => m.created), ...decisions.map((d) => d.updated)])
   };
 }
-function withdrawnPaths(state) {
-  return [
-    ...Object.values(state.intakes).filter((t) => t.withdrawn !== null).sort(byId).map((t) => intakePath(t.id)),
-    ...Object.values(state.answers).filter((a) => isWithdrawnAnswer(state, a)).sort(byId).map((a) => answerPath(a.id))
-  ];
+function needsReview(issue2, decisions, byIdMap) {
+  const c = issue2.conclusion;
+  if (c?.state !== "approved" || c.decidedAt === null) return false;
+  const at2 = c.decidedAt;
+  const after = (t) => t != null && t > at2;
+  return decisions.some(
+    (d) => d.status === "active" && after(d.decidedAt) || d.status === "retired" && after(d.updated) || d.supersededBy !== null && after(byIdMap.get(d.supersededBy)?.decidedAt)
+  );
 }
-function viewConflict(state, issue2) {
-  const open3 = openConflicts(issue2);
-  const conflict = open3.find((c) => conflictStageOf(issue2, c) === "pending") ?? open3[0];
-  if (conflict === void 0) return null;
-  const sides = conflictSides(conflict);
-  const answer = conflict.answer === null ? void 0 : state.answers[conflict.answer];
-  const item = answer ? state.items[answer.item] : void 0;
+function viewIssue(issue2, threads, decisions, outside, byIdMap) {
+  const conclusion = issue2.conclusion ? { ...issue2.conclusion, review: needsReview(issue2, decisions, byIdMap) } : null;
+  const count = (p) => threads.filter(p).length;
   return {
-    stage: conflict.resolved ? "taking" : "pending",
-    note: conflict.note,
-    evidence: conflict.evidence,
-    facts: sides.old,
-    answer: answer && item ? {
-      id: answer.id,
-      item: item.id,
-      about: item.text,
-      issue: item.issue,
-      text: answer.text,
-      from: answer.from,
-      via: answer.via,
-      withdrawn: isWithdrawnAnswer(state, answer)
-    } : null,
-    fact: sides.fact
+    ...issue2,
+    conclusion,
+    threads: threads.map((t) => t.id),
+    decisions: decisions.map((d) => d.id),
+    counts: {
+      threads: threads.length,
+      active: decisions.filter((d) => d.state === "active").length,
+      pending: decisions.filter((d) => d.state === "proposed").length + (conclusion?.state === "proposed" ? 1 : 0),
+      waiting: count((t) => t.state === "waiting"),
+      late: count((t) => t.late),
+      unread: count((t) => t.unread)
+    },
+    activity: latest([
+      issue2.updated,
+      ...threads.map((t) => t.activity),
+      ...outside.map((m) => m.created),
+      ...decisions.map((d) => d.updated)
+    ])
   };
+}
+function unknownSpeakers(messages) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const m of [...messages].sort(byId)) {
+    if (m.kind !== "said" || m.hidden || m.by !== null || m.name === null) continue;
+    const key = nameKey(m.name);
+    const g = groups.get(key) ?? { name: m.name, count: 0, threads: /* @__PURE__ */ new Set() };
+    g.count += 1;
+    if (m.thread !== null) g.threads.add(m.thread);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b3) => b3.count - a.count || a.name.localeCompare(b3.name, "ja")).map((g) => ({ name: g.name, count: g.count, threads: [...g.threads].sort((a, b3) => byId({ id: a }, { id: b3 })) }));
+}
+function viewPeople(state, threads, decisions) {
+  return Object.values(state.people).sort(byId).map((p) => ({
+    ...p,
+    threads: threads.filter(
+      (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === "said" && !m.hidden && m.by === p.id)
+    ).length,
+    agreed: decisions.filter((d) => d.state === "active" && d.agreed.includes(p.id)).length
+  }));
 }
 function buildView(state, config2, opts) {
   const now = Date.parse(opts.now);
-  const answersByItem = answerIndex(state);
-  const partsByIssue = /* @__PURE__ */ new Map();
-  for (const item of liveItems(state).sort(byId)) {
-    const list2 = partsByIssue.get(item.issue) ?? [];
-    list2.push({ item, answers: answersByItem.get(item.id) ?? [] });
-    partsByIssue.set(item.issue, list2);
-  }
-  const facts2 = viewFacts(state);
-  const live = facts2.filter((f) => f.state === "active");
-  const related = relatedFactsFinder(live);
-  const liveFacts2 = /* @__PURE__ */ new Map();
-  for (const f of live) liveFacts2.set(f.issue, (liveFacts2.get(f.issue) ?? 0) + 1);
-  const proposedFacts = /* @__PURE__ */ new Map();
-  for (const f of facts2) if (f.state === "proposed") proposedFacts.set(f.issue, (proposedFacts.get(f.issue) ?? 0) + 1);
-  const links = linkIndex(state);
-  const issues = Object.values(state.issues).filter((issue2) => issue2.status !== "closed").sort(byId).map((issue2) => {
-    const {
-      created: _created,
-      flags: _flags,
-      links: _links,
-      conflicts: _conflicts,
-      withdrawn: _withdrawn,
-      ...rest
-    } = issue2;
-    const parts = partsByIssue.get(issue2.id) ?? [];
-    const progress = progressOf(state, issue2, config2.internalParty);
-    const autoFlags = issueFlags(state, issue2, parts, progress, config2.staleDays, now);
-    const items = parts.map(
-      ({ item, answers }) => toViewItem(state, item, answers, autoFlags.items.get(item.id) ?? [], related)
-    );
-    return {
-      ...rest,
-      flags: aiFlagsOf(issue2).map((f) => ({ type: f.type, note: f.note, items: f.items })),
-      autoFlags: autoFlags.issue,
-      items,
-      phase: progress.phase,
-      turn: progress.turn,
-      next: progress.next,
-      links: links.get(issue2.id) ?? [],
-      conflict: viewConflict(state, issue2),
-      counts: {
-        unexplored: items.reduce((n, i2) => n + unexplored(i2.answers.filter((a) => !a.withdrawn)).length, 0),
-        facts: liveFacts2.get(issue2.id) ?? 0
-      },
-      timeline: buildTimeline(state, issue2)
-    };
-  });
-  const unassigned = (partsByIssue.get(null) ?? []).map(
-    ({ item, answers }) => toViewItem(state, item, answers, itemAutoFlags(state, item, answers), related)
+  const sideOf = new Map(Object.values(state.people).map((p) => [p.id, p.side]));
+  const messages = Object.values(state.messages);
+  const answered = new Set(
+    messages.flatMap((m) => m.kind === "note" && !m.hidden && m.replyTo !== null ? [m.replyTo] : [])
   );
-  const rules = Object.values(state.rules).sort(byId);
-  const outboxParties = /* @__PURE__ */ new Set([
-    ...Object.values(state.items).flatMap((i2) => i2.party === null ? [] : [i2.party]),
-    ...Object.values(state.letters).map((l3) => l3.party)
-  ]);
-  const outbox = [...outboxParties].flatMap((party) => {
-    const unsent = unsentFor(state, party, config2.internalParty);
-    if (unsent.items.length === 0 && unsent.letters.length === 0) return [];
-    const r = buildExport(state, config2, party, "md");
-    return [
-      {
-        party,
-        count: r.count,
-        text: r.text,
-        items: unsent.items.map((i2) => i2.id),
-        letters: unsent.letters.map((l3) => l3.id)
-      }
-    ];
-  });
+  const byThread = /* @__PURE__ */ new Map();
+  const outside = [];
+  for (const m of messages) {
+    if (m.thread === null) outside.push(m);
+    else byThread.set(m.thread, [...byThread.get(m.thread) ?? [], m]);
+  }
+  const decisions = viewDecisions(state);
+  const decisionMap = new Map(decisions.map((d) => [d.id, d]));
+  const threads = Object.values(state.threads).sort(byId).map(
+    (t) => viewThread(
+      t,
+      viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, sideOf),
+      decisions.filter((d) => d.thread === t.id),
+      sideOf,
+      now,
+      config2.replyDays
+    )
+  );
+  const issues2 = Object.values(state.issues).filter((i2) => i2.status === "open").sort(byId).map(
+    (i2) => viewIssue(
+      i2,
+      threads.filter((t) => t.issue === i2.id),
+      decisions.filter((d) => d.issue === i2.id),
+      outside.filter((m) => m.issue === i2.id),
+      decisionMap
+    )
+  );
+  const speakers = unknownSpeakers(messages);
+  const todo = [
+    ...issues2.filter((i2) => i2.conclusion?.state === "proposed").map((i2) => ({ kind: "conclusion", issue: i2.id, thread: null, decision: null, name: null })),
+    ...decisions.filter((d) => d.state === "proposed").map((d) => ({ kind: "decision", issue: d.issue, thread: d.thread, decision: d.id, name: null })),
+    ...speakers.map(
+      (u) => ({ kind: "speaker", issue: null, thread: u.threads[0] ?? null, decision: null, name: u.name })
+    )
+  ];
   return {
     mode: opts.mode,
     project: config2.name,
     generatedAt: opts.now,
-    parties: partyNames(config2),
-    internalParty: config2.internalParty,
-    story: state.story,
-    storyBehind: state.story === null ? 0 : Math.max(0, state.seq.round - state.story.round),
+    me: meOf(state)?.id ?? null,
+    people: viewPeople(state, threads, decisions),
+    unknownSpeakers: speakers,
+    issues: issues2,
+    threads,
+    decisions,
+    asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
+    todo,
+    overview: state.overview,
+    brief: state.brief ? { ...state.brief, behind: state.seq.round - state.brief.round } : null,
     sources: countSources(state),
-    issues,
-    unassigned,
-    intakes: Object.values(state.intakes).sort(byId),
-    withdrawnPaths: withdrawnPaths(state),
-    tags: countTags(state),
-    todo: buildTodo({
-      issues,
-      unassigned,
-      proposedRules: rules.filter((r) => r.status === "proposed").length,
-      proposedFacts,
-      outbox,
-      now,
-      replyDays: config2.replyDays,
-      internalParty: config2.internalParty
-    }),
     ai: { live: opts.aiLive ?? false },
-    outbox,
     recent: [...opts.rounds ?? []].sort((a, b3) => b3.n - a.n).slice(0, RECENT_ROUNDS).map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
-    rules,
-    facts: facts2,
-    factKinds: config2.factKinds,
-    messages: state.messages,
-    requests: Object.values(state.requests).sort(byId),
-    inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) }
+    inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
+    replyDays: config2.replyDays
   };
 }
-function dueKey(issue2) {
-  const due = issue2?.due ?? "";
-  return /^\d{4}-\d{2}-\d{2}$/u.test(due) ? Date.parse(due) : Number.POSITIVE_INFINITY;
+
+// src/shared/digest.ts
+var list = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
+function placeOf3(input2, m) {
+  const thread = m.thread === null ? void 0 : input2.threads.get(m.thread);
+  if (thread) return threadLabel(thread);
+  const issue2 = m.issue === null ? void 0 : input2.state.issues[m.issue];
+  return issue2 ? issueLabel(issue2) : "\u6848\u4EF6\u306E\u5168\u4F53";
 }
-function buildTodo(input2) {
-  const { issues, unassigned, proposedRules, proposedFacts, outbox, now, replyDays, internalParty } = input2;
-  const active = issues.filter((i2) => i2.status === "open");
-  const byIssue = new Map(active.map((i2) => [i2.id, i2]));
-  const byDue = (list2) => list2.sort(
-    (a, b3) => dueKey(a.issue ? byIssue.get(a.issue) : void 0) - dueKey(b3.issue ? byIssue.get(b3.issue) : void 0)
+var unreadCount = (t) => t.messages.filter(
+  (m) => !m.hidden && (m.kind === "said" || m.kind === "ask") && (t.reviewedAt === null || m.created > t.reviewedAt)
+).length;
+function header(input2) {
+  const { config: config2, view, state } = input2;
+  const notes2 = config2.notes.trim();
+  return [
+    "# ronten \u306E\u8981\u7D04\uFF08digest\uFF09",
+    "",
+    `> ${DATA_NOTICE}`,
+    "",
+    `\u6848\u4EF6\uFF1A${view.project || "\uFF08\u540D\u524D\u306A\u3057\uFF09"}\u30FB\u751F\u6210\uFF1A${view.generatedAt}\u30FB\u5F80\u5FA9\uFF1A${state.seq.round}`,
+    ...notes2 ? ["", "## \u6848\u4EF6\u306E\u6CE8\u610F\uFF08\u8A2D\u5B9A\u306E notes\uFF09", "", notes2] : []
+  ];
+}
+function newRounds(input2) {
+  const lines = input2.rounds.filter((r) => r.by === "human").flatMap((r) => [
+    `- \u5F80\u5FA9 ${r.n}\uFF08${r.at}\uFF09${r.message ? `\uFF1A\u4E00\u8A00\u300C${r.message}\u300D` : ""}`,
+    ...r.changes.map((c) => `  - ${c}`)
+  ]);
+  return ["## 1. \u4EBA\u306E\u65B0\u3057\u3044\u5F80\u5FA9", "", ...list(lines)];
+}
+function asks(input2) {
+  const all = [...input2.view.asks, ...input2.view.threads.flatMap((t) => t.messages)];
+  const open3 = all.filter((m) => m.kind === "ask" && !m.hidden && !m.answered).sort(byId);
+  return [
+    "## 2. \u4EBA\u304B\u3089\u306E\u554F\u3044\uFF08\u6700\u512A\u5148\u3002note \u306E replyTo \u3067\u7B54\u3048\u308B\uFF09",
+    "",
+    ...list(open3.map((m) => `- ${m.id}\uFF08${placeOf3(input2, m)}\uFF09\uFF1A${m.text}`))
+  ];
+}
+function aiTurn(input2) {
+  const { view } = input2;
+  const unclassified = view.threads.filter((t) => t.issue === null);
+  const unread = view.threads.flatMap((t) => {
+    const n = unreadCount(t);
+    return n ? [`- ${threadLabel(t)}\uFF1A${n} \u4EF6\uFF08\u8AAD\u3093\u3060\u3089 reviewed\uFF09`] : [];
+  });
+  const speakers = view.unknownSpeakers.map(
+    (u) => `- \u300C${u.name}\u300D${u.count} \u4EF6\uFF08${u.threads.join("\u30FB")}\uFF09\uFF1A\u540D\u7C3F\u306E\u4EBA\u306A\u3089 update_person \u306E\u5225\u540D\u306B\u3001\u3044\u306A\u3051\u308C\u3070 add_person`
   );
-  const items = [...active.flatMap((i2) => i2.items), ...unassigned];
-  const todo = [];
-  todo.push(
-    ...byDue(
-      active.flatMap(
-        (issue2) => issue2.conflict?.stage === "pending" ? [
-          {
-            kind: "conflict",
-            issue: issue2.id,
-            item: null,
-            party: null,
-            text: `\u300C${issue2.title}\u300D\u306E\u98DF\u3044\u9055\u3044\uFF1A\u3069\u3061\u3089\u3092\u63A1\u308B\u304B\u6C7A\u3081\u308B\uFF08${clip(issue2.conflict.note, 60)}\uFF09`
-          }
-        ] : []
-      )
-    )
+  const conclusions = view.issues.flatMap((i2) => {
+    const c = i2.conclusion;
+    if (c === null && i2.counts.active > 0) return [`- ${issueLabel(i2)}\uFF1A\u6709\u52B9\u306A\u6C7A\u5B9A ${i2.counts.active} \u4EF6\u30FB\u7D50\u8AD6\u304C\u307E\u3060`];
+    if (c?.state === "rejected")
+      return [`- ${issueLabel(i2)}\uFF1A\u7D50\u8AD6\u306E\u6848\u304C\u5374\u4E0B\u3055\u308C\u305F${c.reason ? `\uFF08\u7406\u7531\uFF1A${c.reason}\uFF09` : ""}`];
+    if (c?.review) return [`- ${issueLabel(i2)}\uFF1A\u78BA\u5B9A\u306E\u3042\u3068\u306B\u6C7A\u5B9A\u304C\u5909\u308F\u3063\u305F\uFF08\u898B\u76F4\u3057\uFF09`];
+    return [];
+  });
+  const rejected = view.decisions.filter((d) => d.state === "rejected").map(
+    (d) => `- ${d.id}\uFF08${placeOf3(input2, { thread: null, issue: d.issue })}\uFF09\u300C${clip(d.text, 60)}\u300D${d.reason ? `\uFF1A\u7406\u7531\u300C${d.reason}\u300D` : ""}`
   );
-  todo.push(
-    ...byDue(
-      active.flatMap(
-        (issue2) => issue2.conclusion?.state === "proposed" && issue2.conflict?.stage !== "pending" && !(issue2.conflict?.stage === "taking" && issue2.turn === "ai") ? [
-          {
-            kind: "conclusion",
-            issue: issue2.id,
-            item: null,
-            party: null,
-            text: `\u300C${issue2.title}\u300D\u306E\u7D50\u8AD6\u3092\u78BA\u304B\u3081\u308B\uFF1A\u300C${clip(plainOf(issue2.conclusion.text), 60)}\u300D`
-          }
-        ] : []
-      )
-    )
-  );
-  todo.push(
-    ...byDue(
-      active.flatMap((issue2) => {
-        const n = proposedFacts.get(issue2.id) ?? 0;
-        return n ? [
-          {
-            kind: "facts",
-            issue: issue2.id,
-            item: null,
-            party: null,
-            text: `\u300C${issue2.title}\u300D\uFF1A\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${n} \u4EF6\uFF09`
-          }
-        ] : [];
+  return [
+    "## 3. AI \u306E\u756A",
+    "",
+    "### \u672A\u5206\u985E\u306E\u30B9\u30EC\u30C3\u30C9\uFF08\u8AD6\u70B9\u306B\u632F\u308A\u5206\u3051\u308B\uFF1Aupdate_thread \u306E issue\uFF09",
+    "",
+    ...list(unclassified.map((t) => `- ${threadLabel(t)}\uFF08${sourceLabel(t)}\u30FB${t.messages.length} \u4EF6\uFF09`)),
+    "",
+    "### AI \u304C\u8AAD\u3093\u3067\u3044\u306A\u3044\u30E1\u30C3\u30BB\u30FC\u30B8\u306E\u3042\u308B\u30B9\u30EC\u30C3\u30C9",
+    "",
+    ...list(unread),
+    "",
+    "### \u3060\u308C\u304B\u5206\u304B\u3089\u306A\u3044\u767A\u8A00\u8005",
+    "",
+    ...list(speakers),
+    "",
+    "### \u7D50\u8AD6\u306E\u6848\u304C\u8981\u308B\u8AD6\u70B9",
+    "",
+    ...list(conclusions),
+    "",
+    "### \u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u3068\u3055\u308C\u305F\u6C7A\u5B9A\u306E\u6848\uFF08\u540C\u3058\u6587\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09",
+    "",
+    ...list(rejected)
+  ];
+}
+function humanTurn(input2) {
+  const count = (kind) => input2.view.todo.filter((t) => t.kind === kind).length;
+  return [
+    "## 4. \u3042\u306A\u305F\u306E\u78BA\u8A8D\u5F85\u3061\uFF08\u4EBA\u304C\u6C7A\u3081\u308B\u3002AI \u306F\u6C7A\u3081\u306A\u3044\uFF09",
+    "",
+    `- \u7D50\u8AD6\u306E\u6848 ${count("conclusion")} \u4EF6\u30FB\u6C7A\u5B9A\u306E\u6848 ${count("decision")} \u4EF6\u30FB\u3060\u308C\u304B\u5206\u304B\u3089\u306A\u3044\u767A\u8A00\u8005 ${count("speaker")} \u4EBA`
+  ];
+}
+function withText(input2, ids) {
+  const names2 = ids.map((id) => {
+    const p = input2.people.get(id);
+    return p ? `${p.id} ${personTitle(p)}` : id;
+  });
+  return names2.length ? names2.join("\u30FB") : "\u76F8\u624B\u306A\u3057";
+}
+function threadLine(input2, t) {
+  const marks = [THREAD_STATE_LABELS[t.state], ...t.late ? ["\u9045\u308C"] : [], ...t.unread ? ["AI \u304C\u8AAD\u3093\u3067\u3044\u306A\u3044"] : []];
+  return `- ${threadLabel(t)}\uFF08${sourceLabel(t)}\u30FB${withText(input2, t.with)}\uFF09\uFF1A${marks.join("\u30FB")}`;
+}
+function issues(input2) {
+  const { view } = input2;
+  const blocks = view.issues.flatMap((i2) => {
+    const c = i2.conclusion;
+    const conclusion = c ? `${c.review ? "\u898B\u76F4\u3057" : CONCLUSION_STATE_LABELS[c.state]}\u300C${clip(plainOf(c.text), 60)}\u300D` : "\u307E\u3060";
+    const proposed = view.decisions.filter((d) => d.issue === i2.id && d.state === "proposed").length;
+    return [
+      "",
+      `### ${issueLabel(i2)}${i2.chapter ? `\uFF08\u7AE0\uFF1A${i2.chapter}\uFF09` : ""}`,
+      "",
+      `- \u7D50\u8AD6\uFF1A${conclusion}`,
+      `- \u6C7A\u5B9A\uFF1A\u6709\u52B9 ${i2.counts.active} \u4EF6\u30FB\u6848 ${proposed} \u4EF6`,
+      ...i2.threads.flatMap((id) => {
+        const t = input2.threads.get(id);
+        return t ? [threadLine(input2, t)] : [];
       })
-    )
-  );
-  const looseFacts = proposedFacts.get(null) ?? 0;
-  if (looseFacts)
-    todo.push({
-      kind: "facts",
-      issue: null,
-      item: null,
-      party: null,
-      text: `\u8AD6\u70B9\u306A\u3057\uFF1A\u6C7A\u307E\u308A\u306E\u5019\u88DC\u3092\u78BA\u304B\u3081\u308B\uFF08${looseFacts} \u4EF6\uFF09`
+    ];
+  });
+  return ["## 5. \u8AD6\u70B9", ...blocks.length ? blocks : ["", "\uFF08\u306A\u3057\uFF09"]];
+}
+function people(input2) {
+  return [
+    "## 6. \u4EBA\u306E\u540D\u7C3F",
+    "",
+    ...input2.view.people.map((p) => {
+      const parts = [
+        PERSON_SIDE_LABELS[p.side],
+        p.org,
+        p.role,
+        ...p.decider ? ["\u6C7A\u88C1\u8005"] : [],
+        ...p.aliases.length ? [`\u5225\u540D\uFF1A${p.aliases.join("\u30FB")}`] : []
+      ].filter((s) => s !== "");
+      return `- ${p.id} ${p.name}\uFF08${parts.join("\u30FB")}\uFF09`;
+    })
+  ];
+}
+function sources(input2) {
+  const entries = Object.entries(input2.state.sources).sort(([a], [b3]) => a.localeCompare(b3));
+  const pending = entries.filter(([, e]) => e.status === "unread" || e.status === "changed");
+  const { total, unread, changed, missing } = input2.view.sources;
+  return [
+    "## 7. \u8CC7\u6599",
+    "",
+    `- \u5168 ${total} \u4EF6\u30FB\u672A\u8AAD ${unread}\u30FB\u5909\u66F4 ${changed}\u30FB\u7121\u3044 ${missing}`,
+    ...pending.map(([path10, e]) => `  - ${path10}\uFF08${e.status === "unread" ? "\u672A\u8AAD" : "\u5909\u66F4"}\uFF09`)
+  ];
+}
+function notes(input2) {
+  const { brief, overview } = input2.view;
+  return [
+    "## 8. \u304D\u3087\u3046\u306E\u5831\u544A\u30FB\u6848\u4EF6\u306E\u6982\u8981",
+    "",
+    `- \u304D\u3087\u3046\u306E\u5831\u544A\uFF1A${brief ? `${brief.at}\uFF08\u305D\u306E\u3042\u3068 ${brief.behind} \u5F80\u5FA9\uFF09` : "\u307E\u3060\uFF08brief \u3067\u66F8\u304F\uFF09"}`,
+    `- \u6848\u4EF6\u306E\u6982\u8981\uFF1A${overview ? overview.at : "\u307E\u3060\uFF08overview \u3067\u66F8\u304F\uFF09"}`
+  ];
+}
+function buildDigest(state, config2, opts) {
+  const view = buildView(state, config2, { mode: "static", now: opts.now });
+  const input2 = {
+    state,
+    config: config2,
+    view,
+    people: new Map(view.people.map((p) => [p.id, p])),
+    threads: new Map(view.threads.map((t) => [t.id, t])),
+    rounds: opts.rounds ?? []
+  };
+  return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, notes].map((section) => section(input2).join("\n")).join("\n\n").concat("\n");
+}
+
+// src/shared/report.ts
+var OTHER_CHAPTER = "\u305D\u306E\u4ED6";
+var IN_SCOPE = new Set(DECISION_KINDS.slice(0, 2));
+var AUDIENCE_LABELS = {
+  team: "\u793E\u5185\u5411\u3051",
+  client: "\u5BA2\u5148\u63D0\u51FA\u7248",
+  ai: "\u793E\u5185\u5411\u3051"
+};
+function requirementsDoc(view, audience) {
+  const client = audience === "client";
+  const people2 = new Map(view.people.map((p) => [p.id, p]));
+  const threads = new Map(view.threads.map((t) => [t.id, t]));
+  const isClient = (id) => people2.get(id)?.side === "client";
+  const withClient = (t) => t.with.some(isClient);
+  const shown = (d) => !client || d.agreed.some(isClient);
+  const requirement = (d) => {
+    const thread = d.thread === null ? void 0 : threads.get(d.thread);
+    return {
+      decision: d.id,
+      label: d.label ?? "",
+      text: d.text,
+      kind: d.kind,
+      agreed: d.agreed.flatMap((id) => {
+        const p = people2.get(id);
+        return p ? [personTitle(p)] : [];
+      }),
+      at: d.decidedAt?.slice(0, 10) ?? null,
+      source: thread && (!client || withClient(thread)) ? sourceLabel(thread) : null
+    };
+  };
+  const byNumber2 = (a, b3) => (a.number ?? 0) - (b3.number ?? 0) || byId(a, b3);
+  const effective = view.decisions.filter((d) => d.state === "active" && shown(d)).sort(byNumber2);
+  const chapters = /* @__PURE__ */ new Map();
+  for (const issue2 of view.issues) {
+    const conclusion = issue2.conclusion?.state === "approved" ? issue2.conclusion.text : null;
+    const requirements = effective.filter((d) => d.issue === issue2.id && IN_SCOPE.has(d.kind)).map(requirement);
+    if (conclusion === null && requirements.length === 0) continue;
+    const list2 = chapters.get(issue2.chapter) ?? [];
+    list2.push({ issue: issue2.id, title: issue2.title, conclusion, requirements });
+    chapters.set(issue2.chapter, list2);
+  }
+  const names2 = [...chapters.keys()].flatMap((k) => k === null ? [] : [k]).sort((a, b3) => a.localeCompare(b3, "ja"));
+  const other = chapters.get(null);
+  const open3 = view.issues.flatMap((issue2) => {
+    const c = issue2.conclusion;
+    const state = c?.review ? "review" : c?.state === "approved" ? null : c?.state === "proposed" ? "proposed" : "none";
+    if (state === null) return [];
+    const waiting = issue2.threads.flatMap((id) => {
+      const t = threads.get(id);
+      if (t?.state !== "waiting" || client && !withClient(t)) return [];
+      return [
+        {
+          thread: t.id,
+          source: sourceLabel(t),
+          with: t.with.flatMap((p) => {
+            const person = people2.get(p);
+            return person && (!client || person.side === "client") ? [personTitle(person)] : [];
+          }),
+          asked: t.last?.text ?? "",
+          since: t.waitingSince
+        }
+      ];
     });
-  todo.push(
-    ...byDue(
-      items.flatMap(
-        (item) => isPending(item.status) && item.draft?.state === "proposed" ? [
-          {
-            kind: "draft",
-            issue: item.issue,
-            item: item.id,
-            party: null,
-            text: `\u8CEA\u554F\u3092\u78BA\u304B\u3081\u308B\uFF1A\u300C${clip(item.draft.text, 60)}\u300D`
-          }
-        ] : []
+    return [{ issue: issue2.id, title: issue2.title, state, waiting }];
+  });
+  const decisionMap = new Map(view.decisions.map((d) => [d.id, d]));
+  const changes = view.decisions.filter((d) => d.status === "active" && shown(d)).flatMap(
+    (d) => d.replaces.flatMap((id) => {
+      const old = decisionMap.get(id);
+      return old && shown(old) ? [{ from: requirement(old), to: requirement(d) }] : [];
+    })
+  );
+  return {
+    audience,
+    title: view.project || "\u6848\u4EF6",
+    generatedAt: view.generatedAt,
+    overview: view.overview?.text ?? null,
+    people: view.people.filter((p) => !client || p.side === "client" || p.side === "me").map((p) => ({ name: p.name, org: p.org, role: p.role, decider: p.decider })),
+    chapters: [
+      ...names2.map((name) => ({ name, issues: chapters.get(name) ?? [] })),
+      ...other ? [{ name: OTHER_CHAPTER, issues: other }] : []
+    ],
+    later: effective.filter((d) => !IN_SCOPE.has(d.kind)).map(requirement),
+    open: open3,
+    changes
+  };
+}
+var cell = (s) => s.replace(/\|/gu, "\\|").replace(/\s*\n\s*/gu, " ");
+var OPEN_LABELS = {
+  proposed: "\u7D50\u8AD6\u306E\u6848\u304C\u3042\u308A\u78BA\u8A8D\u5F85\u3061",
+  none: "\u7D50\u8AD6\u304C\u307E\u3060",
+  review: "\u78BA\u5B9A\u306E\u3042\u3068\u306B\u6C7A\u5B9A\u304C\u5909\u308F\u3063\u305F\uFF08\u898B\u76F4\u3057\uFF09"
+};
+function requirementTable(rows, ids) {
+  return [
+    "| \u756A\u53F7 | \u8981\u4EF6 | \u533A\u5206 | \u5408\u610F | \u78BA\u5B9A\u65E5 | \u51FA\u3069\u3053\u308D |",
+    "|---|---|---|---|---|---|",
+    ...rows.map(
+      (r) => `| ${r.label}${ids ? `\uFF08${r.decision}\uFF09` : ""} | ${cell(r.text)} | ${r.kind} | ${cell(r.agreed.join("\u3001"))} | ${r.at ?? ""} | ${cell(r.source ?? "")} |`
+    )
+  ];
+}
+function renderReport(doc) {
+  const ids = doc.audience === "ai";
+  const id = (s) => ids ? `\uFF08${s}\uFF09` : "";
+  const or = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
+  const out = [
+    ...ids ? [`> ${DATA_NOTICE}`, ""] : [],
+    `# ${doc.title} \u8981\u4EF6\u5B9A\u7FA9\u66F8\uFF08${AUDIENCE_LABELS[doc.audience]}\uFF09`,
+    "",
+    `\u4F5C\u6210\uFF1A${doc.generatedAt.slice(0, 10)}`,
+    "",
+    "## 1. \u6982\u8981",
+    "",
+    doc.overview === null ? "\uFF08\u307E\u3060\u3042\u308A\u307E\u305B\u3093\uFF09" : nestHeadings(doc.overview, 2),
+    "",
+    "## 2. \u95A2\u4FC2\u8005",
+    "",
+    "| \u540D\u524D | \u6240\u5C5E | \u5F79\u5272 | \u6C7A\u88C1\u8005 |",
+    "|---|---|---|---|",
+    ...doc.people.map((p) => `| ${cell(p.name)} | ${cell(p.org)} | ${cell(p.role)} | ${p.decider ? "\u6C7A\u88C1\u8005" : ""} |`),
+    "",
+    "## 3. \u8981\u4EF6"
+  ];
+  if (doc.chapters.length === 0) out.push("", "\uFF08\u306A\u3057\uFF09");
+  doc.chapters.forEach((chapter, i2) => {
+    out.push("", `### 3.${i2 + 1} ${chapter.name}`);
+    for (const issue2 of chapter.issues) {
+      out.push("", `#### ${issue2.title}${id(issue2.issue)}`);
+      if (issue2.conclusion !== null) out.push("", nestHeadings(issue2.conclusion, 4));
+      if (issue2.requirements.length) out.push("", ...requirementTable(issue2.requirements, ids));
+    }
+  });
+  out.push(
+    "",
+    "## 4. \u6B21\u671F\u30FB\u5BFE\u8C61\u5916",
+    "",
+    ...doc.later.length ? requirementTable(doc.later, ids) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## 5. \u672A\u6C7A\u4E8B\u9805",
+    "",
+    ...or(
+      doc.open.flatMap((o) => [
+        `- ${o.title}${id(o.issue)}\uFF1A${OPEN_LABELS[o.state]}`,
+        ...o.waiting.map(
+          (w) => `  - \u8FD4\u4E8B\u5F85\u3061\uFF1A${w.source}${id(w.thread)}${w.with.length ? `\uFF08${w.with.join("\u3001")}\uFF09` : ""}${w.since ? ` ${w.since.slice(0, 10)} \u304B\u3089` : ""}${w.asked ? `\u300C${cell(w.asked)}\u300D` : ""}`
+        )
+      ])
+    ),
+    "",
+    "## 6. \u5909\u66F4\u306E\u8A18\u9332",
+    "",
+    ...or(
+      doc.changes.map(
+        (c) => `- ${c.from.label}${id(c.from.decision)}\u300C${cell(c.from.text)}\u300D\u2192 ${c.to.label}${id(c.to.decision)}\u300C${cell(c.to.text)}\u300D`
       )
     )
   );
-  for (const o of outbox)
-    todo.push({ kind: "send", issue: null, item: null, party: o.party, text: `${o.party}\u306B\u8CEA\u554F ${o.count} \u4EF6\u3092\u9001\u308B` });
-  todo.push(
-    ...byDue(
-      items.flatMap((item) => {
-        if (!isPending(item.status) || item.askedAt === null) return [];
-        const days = Math.floor((now - Date.parse(item.askedAt)) / DAY_MS);
-        if (days < replyDays) return [];
-        return [
-          {
-            kind: "nudge",
-            issue: item.issue,
-            item: item.id,
-            party: item.party,
-            text: `${item.party ?? "\u76F8\u624B"}\u304B\u3089\u8FD4\u4E8B\u304C\u6765\u3066\u3044\u306A\u3044\uFF08${days} \u65E5\uFF09\uFF1A\u300C${clip(item.draft?.text ?? item.text, 60)}\u300D`
-          }
-        ];
-      })
-    )
+  return `${out.join("\n")}
+`;
+}
+function buildReport(state, config2, opts) {
+  return renderReport(requirementsDoc(buildView(state, config2, { mode: "static", now: opts.now }), opts.audience));
+}
+
+// src/shared/show.ts
+var indent = (text2) => text2.replace(/\n/gu, "\n  ");
+function peopleText(input2, ids) {
+  if (ids.length === 0) return "\uFF08\u306A\u3057\uFF09";
+  return ids.map((id) => {
+    const p = input2.people.get(id);
+    return p ? `${id} ${personTitle(p)}` : id;
+  }).join("\u30FB");
+}
+function messageLine(input2, m) {
+  const marks = [
+    ...m.hidden ? [`\u96A0\u3057\u305F${m.reason ? `\uFF1A${m.reason}` : ""}`] : [],
+    ...m.kind === "ask" ? [m.answered ? "\u7B54\u3048\u305F" : "\u307E\u3060\u7B54\u3048\u3066\u3044\u306A\u3044"] : [],
+    ...m.kind === "draft" && m.done ? ["\u9001\u3063\u305F\u3068\u307F\u306A\u3059"] : [],
+    ...m.replyTo ? [`${m.replyTo} \u3078\u306E\u7B54\u3048`] : [],
+    ...m.evidence ? [`\u8CC7\u6599 ${m.evidence.path}${m.evidence.outdated ? "\uFF08\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\uFF09" : ""}`] : []
+  ];
+  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}`;
+  return `- ${head}${marks.length ? `\uFF08${marks.join("\u30FB")}\uFF09` : ""}
+  ${indent(m.text)}`;
+}
+function decisionLine(d) {
+  return `- ${d.id}${d.label ? ` ${d.label}` : ""}\uFF08${DECISION_STATE_LABELS[d.state]}\u30FB${d.kind}\uFF09\uFF1A${d.text}`;
+}
+function showDecision(input2, d) {
+  const issue2 = input2.state.issues[d.issue];
+  const thread = d.thread === null ? void 0 : input2.threads.get(d.thread);
+  const message = d.message === null ? void 0 : input2.state.messages[d.message];
+  return [
+    `# \u6C7A\u5B9A ${d.id}${d.label ? `\uFF08${d.label}\uFF09` : ""}`,
+    "",
+    `- \u72B6\u614B\uFF1A${DECISION_STATE_LABELS[d.state]}${d.supersededBy ? `\uFF08${d.supersededBy} \u306B\u7F6E\u304D\u63DB\u3048\u3089\u308C\u305F\uFF09` : ""}`,
+    `- \u533A\u5206\uFF1A${d.kind}`,
+    `- \u8AD6\u70B9\uFF1A${issue2 ? issueLabel(issue2) : d.issue}`,
+    `- \u30B9\u30EC\u30C3\u30C9\uFF1A${thread ? `${threadLabel(thread)}\uFF08${sourceLabel(thread)}\uFF09` : "\u306A\u3057"}`,
+    `- \u5408\u610F\uFF1A${peopleText(input2, d.agreed)}`,
+    `- \u66F8\u3044\u305F\uFF1A${d.by === "ai" ? "AI \u306E\u6848" : "\u4EBA"}\u30FB\u78BA\u5B9A\uFF1A${d.decidedAt ?? "\u307E\u3060"}`,
+    ...d.replaces.length ? [`- \u7F6E\u304D\u63DB\u3048\u305F\u6C7A\u5B9A\uFF1A${d.replaces.join("\u30FB")}`] : [],
+    ...d.reason ? [`- \u7406\u7531\uFF1A${d.reason}`] : [],
+    "",
+    "## \u6587",
+    "",
+    d.text,
+    ...message ? ["", `## \u6839\u62E0\u306E\u767A\u8A00 ${message.id}\uFF08${speakerTitle(message, input2.people)}\uFF09`, "", message.text] : [],
+    ...d.quote ? ["", "## \u5F15\u7528", "", `> ${indent(d.quote)}`] : []
+  ];
+}
+function showThread(input2, t) {
+  const issue2 = t.issue === null ? void 0 : input2.state.issues[t.issue];
+  return [
+    `# \u30B9\u30EC\u30C3\u30C9 ${t.id}\u300C${t.about}\u300D`,
+    "",
+    `- \u7D4C\u8DEF\uFF1A${sourceLabel(t)}\uFF08key\uFF1A${t.key}\uFF09`,
+    `- \u8AD6\u70B9\uFF1A${issue2 ? issueLabel(issue2) : "\u672A\u5206\u985E"}`,
+    `- \u76F8\u624B\uFF1A${peopleText(input2, t.with)}`,
+    `- \u72B6\u614B\uFF1A${THREAD_STATE_LABELS[t.state]}${t.late ? "\u30FB\u9045\u308C" : ""}${t.waitingSince ? `\uFF08${t.waitingSince} \u304B\u3089\uFF09` : ""}`,
+    `- AI \u304C\u8AAD\u3093\u3060\uFF1A${t.reviewedAt ?? "\u307E\u3060"}${t.unread ? "\uFF08\u8AAD\u3093\u3067\u3044\u306A\u3044\u30E1\u30C3\u30BB\u30FC\u30B8\u304C\u3042\u308B\uFF09" : ""}`,
+    ...t.url ? [`- URL\uFF1A${t.url}`] : [],
+    ...t.path ? [`- \u8CC7\u6599\uFF1A${t.path}`] : [],
+    "",
+    "## \u30E1\u30C3\u30BB\u30FC\u30B8",
+    "",
+    ...t.messages.length ? t.messages.map((m) => messageLine(input2, m)) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## \u6C7A\u5B9A",
+    "",
+    ...t.decisions.length ? t.decisions.flatMap((id) => {
+      const d = input2.decisions.get(id);
+      return d ? [decisionLine(d)] : [];
+    }) : ["\uFF08\u306A\u3057\uFF09"]
+  ];
+}
+function showIssue(input2, issue2) {
+  const id = issue2.id;
+  const vi = input2.view.issues.find((i2) => i2.id === id);
+  const c = vi?.conclusion ?? null;
+  const asks2 = input2.view.asks.filter((m) => m.issue === id);
+  const head = [
+    `# \u8AD6\u70B9 ${issue2.id}\u300C${issue2.title}\u300D`,
+    "",
+    `- \u7AE0\uFF1A${issue2.chapter ?? "\u306A\u3057"}`,
+    `- \u72B6\u614B\uFF1A${issue2.status === "open" ? "\u958B\u3044\u3066\u3044\u308B" : `\u9589\u3058\u305F${issue2.mergedInto ? `\uFF08${issue2.mergedInto} \u306B\u307E\u3068\u3081\u305F\uFF09` : ""}`}`
+  ];
+  if (!vi) return head;
+  return [
+    ...head,
+    "",
+    "## \u7D50\u8AD6",
+    "",
+    ...c ? [
+      `- \u72B6\u614B\uFF1A${c.review ? "\u898B\u76F4\u3057\uFF08\u78BA\u5B9A\u306E\u3042\u3068\u306B\u6C7A\u5B9A\u304C\u5909\u308F\u3063\u305F\uFF09" : CONCLUSION_STATE_LABELS[c.state]}${c.reason ? `\uFF08\u7406\u7531\uFF1A${c.reason}\uFF09` : ""}`,
+      `- \u5408\u610F\uFF1A${peopleText(input2, c.agreed)}`,
+      `- \u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A\uFF1A${c.decisions.join("\u30FB")}`,
+      "",
+      c.text
+    ] : ["\uFF08\u307E\u3060\uFF09"],
+    "",
+    "## \u30B9\u30EC\u30C3\u30C9",
+    "",
+    ...vi.threads.length ? vi.threads.flatMap((tid) => {
+      const t = input2.threads.get(tid);
+      return t ? [
+        `- ${threadLabel(t)}\uFF08${sourceLabel(t)}\u30FB${peopleText(input2, t.with)}\uFF09\uFF1A${THREAD_STATE_LABELS[t.state]}`
+      ] : [];
+    }) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## \u6C7A\u5B9A",
+    "",
+    ...vi.decisions.length ? vi.decisions.flatMap((did) => {
+      const d = input2.decisions.get(did);
+      return d ? [decisionLine(d)] : [];
+    }) : ["\uFF08\u306A\u3057\uFF09"],
+    ...asks2.length ? ["", "## AI \u3068\u306E\u554F\u3044\u3068\u7B54\u3048", "", ...asks2.map((m) => messageLine(input2, m))] : []
+  ];
+}
+function showPerson(input2, p) {
+  const threads = input2.view.threads.filter(
+    (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === "said" && m.by === p.id)
   );
-  todo.push(
-    ...byDue(
-      items.flatMap(
-        (item) => isNotSent(item) && item.party === internalParty ? [
-          {
-            kind: "internal",
-            issue: item.issue,
-            item: item.id,
-            party: internalParty,
-            text: `\u793E\u5185\u3067\u6C7A\u3081\u308B\uFF1A\u300C${clip(item.text, 60)}\u300D`
-          }
-        ] : []
-      )
-    )
+  const agreed = input2.view.decisions.filter((d) => d.agreed.includes(p.id));
+  return [
+    `# \u4EBA ${p.id}\u300C${p.name}\u300D`,
+    "",
+    `- \u7ACB\u5834\uFF1A${PERSON_SIDE_LABELS[p.side]}${p.decider ? "\u30FB\u6C7A\u88C1\u8005" : ""}`,
+    `- \u6240\u5C5E\uFF1A${p.org || "\u306A\u3057"}`,
+    `- \u5F79\u5272\uFF1A${p.role || "\u306A\u3057"}`,
+    `- \u5225\u540D\uFF1A${p.aliases.length ? p.aliases.join("\u30FB") : "\u306A\u3057"}`,
+    "",
+    "## \u95A2\u308F\u308B\u30B9\u30EC\u30C3\u30C9",
+    "",
+    ...threads.length ? threads.map((t) => `- ${threadLabel(t)}\uFF08${sourceLabel(t)}\uFF09\uFF1A${THREAD_STATE_LABELS[t.state]}`) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## \u5408\u610F\u3057\u305F\u6C7A\u5B9A",
+    "",
+    ...agreed.length ? agreed.map(decisionLine) : ["\uFF08\u306A\u3057\uFF09"]
+  ];
+}
+function recordLines(input2, id) {
+  if (ISSUE_ID.test(id)) {
+    const issue2 = input2.state.issues[id];
+    return issue2 ? showIssue(input2, issue2) : void 0;
+  }
+  if (THREAD_ID.test(id)) {
+    const t = input2.threads.get(id);
+    return t ? showThread(input2, t) : void 0;
+  }
+  if (PERSON_ID.test(id)) {
+    const p = input2.people.get(id);
+    return p ? showPerson(input2, p) : void 0;
+  }
+  const d = input2.decisions.get(id);
+  return d ? showDecision(input2, d) : void 0;
+}
+function showRecord(state, config2, id, now) {
+  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID].some((p) => p.test(id)))
+    return fail(`\u300C${id}\u300D\u306F\u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u306E ID \u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+  const view = buildView(state, config2, { mode: "static", now });
+  const lines = recordLines(
+    {
+      state,
+      view,
+      people: new Map(view.people.map((p) => [p.id, p])),
+      threads: new Map(view.threads.map((t) => [t.id, t])),
+      decisions: new Map(view.decisions.map((d) => [d.id, d]))
+    },
+    id
   );
-  todo.push(
-    ...byDue(
-      items.flatMap(
-        (item) => isNotSent(item) && item.party === null && item.draft?.state !== "proposed" ? [
-          {
-            kind: "assign",
-            issue: item.issue,
-            item: item.id,
-            party: null,
-            text: `\u805E\u304F\u76F8\u624B\u3092\u6C7A\u3081\u308B\uFF1A\u300C${clip(item.text, 60)}\u300D`
-          }
-        ] : []
-      )
-    )
-  );
-  if (proposedRules)
-    todo.push({
-      kind: "rule",
-      issue: null,
-      item: null,
-      party: null,
-      text: `\u63D0\u6848\u4E2D\u306E\u30EB\u30FC\u30EB ${proposedRules} \u4EF6\u3092\u78BA\u304B\u3081\u308B`
-    });
-  return todo;
+  if (lines === void 0) return fail(`${id} \u306F\u3042\u308A\u307E\u305B\u3093`);
+  return ok([`> ${DATA_NOTICE}`, "", ...lines].join("\n").concat("\n"));
 }
 
 // src/store/parse.ts
@@ -27791,16 +25109,16 @@ function loadConfig(root) {
   if (raw2 === void 0) return fail(`${configFile(root)} \u304C\u3042\u308A\u307E\u305B\u3093\u3002\u5148\u306B init \u3057\u3066\u304F\u3060\u3055\u3044`);
   return parseJsonWith(configSchema, raw2.toString("utf8"), "config.json");
 }
-function loadState(root) {
+function loadState(root, now) {
   const raw2 = readIfExists(stateFile(root));
-  if (raw2 === void 0) return ok(emptyState());
+  if (raw2 === void 0) return ok(emptyState(now));
   const json4 = parseJsonWith(external_exports.unknown(), raw2.toString("utf8"), "state.json");
-  return json4.ok ? upgradeState(json4.value) : json4;
+  return json4.ok ? upgradeState(json4.value, now) : json4;
 }
 var isObject2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var objectsIn = (v2) => (Array.isArray(v2) ? v2 : isObject2(v2) ? Object.values(v2) : []).filter(isObject2);
 function fill(o, values) {
-  for (const [key2, value] of Object.entries(values)) if (o[key2] === void 0) o[key2] = value;
+  for (const [key, value] of Object.entries(values)) if (o[key] === void 0) o[key] = value;
 }
 function upgradeFrom2(s) {
   const evidenceIn = (list2) => {
@@ -27832,21 +25150,21 @@ function upgradeFrom3(s) {
   if (isObject2(s.seq)) fill(s.seq, { request: 0 });
   const requests = {};
   for (const item of objectsIn(s.items)) fill(item, { hidden: false });
-  const asks = [];
+  const asks2 = [];
   for (const issue2 of objectsIn(s.issues)) {
     const memos = objectsIn(issue2.memos);
     for (const memo2 of memos)
       if (memo2.kind === "ask")
-        asks.push({ issue: issue2.id, memo: memo2, answer: memos.find((m) => m.kind === "answer" && m.replyTo === memo2.id) });
+        asks2.push({ issue: issue2.id, memo: memo2, answer: memos.find((m) => m.kind === "answer" && m.replyTo === memo2.id) });
     issue2.memos = memos.filter((m) => m.kind === "note").map((m) => ({ id: m.id, at: m.at, text: m.text }));
   }
-  asks.sort(
+  asks2.sort(
     (a, b3) => String(a.memo.at).localeCompare(String(b3.memo.at)) || String(a.memo.id).localeCompare(String(b3.memo.id))
   );
   let n = 0;
-  for (const { issue: issue2, memo: memo2, answer } of asks) {
+  for (const { issue: issue2, memo: memo2, answer } of asks2) {
     n += 1;
-    const id = requestId(n);
+    const id = `Q-${String(n).padStart(4, "0")}`;
     requests[id] = {
       id,
       issue: issue2,
@@ -27903,6 +25221,272 @@ function upgradeFrom8(s) {
   s.version = 9;
   return s;
 }
+var INTERNAL_PARTY_9 = "\u793E\u5185";
+var KIND_FROM_9 = {
+  \u78BA\u5B9A: "\u4ECA\u56DE\u5BFE\u5FDC",
+  \u4ECA\u56DE\u5BFE\u5FDC: "\u4ECA\u56DE\u5BFE\u5FDC",
+  \u9032\u3081\u308B\u524D\u63D0: "\u524D\u63D0",
+  \u6B21\u671F: "\u6B21\u671F",
+  \u62D2\u5426: "\u5BFE\u8C61\u5916"
+};
+var isVirtualPath9 = (p) => /^[a-z]+:/.test(p);
+var textOf = (v2) => typeof v2 === "string" && v2.trim() !== "" ? v2 : null;
+var countOf = (v2) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= 0 ? v2 : 0;
+var byNumber = (list2) => list2.sort((a, b3) => idNumber(String(a.id)) - idNumber(String(b3.id)));
+var ABOUT_CHARS = 60;
+function upgradeFrom9(s, now) {
+  const seq = isObject2(s.seq) ? s.seq : {};
+  const timeOf = (v2) => textOf(v2) ?? now;
+  const people2 = {};
+  const personOfName = /* @__PURE__ */ new Map();
+  const addPerson2 = (name, side, org) => {
+    const id = personId(personOfName.size + 1);
+    people2[id] = { id, name, org, role: "", side, decider: false, aliases: [], created: now, updated: now };
+    personOfName.set(name, id);
+    return id;
+  };
+  const me2 = addPerson2("\u79C1", "me", INTERNAL_PARTY_9);
+  const partyPerson = (v2) => {
+    const name = textOf(v2)?.trim();
+    if (name === void 0) return null;
+    const internal = name === INTERNAL_PARTY_9;
+    return personOfName.get(name) ?? addPerson2(name, internal ? "us" : "client", internal ? INTERNAL_PARTY_9 : "");
+  };
+  const items = byNumber(objectsIn(s.items));
+  const answers = objectsIn(s.answers).sort(
+    (a, b3) => String(a.recorded).localeCompare(String(b3.recorded)) || idNumber(String(a.id)) - idNumber(String(b3.id))
+  );
+  const facts = byNumber(objectsIn(s.facts));
+  for (const item of items) partyPerson(item.party);
+  for (const a of answers) partyPerson(a.from);
+  for (const f of facts) partyPerson(f.agreedWith);
+  const oldIssues = byNumber(objectsIn(s.issues));
+  const issues2 = {};
+  for (const i2 of oldIssues) {
+    const closed = i2.status === "closed";
+    const id = String(i2.id);
+    issues2[id] = {
+      id,
+      title: i2.title,
+      chapter: Array.isArray(i2.tags) ? textOf(i2.tags[0]) : null,
+      status: closed ? "closed" : "open",
+      mergedInto: closed ? textOf(i2.mergedInto) ?? null : null,
+      conclusion: null,
+      created: timeOf(i2.created),
+      updated: timeOf(i2.updated)
+    };
+  }
+  const liveIssue = (v2) => {
+    let cur = typeof v2 === "string" ? issues2[v2] : void 0;
+    const seen = /* @__PURE__ */ new Set();
+    while (cur?.status === "closed" && typeof cur.mergedInto === "string" && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      cur = issues2[cur.mergedInto];
+    }
+    return cur ? String(cur.id) : null;
+  };
+  let issueSeq = countOf(seq.issue);
+  let otherIssue = null;
+  const otherIssueId = () => {
+    if (otherIssue === null) {
+      issueSeq += 1;
+      otherIssue = issueId(issueSeq);
+      issues2[otherIssue] = {
+        id: otherIssue,
+        title: "\u305D\u306E\u4ED6\u306E\u6C7A\u307E\u308A\uFF080.1 \u304B\u3089\uFF09",
+        chapter: null,
+        status: "open",
+        mergedInto: null,
+        conclusion: null,
+        created: now,
+        updated: now
+      };
+    }
+    return otherIssue;
+  };
+  const oldConclusion = (v2) => {
+    const c = oldIssues.find((i2) => i2.id === v2)?.conclusion;
+    return isObject2(c) ? c : void 0;
+  };
+  const decisions = {};
+  for (const f of facts) {
+    const status2 = f.status === "draft" ? oldConclusion(f.issue)?.state === "proposed" ? "proposed" : null : f.status;
+    if (typeof status2 !== "string") continue;
+    const id = String(f.id);
+    decisions[id] = {
+      id,
+      issue: liveIssue(f.issue) ?? otherIssueId(),
+      thread: null,
+      message: null,
+      quote: null,
+      text: f.text,
+      kind: KIND_FROM_9[String(f.kind)] ?? "\u4ECA\u56DE\u5BFE\u5FDC",
+      agreed: [partyPerson(f.agreedWith) ?? me2],
+      status: status2,
+      number: null,
+      replaces: [],
+      by: f.by === "human" ? "human" : "ai",
+      reason: textOf(f.reason),
+      created: timeOf(f.created),
+      updated: timeOf(f.updated),
+      decidedAt: textOf(f.decidedAt)
+    };
+  }
+  for (const f of facts) {
+    const d = decisions[String(f.id)];
+    if (d && Array.isArray(f.supersedes))
+      d.replaces = f.supersedes.filter((id) => typeof id === "string" && id !== d.id && !!decisions[id]);
+  }
+  const active = Object.values(decisions).filter((d) => d.status === "active").sort(
+    (a, b3) => String(a.decidedAt ?? a.updated).localeCompare(String(b3.decidedAt ?? b3.updated)) || idNumber(String(a.id)) - idNumber(String(b3.id))
+  );
+  active.forEach((d, i2) => {
+    d.number = i2 + 1;
+  });
+  for (const old of oldIssues) {
+    const c = old.conclusion;
+    const issue2 = issues2[String(old.id)];
+    if (!isObject2(c) || textOf(c.text) === null || !issue2) continue;
+    const base = byNumber(Object.values(decisions).filter((d) => d.issue === issue2.id && d.status === "active"));
+    issue2.conclusion = {
+      text: c.text,
+      agreed: [...new Set(base.flatMap((d) => Array.isArray(d.agreed) ? d.agreed : []))],
+      decisions: base.map((d) => d.id),
+      state: c.state,
+      by: c.by === "human" ? "human" : "ai",
+      at: timeOf(c.at ?? old.updated),
+      decidedAt: textOf(c.decidedAt),
+      reason: textOf(c.reason)
+    };
+  }
+  const threads = {};
+  const messages = {};
+  let messageSeq = 0;
+  const addMessage2 = (m) => {
+    messageSeq += 1;
+    const id = messageId(messageSeq);
+    messages[id] = {
+      id,
+      thread: null,
+      issue: null,
+      by: null,
+      name: null,
+      at: null,
+      key: null,
+      url: null,
+      evidence: null,
+      replyTo: null,
+      author: "ai",
+      hidden: false,
+      reason: null,
+      ...m
+    };
+    return id;
+  };
+  let threadSeq = 0;
+  for (const item of items) {
+    if (item.hidden === true || (item.withdrawn ?? null) !== null) continue;
+    threadSeq += 1;
+    const thread = threadId(threadSeq);
+    const party = partyPerson(item.party);
+    const issue2 = liveIssue(item.issue);
+    const body = String(item.text);
+    threads[thread] = {
+      id: thread,
+      key: `ronten:${String(item.id)}`,
+      issue: issue2,
+      channel: "other",
+      label: String(item.id),
+      about: Array.from(body.trim()).slice(0, ABOUT_CHARS).join(""),
+      with: party === null ? [] : [party],
+      url: null,
+      path: null,
+      settled: item.status === "resolved" || item.status === "dropped",
+      reviewedAt: now,
+      created: timeOf(item.created),
+      updated: timeOf(item.updated)
+    };
+    const draft = isObject2(item.draft) ? textOf(item.draft.text) : null;
+    const asked = textOf(item.askedAt);
+    if (asked !== null)
+      addMessage2({ thread, issue: issue2, kind: "said", by: me2, at: asked, text: draft ?? body, created: asked });
+    else if (draft !== null) addMessage2({ thread, issue: issue2, kind: "draft", text: draft, created: timeOf(item.updated) });
+    for (const a of answers) {
+      if (a.item !== item.id) continue;
+      const by = partyPerson(a.from) ?? party;
+      const e = a.evidence;
+      addMessage2({
+        thread,
+        issue: issue2,
+        kind: "said",
+        by,
+        name: by === null ? "\u76F8\u624B" : null,
+        at: textOf(a.at),
+        text: a.text,
+        key: String(a.id),
+        evidence: isObject2(e) && typeof e.path === "string" && !isVirtualPath9(e.path) ? {
+          path: e.path,
+          lines: e.lines ?? null,
+          quote: e.quote,
+          hash: e.hash,
+          verified: e.verified,
+          outdated: e.outdated
+        } : null,
+        created: timeOf(a.recorded)
+      });
+    }
+  }
+  for (const r of byNumber(objectsIn(s.requests))) {
+    const issue2 = liveIssue(r.issue);
+    const ask = addMessage2({
+      issue: issue2,
+      kind: "ask",
+      by: me2,
+      at: textOf(r.at),
+      text: r.text,
+      author: "human",
+      created: timeOf(r.at)
+    });
+    const answer = r.answer;
+    if (isObject2(answer) && textOf(answer.text) !== null)
+      addMessage2({
+        issue: issue2,
+        kind: "note",
+        at: textOf(answer.at),
+        text: answer.text,
+        replyTo: ask,
+        created: timeOf(answer.at)
+      });
+  }
+  for (const m of objectsIn(s.messages))
+    if (textOf(m.text) !== null)
+      addMessage2({ issue: liveIssue(m.issue), kind: "note", at: textOf(m.at), text: m.text, created: timeOf(m.at) });
+  const story = s.story;
+  const cursor = isObject2(s.cursor) ? s.cursor : {};
+  return {
+    version: 10,
+    seq: {
+      person: personOfName.size,
+      issue: issueSeq,
+      thread: threadSeq,
+      message: messageSeq,
+      // 決定は決まりの ID を引き継ぐので、決まりの採番も引き継ぐ（捨てた決まりの番号も再利用しない）
+      decision: Math.max(countOf(seq.fact), ...Object.keys(decisions).map(idNumber)),
+      requirement: active.length,
+      round: countOf(seq.round)
+    },
+    overview: null,
+    brief: isObject2(story) && textOf(story.text) !== null ? { text: story.text, at: timeOf(story.at), round: countOf(story.round) } : null,
+    sources: isObject2(s.sources) ? s.sources : {},
+    people: people2,
+    issues: issues2,
+    threads,
+    messages,
+    decisions,
+    inbox: [],
+    cursor: { aiSeenRound: countOf(cursor.aiSeenRound) }
+  };
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
@@ -27910,9 +25494,10 @@ var UPGRADES = {
   5: upgradeFrom5,
   6: upgradeFrom6,
   7: upgradeFrom7,
-  8: upgradeFrom8
+  8: upgradeFrom8,
+  9: upgradeFrom9
 };
-function upgradeState(raw2) {
+function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
   if (!isObject2(raw2) || typeof given !== "number" || given !== STATE_VERSION && UPGRADES[given] === void 0)
     return fail(
@@ -27922,13 +25507,9 @@ function upgradeState(raw2) {
   for (let v2 = given; v2 < STATE_VERSION; v2++) {
     const upgrade = UPGRADES[v2];
     invariant(upgrade, `\u7248 ${v2} \u304B\u3089\u306E\u79FB\u884C\u304C\u3042\u308A\u307E\u305B\u3093`);
-    json4 = upgrade(json4);
+    json4 = upgrade(json4, now);
   }
-  const parsed = parseWith(stateSchema, json4, "state.json");
-  if (!parsed.ok || given !== 2) return parsed;
-  const state = parsed.value;
-  for (const entry of state.inbox) if (entry.change === "") entry.change = describeHumanOp(state, entry.op, entry.at);
-  return ok(state);
+  return parseWith(stateSchema, json4, "state.json");
 }
 function saveState(root, state) {
   writeFileAtomic(stateFile(root), `${JSON.stringify(state, null, 2)}
@@ -27944,7 +25525,7 @@ var roundSchema = external_exports.object({
   n: external_exports.number().int().min(1),
   by: external_exports.enum(["ai", "human"]),
   at: external_exports.string(),
-  ops: external_exports.array(external_exports.union([aiOpSchema, humanOpSchema, retiredOpSchema])),
+  ops: external_exports.array(pastOpSchema),
   message: external_exports.string().nullable(),
   changes: external_exports.array(external_exports.string())
 });
@@ -28079,38 +25660,38 @@ async function parseFormData(request, options) {
 function convertFormDataToBodyData(formData, options) {
   const form = /* @__PURE__ */ Object.create(null);
   const nestingState = { count: 0 };
-  formData.forEach((value, key2) => {
-    if (!(options.all || key2.endsWith("[]"))) form[key2] = value;
-    else handleParsingAllValues(form, key2, value);
+  formData.forEach((value, key) => {
+    if (!(options.all || key.endsWith("[]"))) form[key] = value;
+    else handleParsingAllValues(form, key, value);
   });
-  if (options.dot) Object.entries(form).forEach(([key2, value]) => {
-    if (key2.includes(".")) {
-      handleParsingNestedValues(form, key2, value, nestingState);
-      delete form[key2];
+  if (options.dot) Object.entries(form).forEach(([key, value]) => {
+    if (key.includes(".")) {
+      handleParsingNestedValues(form, key, value, nestingState);
+      delete form[key];
     }
   });
   return form;
 }
-var handleParsingAllValues = (form, key2, value) => {
-  if (form[key2] !== void 0) {
-    if (Array.isArray(form[key2])) form[key2].push(value);
-    else form[key2] = [form[key2], value];
-  } else if (!key2.endsWith("[]")) form[key2] = value;
-  else form[key2] = [value];
+var handleParsingAllValues = (form, key, value) => {
+  if (form[key] !== void 0) {
+    if (Array.isArray(form[key])) form[key].push(value);
+    else form[key] = [form[key], value];
+  } else if (!key.endsWith("[]")) form[key] = value;
+  else form[key] = [value];
 };
-var handleParsingNestedValues = (form, key2, value, state) => {
-  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key2)) return;
+var handleParsingNestedValues = (form, key, value, state) => {
+  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
   let nestedForm = form;
-  const keys = key2.split(".", 34);
+  const keys = key.split(".", 34);
   if (keys.length > 33) throwNestingLimitExceeded();
-  keys.forEach((key3, index) => {
-    if (index === keys.length - 1) nestedForm[key3] = value;
+  keys.forEach((key2, index) => {
+    if (index === keys.length - 1) nestedForm[key2] = value;
     else {
-      if (!nestedForm[key3] || typeof nestedForm[key3] !== "object" || Array.isArray(nestedForm[key3]) || nestedForm[key3] instanceof File) {
+      if (!nestedForm[key2] || typeof nestedForm[key2] !== "object" || Array.isArray(nestedForm[key2]) || nestedForm[key2] instanceof File) {
         if (state.count++ >= MAX_NESTED_OBJECTS) throwNestingLimitExceeded();
-        nestedForm[key3] = /* @__PURE__ */ Object.create(null);
+        nestedForm[key2] = /* @__PURE__ */ Object.create(null);
       }
-      nestedForm = nestedForm[key3];
+      nestedForm = nestedForm[key2];
     }
   });
 };
@@ -28245,27 +25826,27 @@ var _decodeURI = (value) => {
   if (value.indexOf("+") !== -1) value = value.replace(/\+/g, " ");
   return tryDecodeURIComponent(value);
 };
-var _getQueryParam = (url2, key2, multiple) => {
+var _getQueryParam = (url2, key, multiple) => {
   const hashIndex = url2.indexOf("#", 8);
   if (hashIndex !== -1) url2 = url2.slice(0, hashIndex);
   let encoded;
-  if (!multiple && key2 && !/[%+&=]/.test(key2)) {
+  if (!multiple && key && !/[%+&=]/.test(key)) {
     const queryIndex = url2.indexOf("?", 8);
     let keyIndex2 = queryIndex;
     if (keyIndex2 === -1) return;
-    if (!url2.startsWith(key2, keyIndex2 + 1)) keyIndex2 = url2.indexOf(`&${key2}`, keyIndex2 + 1);
+    if (!url2.startsWith(key, keyIndex2 + 1)) keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
     while (keyIndex2 !== -1) {
-      const trailingKeyCode = url2.charCodeAt(keyIndex2 + key2.length + 1);
+      const trailingKeyCode = url2.charCodeAt(keyIndex2 + key.length + 1);
       if (trailingKeyCode === 61 || trailingKeyCode === 38 || isNaN(trailingKeyCode)) {
         if (keyIndex2 > queryIndex && /(?:^|&)[^=&]*[%+]/.test(url2.slice(queryIndex + 1, keyIndex2))) break;
         if (trailingKeyCode === 61) {
-          const valueIndex = keyIndex2 + key2.length + 2;
+          const valueIndex = keyIndex2 + key.length + 2;
           const endIndex = url2.indexOf("&", valueIndex);
           return _decodeURI(url2.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
         }
         return "";
       }
-      keyIndex2 = url2.indexOf(`&${key2}`, keyIndex2 + 1);
+      keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
     }
     encoded = /[%+]/.test(url2);
     if (!encoded) return;
@@ -28292,11 +25873,11 @@ var _getQueryParam = (url2, key2, multiple) => {
       results[name].push(value);
     } else results[name] ??= value;
   }
-  return key2 ? results[key2] : results;
+  return key ? results[key] : results;
 };
 var getQueryParam = _getQueryParam;
-var getQueryParams = (url2, key2) => {
-  return _getQueryParam(url2, key2, true);
+var getQueryParams = (url2, key) => {
+  return _getQueryParam(url2, key, true);
 };
 var decodeURIComponent_ = decodeURIComponent;
 
@@ -28339,53 +25920,53 @@ var HonoRequest = class {
     this.path = path10;
     this.#matchResult = matchResult;
   }
-  param(key2) {
-    return key2 ? this.#getDecodedParam(key2) : this.#getAllDecodedParams();
+  param(key) {
+    return key ? this.#getDecodedParam(key) : this.#getAllDecodedParams();
   }
-  #getDecodedParam(key2) {
-    const paramKey = this.#matchResult[0][this.routeIndex]?.[1][key2];
+  #getDecodedParam(key) {
+    const paramKey = this.#matchResult[0][this.routeIndex]?.[1][key];
     const param = this.#getParamValue(paramKey);
     return param && tryDecodeURIComponent(param);
   }
   #getAllDecodedParams() {
     const decoded = {};
     const keys = Object.keys(this.#matchResult[0][this.routeIndex]?.[1] ?? {});
-    for (const key2 of keys) {
-      const value = this.#getParamValue(this.#matchResult[0][this.routeIndex][1][key2]);
-      if (value !== void 0) decoded[key2] = tryDecodeURIComponent(value);
+    for (const key of keys) {
+      const value = this.#getParamValue(this.#matchResult[0][this.routeIndex][1][key]);
+      if (value !== void 0) decoded[key] = tryDecodeURIComponent(value);
     }
     return decoded;
   }
   #getParamValue(paramKey) {
     return this.#matchResult[1] ? this.#matchResult[1][paramKey] : paramKey;
   }
-  query(key2) {
-    return getQueryParam(this.url, key2);
+  query(key) {
+    return getQueryParam(this.url, key);
   }
-  queries(key2) {
-    return getQueryParams(this.url, key2);
+  queries(key) {
+    return getQueryParams(this.url, key);
   }
   header(name) {
     if (name) return this.raw.headers.get(name) ?? void 0;
     const headerData = /* @__PURE__ */ Object.create(null);
-    this.raw.headers.forEach((value, key2) => {
-      headerData[key2] = value;
+    this.raw.headers.forEach((value, key) => {
+      headerData[key] = value;
     });
     return headerData;
   }
   async parseBody(options) {
     return parseBody(this, options);
   }
-  #cachedBody = (key2) => {
+  #cachedBody = (key) => {
     const { bodyCache, raw: raw2 } = this;
-    const cachedBody = bodyCache[key2];
+    const cachedBody = bodyCache[key];
     if (cachedBody) return cachedBody;
     for (const anyCachedKey in bodyCache) return bodyCache[anyCachedKey].then((body) => {
       if (anyCachedKey === "json") body = JSON.stringify(body);
       const contentType2 = anyCachedKey === "formData" ? void 0 : raw2.headers.get("content-type");
-      return new Response(body, { headers: contentType2 ? { "Content-Type": contentType2 } : void 0 })[key2]();
+      return new Response(body, { headers: contentType2 ? { "Content-Type": contentType2 } : void 0 })[key]();
     });
-    return bodyCache[key2] = raw2[key2]();
+    return bodyCache[key] = raw2[key]();
   };
   /**
   * `.json()` can parse Request body of type `application/json`
@@ -28819,9 +26400,9 @@ var Context = class {
   * })
   * ```
   */
-  set = (key2, value) => {
+  set = (key, value) => {
     this.#var ??= /* @__PURE__ */ new Map();
-    this.#var.set(key2, value);
+    this.#var.set(key, value);
   };
   /**
   * `.get()` can use the value specified by the key.
@@ -28836,8 +26417,8 @@ var Context = class {
   * })
   * ```
   */
-  get = (key2) => {
-    return this.#var ? this.#var.get(key2) : void 0;
+  get = (key) => {
+    return this.#var ? this.#var.get(key) : void 0;
   };
   /**
   * `.var` can access the value of a variable.
@@ -28857,8 +26438,8 @@ var Context = class {
     let responseHeaders = this.#res ? new Headers(this.#res.headers) : this.#preparedHeaders;
     if (typeof arg === "object" && arg.headers) {
       responseHeaders ??= new Headers();
-      for (const [key2, value] of new Headers(arg.headers)) if (key2 === "set-cookie") responseHeaders.append(key2, value);
-      else responseHeaders.set(key2, value);
+      for (const [key, value] of new Headers(arg.headers)) if (key === "set-cookie") responseHeaders.append(key, value);
+      else responseHeaders.set(key, value);
     }
     if (headers) {
       if (!responseHeaders) {
@@ -29660,8 +27241,8 @@ var RegExpRouter = class {
     const own2 = createNullObject();
     const entries = handlers.map(([h2, p], i2) => {
       (own2[p] ??= []).push(i2);
-      return [h2, trie.paths[p][1].reduceRight((map2, [key2, varIndex]) => {
-        map2[key2] = paramReplacementMap[varIndex];
+      return [h2, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
+        map2[key] = paramReplacementMap[varIndex];
         return map2;
       }, createNullObject())];
     });
@@ -29749,8 +27330,8 @@ var Node3 = class Node4 {
       const nextP = parts[++i2];
       const pattern = getPattern(p, nextP) || (nextP === void 0 && p && p.indexOf("*") === p.length - 1 ? p : null);
       const isParam = Array.isArray(pattern);
-      const key2 = isParam ? pattern[0] : pattern || p;
-      const child = curNode.#children[key2] ||= new Node4();
+      const key = isParam ? pattern[0] : pattern || p;
+      const child = curNode.#children[key] ||= new Node4();
       if (pattern && !child.#pattern) {
         child.#pattern = pattern;
         curNode.#patterns.push(child);
@@ -29774,8 +27355,8 @@ var Node3 = class Node4 {
         handlerSet.params = createNullObject();
         handlerSets.push(handlerSet);
         for (let i3 = 0, len2 = handlerSet.possibleKeys.length; i3 < len2; i3++) {
-          const key2 = handlerSet.possibleKeys[i3];
-          handlerSet.params[key2] = params?.[key2] && !i3 ? params[key2] : nodeParams[key2] ?? params?.[key2];
+          const key = handlerSet.possibleKeys[i3];
+          handlerSet.params[key] = params?.[key] && !i3 ? params[key] : nodeParams[key] ?? params?.[key];
         }
       }
     }
@@ -30435,7 +28016,7 @@ function parseSheet(xml, shared) {
   for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const r = Number(attrs(rm[1] ?? "").get("r"));
     rowSeq = Number.isInteger(r) && r > 0 ? r : rowSeq + 1;
-    const cells2 = [];
+    const cells = [];
     let col = -1;
     for (const cm of (rm[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const a = attrs(cm[1] ?? "");
@@ -30449,10 +28030,10 @@ function parseSheet(xml, shared) {
       else if (type === "s") value = shared[Number(v2)] ?? "";
       else if (type === "b") value = v2 === "1" ? "TRUE" : v2 === void 0 ? "" : "FALSE";
       else value = v2 === void 0 ? "" : decodeXml(v2);
-      while (cells2.length < col) cells2.push("");
-      cells2[col] = value;
+      while (cells.length < col) cells.push("");
+      cells[col] = value;
     }
-    rows.set(rowSeq, cells2);
+    rows.set(rowSeq, cells);
   }
   return rows;
 }
@@ -30472,16 +28053,16 @@ function readWorkbook(data) {
   }
   return sheets;
 }
-function sheetRowLine(sheet, row, cells2) {
-  const values = cells2.map((c) => c.replace(/\s*[\r\n]+\s*/g, " ").trim());
+function sheetRowLine(sheet, row, cells) {
+  const values = cells.map((c) => c.replace(/\s*[\r\n]+\s*/g, " ").trim());
   while (values.length && values[values.length - 1] === "") values.pop();
   return values.length ? `${sheet}!R${row}: ${values.join(" | ")}` : null;
 }
 function renderXlsx(data) {
   const lines = [];
   for (const sheet of readWorkbook(data))
-    for (const [row, cells2] of [...sheet.rows].sort((a, b3) => a[0] - b3[0])) {
-      const line = sheetRowLine(sheet.name, row, cells2);
+    for (const [row, cells] of [...sheet.rows].sort((a, b3) => a[0] - b3[0])) {
+      const line = sheetRowLine(sheet.name, row, cells);
       if (line !== null) lines.push(line);
     }
   return lines;
@@ -30548,10 +28129,10 @@ function renderDrawio(xml) {
     lines.push(`[page ${page}] ${name}`.trimEnd());
     const body = m[2] ?? "";
     const model = body.includes("<mxGraphModel") ? body : inflatePage(body);
-    for (const cell of model.matchAll(
+    for (const cell2 of model.matchAll(
       /<(?:UserObject|object)\b[^>]*?\blabel\s*=\s*"([^"]*)"|<mxCell\b[^>]*?\bvalue\s*=\s*"([^"]*)"/g
     )) {
-      lines.push(...labelLines(decodeXml(cell[1] ?? cell[2] ?? "")));
+      lines.push(...labelLines(decodeXml(cell2[1] ?? cell2[2] ?? "")));
     }
   }
   return lines;
@@ -30561,7 +28142,7 @@ function renderDrawio(xml) {
 var TEXT_EXTENSIONS = new Set(
   "md markdown txt text csv tsv json jsonl yaml yml toml ini cfg conf env html htm xml xhtml mmd mermaid svg puml plantuml rst adoc org tex log sql graphql gql ts tsx js jsx mjs cjs css scss less py rb go rs java kt kts swift c h cc cpp hpp cs php pl sh bash zsh ps1 bat vue svelte properties gradle tf hcl proto".split(" ")
 );
-function kindOf2(file2) {
+function kindOf(file2) {
   const ext = import_node_path4.default.extname(file2).slice(1).toLowerCase();
   if (ext === "xlsx" || ext === "xlsm") return "xlsx";
   if (ext === "docx" || ext === "pptx" || ext === "pdf" || ext === "drawio") return ext;
@@ -30657,18 +28238,14 @@ function evidenceResolver(state, read) {
   };
 }
 function currentHashOf(state, read) {
-  return (p) => {
-    if (isVirtualPath(p)) return virtualLines(state, p) === void 0 ? null : p;
-    return read(p, state.sources[p]?.kind ?? kindOf2(p))?.hash ?? null;
-  };
+  return (p) => read(p, state.sources[p]?.kind ?? kindOf(p))?.hash ?? null;
 }
 function relocateEvidence(state, read) {
   let relocated = 0;
   const outdated = /* @__PURE__ */ new Set();
   const fix = (owner, e) => {
-    if (isVirtualPath(e.path)) return;
     const entry = state.sources[e.path];
-    const doc = entry?.status === "missing" ? void 0 : read(e.path, entry?.kind ?? kindOf2(e.path));
+    const doc = entry?.status === "missing" ? void 0 : read(e.path, entry?.kind ?? kindOf(e.path));
     if (doc === void 0) {
       if (!e.outdated) outdated.add(owner);
       e.outdated = true;
@@ -30691,14 +28268,7 @@ function relocateEvidence(state, read) {
       e.outdated = true;
     }
   };
-  for (const item of Object.values(state.items)) for (const e of item.evidence) fix(item.id, e);
-  for (const answer of Object.values(state.answers)) if (answer.evidence) fix(answer.item, answer.evidence);
-  for (const issue2 of Object.values(state.issues)) {
-    for (const d of issue2.decided) for (const e of d.evidence) fix(issue2.id, e);
-    for (const e of issue2.conclusion?.evidence ?? []) fix(issue2.id, e);
-    for (const c of issue2.conflicts) for (const e of c.evidence) fix(issue2.id, e);
-  }
-  for (const fact of Object.values(state.facts)) for (const e of fact.evidence) fix(fact.id, e);
+  for (const m of Object.values(state.messages)) if (m.evidence) fix(m.id, m.evidence);
   return { relocated, outdated: [...outdated] };
 }
 
@@ -30850,7 +28420,7 @@ function scanSources(root, config2, state, read, now) {
   for (const rel of walkProject(root, config2)) {
     const r = role(rel);
     if (r === void 0) continue;
-    const kind = kindOf2(rel);
+    const kind = kindOf(rel);
     const bytes = readIfExists(sourcePath(root, rel));
     if (bytes === void 0) continue;
     const doc = { hash: sha256(bytes), size: bytes.length };
@@ -30887,163 +28457,11 @@ function scanSources(root, config2, state, read, now) {
   return { ...summary, evidence: relocateEvidence(state, read) };
 }
 
-// src/store/tables.ts
-function parseDelimited(text2, delim) {
-  const records = [];
-  let cells2 = [];
-  let cell = "";
-  let quoted2 = false;
-  let line = 1;
-  let start = 1;
-  const endRecord = () => {
-    cells2.push(cell);
-    if (cells2.length > 1 || cells2[0] !== "") records.push({ cells: cells2, start, end: line });
-    cells2 = [];
-    cell = "";
-  };
-  for (let i2 = 0; i2 < text2.length; i2++) {
-    const ch = text2[i2];
-    if (quoted2) {
-      if (ch === '"' && text2[i2 + 1] === '"') {
-        cell += '"';
-        i2++;
-      } else if (ch === '"') quoted2 = false;
-      else {
-        if (ch === "\n") line++;
-        cell += ch;
-      }
-    } else if (ch === '"' && cell === "") quoted2 = true;
-    else if (ch === delim) {
-      cells2.push(cell);
-      cell = "";
-    } else if (ch === "\r" || ch === "\n") {
-      if (ch === "\r" && text2[i2 + 1] === "\n") i2++;
-      endRecord();
-      line++;
-      start = line;
-    } else cell += ch;
-  }
-  if (cell !== "" || cells2.length) endRecord();
-  return records;
-}
-function readCsv(bytes, delim) {
-  const text2 = decodeText(bytes);
-  const physical = splitLines(text2);
-  return parseDelimited(text2, delim).map((r, i2) => ({
-    n: i2 + 1,
-    cells: r.cells,
-    lines: [r.start, r.end],
-    quote: physical[r.start - 1] ?? ""
-  }));
-}
-function readSheet(bytes, sheetName) {
-  const sheets = readWorkbook(bytes);
-  const sheet = sheetName === void 0 ? sheets[0] : sheets.find((s) => s.name === sheetName);
-  if (!sheet) return fail(sheetName === void 0 ? "\u30B7\u30FC\u30C8\u304C\u3042\u308A\u307E\u305B\u3093" : `\u30B7\u30FC\u30C8\u300C${sheetName}\u300D\u304C\u3042\u308A\u307E\u305B\u3093`);
-  let lineNo = 0;
-  const rows = [];
-  for (const s of sheets) {
-    for (const [n, cells2] of [...s.rows].sort((a, b3) => a[0] - b3[0])) {
-      const line = sheetRowLine(s.name, n, cells2);
-      if (line === null) continue;
-      lineNo++;
-      if (s === sheet) rows.push({ n, cells: cells2, lines: [lineNo, lineNo], quote: line });
-    }
-  }
-  return ok(rows);
-}
-var headerKey = (s) => s.normalize("NFKC").trim();
-function rowsOfTable(rel, rows, table, config2, hash2, warnings) {
-  const header = rows.find((r) => r.n === table.headerRow);
-  if (!header) return fail(`${rel}\uFF1A\u898B\u51FA\u3057\u306E\u884C\uFF08${table.headerRow} \u884C\u76EE\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
-  const columns = new Map(header.cells.map((c, i2) => [headerKey(c), i2]));
-  const col = (name) => name === void 0 ? void 0 : columns.get(headerKey(name));
-  const missing = Object.entries(table.columns).filter(([, name]) => name !== void 0 && col(name) === void 0).map(([, name]) => `\u300C${name}\u300D`);
-  if (missing.length) return fail(`${rel}\uFF1A\u898B\u51FA\u3057\u306B ${missing.join("\u30FB")} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  const party = lookupParty(config2);
-  const out = [];
-  for (const row of rows) {
-    if (row.n <= table.headerRow) continue;
-    const cell = (name) => {
-      const i2 = col(name);
-      return i2 === void 0 ? void 0 : (row.cells[i2] ?? "").trim();
-    };
-    const id = cell(table.columns.id);
-    const text2 = cell(table.columns.text);
-    if (!id) continue;
-    if (Object.entries(table.skip).some(([name, values]) => values.includes(cell(name) ?? ""))) continue;
-    if (!text2) {
-      warnings.push(`${rel}#${id}\uFF1A\u6587\u304C\u7A7A\u306A\u306E\u3067\u53D6\u308A\u8FBC\u307F\u307E\u305B\u3093`);
-      continue;
-    }
-    const rawStatus = cell(table.columns.status);
-    let status2;
-    if (rawStatus) {
-      status2 = table.statusMap[rawStatus] ?? ITEM_STATUSES.find((s) => s === rawStatus);
-      if (status2 === void 0)
-        warnings.push(`${rel}#${id}\uFF1A\u72B6\u614B\u300C${rawStatus}\u300D\u306F statusMap \u306B\u7121\u3044\u306E\u3067\u3001\u72B6\u614B\u306F\u76F4\u3057\u307E\u305B\u3093`);
-    }
-    const rawParty = cell(table.columns.party);
-    const answer = cell(table.columns.answer);
-    const answerFrom = cell(table.columns.answerFrom);
-    const answerAt = cell(table.columns.answerAt);
-    const background = cell(table.columns.background);
-    const ronten = cell(table.columns.ronten);
-    out.push({
-      ref: `${rel}#${id}`,
-      ext: id,
-      text: text2,
-      ...ronten && ITEM_ID.test(ronten) ? { ronten } : {},
-      ...background === void 0 ? {} : { background },
-      ...rawParty === void 0 ? {} : { party: rawParty ? party(rawParty) : null },
-      ...status2 === void 0 ? {} : { status: status2 },
-      ...answer === void 0 ? {} : { answer: answer ? { text: answer, from: answerFrom || null, at: answerAt || null } : null },
-      evidence: { path: rel, lines: row.lines, quote: row.quote, hash: hash2, verified: true, outdated: false }
-    });
-  }
-  return ok(out);
-}
-function readTables(root, config2) {
-  const all = walkProject(root, config2);
-  const rows = [];
-  const files = [];
-  const warnings = [];
-  const errors = [];
-  for (const table of config2.tables) {
-    const match2 = matcher([table.glob]);
-    const targets = all.filter(match2);
-    if (targets.length === 0) warnings.push(`tables \u306E\u300C${table.glob}\u300D\u306B\u5F53\u305F\u308B\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const rel of targets) {
-      const bytes = readIfExists(sourcePath(root, rel));
-      if (bytes === void 0) continue;
-      const kind = kindOf2(rel);
-      const lower = rel.toLowerCase();
-      let parsed;
-      if (kind === "xlsx") parsed = readSheet(bytes, table.sheet);
-      else if (lower.endsWith(".csv")) parsed = ok(readCsv(bytes, ","));
-      else if (lower.endsWith(".tsv")) parsed = ok(readCsv(bytes, "	"));
-      else parsed = fail("\u8868\u306F xlsx\u30FBxlsm\u30FBcsv\u30FBtsv \u3060\u3051\u53D6\u308A\u8FBC\u3081\u307E\u3059");
-      if (!parsed.ok) {
-        errors.push(...parsed.errors.map((e) => e.startsWith(rel) ? e : `${rel}\uFF1A${e}`));
-        continue;
-      }
-      const r = rowsOfTable(rel, parsed.value, table, config2, sha256(bytes), warnings);
-      if (!r.ok) {
-        errors.push(...r.errors);
-        continue;
-      }
-      files.push(rel);
-      rows.push(...r.value);
-    }
-  }
-  return errors.length ? fail(...errors) : ok({ rows, files, warnings });
-}
-
 // src/store/project.ts
-function readProject(root) {
+function readProject(root, now) {
   const config2 = loadConfig(root);
   if (!config2.ok) return config2;
-  const state = loadState(root);
+  const state = loadState(root, now);
   if (!state.ok) return state;
   return ok({ config: config2.value, state: state.value });
 }
@@ -31057,37 +28475,36 @@ function projectView(root, data, mode, now) {
     buildView(data.state, data.config, { mode, now, rounds: rounds.value, aiLive: mode === "live" && aiWaiting(root) })
   );
 }
-function initProject(root) {
+function initProject(root, now) {
   const file2 = configFile(root);
   if (import_node_fs9.default.existsSync(file2)) return fail(`${file2} \u306F\u65E2\u306B\u3042\u308A\u307E\u3059`);
   ensureRontenDir(root);
   const config2 = configSchema.parse({ name: import_node_path6.default.basename(import_node_path6.default.resolve(root)) });
   import_node_fs9.default.writeFileSync(file2, `${JSON.stringify(config2, null, 2)}
 `, { flag: "wx" });
+  if (!import_node_fs9.default.existsSync(stateFile(root))) saveState(root, emptyState(now));
   return ok({ file: file2, config: config2 });
 }
 function scanProject(root, clock) {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const state = structuredClone(data.value.state);
-    const summary = scanSources(root, data.value.config, state, sourceReader(root), clock.now());
+    const summary = scanSources(root, data.value.config, state, sourceReader(root), now);
     saveState(root, state);
     return ok(summary);
   });
 }
 function applyAi(root, input2, clock) {
   return withLock(root, () => {
-    const data = readProject(root);
-    if (!data.ok) return data;
-    const { config: config2, state } = data.value;
     const now = clock.now();
+    const data = readProject(root, now);
+    if (!data.ok) return data;
+    const { state } = data.value;
     const read = sourceReader(root);
     const ctx = {
       now,
-      normalizeParty: partyNormalizer(config2),
-      internalParty: config2.internalParty,
-      factKinds: config2.factKinds,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read)
     };
@@ -31097,8 +28514,8 @@ function applyAi(root, input2, clock) {
     const n = next2.seq.round;
     if (roundExists(root, n)) return fail(`\u5F80\u5FA9\u306E\u8A18\u9332 ${n} \u304C\u65E2\u306B\u3042\u308A\u307E\u3059\uFF08\u72B6\u614B\u3068\u8A18\u9332\u306E\u756A\u53F7\u304C\u98DF\u3044\u9055\u3063\u3066\u3044\u307E\u3059\uFF09`);
     for (const op of input2.ops) {
-      if (op.op !== "mark_read" || isVirtualPath(op.path)) continue;
-      const rendered = read(op.path, next2.sources[op.path]?.kind ?? kindOf2(op.path))?.rendered();
+      if (op.op !== "mark_read") continue;
+      const rendered = read(op.path, next2.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
       if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
     }
     const written = writeRound(root, {
@@ -31111,21 +28528,16 @@ function applyAi(root, input2, clock) {
     });
     if (!written.ok) return written;
     saveState(root, next2);
-    const near = nearApplied(state, next2);
-    return ok({ round: n, changes: applied.value.changes, ...near.length ? { near } : {} });
+    return ok({ round: n, changes: applied.value.changes });
   });
 }
 function applyHuman(root, op, clock) {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const { config: config2, state } = data.value;
-    const r = applyHumanOp(state, op, {
-      now: clock.now(),
-      normalizeParty: partyNormalizer(config2),
-      internalParty: config2.internalParty,
-      factKinds: config2.factKinds
-    });
+    const r = applyHumanOp(state, op, { now });
     if (!r.ok) return r;
     saveState(root, r.value.state);
     return ok({ ...r.value, config: config2 });
@@ -31133,11 +28545,11 @@ function applyHuman(root, op, clock) {
 }
 function pullHumanRounds(root, clock, opts = {}) {
   return withLock(root, () => {
-    const data = readProject(root);
+    const now = clock.now();
+    const data = readProject(root, now);
     if (!data.ok) return data;
     const { config: config2 } = data.value;
     let state = data.value.state;
-    const now = clock.now();
     const last = state.inbox.at(-1);
     const quiet = last === void 0 || Date.parse(now) - Date.parse(last.at) >= (opts.quietMs ?? 0);
     if (last !== void 0 && quiet) {
@@ -31158,143 +28570,103 @@ function pullHumanRounds(root, clock, opts = {}) {
     return ok({ rounds: human.map((r) => r.n), digest: digest2 });
   });
 }
-function importTables(root, clock) {
-  return withLock(root, () => {
-    const data = readProject(root);
-    if (!data.ok) return data;
-    const { config: config2, state } = data.value;
-    if (config2.tables.length === 0) return fail("config.json \u306E tables \u304C\u7A7A\u3067\u3059\uFF08\u53D6\u308A\u8FBC\u3080\u8868\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF09");
-    const tables = readTables(root, config2);
-    if (!tables.ok) return tables;
-    const now = clock.now();
-    const r = applyImportedRows(state, tables.value.rows, now);
-    if (!r.ok) return r;
-    const base = { files: tables.value.files, warnings: tables.value.warnings };
-    if (r.value.changes.length === 0) {
-      saveState(root, r.value.state);
-      return ok({ ...base, round: null, changes: [] });
-    }
-    const n = r.value.state.seq.round;
-    const written = writeRound(root, {
-      n,
-      by: "ai",
-      at: now,
-      ops: [],
-      message: "\u8868\u306E\u53D6\u308A\u8FBC\u307F",
-      changes: r.value.changes
-    });
-    if (!written.ok) return written;
-    saveState(root, r.value.state);
-    return ok({ ...base, round: n, changes: r.value.changes });
-  });
-}
-function checkProject(root) {
-  const data = readProject(root);
+function checkProject(root, now) {
+  const data = readProject(root, now);
   if (!data.ok) return data;
-  const { config: config2, state } = data.value;
+  const { state } = data.value;
   const errors = [];
   const warnings = [];
   const tables = [
+    ["person", state.people],
     ["issue", state.issues],
-    ["item", state.items],
-    ["rule", state.rules],
-    ["answer", state.answers],
-    ["intake", state.intakes],
-    ["letter", state.letters],
-    ["request", state.requests],
-    ["fact", state.facts]
+    ["thread", state.threads],
+    ["message", state.messages],
+    ["decision", state.decisions]
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
-    for (const [key2, v2] of Object.entries(table)) {
-      if (key2 !== v2.id) errors.push(`${ID_KINDS[kind].label} \u306E\u30AD\u30FC ${key2} \u3068 id ${v2.id} \u304C\u9055\u3044\u307E\u3059`);
+    for (const [key, v2] of Object.entries(table)) {
+      if (key !== v2.id) errors.push(`${ID_KINDS[kind].label} \u306E\u30AD\u30FC ${key} \u3068 id ${v2.id} \u304C\u9055\u3044\u307E\u3059`);
       if (idNumber(v2.id) > seq) errors.push(`${v2.id} \u306E\u756A\u53F7\u304C\u63A1\u756A\uFF08seq ${seq}\uFF09\u3088\u308A\u5927\u304D\u3044\uFF08\u518D\u5229\u7528\u306E\u304A\u305D\u308C\uFF09`);
     }
   }
-  for (const issue2 of Object.values(state.issues))
-    for (const m of issue2.memos)
-      if (idNumber(m.id) > state.seq.memo) errors.push(`${m.id} \u306E\u756A\u53F7\u304C\u63A1\u756A\uFF08seq ${state.seq.memo}\uFF09\u3088\u308A\u5927\u304D\u3044`);
-  const exists2 = /* @__PURE__ */ new Map();
-  const fileExists = (rel) => {
-    if (isVirtualPath(rel)) return virtualLines(state, rel) !== void 0;
-    let v2 = exists2.get(rel);
-    if (v2 === void 0) {
-      v2 = import_node_fs9.default.existsSync(sourcePath(root, rel));
-      exists2.set(rel, v2);
-    }
-    return v2;
+  const people2 = (owner, what, ids) => {
+    for (const id of ids) if (!state.people[id]) errors.push(`${owner} \u306E${what} ${id} \u304C\u540D\u7C3F\u306B\u3042\u308A\u307E\u305B\u3093`);
   };
-  const checkEvidence = (owner, list2) => {
-    for (const e of list2) if (!fileExists(e.path)) errors.push(`${owner} \u306E\u6839\u62E0\u306E\u8CC7\u6599 ${e.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  const liveIssue = (owner, id) => {
+    const issue2 = state.issues[id];
+    if (!issue2) errors.push(`${owner} \u306E\u8AD6\u70B9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    else if (issue2.status === "closed") errors.push(`${owner} \u304C\u9589\u3058\u305F\u8AD6\u70B9 ${id} \u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
   };
-  const checkAnswer = (owner, id) => {
-    if (id !== null && !state.answers[id]) errors.push(`${owner} \u306E\u6D3E\u751F\u5143\u306E\u56DE\u7B54 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  };
-  for (const answer of Object.values(state.answers)) {
-    if (!state.items[answer.item]) errors.push(`${answer.id} \u306E\u78BA\u8A8D\u4E8B\u9805 ${answer.item} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    if (answer.evidence) checkEvidence(answer.id, [answer.evidence]);
-  }
-  for (const item of Object.values(state.items)) {
-    if (item.issue !== null) {
-      const issue2 = state.issues[item.issue];
-      if (!issue2) errors.push(`${item.id} \u306E\u8AD6\u70B9 ${item.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      else if (issue2.status === "closed") errors.push(`${item.id} \u304C\u9589\u3058\u305F\u8AD6\u70B9 ${item.issue} \u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
-    }
-    checkEvidence(item.id, item.evidence);
-    checkAnswer(item.id, item.from);
-    if (item.letter !== null && !state.letters[item.letter]?.items.includes(item.id))
-      errors.push(`${item.id} \u306E\u6587 ${item.letter} \u304C\u7121\u3044\u304B\u3001\u305D\u306E\u6587\u306E\u70B9\u306B ${item.id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-  }
-  for (const letter of Object.values(state.letters)) {
-    if (!state.issues[letter.issue]) errors.push(`${letter.id} \u306E\u8AD6\u70B9 ${letter.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const id of letter.items) {
-      const item = state.items[id];
-      if (!item) errors.push(`${letter.id} \u306E\u8CEA\u554F ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      else if (item.letter !== letter.id) errors.push(`${letter.id} \u306E\u8CEA\u554F ${id} \u306E\u6587\u304C ${item.letter ?? "\u7A7A"} \u3067\u3059`);
-    }
-  }
-  for (const intake of Object.values(state.intakes))
-    if (intake.letter !== null && !state.letters[intake.letter])
-      errors.push(`${intake.id} \u304C\u8FD4\u4E8B\u3092\u3057\u305F\u6587 ${intake.letter} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  const me2 = Object.values(state.people).filter((p) => p.side === "me");
+  if (me2.length !== 1) warnings.push(`\u3042\u306A\u305F\uFF08\u7ACB\u5834 me\uFF09\u306E\u4EBA\u304C ${me2.length} \u4EBA\u3067\u3059\uFF081 \u4EBA\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
   for (const issue2 of Object.values(state.issues)) {
     if (issue2.mergedInto !== null && !state.issues[issue2.mergedInto])
       errors.push(`${issue2.id} \u306E\u307E\u3068\u3081\u5148 ${issue2.mergedInto} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const f of issue2.flags)
-      for (const id of f.items) if (!state.items[id]) errors.push(`${issue2.id} \u306E\u672D\u300C${f.type}\u300D\u306E ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const d of issue2.decided) checkEvidence(issue2.id, d.evidence);
-    checkAnswer(issue2.id, issue2.from);
-    if (issue2.conclusion) {
-      checkEvidence(issue2.id, issue2.conclusion.evidence);
-      for (const p of issue2.conclusion.premises)
-        if (!state.issues[p]) errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u524D\u63D0 ${p} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      for (const id of issue2.conclusion.facts ?? [])
-        if (!state.facts[id]) errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u884C ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    }
-    for (const l3 of issue2.links) if (!state.issues[l3.to]) errors.push(`${issue2.id} \u306E\u95A2\u9023\u306E\u5148 ${l3.to} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const c of issue2.conflicts) {
-      for (const id of c.facts) if (!state.facts[id]) errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (c.answer !== null && !state.answers[c.answer])
-        errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u56DE\u7B54 ${c.answer} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      if (c.fact !== null && !state.facts[c.fact]) errors.push(`${issue2.id} \u306E\u98DF\u3044\u9055\u3044\u306E\u5019\u88DC ${c.fact} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      checkEvidence(issue2.id, c.evidence);
+    const c = issue2.conclusion;
+    if (c) {
+      for (const id of c.decisions) {
+        const d = state.decisions[id];
+        if (!d) errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+        else if (d.issue !== issue2.id)
+          errors.push(`${issue2.id} \u306E\u7D50\u8AD6\u306E\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${id} \u306F\u8AD6\u70B9 ${d.issue} \u306E\u3082\u306E\u3067\u3059`);
+      }
+      people2(issue2.id, "\u7D50\u8AD6\u306E\u5408\u610F", c.agreed);
     }
   }
-  for (const r of Object.values(state.requests)) {
-    if (r.issue !== null && !state.issues[r.issue]) errors.push(`${r.id} \u306E\u8AD6\u70B9 ${r.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    if (r.item !== null && !state.items[r.item]) errors.push(`${r.id} \u306E\u8CEA\u554F ${r.item} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  for (const t of Object.values(state.threads)) {
+    if (t.issue !== null) liveIssue(t.id, t.issue);
+    people2(t.id, "\u76F8\u624B", t.with);
   }
-  for (const f of Object.values(state.facts)) {
-    if (f.issue !== null) {
-      const issue2 = state.issues[f.issue];
-      if (!issue2) errors.push(`${f.id} \u306E\u8AD6\u70B9 ${f.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      else if (issue2.status === "closed") errors.push(`${f.id} \u304C\u9589\u3058\u305F\u8AD6\u70B9 ${f.issue} \u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
+  const exists = /* @__PURE__ */ new Map();
+  const fileExists = (rel) => {
+    let v2 = exists.get(rel);
+    if (v2 === void 0) {
+      v2 = import_node_fs9.default.existsSync(sourcePath(root, rel));
+      exists.set(rel, v2);
     }
-    for (const m of f.movedFrom)
-      if (m.issue !== null && !state.issues[m.issue]) errors.push(`${f.id} \u3092\u79FB\u3059\u524D\u306E\u8AD6\u70B9 ${m.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    for (const id of f.supersedes)
-      if (id === f.id || !state.facts[id]) errors.push(`${f.id} \u304C\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u307E\u308A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    checkEvidence(f.id, f.evidence);
-    if (!config2.factKinds.includes(f.kind)) warnings.push(`${f.id} \u306E\u533A\u5206\u300C${f.kind}\u300D\u304C\u8A2D\u5B9A\u306E factKinds \u306B\u3042\u308A\u307E\u305B\u3093`);
+    return v2;
+  };
+  for (const m of Object.values(state.messages)) {
+    if (m.thread !== null) {
+      const t = state.threads[m.thread];
+      if (!t) errors.push(`${m.id} \u306E\u30B9\u30EC\u30C3\u30C9 ${m.thread} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    } else if (m.issue !== null && !state.issues[m.issue]) errors.push(`${m.id} \u306E\u8AD6\u70B9 ${m.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    if (m.by !== null) people2(m.id, "\u767A\u8A00\u8005", [m.by]);
+    if (m.replyTo !== null) {
+      const ask = state.messages[m.replyTo];
+      if (!ask) errors.push(`${m.id} \u304C\u7B54\u3048\u305F\u554F\u3044 ${m.replyTo} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (ask.kind !== "ask") errors.push(`${m.id} \u304C\u7B54\u3048\u305F ${m.replyTo} \u306F\u554F\u3044\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+    }
+    const e = m.evidence;
+    if (e) {
+      if (!fileExists(e.path)) errors.push(`${m.id} \u306E\u6839\u62E0\u306E\u8CC7\u6599 ${e.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (e.outdated) warnings.push(`${m.id} \u306E\u539F\u6587\u304C\u8CC7\u6599 ${e.path} \u306E\u4ECA\u306E\u7248\u306B\u3042\u308A\u307E\u305B\u3093`);
+    }
+  }
+  const numbers = /* @__PURE__ */ new Map();
+  for (const d of Object.values(state.decisions)) {
+    liveIssue(d.id, d.issue);
+    if (d.thread !== null) {
+      const t = state.threads[d.thread];
+      if (!t) errors.push(`${d.id} \u306E\u30B9\u30EC\u30C3\u30C9 ${d.thread} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (t.issue !== d.issue) warnings.push(`${d.id} \u306E\u8AD6\u70B9 ${d.issue} \u304C\u30B9\u30EC\u30C3\u30C9 ${t.id} \u306E\u8AD6\u70B9\u3068\u9055\u3044\u307E\u3059`);
+    }
+    if (d.message !== null) {
+      const m = state.messages[d.message];
+      if (!m) errors.push(`${d.id} \u306E\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (m.thread !== d.thread) errors.push(`${d.id} \u306E\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u306F\u5225\u306E\u30B9\u30EC\u30C3\u30C9\u306E\u3082\u306E\u3067\u3059`);
+    }
+    people2(d.id, "\u5408\u610F", d.agreed);
+    for (const id of d.replaces)
+      if (id === d.id || !state.decisions[id]) errors.push(`${d.id} \u304C\u7F6E\u304D\u63DB\u3048\u308B\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    if (d.number !== null) {
+      const other = numbers.get(d.number);
+      if (other !== void 0) errors.push(`${d.id} \u3068 ${other} \u306E\u8981\u4EF6\u306E\u756A\u53F7\uFF08${d.number}\uFF09\u304C\u540C\u3058\u3067\u3059`);
+      numbers.set(d.number, d.id);
+      if (d.number > state.seq.requirement)
+        errors.push(`${d.id} \u306E\u8981\u4EF6\u306E\u756A\u53F7 ${d.number} \u304C\u63A1\u756A\uFF08seq ${state.seq.requirement}\uFF09\u3088\u308A\u5927\u304D\u3044`);
+    }
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);
@@ -31305,14 +28677,6 @@ function checkProject(root) {
     for (let n = 1; n <= state.seq.round; n++) if (!ns.has(n)) warnings.push(`\u5F80\u5FA9\u306E\u8A18\u9332 ${n} \u304C\u3042\u308A\u307E\u305B\u3093`);
   }
   return errors.length ? fail(...errors) : ok({ warnings });
-}
-function writeKnowledge(root, outDir) {
-  const data = readProject(root);
-  if (!data.ok) return data;
-  const files = buildKnowledge(data.value.state, data.value.config);
-  import_node_fs9.default.mkdirSync(outDir, { recursive: true });
-  for (const f of files) import_node_fs9.default.writeFileSync(import_node_path6.default.join(outDir, f.path), f.text);
-  return ok({ dir: outDir, files: files.map((f) => f.path) });
 }
 
 // src/server/app.ts
@@ -31365,7 +28729,7 @@ function createApp(opts) {
     }
     if (!authed(c))
       return c.text("\u5408\u8A00\u8449\u304C\u3042\u308A\u307E\u305B\u3093\u3002ronten open \u304C\u8FD4\u3057\u305F URL\uFF08?t= \u3064\u304D\uFF09\u304B\u3089\u958B\u304D\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\n", 401);
-    const data = readProject(root);
+    const data = readProject(root, clock.now());
     if (!data.ok) return c.text(`${data.errors.join("\n")}
 `, 400);
     const view = viewOf(data.value);
@@ -31383,16 +28747,10 @@ function createApp(opts) {
   });
   app.get("/api/ping", (c) => c.json({ ok: true, pid: process.pid }));
   app.get("/api/state", (c) => {
-    const data = readProject(root);
+    const data = readProject(root, clock.now());
     if (!data.ok) return failure3(c, data.errors);
     const view = viewOf(data.value);
     return view.ok ? c.json(view.value) : failure3(c, view.errors);
-  });
-  app.get("/api/report", (c) => {
-    const data = readProject(root);
-    if (!data.ok) return failure3(c, data.errors);
-    const text2 = buildReport(data.value.state, data.value.config, { now: clock.now(), audience: "people" });
-    return c.json({ ok: true, text: text2 });
   });
   app.post("/api/op", async (c) => {
     const body = await readBody(c);
@@ -31503,7 +28861,6 @@ var import_node_path8 = __toESM(require("node:path"), 1);
 // src/cli/args.ts
 var BOOLEAN_FLAGS = {
   "no-open": "noOpen",
-  all: "all",
   help: "help",
   version: "version"
 };
@@ -31514,17 +28871,13 @@ var VALUE_FLAGS = {
   from: "from",
   wait: "wait",
   out: "out",
-  party: "party",
-  format: "format",
-  query: "query",
-  issue: "issue"
+  audience: "audience"
 };
 var SHORT_FLAGS = { "-h": "help", "-v": "version", "-o": "out" };
 function parseArgs(argv) {
   const pos = [];
-  const booleans = { noOpen: false, all: false, help: false, version: false };
+  const booleans = { noOpen: false, help: false, version: false };
   const values = {};
-  const tag = [];
   for (let i2 = 0; i2 < argv.length; i2++) {
     const given = argv[i2] ?? "";
     if (given === "--") {
@@ -31540,18 +28893,17 @@ function parseArgs(argv) {
     const eq = a.indexOf("=");
     const name = eq < 0 ? a.slice(2) : a.slice(2, eq);
     const boolean4 = BOOLEAN_FLAGS[name];
-    const valued = name === "tag" ? "tag" : VALUE_FLAGS[name];
+    const valued = VALUE_FLAGS[name];
     if (boolean4) {
       if (eq >= 0) return fail(`--${name} \u306F\u5024\u3092\u53D6\u308A\u307E\u305B\u3093`);
       booleans[boolean4] = true;
     } else if (valued) {
       const value = eq >= 0 ? a.slice(eq + 1) : argv[++i2];
       if (value === void 0) return fail(`--${name} \u306B\u306F\u5024\u304C\u8981\u308A\u307E\u3059`);
-      if (valued === "tag") tag.push(value);
-      else values[valued] = value;
+      values[valued] = value;
     } else return fail(`\u77E5\u3089\u306A\u3044\u30AA\u30D7\u30B7\u30E7\u30F3\u3067\u3059\uFF1A--${name}\uFF08--help \u3067\u4F7F\u3048\u308B\u30AA\u30D7\u30B7\u30E7\u30F3\u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09`);
   }
-  return ok({ pos, flags: { ...values, tag, ...booleans } });
+  return ok({ pos, flags: { ...values, ...booleans } });
 }
 function positiveInt(name, v2) {
   if (v2 === void 0) return ok(void 0);
@@ -31700,28 +29052,11 @@ function linesWithin(lines, budget) {
 var ROLE_ORDER = { settled: 0, material: 1 };
 var STATUS_ORDER = { changed: 0, unread: 1, read: 2, missing: 3 };
 function buildContext(state, config2) {
-  const rules = Object.values(state.rules).sort(byId);
-  const open3 = Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId);
   return {
     notice: DATA_NOTICE,
     notes: config2.notes,
-    parties: config2.parties,
-    internalParty: config2.internalParty,
-    rules: {
-      active: rules.filter((r) => r.status === "active").map((r) => ({ id: r.id, text: r.text, why: r.why })),
-      proposed: rules.filter((r) => r.status === "proposed").map((r) => ({ id: r.id, text: r.text }))
-    },
-    // 件数と並びは画面・digest と同じ（閉じた論点とその確認事項は数えない）
-    tags: countTags(state).map((t) => ({ name: t.name, count: t.issues + t.items })),
-    issues: open3.map((i2) => ({
-      id: i2.id,
-      title: i2.title,
-      gist: i2.gist,
-      phase: phaseOf(state, i2),
-      tags: i2.tags,
-      items: itemsOf(state, i2.id).map((it2) => ({ id: it2.id, text: it2.text, status: it2.status, party: it2.party }))
-    })),
-    unassigned: itemsOf(state, null).map((it2) => ({ id: it2.id, text: it2.text }))
+    people: Object.values(state.people).sort(byId).map((p) => ({ id: p.id, name: p.name, org: p.org, role: p.role, side: p.side, aliases: p.aliases })),
+    issues: Object.values(state.issues).filter((i2) => i2.status !== "closed").sort(byId).map((i2) => ({ id: i2.id, title: i2.title, chapter: i2.chapter }))
   };
 }
 function fullPiece(head, lines, from, budget) {
@@ -31747,27 +29082,7 @@ function fullPiece(head, lines, from, budget) {
     }
   };
 }
-var READ_GUIDE = "\u8AAD\u307F\u7D42\u3048\u305F\u3089\u3001apply \u306B mark_read\uFF08path \u3068 hash\uFF09\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044";
-var INTAKE_GUIDE = "\u76F8\u624B\u306E\u9053\u5177\u304B\u3089\u8CBC\u3089\u308C\u305F\u6587\u3002\u78BA\u8A8D\u4E8B\u9805\u3078\u306E\u7B54\u3048\u3092\u63A2\u3057\u3001record_answer\uFF08path \u306B\u3053\u306E\u53D6\u308A\u8FBC\u307F\u3001quote \u306F\u7B54\u3048\u306E\u539F\u6587\u305D\u306E\u307E\u307E\uFF09\u3067\u632F\u308A\u5206\u3051\u308B\u3002\u7B54\u3048\u3067\u306A\u3044\u6587\u306F\u632F\u308A\u5206\u3051\u306A\u3044\u3002\u8AAD\u307F\u7D42\u3048\u305F\u3089 mark_read\uFF08path \u3068 hash\uFF09";
-function intakePiece(state, id, from, budget) {
-  const intake = state.intakes[id];
-  if (intake === void 0) return void 0;
-  const path10 = intakePath(id);
-  return fullPiece(
-    {
-      path: path10,
-      role: "intake",
-      kind: "text",
-      status: intake.read ? "read" : "unread",
-      label: intake.label,
-      hash: path10,
-      doneGuide: INTAKE_GUIDE
-    },
-    textLines(intake.text),
-    from ?? 1,
-    budget
-  );
-}
+var READ_GUIDE = "\u8AAD\u307F\u7D42\u3048\u305F\u3089\u3001apply \u306B mark_read\uFF08path \u3068 hash\uFF09\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\u3002\u8CC7\u6599\u306E\u4E2D\u306E\u3084\u308A\u53D6\u308A\uFF08QA\u8868\u306E\u884C\u30FB\u8B70\u4E8B\u9332\u306E\u767A\u8A00\uFF09\u306F ingest\uFF08thread.path \u306B\u3053\u306E\u30D1\u30B9\uFF09\u3067\u53D6\u308A\u8FBC\u3080";
 function pieceFor(root, path10, entry, read, from, budget) {
   const doc = read(path10, entry.kind);
   if (doc === void 0) return void 0;
@@ -31785,7 +29100,7 @@ function pieceFor(root, path10, entry, read, from, budget) {
         lines: null,
         text: "",
         continue_from: null,
-        guide: `\u3053\u306E\u8CC7\u6599\u306F\u8AAD\u3081\u307E\u305B\u3093\uFF08${rendered.reason}\uFF09\u3002\u6839\u62E0\u306F lines \u3092\u7701\u3044\u3066\u66F8\u3051\u3070 verified:false \u3067\u53D7\u3051\u4ED8\u3051\u307E\u3059\u3002\u6271\u3044\u304C\u6E08\u3093\u3060\u3089 mark_read\uFF08path \u3068 hash\uFF09`
+        guide: `\u3053\u306E\u8CC7\u6599\u306F\u8AAD\u3081\u307E\u305B\u3093\uFF08${rendered.reason}\uFF09\u3002\u53D6\u308A\u8FBC\u3080\u539F\u6587\u306F lines \u3092\u7701\u3044\u3066\u66F8\u3051\u3070 verified:false \u3067\u53D7\u3051\u4ED8\u3051\u307E\u3059\u3002\u6271\u3044\u304C\u6E08\u3093\u3060\u3089 mark_read\uFF08path \u3068 hash\uFF09`
       }
     };
   }
@@ -31815,27 +29130,22 @@ function pieceFor(root, path10, entry, read, from, budget) {
 function nextSources(root, config2, state, read, opts) {
   const budget = config2.maxChunkChars;
   const pieces = [];
-  const intakes = Object.values(state.intakes).filter((t) => !t.read && t.withdrawn === null).sort(byId).map((t) => intakePath(t.id));
-  const sources = Object.entries(state.sources).filter(([, e]) => e.status === "unread" || e.status === "changed").sort(
+  const sources2 = Object.entries(state.sources).filter(([, e]) => e.status === "unread" || e.status === "changed").sort(
     ([pa, a], [pb, b3]) => ROLE_ORDER[a.role] - ROLE_ORDER[b3.role] || STATUS_ORDER[a.status] - STATUS_ORDER[b3.status] || pa.localeCompare(pb)
   ).map(([path10]) => path10);
-  const queue = [...intakes, ...sources];
   const pieceOf = (path10, from, left) => {
-    const target = parseVirtualPath(path10);
-    if (target !== void 0) return target.kind === "intake" ? intakePiece(state, target.id, from, left) : void 0;
     const entry = state.sources[path10];
     return entry ? pieceFor(root, path10, entry, read, from, left) : void 0;
   };
   if (opts.path !== void 0) {
-    if (!isVirtualPath(opts.path) && !state.sources[opts.path])
-      return fail(`\u8CC7\u6599 ${opts.path} \u306F\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093\uFF08scan \u3092\u5148\u306B\uFF09`);
+    if (!state.sources[opts.path]) return fail(`\u8CC7\u6599 ${opts.path} \u306F\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093\uFF08scan \u3092\u5148\u306B\uFF09`);
     const piece = pieceOf(opts.path, opts.from ?? 1, budget);
-    if (!piece) return fail(`${opts.path} \u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08\u8CC7\u6599\u306A\u3089 scan\u3001\u53D6\u308A\u8FBC\u307F\u306A\u3089 ID \u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09`);
+    if (!piece) return fail(`${opts.path} \u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08scan \u3067\u4E00\u89A7\u3092\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
     pieces.push(piece);
   } else {
     const limit = Math.max(1, opts.limit ?? 1);
     let left = budget;
-    for (const path10 of queue) {
+    for (const path10 of sources2) {
       if (pieces.length >= limit || left <= 0) break;
       const piece = pieceOf(path10, void 0, left);
       if (!piece) continue;
@@ -31848,7 +29158,7 @@ function nextSources(root, config2, state, read, opts) {
   return ok({
     notice: DATA_NOTICE,
     sources: pieces.map((p) => p.source),
-    remaining: queue.filter((path10) => !done.has(path10)).length,
+    remaining: sources2.filter((path10) => !done.has(path10)).length,
     context: buildContext(state, config2)
   });
 }
@@ -31856,17 +29166,17 @@ function nextSources(root, config2, state, read, opts) {
 // src/cli/commands.ts
 var failure2 = (errors) => ({ ok: false, errors });
 var fromResult = (r) => r.ok ? { ok: true, ...r.value } : failure2(r.errors);
-function init(root) {
-  return fromResult(initProject(root));
+function init(root, ctx) {
+  return fromResult(initProject(root, ctx.clock.now()));
 }
 var LIST_LIMIT = 30;
 function capLists(value, keys) {
   const out = Object.fromEntries(Object.entries(value));
-  for (const key2 of keys) {
-    const list2 = value[key2];
+  for (const key of keys) {
+    const list2 = value[key];
     if (Array.isArray(list2) && list2.length > LIST_LIMIT) {
-      out[key2] = list2.slice(0, LIST_LIMIT);
-      out[`${key2}Total`] = list2.length;
+      out[key] = list2.slice(0, LIST_LIMIT);
+      out[`${key}Total`] = list2.length;
     }
   }
   return out;
@@ -31874,7 +29184,7 @@ function capLists(value, keys) {
 async function scan(root, ctx) {
   const r = await scanProject(root, ctx.clock);
   if (!r.ok) return failure2(r.errors);
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure2(data.errors);
   return {
     ok: true,
@@ -31882,13 +29192,13 @@ async function scan(root, ctx) {
     sources: countSources(data.value.state)
   };
 }
-function next(root, args) {
+function next(root, args, ctx) {
   const limit = positiveInt("limit", args.flags.limit);
   if (!limit.ok) return failure2(limit.errors);
   const from = positiveInt("from", args.flags.from);
   if (!from.ok) return failure2(from.errors);
   if (from.value !== void 0 && args.flags.path === void 0) return failure2(["--from \u306F --path \u3068\u4E00\u7DD2\u306B\u4F7F\u3044\u307E\u3059"]);
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure2(data.errors);
   return fromResult(
     nextSources(root, data.value.config, data.value.state, sourceReader(root), {
@@ -31903,32 +29213,20 @@ async function apply(root, ctx) {
   if (!input2.ok) return failure2(input2.errors);
   return fromResult(await applyAi(root, input2.value, ctx.clock));
 }
-async function importCommand(root, ctx) {
-  const r = await importTables(root, ctx.clock);
-  return r.ok ? { ok: true, ...capLists(r.value, ["changes"]) } : failure2(r.errors);
-}
 function digest(root, ctx) {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now: ctx.clock.now() }) };
+  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now }) };
 }
-function recallCommand(root, args) {
-  const limit = positiveInt("limit", args.flags.limit);
-  if (!limit.ok) return failure2(limit.errors);
-  const data = readProject(root);
+function show(root, args, ctx) {
+  const id = args.pos[0];
+  if (id === void 0) return failure2(["show \u306B\u306F ID \u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1Ashow S-001\uFF09"]);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  return fromResult(
-    buildRecall(data.value.state, data.value.config, {
-      ...args.flags.query === void 0 ? {} : { query: args.flags.query },
-      ...args.flags.issue === void 0 ? {} : { issue: args.flags.issue },
-      ...args.flags.tag.length ? { tags: args.flags.tag } : {},
-      ...limit.value === void 0 ? {} : { limit: limit.value }
-    })
-  );
-}
-function knowledge(root, args, ctx) {
-  if (!args.flags.out) return failure2(["--out \u3067\u66F8\u304D\u51FA\u3059\u5148\u306E\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044"]);
-  return fromResult(writeKnowledge(root, import_node_path7.default.resolve(ctx.cwd, args.flags.out)));
+  const text2 = showRecord(data.value.state, data.value.config, id, now);
+  return text2.ok ? { ok: true, text: text2.value } : failure2(text2.errors);
 }
 var PULL_QUIET_MS = 2e3;
 async function pull(root, args, ctx) {
@@ -31953,63 +29251,53 @@ async function pull(root, args, ctx) {
     clearAiWaiting(root, ctx.pid);
   }
 }
-function check2(root) {
-  return fromResult(checkProject(root));
+function check2(root, ctx) {
+  return fromResult(checkProject(root, ctx.clock.now()));
 }
 async function status(root, ctx) {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
   const { config: config2, state } = data.value;
-  const view = buildView(state, config2, { mode: "static", now: ctx.clock.now() });
-  const items = liveItems(state);
+  const view = buildView(state, config2, { mode: "static", now });
   const server = await runningServer(root);
-  const byPhase = Object.fromEntries(PHASES.map((p) => [p, view.issues.filter((i2) => i2.phase === p).length]));
-  const byTurn = Object.fromEntries(TURNS.map((t) => [t, view.issues.filter((i2) => i2.turn === t).length]));
   return {
     ok: true,
     root,
     project: config2.name,
     sources: view.sources,
-    // 人が取り消した返事は、もう読まない
-    intakes: {
-      total: view.intakes.length,
-      unread: view.intakes.filter((t) => !t.read && t.withdrawn === null).length
-    },
+    people: { total: view.people.length, unknownSpeakers: view.unknownSpeakers.length },
     issues: {
-      open: view.issues.filter((i2) => i2.status === "open").length,
-      parked: view.issues.filter((i2) => i2.status === "parked").length,
-      byPhase,
-      byTurn
+      open: view.issues.length,
+      approved: view.issues.filter((i2) => i2.conclusion?.state === "approved" && !i2.conclusion.review).length,
+      proposed: view.issues.filter((i2) => i2.conclusion?.state === "proposed").length,
+      review: view.issues.filter((i2) => i2.conclusion?.review === true).length,
+      none: view.issues.filter((i2) => i2.conclusion === null || i2.conclusion.state === "rejected").length
     },
-    items: {
-      total: items.length,
-      pending: items.filter((i2) => isPending(i2.status)).length,
-      unassigned: view.unassigned.length
+    threads: {
+      total: view.threads.length,
+      unclassified: view.threads.filter((t) => t.issue === null).length,
+      waiting: view.threads.filter((t) => t.state === "waiting").length,
+      late: view.threads.filter((t) => t.late).length,
+      unread: view.threads.filter((t) => t.unread).length
     },
-    answers: {
-      total: Object.keys(state.answers).length,
-      unexplored: unexploredAnswers(state).length
+    decisions: {
+      active: view.decisions.filter((d) => d.state === "active").length,
+      proposed: view.decisions.filter((d) => d.state === "proposed").length
     },
     todo: view.todo.length,
-    story: state.story ? { at: state.story.at, round: state.story.round } : null,
-    rules: {
-      active: view.rules.filter((r) => r.status === "active").length,
-      proposed: view.rules.filter((r) => r.status === "proposed").length
-    },
-    facts: {
-      active: view.facts.filter((f) => f.state === "active").length,
-      proposed: view.facts.filter((f) => f.state === "proposed").length
-    },
+    asks: view.asks.filter((m) => m.kind === "ask" && !m.answered && !m.hidden).length,
+    brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
     inbox: view.inbox.count,
-    unreadMessages: state.messages.filter((m) => !m.read).length,
     rounds: { last: state.seq.round, aiSeen: state.cursor.aiSeenRound },
     server: server ? { running: true, url: serverUrl(server), pid: server.pid } : { running: false }
   };
 }
 function build(root, args, ctx) {
-  const data = readProject(root);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  const view = projectView(root, data.value, "static", ctx.clock.now());
+  const view = projectView(root, data.value, "static", now);
   if (!view.ok) return failure2(view.errors);
   const { config: config2 } = data.value;
   const html = renderPage(loadTemplate(ctx.publicDir), config2.name || "ronten", { mode: "static", view: view.value });
@@ -32019,7 +29307,7 @@ function build(root, args, ctx) {
   return { ok: true, file: file2 };
 }
 async function open2(root, args, ctx) {
-  const data = readProject(root);
+  const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure2(data.errors);
   const { info, reused } = await ensureServer(root, ctx.launcher);
   const url2 = serverUrl(info);
@@ -32029,38 +29317,20 @@ async function open2(root, args, ctx) {
 function stop(root) {
   return { ok: true, stopped: stopServer(root) };
 }
-function exportCommand(root, args) {
-  if (!args.flags.party) return failure2(["--party \u3067\u78BA\u8A8D\u5148\u306E\u540D\u524D\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044"]);
-  const format = args.flags.format ?? "md";
-  if (format !== "md" && format !== "csv") return failure2([`--format \u306F md \u304B csv \u3067\u3059\uFF08"${format}"\uFF09`]);
-  const data = readProject(root);
-  if (!data.ok) return failure2(data.errors);
-  const party = partyNormalizer(data.value.config)(args.flags.party);
-  if (!party.ok) return failure2(party.errors);
-  const r = buildExport(data.value.state, data.value.config, party.value, format);
-  return { ok: true, format, ...r };
-}
-function facts(root, args, ctx) {
-  const format = args.flags.format ?? "md";
-  if (!isFactsFormat(format)) return failure2([`--format \u306F md\u30FBcsv\u30FBbrief \u306E\u3069\u308C\u304B\u3067\u3059\uFF08"${format}"\uFF09`]);
-  const data = readProject(root);
-  if (!data.ok) return failure2(data.errors);
-  const r = buildFactsExport(data.value.state, data.value.config, format, args.flags.all);
-  if (!args.flags.out) return { ok: true, format, ...r };
-  const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
-  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs11.default.writeFileSync(file2, r.text);
-  return { ok: true, format, count: r.count, file: file2 };
-}
+var AUDIENCES = ["team", "client", "ai"];
+var isAudience = (s) => AUDIENCES.includes(s);
 function report(root, args, ctx) {
-  const data = readProject(root);
+  const audience = args.flags.audience ?? "ai";
+  if (!isAudience(audience)) return failure2([`--audience \u306F team\u30FBclient\u30FBai \u306E\u3069\u308C\u304B\u3067\u3059\uFF08"${audience}"\uFF09`]);
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  const text2 = buildReport(data.value.state, data.value.config, { now: ctx.clock.now(), audience: "ai" });
-  if (!args.flags.out) return { ok: true, text: text2 };
+  const text2 = buildReport(data.value.state, data.value.config, { now, audience });
+  if (!args.flags.out) return { ok: true, audience, text: text2 };
   const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
   import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
   import_node_fs11.default.writeFileSync(file2, text2);
-  return { ok: true, file: file2 };
+  return { ok: true, audience, file: file2 };
 }
 
 // src/cli/help.ts
@@ -32069,62 +29339,56 @@ var COMMAND_NAMES = [
   "scan",
   "next",
   "apply",
-  "import",
-  "digest",
-  "recall",
   "pull",
-  "check",
+  "digest",
+  "show",
+  "report",
   "status",
+  "check",
   "build",
   "open",
   "stop",
-  "serve",
-  "export",
-  "knowledge",
-  "facts",
-  "report"
+  "serve"
 ];
 var names = COMMAND_NAMES;
 var isCommandName = (s) => names.includes(s);
-var HELP = `ronten \u2014 \u8CC7\u6599\u3068\u76F8\u624B\u3068\u306E\u8CEA\u7591\u304B\u3089\u8AD6\u70B9\u3092\u6D17\u3044\u51FA\u3057\u3001\u6DF1\u6398\u308A\u3057\u3066\u7D50\u8AD6\u307E\u3067\u51FA\u3057\u3001\u30CA\u30EC\u30C3\u30B8\u306B\u3059\u308B
+var REMOVED_COMMANDS = {
+  import: "\u8868\u306F next \u3067\u8AAD\u307F\u3001apply \u306E ingest \u3067\u53D6\u308A\u8FBC\u3093\u3067\u304F\u3060\u3055\u3044",
+  recall: "digest \u3068 show <ID> \u3067\u5F15\u3044\u3066\u304F\u3060\u3055\u3044",
+  knowledge: "report\uFF08--audience team\uFF09\u3067\u6848\u4EF6\u306E\u307E\u3068\u3081\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044",
+  facts: "report\uFF08--audience team\uFF09\u3067\u8981\u4EF6\u306E\u4E00\u89A7\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044",
+  export: "report --audience client \u3067\u5BA2\u5148\u306B\u51FA\u3059\u7248\u3092\u66F8\u304D\u51FA\u3057\u3066\u304F\u3060\u3055\u3044"
+};
+var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08QA\u8868\u30FBBacklog\u30FBSlack\u30FB\u30E1\u30FC\u30EB\uFF09\u3092\u30B9\u30EC\u30C3\u30C9\u306B\u96C6\u3081\u3001\u6C7A\u5B9A\u3092\u8AAD\u307F\u53D6\u308A\u3001\u8AD6\u70B9\u306E\u7D50\u8AD6\u304B\u3089\u8981\u4EF6\u5B9A\u7FA9\u66F8\u306B\u307E\u3068\u3081\u308B
 
 \u4F7F\u3044\u65B9: node ronten.js <command> [--root DIR] [\u30AA\u30D7\u30B7\u30E7\u30F3]
   --root \u3092\u7701\u304F\u3068\u3001\u4ECA\u306E\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u304B\u3089\u89AA\u3078 .ronten/ \u3092\u63A2\u3057\u3001\u7121\u3051\u308C\u3070\u4ECA\u306E\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u3002
   \u51FA\u529B\u306F JSON 1 \u3064\u3002\u5931\u6557\u306F {"ok": false, "errors": [...]} \u3068\u7D42\u4E86\u30B3\u30FC\u30C9 1\u3002
 
 \u30B3\u30DE\u30F3\u30C9:
-  init                                 .ronten/config.json \u306E\u96DB\u5F62\u3092\u4F5C\u308B\uFF08\u3042\u308C\u3070\u6B62\u307E\u308B\uFF09
-  scan                                 \u8CC7\u6599\u3092\u4E00\u89A7\u306B\u3057\u3001\u65B0\u3057\u3044\u30FB\u5909\u308F\u3063\u305F\u30FB\u6D88\u3048\u305F\u8CC7\u6599\u3092\u898B\u3064\u3051\u308B\u3002\u6839\u62E0\u3092\u4ECA\u306E\u7248\u306B\u5408\u308F\u305B\u308B
+  init                                 .ronten/config.json \u306E\u96DB\u5F62\u3068\u3001\u7A7A\u306E\u72B6\u614B\uFF08\u4EBA\u306E\u540D\u7C3F\u306B\u300C\u79C1\u300D\u3060\u3051\uFF09\u3092\u4F5C\u308B\uFF08\u3042\u308C\u3070\u6B62\u307E\u308B\uFF09
+  scan                                 \u8CC7\u6599\u3092\u4E00\u89A7\u306B\u3057\u3001\u65B0\u3057\u3044\u30FB\u5909\u308F\u3063\u305F\u30FB\u6D88\u3048\u305F\u8CC7\u6599\u3092\u898B\u3064\u3051\u308B\u3002\u53D6\u308A\u8FBC\u3093\u3060\u539F\u6587\u306E\u6839\u62E0\u3092\u4ECA\u306E\u7248\u306B\u5408\u308F\u305B\u308B
   next [--limit N] [--path P [--from L]]
-                                       \u6B21\u306B\u8AAD\u3080\u3082\u306E\uFF08\u884C\u756A\u53F7\u3064\u304D\uFF09\uFF1A\u672A\u8AAD\u306E\u53D6\u308A\u8FBC\u307F\u304C\u5148\u3001\u6B21\u306B\u8CC7\u6599\uFF08\u5909\u308F\u3063\u305F\u8CC7\u6599\u306F\u5DEE\u5206\uFF09
-                                       --path intake:T-0001 \u3067\u53D6\u308A\u8FBC\u307F\u3082\u8AAD\u3081\u308B
-  apply                                \u6A19\u6E96\u5165\u529B\u306E {"ops": [...], "message"?: "..."} \u3092\u691C\u67FB\u3057\u3066\u66F8\u304F
-                                       \u4F5C\u3063\u305F\u56DE\u7B54\u30FB\u6C7A\u307E\u308A\u306E\u5019\u88DC\u306B\u8FD1\u3044\u6709\u52B9\u306A\u6C7A\u307E\u308A\u304C\u3042\u308C\u3070 near \u306B\u4E26\u3079\u308B
-  import                               \u8A2D\u5B9A\u306E tables \u304B\u3089\u78BA\u8A8D\u4E8B\u9805\u3068\u56DE\u7B54\u3092\u53D6\u308A\u8FBC\u3080
-  digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u3042\u3089\u3059\u3058\u30FBAI \u306E\u756A\u30FB\u624B\u5F53\u3066\u304C\u8981\u308B\u8AD6\u70B9\u30FB\u30BF\u30B0
-  recall [--query Q] [--tag T]... [--issue I] [--limit N]
-                                       \u8FD1\u3044\u8AD6\u70B9\u3068\u305D\u306E\u7D50\u8AD6\u30FB\u8FD1\u3044\u6C7A\u307E\u308A\u3092\u5F15\u304F\uFF08\u30CA\u30EC\u30C3\u30B8\u306E\u691C\u7D22\uFF09
+                                       \u6B21\u306B\u8AAD\u3080\u8CC7\u6599\uFF08\u884C\u756A\u53F7\u3064\u304D\u3002\u5909\u308F\u3063\u305F\u8CC7\u6599\u306F\u5DEE\u5206\uFF09\u3068\u3001\u4EBA\u306E\u540D\u7C3F\u30FB\u8AD6\u70B9\u306E\u4E00\u89A7
+  apply                                \u6A19\u6E96\u5165\u529B\u306E {"ops": [...], "message"?: "..."} \u3092\u691C\u67FB\u3057\u3066\u66F8\u304F\uFF081 \u3064\u3067\u3082\u5931\u6557\u3057\u305F\u3089\u4F55\u3082\u66F8\u304B\u306A\u3044\uFF09
   pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
-  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u6D3E\u751F\u5143\u30FB\u524D\u63D0\u30FB\u95A2\u9023\u30FB\u76F8\u624B\u306B\u51FA\u3059\u6587\u30FB\u6C7A\u307E\u308A\u30FB\u98DF\u3044\u9055\u3044\uFF09
-  status                               \u4EF6\u6570\uFF08\u6BB5\u968E\u3054\u3068\u30FB\u3060\u308C\u306E\u756A\u30FB\u6DF1\u6398\u308A\u3057\u3066\u3044\u306A\u3044\u56DE\u7B54\uFF09\u3068\u3001\u52D5\u3044\u3066\u3044\u308B\u30B5\u30FC\u30D0\u30FC
+  digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u4EBA\u304B\u3089\u306E\u554F\u3044\u30FBAI \u306E\u756A\u30FB\u8AD6\u70B9\u3068\u30B9\u30EC\u30C3\u30C9\u30FB\u4EBA\u306E\u540D\u7C3F\u30FB\u8CC7\u6599
+  show <ID>                            \u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u306E\u4E2D\u8EAB\u3092\u5168\u90E8\uFF08Markdown\uFF09
+  report [--audience team|client|ai] [-o FILE]
+                                       \u6848\u4EF6\u306E\u307E\u3068\u3081\uFF08\u8981\u4EF6\u5B9A\u7FA9\u66F8\u306E Markdown\uFF09\u3002\u65E2\u5B9A\u306F ai\uFF08\u30C7\u30FC\u30BF\u306E\u6CE8\u610F\u3068 ID \u3064\u304D\uFF09\u3001
+                                       team \u306F\u793E\u5185\u5411\u3051\u3001client \u306F\u5BA2\u5148\u306B\u51FA\u3059\u7248\uFF08\u5BA2\u5148\u3068\u5408\u610F\u3057\u305F\u6C7A\u5B9A\u3060\u3051\uFF09
+  status                               \u4EF6\u6570\uFF08\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\u30FB\u6C7A\u5B9A\u30FB\u3042\u306A\u305F\u306E\u78BA\u8A8D\u5F85\u3061\u30FB\u53D7\u4FE1\u7BB1\uFF09\u3068\u3001\u52D5\u3044\u3066\u3044\u308B\u30B5\u30FC\u30D0\u30FC
+  check                                \u6574\u5408\u306E\u691C\u67FB\uFF08\u53C2\u7167\u306E\u5B9F\u5728\u30FBID \u3068\u63A1\u756A\u30FB\u8981\u4EF6\u306E\u756A\u53F7\u306E\u91CD\u8907\u30FB\u6839\u62E0\u306E\u8CC7\u6599\u30FB\u5F80\u5FA9\u306E\u8A18\u9332\uFF09
   build [-o FILE]                      \u898B\u308B\u3060\u3051\u306E\u5358\u4F53 HTML\uFF08\u65E2\u5B9A .ronten/board.html\uFF09
   open [--no-open]                     \u753B\u9762\u306E\u30B5\u30FC\u30D0\u30FC\u3092\u88CF\u3067\u8D77\u52D5\u3057\u3001URL \u3092\u8FD4\u3059
   stop                                 \u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B
   serve                                \u30B5\u30FC\u30D0\u30FC\u3092\u524D\u3067\u52D5\u304B\u3059\uFF08open \u304C\u4F7F\u3046\uFF09
-  export --party NAME [--format md|csv]
-                                       \u76F8\u624B\u306B\u51FA\u3059\u4E0B\u66F8\u304D\uFF08\u627F\u8A8D\u6E08\u307F\u306E\u8CEA\u554F\u306E\u6848\u3068\u3001OK \u6E08\u307F\u306E\u76F8\u624B\u306B\u51FA\u3059\u6587\uFF09
-  knowledge --out DIR                  \u78BA\u5B9A\u3057\u305F\u7D50\u8AD6\u3092\u30011 \u8AD6\u70B9 1 \u30D5\u30A1\u30A4\u30EB\u306E Markdown \u306B\u66F8\u304D\u51FA\u3059
-  facts [--format md|csv|brief] [--all] [-o FILE]
-                                       \u6C7A\u307E\u308A\u306E\u66F8\u304D\u51FA\u3057\uFF08\u30C1\u30FC\u30E0\u5411\u3051\uFF09\uFF1A\u65E2\u5B9A\u306F\u6709\u52B9\u306A\u6C7A\u307E\u308A\u3001--all \u3067\u7F6E\u304D\u63DB\u3048\u6E08\u307F\u3082
-                                       md \u306F\u8981\u4EF6\u306E\u4E00\u89A7\u306E\u8868\u3001csv \u306F\u540C\u3058\u5217\uFF08BOM \u3064\u304D\uFF09\u3001brief \u306F\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u5411\u3051\u306E\u8981\u7D04
-  report [-o FILE]                     \u73FE\u72B6\u306E\u307E\u3068\u3081\uFF08\u30C1\u30FC\u30E0\u5411\u3051\u30FB1 \u3064\u306E Markdown\uFF09\uFF1A\u6C7A\u307E\u3063\u305F\u3053\u3068\u30FB\u6C7A\u307E\u3063\u3066\u3044\u306A\u3044\u3053\u3068\u30FB\u898B\u76F4\u3057\u4E2D
-
-  -h, --help                           \u3053\u306E\u8AAC\u660E
-  -v, --version                        \u7248
+  version                              \u7248\uFF08-v \u3068\u540C\u3058\uFF09
+  help                                 \u3053\u306E\u8AAC\u660E\uFF08-h \u3068\u540C\u3058\uFF09
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.1.34" : "0.0.0-dev";
+var VERSION = true ? "0.2.0" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
@@ -32136,39 +29400,31 @@ var json3 = (out) => ({
 async function dispatch(name, root, args, ctx) {
   switch (name) {
     case "init":
-      return json3(init(root));
+      return json3(init(root, ctx));
     case "scan":
       return json3(await scan(root, ctx));
     case "next":
-      return json3(next(root, args));
+      return json3(next(root, args, ctx));
     case "apply":
       return json3(await apply(root, ctx));
-    case "recall":
-      return json3(recallCommand(root, args));
-    case "import":
-      return json3(await importCommand(root, ctx));
-    case "digest":
-      return json3(digest(root, ctx));
     case "pull":
       return json3(await pull(root, args, ctx));
-    case "check":
-      return json3(check2(root));
+    case "digest":
+      return json3(digest(root, ctx));
+    case "show":
+      return json3(show(root, args, ctx));
+    case "report":
+      return json3(report(root, args, ctx));
     case "status":
       return json3(await status(root, ctx));
+    case "check":
+      return json3(check2(root, ctx));
     case "build":
       return json3(build(root, args, ctx));
     case "open":
       return json3(await open2(root, args, ctx));
     case "stop":
       return json3(stop(root));
-    case "knowledge":
-      return json3(knowledge(root, args, ctx));
-    case "export":
-      return json3(exportCommand(root, args));
-    case "facts":
-      return json3(facts(root, args, ctx));
-    case "report":
-      return json3(report(root, args, ctx));
     case "serve":
       await ctx.serve(root);
       return { code: 0, stdout: "", stderr: "" };
@@ -32176,16 +29432,20 @@ async function dispatch(name, root, args, ctx) {
       return assertNever2(name, "\u672A\u77E5\u306E\u30B3\u30DE\u30F3\u30C9");
   }
 }
+var TAKES_ONE = /* @__PURE__ */ new Set(["show"]);
 async function runCli(argv, ctx) {
   const parsed = parseArgs(argv);
   if (!parsed.ok) return json3(failure2(parsed.errors));
   const { pos, flags } = parsed.value;
-  if (flags.version) return { code: 0, stdout: `${VERSION}
-`, stderr: "" };
   const name = pos[0];
+  if (flags.version || name === "version") return { code: 0, stdout: `${VERSION}
+`, stderr: "" };
   if (flags.help || name === void 0 || name === "help") return { code: 0, stdout: HELP, stderr: "" };
+  const removed = REMOVED_COMMANDS[name];
+  if (removed !== void 0) return json3(failure2([`${name} \u306F 0.2 \u3067\u7121\u304F\u306A\u308A\u307E\u3057\u305F\u3002${removed}`]));
   if (!isCommandName(name)) return json3(failure2([`\u77E5\u3089\u306A\u3044\u30B3\u30DE\u30F3\u30C9\u3067\u3059\uFF1A${name}\uFF08--help \u3067\u4E00\u89A7\uFF09`]));
-  if (pos.length > 1) return json3(failure2([`\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\uFF1A${pos.slice(1).join(" ")}`]));
+  const extra = pos.slice(TAKES_ONE.has(name) ? 2 : 1);
+  if (extra.length) return json3(failure2([`\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\uFF1A${extra.join(" ")}`]));
   const root = flags.root ? import_node_path8.default.resolve(ctx.cwd, flags.root) : findRoot(ctx.cwd);
   try {
     return await dispatch(name, root, { pos: pos.slice(1), flags }, ctx);

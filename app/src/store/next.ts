@@ -1,26 +1,19 @@
-// next：次に読むもの（行番号つき）と、AI が守ること・今の論点の一覧。
-// 順：未読の取り込み（人が貼った、相手の道具の文）→ settled → material、そのなかで changed → unread。
+// next：次に読む資料（行番号つき）と、AI が取り込みに使う名簿・論点の一覧。
+// 順：settled → material、そのなかで changed → unread。変わった資料は、読み終えた版からの差分。
 // 本文は maxChunkChars で切り、続きは continue_from。
 import {
   byId,
   type Config,
-  countTags,
   DATA_NOTICE,
   fail,
-  intakePath,
-  isVirtualPath,
-  itemsOf,
   ok,
-  type Phase,
-  parseVirtualPath,
-  phaseOf,
+  type PersonSide,
   type Result,
   type SourceEntry,
   type SourceKind,
   type SourceRole,
   type SourceStatus,
   type State,
-  textLines,
 } from '../shared';
 import { lineDiff } from './diff';
 import type { SourceReader } from './evidence';
@@ -34,15 +27,11 @@ export interface NextOptions {
 }
 
 export interface NextSource {
-  /** 資料のパスか `intake:T-0001` */
   readonly path: string;
-  /** intake：人が貼った取り込み（回答を探して record_answer で振り分ける） */
-  readonly role: SourceRole | 'intake';
+  readonly role: SourceRole;
   readonly kind: SourceKind;
   readonly status: SourceStatus;
-  /** 取り込みの見出し */
-  readonly label?: string;
-  /** 今の版のハッシュ（mark_read に書く。取り込みはパスそのもの） */
+  /** 今の版のハッシュ（mark_read に書く） */
   readonly hash: string;
   readonly readable: boolean;
   readonly reason?: string;
@@ -55,37 +44,25 @@ export interface NextSource {
   readonly guide: string;
 }
 
+/** 取り込みに使うもの：発言者を名簿の名前・別名で書く。スレッドは開いている論点に振り分ける */
 export interface NextContext {
   readonly notice: string;
   readonly notes: string;
-  readonly parties: readonly { readonly name: string; readonly aliases: readonly string[] }[];
-  readonly internalParty: string;
-  readonly rules: {
-    readonly active: readonly { readonly id: string; readonly text: string; readonly why: string }[];
-    readonly proposed: readonly { readonly id: string; readonly text: string }[];
-  };
-  /** 今あるタグ（新しく作る前に、これを使う） */
-  readonly tags: readonly { readonly name: string; readonly count: number }[];
-  readonly issues: readonly {
+  readonly people: readonly {
     readonly id: string;
-    readonly title: string;
-    readonly gist: string;
-    readonly phase: Phase;
-    readonly tags: readonly string[];
-    readonly items: readonly {
-      readonly id: string;
-      readonly text: string;
-      readonly status: string;
-      readonly party: string | null;
-    }[];
+    readonly name: string;
+    readonly org: string;
+    readonly role: string;
+    readonly side: PersonSide;
+    readonly aliases: readonly string[];
   }[];
-  readonly unassigned: readonly { readonly id: string; readonly text: string }[];
+  readonly issues: readonly { readonly id: string; readonly title: string; readonly chapter: string | null }[];
 }
 
 export interface NextResult {
   readonly notice: string;
   readonly sources: readonly NextSource[];
-  /** まだ読み終えていないもの（資料と取り込み）の数（今回の分で読み終えるものを除く） */
+  /** まだ読み終えていない資料の数（今回の分で読み終えるものを除く） */
   readonly remaining: number;
   readonly context: NextContext;
 }
@@ -111,30 +88,16 @@ const ROLE_ORDER: Readonly<Record<SourceRole, number>> = { settled: 0, material:
 const STATUS_ORDER: Readonly<Record<SourceStatus, number>> = { changed: 0, unread: 1, read: 2, missing: 3 };
 
 function buildContext(state: State, config: Config): NextContext {
-  const rules = Object.values(state.rules).sort(byId);
-  const open = Object.values(state.issues)
-    .filter((i) => i.status !== 'closed')
-    .sort(byId);
   return {
     notice: DATA_NOTICE,
     notes: config.notes,
-    parties: config.parties,
-    internalParty: config.internalParty,
-    rules: {
-      active: rules.filter((r) => r.status === 'active').map((r) => ({ id: r.id, text: r.text, why: r.why })),
-      proposed: rules.filter((r) => r.status === 'proposed').map((r) => ({ id: r.id, text: r.text })),
-    },
-    // 件数と並びは画面・digest と同じ（閉じた論点とその確認事項は数えない）
-    tags: countTags(state).map((t) => ({ name: t.name, count: t.issues + t.items })),
-    issues: open.map((i) => ({
-      id: i.id,
-      title: i.title,
-      gist: i.gist,
-      phase: phaseOf(state, i),
-      tags: i.tags,
-      items: itemsOf(state, i.id).map((it) => ({ id: it.id, text: it.text, status: it.status, party: it.party })),
-    })),
-    unassigned: itemsOf(state, null).map((it) => ({ id: it.id, text: it.text })),
+    people: Object.values(state.people)
+      .sort(byId)
+      .map((p) => ({ id: p.id, name: p.name, org: p.org, role: p.role, side: p.side, aliases: p.aliases })),
+    issues: Object.values(state.issues)
+      .filter((i) => i.status !== 'closed')
+      .sort(byId)
+      .map((i) => ({ id: i.id, title: i.title, chapter: i.chapter })),
   };
 }
 
@@ -150,7 +113,6 @@ interface PieceHead {
   readonly role: NextSource['role'];
   readonly kind: SourceKind;
   readonly status: SourceStatus;
-  readonly label?: string;
   readonly hash: string;
   readonly doneGuide: string;
 }
@@ -181,29 +143,8 @@ function fullPiece(head: PieceHead, lines: readonly string[], from: number, budg
   };
 }
 
-const READ_GUIDE = '読み終えたら、apply に mark_read（path と hash）を入れてください';
-const INTAKE_GUIDE =
-  '相手の道具から貼られた文。確認事項への答えを探し、record_answer（path にこの取り込み、quote は答えの原文そのまま）で振り分ける。答えでない文は振り分けない。読み終えたら mark_read（path と hash）';
-
-function intakePiece(state: State, id: string, from: number | undefined, budget: number): Piece | undefined {
-  const intake = state.intakes[id];
-  if (intake === undefined) return undefined;
-  const path = intakePath(id);
-  return fullPiece(
-    {
-      path,
-      role: 'intake',
-      kind: 'text',
-      status: intake.read ? 'read' : 'unread',
-      label: intake.label,
-      hash: path,
-      doneGuide: INTAKE_GUIDE,
-    },
-    textLines(intake.text),
-    from ?? 1,
-    budget,
-  );
-}
+const READ_GUIDE =
+  '読み終えたら、apply に mark_read（path と hash）を入れてください。資料の中のやり取り（QA表の行・議事録の発言）は ingest（thread.path にこのパス）で取り込む';
 
 function pieceFor(
   root: string,
@@ -229,7 +170,7 @@ function pieceFor(
         lines: null,
         text: '',
         continue_from: null,
-        guide: `この資料は読めません（${rendered.reason}）。根拠は lines を省いて書けば verified:false で受け付けます。扱いが済んだら mark_read（path と hash）`,
+        guide: `この資料は読めません（${rendered.reason}）。取り込む原文は lines を省いて書けば verified:false で受け付けます。扱いが済んだら mark_read（path と hash）`,
       },
     };
   }
@@ -267,11 +208,6 @@ export function nextSources(
 ): Result<NextResult, string> {
   const budget = config.maxChunkChars;
   const pieces: Piece[] = [];
-  const intakes = Object.values(state.intakes)
-    // 人が取り消した返事は、読んで振り分けない
-    .filter((t) => !t.read && t.withdrawn === null)
-    .sort(byId)
-    .map((t) => intakePath(t.id));
   const sources = Object.entries(state.sources)
     .filter(([, e]) => e.status === 'unread' || e.status === 'changed')
     .sort(
@@ -281,23 +217,19 @@ export function nextSources(
         pa.localeCompare(pb),
     )
     .map(([path]) => path);
-  const queue = [...intakes, ...sources];
   const pieceOf = (path: string, from: number | undefined, left: number): Piece | undefined => {
-    const target = parseVirtualPath(path);
-    if (target !== undefined) return target.kind === 'intake' ? intakePiece(state, target.id, from, left) : undefined;
     const entry = state.sources[path];
     return entry ? pieceFor(root, path, entry, read, from, left) : undefined;
   };
   if (opts.path !== undefined) {
-    if (!isVirtualPath(opts.path) && !state.sources[opts.path])
-      return fail(`資料 ${opts.path} は一覧にありません（scan を先に）`);
+    if (!state.sources[opts.path]) return fail(`資料 ${opts.path} は一覧にありません（scan を先に）`);
     const piece = pieceOf(opts.path, opts.from ?? 1, budget);
-    if (!piece) return fail(`${opts.path} が見つかりません（資料なら scan、取り込みなら ID を確かめてください）`);
+    if (!piece) return fail(`${opts.path} が見つかりません（scan で一覧を直してください）`);
     pieces.push(piece);
   } else {
     const limit = Math.max(1, opts.limit ?? 1);
     let left = budget;
-    for (const path of queue) {
+    for (const path of sources) {
       if (pieces.length >= limit || left <= 0) break;
       const piece = pieceOf(path, undefined, left);
       if (!piece) continue;
@@ -310,7 +242,7 @@ export function nextSources(
   return ok({
     notice: DATA_NOTICE,
     sources: pieces.map((p) => p.source),
-    remaining: queue.filter((path) => !done.has(path)).length,
+    remaining: sources.filter((path) => !done.has(path)).length,
     context: buildContext(state, config),
   });
 }

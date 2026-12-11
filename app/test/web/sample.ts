@@ -1,0 +1,429 @@
+// 見本の view（作り物の案件。画面のテストと、開発（pnpm dev）の見るだけの画面で使う。vite.config.ts の alias `ronten-dev-sample`）。
+// 形は View の型で確かめる。中身は画面で確かめたいものを 1 つずつ含む：
+//   人 4 人（あなた・社内・客先 2 人（決裁者 1 人））／論点 3 つ（結論の案・確定・無し）／スレッド 5 つ（未分類 1 つ・返事が遅れている 1 つ）／
+//   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者。
+import { decisionId, issueId, messageId, personId, threadId } from '../../src/shared/ids';
+import type {
+  Channel,
+  DecisionKind,
+  MessageKind,
+  PersonSide,
+  View,
+  ViewDecision,
+  ViewIssue,
+  ViewMessage,
+  ViewPerson,
+  ViewThread,
+} from '../../src/shared/model';
+
+export const SAMPLE_PROJECT = '見本市の貸出予約システム更新';
+
+const AT = '2026-12-01T09:00:00.000Z';
+
+export const ME = personId(1);
+export const SUZUKI = personId(2);
+export const YAMADA = personId(3);
+export const SATO = personId(4);
+
+export const I_NOTICE = issueId(1);
+export const I_LATE_FEE = issueId(2);
+export const I_MIGRATION = issueId(3);
+
+export const S_BACKLOG = threadId(1);
+export const S_QA = threadId(2);
+export const S_SLACK = threadId(3);
+export const S_MAIL = threadId(4);
+export const S_UNSORTED = threadId(5);
+
+export const D_MAIL_OK = decisionId(1);
+export const D_SMS = decisionId(2);
+export const D_LATE_NEXT = decisionId(3);
+
+/** 送る文の下書き・全体の問いと答え・だれか分からない発言者のメッセージ */
+export const M_DRAFT = messageId(4);
+export const M_ASK = messageId(10);
+export const M_ANSWER = messageId(11);
+
+function person(
+  n: number,
+  name: string,
+  side: PersonSide,
+  extra: Partial<Pick<ViewPerson, 'org' | 'role' | 'decider' | 'aliases' | 'threads' | 'agreed'>> = {},
+): ViewPerson {
+  return {
+    id: personId(n),
+    name,
+    org: '',
+    role: '',
+    side,
+    decider: false,
+    aliases: [],
+    created: AT,
+    updated: AT,
+    threads: 0,
+    agreed: 0,
+    ...extra,
+  };
+}
+
+function message(
+  n: number,
+  thread: ViewThread['id'] | null,
+  issue: ViewIssue['id'] | null,
+  kind: MessageKind,
+  text: string,
+  extra: Partial<ViewMessage> = {},
+): ViewMessage {
+  return {
+    id: messageId(n),
+    thread,
+    issue,
+    kind,
+    by: null,
+    name: null,
+    at: null,
+    text,
+    key: null,
+    url: null,
+    evidence: null,
+    replyTo: null,
+    author: 'ai',
+    hidden: false,
+    reason: null,
+    created: AT,
+    answered: false,
+    done: false,
+    ...extra,
+  };
+}
+
+function thread(
+  n: number,
+  issue: ViewIssue['id'] | null,
+  channel: Channel,
+  label: string,
+  about: string,
+  messages: readonly ViewMessage[],
+  extra: Partial<ViewThread> = {},
+): ViewThread {
+  const said = messages.filter((m) => m.kind === 'said' && !m.hidden);
+  const last = said.at(-1);
+  return {
+    id: threadId(n),
+    key: `${channel}:${label}`,
+    issue,
+    channel,
+    label,
+    about,
+    with: [],
+    url: null,
+    path: null,
+    settled: false,
+    reviewedAt: AT,
+    created: AT,
+    updated: AT,
+    state: 'open',
+    waitingSince: null,
+    late: false,
+    unread: false,
+    messages,
+    decisions: [],
+    last: last ? { by: last.by, name: last.name, text: last.text, at: last.at } : null,
+    activity: AT,
+    ...extra,
+  };
+}
+
+function decision(
+  n: number,
+  issue: ViewIssue['id'],
+  text: string,
+  kind: DecisionKind,
+  extra: Partial<ViewDecision> = {},
+): ViewDecision {
+  return {
+    id: decisionId(n),
+    issue,
+    thread: null,
+    message: null,
+    quote: null,
+    text,
+    kind,
+    agreed: [YAMADA],
+    status: 'active',
+    number: null,
+    replaces: [],
+    by: 'ai',
+    reason: null,
+    created: AT,
+    updated: AT,
+    decidedAt: null,
+    state: 'active',
+    supersededBy: null,
+    label: null,
+    ...extra,
+  };
+}
+
+function counts(extra: Partial<ViewIssue['counts']> = {}): ViewIssue['counts'] {
+  return { threads: 0, active: 0, pending: 0, waiting: 0, late: 0, unread: 0, ...extra };
+}
+
+/** 見本の view（毎回、新しい値） */
+export function sampleView(mode: View['mode'] = 'live'): View {
+  const people = [
+    person(1, '私', 'me', { org: '開発会社', role: 'PM', threads: 3 }),
+    person(2, '鈴木', 'us', { org: '開発会社', role: '開発リーダー', aliases: ['suzuki.k'], threads: 1 }),
+    person(3, '山田', 'client', {
+      org: '発注元・生涯学習課',
+      role: '課長',
+      decider: true,
+      aliases: ['山田 太郎'],
+      threads: 2,
+      agreed: 2,
+    }),
+    person(4, '佐藤', 'client', {
+      org: '発注元・中央館',
+      role: '窓口担当',
+      aliases: ['中央館 佐藤'],
+      threads: 1,
+      agreed: 1,
+    }),
+  ];
+
+  const backlog = thread(
+    1,
+    I_NOTICE,
+    'backlog',
+    'LIB-12',
+    '予約の連絡手段',
+    [
+      message(1, S_BACKLOG, I_NOTICE, 'said', '予約の連絡はメールだけでよいですか。SMS も要りますか。', {
+        by: ME,
+        at: '2026-11-28',
+        key: 'c1',
+      }),
+      message(2, S_BACKLOG, I_NOTICE, 'said', 'SMS は今回は見送ります。来年度に予算が付けば入れたいです。', {
+        by: YAMADA,
+        at: '2026-11-30',
+        key: 'c2',
+      }),
+      message(4, S_BACKLOG, I_NOTICE, 'draft', '承知しました。SMS は次期の検討として記録しておきます。'),
+    ],
+    { with: [YAMADA], url: 'https://example.com/LIB-12', decisions: [D_SMS], activity: '2026-11-30T10:00:00.000Z' },
+  );
+  const qa = thread(
+    2,
+    I_NOTICE,
+    'qa',
+    'No.14',
+    '予約の確保の知らせ',
+    [
+      message(3, S_QA, I_NOTICE, 'said', '確保の知らせはメールで送ってください。', {
+        by: SATO,
+        at: '2026-11-25',
+        key: 'r14',
+        evidence: {
+          path: 'docs/要件QA.xlsx',
+          lines: [14, 14],
+          quote: '確保の知らせはメールで送ってください。',
+          hash: 'sample-hash',
+          verified: true,
+          outdated: false,
+        },
+      }),
+    ],
+    {
+      with: [SATO],
+      path: 'docs/要件QA.xlsx',
+      settled: true,
+      state: 'settled',
+      decisions: [D_MAIL_OK],
+      activity: '2026-11-25T10:00:00.000Z',
+    },
+  );
+  const slack = thread(
+    3,
+    I_LATE_FEE,
+    'slack',
+    '#lib-dev',
+    '延滞の扱い',
+    [
+      message(5, S_SLACK, I_LATE_FEE, 'said', '延滞料は今回は入れない方向で、発注元に確かめます。', {
+        by: SUZUKI,
+        at: '2026-11-20T15:00',
+      }),
+      message(6, S_SLACK, I_LATE_FEE, 'said', '発注元に延滞料の扱いを確かめました。返事待ちです。', {
+        by: ME,
+        at: '2026-11-21T09:30',
+      }),
+    ],
+    {
+      with: [SUZUKI],
+      state: 'waiting',
+      waitingSince: '2026-11-21T09:30',
+      late: true,
+      decisions: [D_LATE_NEXT],
+      activity: '2026-11-21T09:30:00.000Z',
+    },
+  );
+  const mail = thread(
+    4,
+    I_MIGRATION,
+    'mail',
+    '11/27 のメール',
+    '旧システムのデータ移行',
+    [
+      message(7, S_MAIL, I_MIGRATION, 'said', '旧システムの貸出履歴は 3 年分を移してください。', {
+        name: 'lib-support',
+        at: '2026-11-27',
+      }),
+    ],
+    { with: [YAMADA], unread: true, activity: '2026-11-27T10:00:00.000Z' },
+  );
+  const unsorted = thread(
+    5,
+    null,
+    'slack',
+    '#lib-support',
+    '休館日の表示',
+    [
+      message(8, S_UNSORTED, null, 'said', '休館日はトップページにも出したいです。', {
+        name: 'lib-support',
+        at: '2026-12-01T08:00',
+      }),
+    ],
+    { unread: true, activity: '2026-12-01T08:00:00.000Z' },
+  );
+
+  const decisions = [
+    decision(1, I_NOTICE, '予約の確保の知らせはメールで送る。', '今回対応', {
+      thread: S_QA,
+      message: messageId(3),
+      quote: '確保の知らせはメールで送ってください。',
+      agreed: [SATO, YAMADA],
+      number: 1,
+      label: 'R-001',
+      decidedAt: '2026-11-26T09:00:00.000Z',
+    }),
+    decision(2, I_NOTICE, 'SMS での知らせは次期に回す。', '次期', {
+      thread: S_BACKLOG,
+      message: messageId(2),
+      quote: 'SMS は今回は見送ります。',
+      status: 'proposed',
+      state: 'proposed',
+    }),
+    decision(3, I_LATE_FEE, '延滞料の計算は次期に回す。', '次期', {
+      thread: S_SLACK,
+      agreed: [YAMADA],
+      number: 2,
+      label: 'R-002',
+      decidedAt: '2026-11-22T09:00:00.000Z',
+      by: 'human',
+    }),
+  ];
+
+  const issues: ViewIssue[] = [
+    {
+      id: I_NOTICE,
+      title: '予約の連絡手段',
+      chapter: '予約',
+      status: 'open',
+      mergedInto: null,
+      conclusion: {
+        text: '予約の知らせはメールで送る。SMS は次期に回す。',
+        agreed: [YAMADA, SATO],
+        decisions: [D_MAIL_OK, D_SMS],
+        state: 'proposed',
+        by: 'ai',
+        at: AT,
+        decidedAt: null,
+        reason: null,
+        review: false,
+      },
+      threads: [S_BACKLOG, S_QA],
+      decisions: [D_MAIL_OK, D_SMS],
+      counts: counts({ threads: 2, active: 1, pending: 2 }),
+      created: AT,
+      updated: AT,
+      activity: '2026-11-30T10:00:00.000Z',
+    },
+    {
+      id: I_LATE_FEE,
+      title: '延滞の扱い',
+      chapter: '貸出',
+      status: 'open',
+      mergedInto: null,
+      conclusion: {
+        text: '延滞料は今回は入れない。',
+        agreed: [YAMADA],
+        decisions: [D_LATE_NEXT],
+        state: 'approved',
+        by: 'human',
+        at: AT,
+        decidedAt: '2026-11-23T09:00:00.000Z',
+        reason: null,
+        review: false,
+      },
+      threads: [S_SLACK],
+      decisions: [D_LATE_NEXT],
+      counts: counts({ threads: 1, active: 1, waiting: 1, late: 1 }),
+      created: AT,
+      updated: AT,
+      activity: '2026-11-21T09:30:00.000Z',
+    },
+    {
+      id: I_MIGRATION,
+      title: 'データ移行',
+      chapter: null,
+      status: 'open',
+      mergedInto: null,
+      conclusion: null,
+      threads: [S_MAIL],
+      decisions: [],
+      counts: counts({ threads: 1, unread: 1 }),
+      created: AT,
+      updated: AT,
+      activity: '2026-11-27T10:00:00.000Z',
+    },
+  ];
+
+  return {
+    mode,
+    project: SAMPLE_PROJECT,
+    generatedAt: '2026-12-02T00:00:00.000Z',
+    me: ME,
+    people,
+    unknownSpeakers: [{ name: 'lib-support', count: 2, threads: [S_MAIL, S_UNSORTED] }],
+    issues,
+    threads: [backlog, qa, slack, mail, unsorted],
+    decisions,
+    asks: [
+      message(10, null, null, 'ask', 'まだ決まっていない大きなことは？', {
+        by: ME,
+        author: 'human',
+        answered: true,
+      }),
+      message(11, null, null, 'note', '**データ移行**の範囲がまだ決まっていません。', { replyTo: M_ASK }),
+    ],
+    todo: [
+      { kind: 'conclusion', issue: I_NOTICE, thread: null, decision: null, name: null },
+      { kind: 'decision', issue: I_NOTICE, thread: S_BACKLOG, decision: D_SMS, name: null },
+      { kind: 'speaker', issue: null, thread: null, decision: null, name: 'lib-support' },
+    ],
+    overview: { text: '市の図書館の貸出予約システムを更新する。', at: AT, round: 2 },
+    brief: {
+      text: 'Backlog から 2 件取り込み、決定の案を 1 件出しました。延滞の扱いは返事が遅れています。',
+      at: AT,
+      round: 3,
+      behind: 0,
+    },
+    sources: { total: 2, unread: 0, changed: 0, missing: 0 },
+    ai: { live: false },
+    recent: [
+      { n: 3, by: 'ai', at: AT, message: '取り込みました', changes: ['S-001「予約の連絡手段」に 2 件取り込んだ'] },
+    ],
+    inbox: { count: 0, changes: [], issues: [] },
+    replyDays: 7,
+  };
+}

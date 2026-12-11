@@ -2,12 +2,14 @@
 //   考え中（届けている・考えている）：回る印＋「考え中」／応答なし（渡してから 2 分応答が無い）：白抜きの点＋「応答なし」／
 //   待機中：点＋「AI 待機中」／未接続：白抜きの点＋「AI 未接続」（伝えることがあれば「AI に伝えること n」。狭い幅は「伝える n」）／
 //   画面のサーバーにつながらない：「画面のサーバー停止」（エージェントに『論点ボードを開いて』）。
-// 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピーを出す。状態の変化は aria-live で読み上げる。
+// 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピー・
+// 答えを待っている問いを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
+import { clip } from '../../shared';
 import type { View } from '../../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
-import { nextText } from '../rooms';
+import { allMessages } from '../names';
 import { CopyButton, PlainText, useDismiss } from './parts';
 
 type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
@@ -44,6 +46,7 @@ export function AiStatus({ view }: { readonly view: View }) {
   const wrap = useRef<HTMLDivElement>(null);
   const { kind, text } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
+  const asks = allMessages(view).filter((m) => m.kind === 'ask' && !m.answered && !m.hidden);
   // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
   const stopped = kind === 'off' || kind === 'quiet';
   const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;
@@ -115,26 +118,30 @@ export function AiStatus({ view }: { readonly view: View }) {
           {kind === 'quiet' && count === 0 ? (
             <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
           ) : null}
-          {stopped && view.issues.some((i) => i.turn === 'ai') ? (
+          {stopped && asks.length > 0 ? (
             <>
-              <p>AI の番の論点（止まっています）：</p>
+              <p>AI の答えを待っている問い：</p>
               <ul className="change-list">
-                {view.issues
-                  .filter((i) => i.turn === 'ai')
-                  .map((i) => (
-                    <li key={i.id}>
-                      <button
-                        type="button"
-                        className="jump"
-                        onClick={() => {
-                          setOpen(false);
-                          store.getState().openIssue(i.id);
-                        }}
-                      >
-                        「{i.title}」の{nextText(view, i)}
-                      </button>
-                    </li>
-                  ))}
+                {asks.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      className="jump"
+                      title={m.id}
+                      onClick={() => {
+                        setOpen(false);
+                        const s = store.getState();
+                        const thread = view.threads.find((t) => t.id === m.thread);
+                        const issue = view.issues.find((i) => i.id === m.issue);
+                        if (thread) s.openThread(thread.id);
+                        else if (issue) s.openIssue(issue.id);
+                        else s.setAsking(true);
+                      }}
+                    >
+                      {clip(m.text, 40)}
+                    </button>
+                  </li>
+                ))}
               </ul>
             </>
           ) : null}

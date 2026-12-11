@@ -1,19 +1,25 @@
-// 変更の文（往復の記録・論点の経緯・画面の受信箱に出る、人と AI が読む短い文）の部品。
-import { clip, issueLabel } from '../labels';
+// 変更の文（往復の記録・画面の受信箱に出る、人と AI が読む短い文）の部品。
+import { clip, issueLabel, personLabel, threadLabel } from '../labels';
 import { plainOf } from '../markdown';
-import type { Issue, State } from '../model';
-import { mustIssue } from './refs';
+import type { State } from '../model';
+import { mustIssue, mustPerson, mustThread } from './refs';
 
 /** 変更の文に引く論点（null は未分類） */
 export const issueText = (s: State, id: string | null): string =>
   id === null ? '未分類' : issueLabel(mustIssue(s, id));
 
-export const placeLabel = (issue: Issue | null): string => (issue ? issueLabel(issue) : '未分類');
+export const threadText = (s: State, id: string): string => threadLabel(mustThread(s, id));
 
-export const tagsLabel = (tags: readonly string[]): string =>
-  tags.length ? tags.map((t) => `「${t}」`).join('・') : '（なし）';
+export const personText = (s: State, id: string): string => personLabel(mustPerson(s, id));
 
-export const quoted = (text: string, max = 60): string => `「${clip(text, max)}」`;
+/** 人の列（`P-002「山田」・P-003「佐藤」`） */
+export const peopleText = (s: State, ids: readonly string[]): string => ids.map((id) => personText(s, id)).join('・');
 
-/** Markdown で書く文（結論・わかっていること・メモ・AI の答え）を、記号を外して引く */
-export const quotedPlain = (text: string, max = 60): string => quoted(plainOf(text), max);
+export const quoted = (text: string, max = 40): string => `「${clip(text, max)}」`;
+
+/** Markdown で書く文（結論・AI の注記）を、記号を外して引く */
+export const quotedPlain = (text: string, max = 40): string => quoted(plainOf(text), max);
+
+/** スレッドを移した文（`S-001「…」を I-002「…」に移した`・`…を未分類に戻した`） */
+export const movedText = (s: State, thread: string, issue: string | null): string =>
+  `${threadText(s, thread)}を${issue === null ? '未分類に戻した' : ` ${issueText(s, issue)}に移した`}`;

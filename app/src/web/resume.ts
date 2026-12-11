@@ -1,4 +1,4 @@
-// 中断と再開：案件ごと（view の project）に、最後に開いていたページ・論点、論点ごとのルームの読んでいた位置と書きかけを、
+// 中断と再開：案件ごと（view の project）に、最後に開いていたページ・論点、スレッドごとの読んでいた位置と書きかけ（スレッド・論点・全体）を、
 // ブラウザに覚える（人ごと・端末ごとの値で、状態には書かない）。
 import { browserMemory } from './memory';
 
@@ -11,11 +11,11 @@ export interface Place {
 export interface ResumeMemory {
   recallPlace(project: string): Place | null;
   rememberPlace(project: string, place: Place): void;
-  /** 論点ごとの書きかけ（無ければ空） */
+  /** 書きかけ（スレッド・論点の ID か "all"。無ければ空） */
   recallDraft(project: string, issue: string): string;
   /** 空にすると消す */
   rememberDraft(project: string, issue: string, text: string): void;
-  /** ルームの読んでいた位置（scrollTop）。末尾にいた・覚えていなければ null */
+  /** スレッドの読んでいた位置（scrollTop）。末尾にいた・覚えていなければ null */
   recallScroll(project: string, issue: string): number | null;
   rememberScroll(project: string, issue: string, top: number | null): void;
 }

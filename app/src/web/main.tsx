@@ -1,11 +1,10 @@
 // 入口：起動データを読み、ストアを組み立てて描く。live は 3 秒ごとにサーバーから読み直し、AI が答えたら知らせる（設定したとき）。
 import { createRoot } from 'react-dom/client';
-import type { View } from '../shared/model';
 import { App } from './App';
 import { createHttpApi } from './api';
-import { type BootRead, readBoot } from './boot';
+import { type BootRead, isView, readBoot } from './boot';
 import { StoreProvider } from './context';
-import { browserIssuesViewMemory, browserKnowledgeViewMemory, browserLayoutMemory } from './layout';
+import { browserLayoutMemory } from './layout';
 import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
 import { browserFirstVisit, browserSeenRounds } from './seen';
@@ -15,12 +14,12 @@ import './styles/app.css';
 
 async function loadBoot(): Promise<BootRead> {
   const read = readBoot(document);
-  // 開発（vite の dev）だけ：置換されていない雛形は、見本の view で見る。本番のビルドでは、この枝ごと消える
+  // 開発（vite の dev）だけ：置換されていない雛形は、見本の view（test/web/sample.ts。vite.config.ts の alias）で見る。
+  // 本番のビルドでは、この枝ごと消える（静的な import にすると、見本が本番の雛形に入るので、この枝の中で読む）
   if (read.kind === 'placeholder' && import.meta.env.DEV) {
-    const sample = await import('../../test/fixtures/view-sample.json');
-    // JSON の import は文字の型が広がる（'static' → string）。形はテスト（test/web/fixture.test.ts）で確かめている
-    const view = sample.default as unknown as View;
-    return { kind: 'ok', boot: { mode: 'static', view } };
+    const sample = await import('ronten-dev-sample');
+    const view = sample.sampleView('static');
+    return isView(view) ? { kind: 'ok', boot: { mode: 'static', view } } : read;
   }
   return read;
 }
@@ -41,15 +40,18 @@ async function boot(): Promise<void> {
   }
   const { mode, view } = read.boot;
   const api = mode === 'live' ? createHttpApi() : null;
-  // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。AI が答えた通知を押したら、その論点か いま を開く。
+  // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。AI が答えた通知を押したら、そのスレッド・論点か きょう を開く。
   // AI が止まった（応答なし・接続が切れた）ことは、画面の下の帯でも知らせる（開いている画面はそのまま）
   const notifier =
     mode === 'live'
       ? createNotifier({
           settings: () => store.getState().notify,
-          open: (issue) => {
+          open: ({ issue, thread }) => {
             const s = store.getState();
-            if (issue !== null && s.view?.issues.some((i) => i.id === issue)) s.openIssue(issue);
+            const t = s.view?.threads.find((x) => x.id === thread);
+            const found = s.view?.issues.find((i) => i.id === issue);
+            if (t) s.openThread(t.id);
+            else if (found) s.openIssue(found.id);
             else s.go('home');
           },
           stopped: (body) => store.getState().setStopped(body),
@@ -62,8 +64,6 @@ async function boot(): Promise<void> {
     seen: browserSeenRounds(),
     themeMemory: browserThemeMemory(),
     layoutMemory: browserLayoutMemory(),
-    knowledgeViewMemory: browserKnowledgeViewMemory(),
-    issuesViewMemory: browserIssuesViewMemory(),
     resume: browserResumeMemory(),
     ...(mode === 'live' ? { firstVisit: browserFirstVisit() } : {}),
     ...(notifier ? { notifyMemory: browserNotifyMemory(), onView: notifier.heard } : {}),
