@@ -1,0 +1,571 @@
+<!doctype html>
+<!--
+  PROTOTYPE（捨てる前提の画面案）。ronten 0.2 の作り直し（論点 → スレッド → メッセージ → 決定 → 結論）の UI を 3 案で見比べる。
+  開き方：このファイルをブラウザで開く（open prototype/redesign-ui.html）。下の帯の ‹ › か、キーボードの ← → で案を切り替える（?variant=A|B|C）。
+  データは作り物で、メモリの中だけ（再読み込みで戻る）。製品のコードではない。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE：ronten 0.2 の画面案</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --sunken: #efede8; --hover: #ebe8e1;
+    --ink: #1d1f24; --ink2: #555b66; --ink3: #8a8f98; --line: #e2dfd8; --line2: #cfcbc2;
+    --accent: #3054ae; --accent-soft: #e6ecfa;
+    --ok: #2f7d4f; --ok-soft: #e4f2e9; --warn: #a8551f; --warn-soft: #fbeadf;
+    --me: #3054ae; --me-soft: #e9eefb; --us: #23798a; --us-soft: #e1f1f3; --client: #8a4fb0; --client-soft: #f3eaf8; --ai: #6b7280;
+    --r: 10px; --shadow: 0 8px 28px rgb(20 20 30 / 0.12), 0 2px 6px rgb(20 20 30 / 0.06);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c; --surface: #1f2126; --sunken: #26282e; --hover: #2c2f36;
+      --ink: #eceef2; --ink2: #b3b8c2; --ink3: #7d838e; --line: #30333a; --line2: #40444c;
+      --accent: #8fa8f0; --accent-soft: #263255;
+      --ok: #6cc28f; --ok-soft: #1e3428; --warn: #e79a63; --warn-soft: #3a2a1f;
+      --me: #8fa8f0; --me-soft: #232c45; --us: #5cc2d3; --us-soft: #1c3236; --client: #c99be6; --client-soft: #33263b; --ai: #9aa1ad;
+      --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.6 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); background: var(--bg); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  #app { height: 100%; }
+
+  /* ---------- 共通の部品 ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); font-size: 13px; white-space: nowrap; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #111; } }
+  .btn.quiet { border-color: transparent; background: none; color: var(--ink2); }
+  .btn.quiet:hover { background: var(--hover); }
+  .muted { color: var(--ink2); } .faint { color: var(--ink3); } .small { font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grow { flex: 1 1 auto; min-width: 0; }
+
+  .who { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .who .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); align-self: center; flex: none; }
+  .who b { color: var(--c); font-weight: 650; }
+  .who .role { font-size: 12px; color: var(--ink2); }
+  .who.short { font-size: 12px; color: var(--c); font-weight: 600; gap: 4px; }
+  .who[data-side="me"] { --c: var(--me); } .who[data-side="us"] { --c: var(--us); } .who[data-side="client"] { --c: var(--client); } .who[data-side="ai"] { --c: var(--ai); }
+  .key { padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; color: var(--client); background: var(--client-soft); }
+  .agreed { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); }
+  .agreed .x { color: var(--ink3); }
+
+  .ch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+  .ch-ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 800; color: #fff; background: var(--ink3); }
+  .ch[data-ch="backlog"] .ch-ic { background: #3a9f7a; } .ch[data-ch="qa"] .ch-ic { background: #2f7a3f; } .ch[data-ch="slack"] .ch-ic { background: #7a3f8f; }
+  .ch[data-ch="mail"] .ch-ic { background: #4a6fb5; } .ch[data-ch="meeting"] .ch-ic { background: #a0783a; }
+
+  .st { display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; background: var(--sunken); color: var(--ink2); }
+  .st[data-st="返事待ち"] { background: var(--warn-soft); color: var(--warn); }
+  .st[data-st="決着"], .st[data-st="確定"] { background: var(--ok-soft); color: var(--ok); }
+  .st[data-st="案"], .st[data-st="確認待ち"] { background: var(--accent-soft); color: var(--accent); }
+  .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); }
+  @media (prefers-color-scheme: dark) { .count { color: #111; } }
+
+  /* 結論のカード */
+  .concl { display: grid; gap: 8px; padding: 14px 16px; border: 1.5px solid var(--line2); border-radius: var(--r); background: var(--surface); }
+  .concl[data-st="確定"] { border-color: var(--ok); }
+  .concl[data-st="案"] { border-color: var(--accent); border-style: dashed; }
+  .concl .label { font-size: 12px; font-weight: 600; color: var(--ink2); }
+  .concl .text { font-size: 16px; font-weight: 650; line-height: 1.55; }
+  .concl.big .text { font-size: 19px; }
+
+  /* 決定（スレッドの中） */
+  .dec { display: grid; gap: 6px; padding: 10px 12px; border: 1.5px solid var(--ok); border-radius: var(--r); background: var(--ok-soft); }
+  .dec[data-st="案"] { border-color: var(--accent); border-style: dashed; background: var(--accent-soft); }
+  .dec .head { font-size: 12px; font-weight: 700; color: var(--ok); }
+  .dec[data-st="案"] .head { color: var(--accent); }
+  .dec .text { font-weight: 650; }
+
+  /* メッセージ */
+  .msgs { display: grid; gap: 14px; }
+  .msg { display: grid; gap: 4px; max-width: 760px; }
+  .msg .body { padding: 10px 12px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); white-space: pre-wrap; }
+  .msg[data-side="me"] .body { background: var(--me-soft); border-color: transparent; }
+  .msg[data-side="us"] .body { background: var(--us-soft); border-color: transparent; }
+  .msg .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .msg .at { font-size: 12px; color: var(--ink3); }
+  .msg.ai .body { background: none; border: 1px dashed var(--line2); color: var(--ink2); }
+  .msg.draft .body { background: none; border: 1.5px dashed var(--accent); }
+  .msg .src { font-size: 11px; color: var(--ink3); }
+
+  .composer { display: grid; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--surface); }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--sunken); }
+  .seg button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--ink2); }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+  .box { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--surface); }
+  .box textarea { flex: 1; min-height: 40px; border: 0; outline: 0; resize: none; font: inherit; background: none; color: inherit; }
+
+  .table { width: 100%; border-collapse: collapse; }
+  .table th, .table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .table th { font-size: 12px; color: var(--ink2); font-weight: 600; }
+  .table tr.click:hover td { background: var(--hover); cursor: pointer; }
+
+  .section-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+  .card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); text-align: left; }
+  button.card { width: 100%; }
+  button.card:hover { border-color: var(--line2); }
+  button.card[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .clip { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+  /* ---------- 案 A：3 ペイン（Slack 型） ---------- */
+  .A { display: grid; grid-template-columns: 250px 360px minmax(0, 1fr); height: 100%; }
+  .A .side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); border-right: 1px solid var(--line); background: var(--sunken); min-height: 0; }
+  .A .brand { padding: 14px 16px 6px; font-weight: 800; letter-spacing: .02em; }
+  .A .brand small { display: block; font-weight: 400; font-size: 12px; color: var(--ink2); }
+  .A .nav { display: grid; gap: 2px; padding: 6px 8px 10px; border-bottom: 1px solid var(--line); }
+  .A .nav button, .A .tlist button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .A .nav button:hover, .A .tlist button:hover { background: var(--hover); }
+  .A .nav button[aria-current="true"], .A .tlist button[aria-current="true"] { background: var(--surface); font-weight: 650; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+  .A .tlist { overflow-y: auto; padding: 10px 8px 80px; display: grid; align-content: start; gap: 2px; }
+  .A .tlist .t { display: grid; gap: 2px; }
+  .A .tlist .t .title { font-size: 13.5px; }
+  .A .mid { display: grid; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--line); min-height: 0; }
+  .A .mid-head { display: grid; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .A .threads { overflow-y: auto; padding: 12px 12px 80px; display: grid; align-content: start; gap: 8px; }
+  .A .chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; background: var(--bg); }
+  .A .chat-head { display: grid; gap: 6px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .A .chat-body { overflow-y: auto; padding: 20px 20px 80px; }
+  .A .wide { grid-column: 2 / 4; overflow-y: auto; padding: 24px 32px 80px; }
+
+  /* ---------- 案 B：ドキュメント型 ---------- */
+  .B { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  .B .top { display: flex; align-items: center; gap: 20px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .B .top .brand { font-weight: 800; }
+  .B .tabs { display: flex; gap: 4px; }
+  .B .tabs button { padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink2); }
+  .B .tabs button[aria-current="true"] { background: var(--sunken); color: var(--ink); font-weight: 650; }
+  .B .body { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 0; }
+  .B .toc { overflow-y: auto; padding: 16px 12px 80px; border-right: 1px solid var(--line); display: grid; align-content: start; gap: 14px; }
+  .B .toc .grp { display: grid; gap: 2px; }
+  .B .toc .grp > p { padding: 0 8px 4px; font-size: 12px; font-weight: 700; color: var(--ink3); }
+  .B .toc button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; text-align: left; font-size: 13.5px; }
+  .B .toc button:hover { background: var(--hover); }
+  .B .toc button[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  .B .doc { overflow-y: auto; padding: 32px 40px 120px; }
+  .B .doc-in { max-width: 820px; margin: 0 auto; display: grid; gap: 28px; }
+  .B .doc h1 { font-size: 26px; line-height: 1.4; }
+  .B details.thr { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .B details.thr > summary { list-style: none; display: grid; gap: 6px; padding: 12px 16px; cursor: pointer; }
+  .B details.thr > summary::-webkit-details-marker { display: none; }
+  .B details.thr[open] > summary { border-bottom: 1px solid var(--line); }
+  .B .transcript { display: grid; gap: 10px; padding: 14px 16px; }
+  .B .line { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
+  .B .line .t { white-space: pre-wrap; }
+  .B .line.ai .t { color: var(--ink2); font-style: italic; }
+  .B .fab { position: fixed; right: 24px; bottom: 76px; z-index: 5; box-shadow: var(--shadow); border-radius: 999px; padding: 0 18px; min-height: 44px; }
+  .B .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 400px; z-index: 10; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+  .B .drawer-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 700; }
+  .B .drawer-body { overflow-y: auto; padding: 16px; display: grid; align-content: start; gap: 14px; }
+
+  /* ---------- 案 C：受信箱型（AI 主導） ---------- */
+  .C { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  .C .top { display: flex; align-items: center; gap: 20px; padding: 10px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .C .top .brand { font-weight: 800; }
+  .C .tabs { display: flex; gap: 2px; }
+  .C .tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink2); }
+  .C .tabs button[aria-current="true"] { border-bottom-color: var(--accent); color: var(--ink); font-weight: 650; }
+  .C .page { overflow-y: auto; padding: 28px 24px 120px; }
+  .C .page-in { max-width: 860px; margin: 0 auto; display: grid; gap: 28px; }
+  .C .brief { display: grid; gap: 6px; padding: 16px 18px; border-radius: var(--r); background: var(--sunken); }
+  .C .ask { display: grid; gap: 10px; padding: 16px 18px; border: 1.5px solid var(--accent); border-radius: var(--r); background: var(--surface); }
+  .C .ask .crumb { font-size: 12px; color: var(--ink2); }
+  .C .ask .crumb button { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  .C .quote { padding: 8px 12px; border-left: 3px solid var(--line2); color: var(--ink2); white-space: pre-wrap; }
+  .C .focus { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+  .C .ctx { overflow-y: auto; padding: 18px 16px 80px; border-right: 1px solid var(--line); display: grid; align-content: start; gap: 14px; background: var(--sunken); }
+  .C .ctx button.sib { display: grid; gap: 2px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .C .ctx button.sib:hover { background: var(--hover); }
+  .C .ctx button.sib[aria-current="true"] { background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+  .C .conv { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+  .C .conv-head { display: grid; gap: 6px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .C .conv-body { overflow-y: auto; padding: 20px 24px 80px; }
+  .C .conv-body .msgs { max-width: 820px; margin: 0 auto; }
+
+  /* ---------- 案の切り替え（画面の一部ではない） ---------- */
+  #switcher { position: fixed; left: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: #111; color: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); font-size: 13px; }
+  #switcher button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 18px; }
+  #switcher button:hover { background: #333; }
+  #switcher .lbl { padding: 0 10px; white-space: nowrap; }
+  #switcher .tag { margin-right: 4px; padding: 1px 6px; border-radius: 4px; background: #e8b931; color: #111; font-size: 11px; font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="switcher"></div>
+<script>
+// ---------- 作り物のデータ（市立図書館の予約・貸出システム更新） ----------
+const PEOPLE = {
+  me: { name: '私', org: '社内', role: 'PM', side: 'me' },
+  suzuki: { name: '鈴木さん', org: '社内', role: '開発リーダー', side: 'us' },
+  yamada: { name: '山田さん', org: '発注元・生涯学習課', role: '課長', side: 'client', key: true },
+  nakamura: { name: '中村さん', org: '発注元・生涯学習課', role: '担当', side: 'client' },
+  sato: { name: '佐藤さん', org: '図書館の窓口・中央館', role: '貸出係長', side: 'client' },
+  ai: { name: 'AI', org: '', role: '解説・提案', side: 'ai' },
+};
+const CH = {
+  backlog: { label: 'Backlog', icon: 'B' }, qa: { label: 'QA表', icon: 'Q' }, slack: { label: 'Slack', icon: '#' },
+  mail: { label: 'メール', icon: '@' }, meeting: { label: '会議', icon: '会' },
+};
+const TOPICS = [
+  {
+    id: 't1', title: '予約の用意ができたときの連絡',
+    conclusion: { st: '確定', text: 'メールを基本とし、メール未登録の利用者には電話で知らせる。窓口の画面に「電話で知らせる人」の一覧を出す。', agreed: ['yamada', 'me'] },
+    threads: [
+      { id: 's1', ch: 'backlog', ref: 'LIB-12', about: '予約の連絡手段', with: ['yamada'], st: '決着', at: '12/4',
+        msgs: [
+          { by: 'me', at: '12/2 10:12', text: '予約の用意ができたときの連絡は、メールだけにしてよいでしょうか。' },
+          { by: 'yamada', at: '12/3 09:40', text: '電話での連絡は残してください。メールを登録していない方がいます。' },
+          { by: 'me', at: '12/4 11:05', text: '承知しました。メール未登録の方だけ電話、でよいですか？' },
+          { by: 'yamada', at: '12/4 13:20', text: 'はい、それでお願いします。', dec: [{ text: 'メールを基本とし、メール未登録の利用者には電話で知らせる', agreed: ['yamada', 'me'], st: '確定' }] },
+          { by: 'ai', kind: 'note', text: '要件一覧の REQ-0004「メールで知らせる」と合わなくなりました。要件一覧の直しが要ります（決裁者の山田さんの合意があるので、この決定が優先です）。' },
+        ] },
+      { id: 's2', ch: 'qa', ref: 'No.14', about: '電話連絡の件数', with: ['sato'], st: '返事待ち', at: '12/5',
+        msgs: [
+          { by: 'me', at: '12/5 15:00', text: 'メール未登録の方には電話で連絡することになりました。窓口で 1 日に何件までなら電話できますか。' },
+          { by: 'ai', kind: 'draft', text: '先日の電話連絡の件数について、目安だけでも教えていただけますか（例：1 日 20 件まで）。', note: '送ってから 4 日返事がありません。催促の下書きです' },
+        ] },
+      { id: 's3', ch: 'slack', ref: '#lib-dev', about: '電話連絡の画面', with: ['suzuki'], st: '決着', at: '12/5',
+        msgs: [
+          { by: 'suzuki', at: '12/5 10:30', text: '電話の連絡は、窓口の画面に「電話で知らせる人」の一覧を出す形でどうでしょう。' },
+          { by: 'me', at: '12/5 10:41', text: 'それでいきましょう。', dec: [{ text: '窓口の画面に「電話で知らせる人」の一覧を出す', agreed: ['suzuki', 'me'], st: '確定', inner: true }] },
+        ] },
+    ],
+  },
+  {
+    id: 't2', title: '延滞中の利用者の予約',
+    conclusion: { st: '案', text: '延滞 2 日目から、延滞している本を返すまで新しい予約をできない。', agreed: ['sato'], why: 'QA表 No.8 の佐藤さんの返事と、第 3 回定例の「窓口の運用に合わせる」から' },
+    threads: [
+      { id: 's4', ch: 'qa', ref: 'No.8', about: '延滞中の予約を止めるか', with: ['sato'], st: '決着', at: '12/6',
+        msgs: [
+          { by: 'me', at: '12/1 09:00', text: '延滞している利用者の新しい予約は止めますか。' },
+          { by: 'sato', at: '12/6 16:10', text: '止めてください。ただ、1 日だけの延滞は止めなくてよいです。', dec: [{ text: '延滞 2 日目から新しい予約を止める', agreed: ['sato'], st: '案' }] },
+        ] },
+      { id: 's5', ch: 'meeting', ref: '第 3 回定例 11/25', about: '延滞の扱い', with: ['yamada', 'sato'], st: '決着', at: '11/25',
+        msgs: [
+          { by: 'yamada', at: '11/25 議事録', text: '延滞の扱いは、窓口の運用に合わせてください。', src: 'docs/会議録/20261125_第3回定例.md 12 行目', dec: [{ text: '延滞の扱いは窓口の運用に合わせる', agreed: ['yamada'], st: '確定' }] },
+        ] },
+    ],
+  },
+  {
+    id: 't3', title: '自動貸出機の台数', conclusion: null,
+    threads: [
+      { id: 's6', ch: 'qa', ref: 'No.21', about: '各館の台数', with: ['sato'], st: '決着', at: '12/1',
+        msgs: [
+          { by: 'me', at: '11/28 14:00', text: '自動貸出機は、各館に何台要りますか。' },
+          { by: 'sato', at: '12/1 11:20', text: '中央館は 2 台ほしいです。ほかの館は 1 台で足ります。' },
+          { by: 'ai', kind: 'note', text: '窓口の希望です（決定ではありません）。台数と予算を決めるのは、決裁者の山田さんです。Backlog LIB-20 で確かめています。' },
+        ] },
+      { id: 's7', ch: 'backlog', ref: 'LIB-20', about: '台数と予算', with: ['nakamura', 'yamada'], st: '返事待ち', at: '12/5',
+        msgs: [
+          { by: 'me', at: '12/5 10:00', text: '窓口からは中央館 2 台・ほかの館 1 台と聞いています。この台数で見積もってよいでしょうか。' },
+          { by: 'nakamura', at: '12/5 17:30', text: '課長に確認します。少しお待ちください。' },
+        ] },
+    ],
+  },
+  {
+    id: 't4', title: '切替の日程と休館', conclusion: null,
+    threads: [
+      { id: 's8', ch: 'mail', ref: '12/3 送信', about: '切替の月と休館日数', with: ['yamada'], st: '返事待ち', at: '12/3',
+        msgs: [
+          { by: 'me', at: '12/3 09:30', text: '新しいシステムへの切替は 2 月と 3 月のどちらにしますか。休館は何日まで取れますか。' },
+          { by: 'ai', kind: 'draft', text: '切替の時期について、2 月と 3 月のどちらがよいか、年間の行事と合わせてご検討いただけますでしょうか。', note: '返事が 6 日ありません。催促の下書きです' },
+        ] },
+    ],
+  },
+  {
+    id: 't5', title: '子どもの利用者登録の同意',
+    conclusion: null,
+    threads: [
+      { id: 's9', ch: 'qa', ref: 'No.5', about: '保護者の同意の取り方', with: ['sato'], st: '決着', at: '12/1',
+        msgs: [
+          { by: 'me', at: '11/28 14:00', text: '保護者の同意は、今どのように取っていますか。' },
+          { by: 'sato', at: '12/1 11:20', text: '今は紙の同意書でもらっています。Web で同意を取るなら、保護者の本人確認が要ります。', dec: [{ text: '当面は紙の同意書のまま', agreed: ['sato'], st: '案' }] },
+        ] },
+    ],
+  },
+  {
+    id: 't6', title: '貸出履歴の保存期間',
+    conclusion: { st: '確定', text: '返却した日の夜に、貸出履歴を消す。', agreed: ['nakamura', 'me'] },
+    threads: [
+      { id: 's10', ch: 'mail', ref: '11/30 受信', about: '個人情報の規程', with: ['nakamura'], st: '決着', at: '11/30',
+        msgs: [
+          { by: 'nakamura', at: '11/30 10:00', text: '規程では、返却後は貸出履歴を残さないことになっています。', dec: [{ text: '返却した日の夜に、貸出履歴を消す', agreed: ['nakamura', 'me'], st: '確定' }] },
+        ] },
+    ],
+  },
+];
+
+// ---------- 導くもの（保存しない） ----------
+const allThreads = () => TOPICS.flatMap((t) => t.threads.map((s) => ({ topic: t, thread: s })));
+const decisionsOf = (s) => s.msgs.flatMap((m) => m.dec ?? []);
+const pendingOf = (t) => t.threads.reduce((n, s) => n + decisionsOf(s).filter((d) => d.st === '案').length, 0) + (t.conclusion?.st === '案' ? 1 : 0);
+const draftsOf = (t) => t.threads.reduce((n, s) => n + s.msgs.filter((m) => m.kind === 'draft' && !m.sent).length, 0);
+const waitingOf = (t) => t.threads.filter((s) => s.st === '返事待ち').length;
+const findTopic = (id) => TOPICS.find((t) => t.id === id);
+const findThread = (id) => allThreads().find((x) => x.thread.id === id);
+
+// ---------- 小さな部品（データは必ず esc で文字にする） ----------
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const roleOf = (p) => [p.org, p.role].filter(Boolean).join('・');
+const who = (id) => {
+  const p = PEOPLE[id];
+  return `<span class="who" data-side="${p.side}"><span class="dot"></span><b>${esc(p.name)}</b>${roleOf(p) ? `<span class="role">${esc(roleOf(p))}</span>` : ''}${p.key ? '<span class="key">決裁者</span>' : ''}</span>`;
+};
+const whoShort = (id) => {
+  const p = PEOPLE[id];
+  return `<span class="who short" data-side="${p.side}" title="${esc(roleOf(p))}"><span class="dot"></span>${esc(p.name)}${p.key ? '<span class="key">決裁者</span>' : ''}</span>`;
+};
+const chan = (s) => `<span class="ch" data-ch="${s.ch}"><span class="ch-ic">${CH[s.ch].icon}</span>${esc(CH[s.ch].label)} ${esc(s.ref)}</span>`;
+const st = (v) => `<span class="st" data-st="${esc(v)}">${esc(v)}</span>`;
+const agreed = (ids, inner) => `<span class="agreed">${inner ? '社内で合意：' : '合意：'}${ids.map(whoShort).join('<span class="x">×</span>')}</span>`;
+const withLine = (s) => `${s.with.map(whoShort).join('・')}`;
+
+function decisionHtml(d, path) {
+  const pend = d.st === '案';
+  return `<div class="dec" data-st="${d.st}">
+    <p class="head">${pend ? 'AI が読み取った決定の案（あなたが確かめる）' : '✓ 決定'}</p>
+    <p class="text">${esc(d.text)}</p>
+    <div class="row">${agreed(d.agreed, d.inner)}<span class="grow"></span>
+      ${pend ? `<button class="btn primary" data-act="confirm" data-path="${path}">決定にする</button><button class="btn quiet" data-act="noop">直す</button><button class="btn quiet" data-act="noop">決定ではない</button>` : ''}
+    </div></div>`;
+}
+function messageHtml(m, path) {
+  const p = PEOPLE[m.by];
+  if (m.kind === 'note') return `<div class="msg ai"><div class="meta">${who('ai')}</div><div class="body">${esc(m.text)}</div></div>`;
+  if (m.kind === 'draft') {
+    return `<div class="msg draft"><div class="meta">${who('ai')}<span class="at">送る文の下書き${m.note ? `・${esc(m.note)}` : ''}</span></div>
+      <div class="body">${esc(m.text)}</div>
+      <div class="row">${m.sent ? '<span class="small faint">コピーしました。次の取り込みで、送った文がこのスレッドに入ります</span>' : `<button class="btn" data-act="copy" data-path="${path}">コピー</button><span class="small faint">相手の道具に貼って送ると、次の取り込みでここに入ります</span>`}</div></div>`;
+  }
+  return `<div class="msg" data-side="${p.side}"><div class="meta">${who(m.by)}<span class="at">${esc(m.at)}</span></div>
+    <div class="body">${esc(m.text)}</div>${m.src ? `<p class="src">出どころ：${esc(m.src)}</p>` : ''}</div>
+    ${(m.dec ?? []).map((d, i) => decisionHtml(d, `${path}.dec.${i}`)).join('')}`;
+}
+const messagesHtml = (s) => `<div class="msgs">${s.msgs.map((m, i) => messageHtml(m, `${s.id}.${i}`)).join('')}</div>`;
+
+function conclusionHtml(t, big) {
+  const c = t.conclusion;
+  const decs = t.threads.flatMap(decisionsOf);
+  const done = decs.filter((d) => d.st === '確定').length;
+  if (!c) {
+    return `<div class="concl${big ? ' big' : ''}"><p class="label">論点の結論</p><p class="muted">まだ結論はありません（決定 ${done} 件・返事待ち ${waitingOf(t)} スレッド）。</p>
+      <div class="row"><button class="btn" data-act="noop">AI に結論の案を頼む</button></div></div>`;
+  }
+  return `<div class="concl${big ? ' big' : ''}" data-st="${c.st}">
+    <div class="row"><p class="label">${c.st === '案' ? 'AI が書いた結論の案（スレッドの決定から集約）' : `論点の結論（${t.threads.length} スレッドの決定 ${done} 件から）`}</p>${st(c.st === '案' ? '確認待ち' : '確定')}</div>
+    <p class="text">${esc(c.text)}</p>
+    <div class="row">${agreed(c.agreed)}${c.why ? `<span class="small faint">${esc(c.why)}</span>` : ''}<span class="grow"></span>
+      ${c.st === '案' ? `<button class="btn primary" data-act="conclude" data-topic="${t.id}">結論にする</button><button class="btn quiet" data-act="noop">直す</button>` : ''}</div></div>`;
+}
+function composerHtml(target) {
+  return `<div class="composer"><div class="row"><div class="seg"><button aria-pressed="true">AI に聞く</button><button aria-pressed="false">発言を足す</button></div>
+    <span class="small faint">${esc(target)}について</span></div>
+    <div class="box"><textarea placeholder="例：この返事から決まったことは？／山田さんに何を確かめればいい？"></textarea><button class="btn primary">送る</button></div></div>`;
+}
+function summaryHtml() {
+  const done = TOPICS.filter((t) => t.conclusion?.st === '確定');
+  const pend = TOPICS.filter((t) => t.conclusion?.st === '案');
+  const none = TOPICS.filter((t) => !t.conclusion);
+  return `<div style="display:grid;gap:24px;max-width:860px">
+    <div class="row"><h2 style="font-size:22px">案件のまとめ</h2><span class="grow"></span><div class="seg"><button aria-pressed="true">社内向け</button><button aria-pressed="false">客先に出す版</button></div><button class="btn">コピー</button></div>
+    <p class="muted">各論点の結論を集めたもの。結論はスレッドの決定から AI が集約し、あなたが確定したものです。</p>
+    <div style="display:grid;gap:10px"><p class="section-h">結論が決まった論点 <span class="faint">${done.length}</span></p>
+      <table class="table"><tr><th style="width:220px">論点</th><th>結論</th><th style="width:200px">合意</th></tr>
+      ${done.map((t) => `<tr class="click" data-act="open-topic" data-topic="${t.id}"><td><b>${esc(t.title)}</b></td><td>${esc(t.conclusion.text)}</td><td>${agreed(t.conclusion.agreed)}</td></tr>`).join('')}</table></div>
+    <div style="display:grid;gap:10px"><p class="section-h">結論の案（あなたの確認待ち） <span class="faint">${pend.length}</span></p>
+      <table class="table">${pend.map((t) => `<tr class="click" data-act="open-topic" data-topic="${t.id}"><td style="width:220px"><b>${esc(t.title)}</b></td><td>${esc(t.conclusion.text)}</td><td style="width:200px">${agreed(t.conclusion.agreed)}</td></tr>`).join('')}</table></div>
+    <div style="display:grid;gap:10px"><p class="section-h">まだ結論のない論点 <span class="faint">${none.length}</span></p>
+      <table class="table">${none.map((t) => `<tr class="click" data-act="open-topic" data-topic="${t.id}"><td style="width:220px"><b>${esc(t.title)}</b></td><td class="muted">決定 ${t.threads.flatMap(decisionsOf).filter((d) => d.st === '確定').length} 件・返事待ち ${waitingOf(t)} スレッド</td><td style="width:200px"></td></tr>`).join('')}</table></div>
+  </div>`;
+}
+function peopleHtml() {
+  const rows = Object.entries(PEOPLE).filter(([id]) => id !== 'ai').map(([id, p]) => {
+    const threads = allThreads().filter((x) => x.thread.with.includes(id) || x.thread.msgs.some((m) => m.by === id)).length;
+    const decs = allThreads().flatMap((x) => decisionsOf(x.thread)).filter((d) => d.agreed.includes(id) && d.st === '確定').length;
+    return `<tr><td>${who(id)}</td><td>${{ me: 'あなた', us: '社内', client: '客先' }[p.side]}</td><td>${threads}</td><td>${decs}</td><td class="small faint">${esc({ me: '', suzuki: 'Slack：suzuki.k', yamada: 'Backlog：山田 太郎・メール：yamada@…', nakamura: 'Backlog：中村', sato: 'QA表の回答者欄：中央館 佐藤' }[id] ?? '')}</td></tr>`;
+  }).join('');
+  return `<div style="display:grid;gap:20px;max-width:960px">
+    <div class="row"><h2 style="font-size:22px">人</h2><span class="grow"></span><button class="btn">人を足す</button></div>
+    <p class="muted">発言者・合意の相手を、名前と立場で示すための名簿です。AI は取り込むとき、別名（Slack の表示名・QA表の回答者欄）からだれの発言かを決めます。</p>
+    <table class="table"><tr><th>名前・所属・役割</th><th>立場</th><th>スレッド</th><th>合意した決定</th><th>別名（取り込みで使う）</th></tr>${rows}</table>
+    <div class="card" style="border-style:dashed"><p class="section-h">AI がまだだれか分からない発言者 <span class="faint">1</span></p>
+      <div class="row"><span>Slack の「lib-support」（#lib-dev・2 件）</span><span class="grow"></span><button class="btn">既存の人に結ぶ</button><button class="btn">人に足す</button></div></div>
+  </div>`;
+}
+
+// ---------- 画面の状態（メモリだけ） ----------
+const S = { nav: 'topics', topic: 't1', thread: 's1', open: new Set(['s1']), drawer: false, cnav: 'today', focus: null };
+
+// ---------- 案 A：3 ペイン（Slack 型） ----------
+function VariantA() {
+  const t = findTopic(S.topic);
+  const s = t.threads.find((x) => x.id === S.thread) ?? t.threads[0];
+  const nav = [['topics', '論点'], ['summary', '案件のまとめ'], ['people', '人']];
+  const pendingAll = TOPICS.reduce((n, x) => n + pendingOf(x), 0);
+  const side = `<aside class="side">
+    <div class="brand">ronten<small>市立図書館の予約・貸出システム更新</small></div>
+    <nav class="nav">${nav.map(([k, l]) => `<button aria-current="${S.nav === k}" data-act="nav" data-nav="${k}">${l}${k === 'topics' && pendingAll ? `<span class="grow"></span><span class="count" title="あなたの確認待ち">${pendingAll}</span>` : ''}</button>`).join('')}</nav>
+    <div class="tlist">${TOPICS.map((x) => `<button aria-current="${S.nav === 'topics' && x.id === S.topic}" data-act="open-topic" data-topic="${x.id}"><span class="t grow"><span class="title">${esc(x.title)}</span>
+      <span class="row small">${x.conclusion ? st(x.conclusion.st === '確定' ? '結論あり' : '結論の案') : '<span class="faint">結論なし</span>'}${waitingOf(x) ? `<span class="faint">返事待ち ${waitingOf(x)}</span>` : ''}</span></span>${pendingOf(x) ? `<span class="count">${pendingOf(x)}</span>` : ''}</button>`).join('')}</div>
+  </aside>`;
+  if (S.nav !== 'topics') return `<div class="A">${side}<main class="wide">${S.nav === 'summary' ? summaryHtml() : peopleHtml()}</main></div>`;
+  const mid = `<section class="mid"><div class="mid-head"><h2 style="font-size:18px">${esc(t.title)}</h2>${conclusionHtml(t)}</div>
+    <div class="threads"><p class="section-h" style="padding:0 4px">スレッド <span class="faint">${t.threads.length}</span></p>
+    ${t.threads.map((x) => {
+      const d = decisionsOf(x);
+      return `<button class="card" aria-current="${x.id === s.id}" data-act="open-thread" data-thread="${x.id}">
+        <div class="row">${chan(x)}<span class="grow"></span>${st(x.st)}</div>
+        <p style="font-weight:650">${esc(x.about)}</p>
+        <div class="row small"><span class="faint">相手</span>${withLine(x)}</div>
+        <div class="row small faint">決定 ${d.filter((y) => y.st === '確定').length}${d.some((y) => y.st === '案') ? `・<span style="color:var(--accent);font-weight:600">確認待ち ${d.filter((y) => y.st === '案').length}</span>` : ''}・${esc(x.at)}</div></button>`;
+    }).join('')}</div></section>`;
+  const chat = `<section class="chat"><div class="chat-head"><div class="row">${chan(s)}<span style="font-weight:700">${esc(s.about)}</span><span class="grow"></span>${st(s.st)}<button class="btn quiet">原文を開く ↗</button></div>
+      <div class="row small"><span class="faint">だれとのやり取り</span>${s.with.map(who).join('<span class="faint">・</span>')}</div></div>
+    <div class="chat-body">${messagesHtml(s)}</div>${composerHtml(`「${s.about}」のスレッド`)}</section>`;
+  return `<div class="A">${side}${mid}${chat}</div>`;
+}
+
+// ---------- 案 B：ドキュメント型 ----------
+function VariantB() {
+  const tabs = [['topics', '論点'], ['summary', '案件のまとめ'], ['people', '人']];
+  const top = `<header class="top"><span class="brand">ronten</span><span class="muted small">市立図書館の予約・貸出システム更新</span><nav class="tabs">${tabs.map(([k, l]) => `<button aria-current="${S.nav === k}" data-act="nav" data-nav="${k}">${l}</button>`).join('')}</nav></header>`;
+  if (S.nav !== 'topics') return `<div class="B">${top}<div style="overflow-y:auto;padding:32px 40px 120px">${S.nav === 'summary' ? summaryHtml() : peopleHtml()}</div></div>`;
+  const groups = [
+    ['あなたの確認待ち', TOPICS.filter((x) => pendingOf(x) > 0)],
+    ['結論あり', TOPICS.filter((x) => x.conclusion?.st === '確定' && pendingOf(x) === 0)],
+    ['結論なし', TOPICS.filter((x) => !x.conclusion && pendingOf(x) === 0)],
+  ];
+  const toc = `<nav class="toc">${groups.filter(([, l]) => l.length).map(([g, l]) => `<div class="grp"><p>${g}</p>${l.map((x) => `<button aria-current="${x.id === S.topic}" data-act="open-topic" data-topic="${x.id}"><span class="grow">${esc(x.title)}</span>${pendingOf(x) ? `<span class="count">${pendingOf(x)}</span>` : ''}</button>`).join('')}</div>`).join('')}</nav>`;
+  const t = findTopic(S.topic);
+  const decs = t.threads.flatMap((s) => decisionsOf(s).map((d, i) => ({ d, s })));
+  const doc = `<main class="doc"><div class="doc-in">
+    <div style="display:grid;gap:6px"><p class="faint small">論点</p><h1>${esc(t.title)}</h1><p class="muted small">スレッド ${t.threads.length}・決定 ${decs.length}・返事待ち ${waitingOf(t)}</p></div>
+    ${conclusionHtml(t, true)}
+    <div style="display:grid;gap:10px"><p class="section-h">この論点で決まったこと <span class="faint">${decs.length}</span></p>
+      ${decs.length ? `<table class="table"><tr><th>決定</th><th style="width:220px">合意</th><th style="width:170px">どこで</th></tr>
+      ${decs.map(({ d, s }) => `<tr class="click" data-act="toggle" data-thread="${s.id}"><td>${d.st === '案' ? st('確認待ち') + ' ' : ''}${esc(d.text)}</td><td>${agreed(d.agreed, d.inner)}</td><td>${chan(s)}</td></tr>`).join('')}</table>` : '<p class="muted">まだありません。</p>'}</div>
+    <div style="display:grid;gap:10px"><p class="section-h">スレッド <span class="faint">${t.threads.length}</span><span class="grow"></span><button class="btn quiet">スレッドを足す</button></p>
+      ${t.threads.map((s) => {
+        const last = [...s.msgs].reverse().find((m) => !m.kind);
+        return `<details class="thr" ${S.open.has(s.id) ? 'open' : ''} data-thread="${s.id}"><summary data-act="toggle" data-thread="${s.id}">
+          <div class="row">${chan(s)}<b>${esc(s.about)}</b><span class="grow"></span>${st(s.st)}<span class="small faint">${esc(s.at)}</span></div>
+          <div class="row small"><span class="faint">相手</span>${s.with.map(who).join('<span class="faint">・</span>')}</div>
+          ${S.open.has(s.id) || !last ? '' : `<p class="small muted clip">${esc(PEOPLE[last.by].name)}：${esc(last.text)}</p>`}</summary>
+          <div class="transcript">${s.msgs.map((m, i) => {
+            if (m.kind === 'draft') return messageHtml(m, `${s.id}.${i}`);
+            const line = `<div class="line${m.kind ? ' ai' : ''}"><span>${whoShort(m.kind ? 'ai' : m.by)}<br><span class="small faint">${esc(m.at ?? '')}</span></span><span class="t">${esc(m.text)}</span></div>`;
+            return line + (m.dec ?? []).map((d, j) => decisionHtml(d, `${s.id}.${i}.dec.${j}`)).join('');
+          }).join('')}</div></details>`;
+      }).join('')}</div>
+  </div></main>`;
+  const drawer = S.drawer ? `<aside class="drawer"><div class="drawer-head">AI に聞く<span class="small faint">「${esc(t.title)}」について</span><span class="grow"></span><button class="btn quiet" data-act="drawer">×</button></div>
+    <div class="drawer-body">${messageHtml({ by: 'me', at: '12/9 10:00', text: 'この論点、だれの合意がまだ足りない？' }, 'x')}${messageHtml({ kind: 'note', text: '結論の案は佐藤さん（窓口）の返事が元です。山田さん（決裁者）は「窓口の運用に合わせる」と言っているので、足りています。念のため、延滞 2 日目からの運用を Backlog で山田さんに伝えておくとよいです。' }, 'x')}</div>${composerHtml('この論点')}</aside>` : '';
+  return `<div class="B">${top}<div class="body">${toc}${doc}</div>${S.drawer ? '' : '<button class="btn primary fab" data-act="drawer">AI に聞く</button>'}${drawer}</div>`;
+}
+
+// ---------- 案 C：受信箱型（AI 主導） ----------
+function VariantC() {
+  const pendingAll = TOPICS.reduce((n, x) => n + pendingOf(x), 0);
+  const draftsAll = TOPICS.reduce((n, x) => n + draftsOf(x), 0);
+  const tabs = [['today', 'きょう', pendingAll + draftsAll], ['topics', '論点'], ['summary', '案件のまとめ'], ['people', '人']];
+  const top = `<header class="top"><span class="brand">ronten</span><span class="muted small">市立図書館の予約・貸出システム更新</span><nav class="tabs">${tabs.map(([k, l, n]) => `<button aria-current="${S.cnav === k && !S.focus}" data-act="cnav" data-nav="${k}">${l}${n ? `<span class="count">${n}</span>` : ''}</button>`).join('')}</nav></header>`;
+  if (S.focus) {
+    const { topic: t, thread: s } = findThread(S.focus);
+    return `<div class="C">${top}<div class="focus"><aside class="ctx">
+      <button class="btn quiet" data-act="cnav" data-nav="${S.cnav}" style="justify-self:start">← ${S.cnav === 'today' ? 'きょう' : '論点'}へ</button>
+      <p class="faint small">論点</p><h2 style="font-size:17px">${esc(t.title)}</h2>${conclusionHtml(t)}
+      <p class="section-h">この論点のスレッド</p>${t.threads.map((x) => `<button class="sib" aria-current="${x.id === s.id}" data-act="focus" data-thread="${x.id}"><span class="row">${chan(x)}<span class="grow"></span>${st(x.st)}</span><span class="small">${esc(x.about)}・${x.with.map((w) => esc(PEOPLE[w].name)).join('・')}</span></button>`).join('')}</aside>
+      <section class="conv"><div class="conv-head"><div class="row">${chan(s)}<b>${esc(s.about)}</b><span class="grow"></span>${st(s.st)}<button class="btn quiet">原文を開く ↗</button></div>
+        <div class="row small"><span class="faint">だれとのやり取り</span>${s.with.map(who).join('<span class="faint">・</span>')}</div></div>
+        <div class="conv-body">${messagesHtml(s)}</div>${composerHtml(`「${s.about}」のスレッド`)}</section></div></div>`;
+  }
+  if (S.cnav === 'summary' || S.cnav === 'people') return `<div class="C">${top}<div class="page"><div class="page-in">${S.cnav === 'summary' ? summaryHtml() : peopleHtml()}</div></div></div>`;
+  if (S.cnav === 'topics') {
+    return `<div class="C">${top}<div class="page"><div class="page-in"><h2 style="font-size:22px">論点</h2>
+      ${TOPICS.map((t) => `<div class="card"><div class="row"><b style="font-size:16px">${esc(t.title)}</b><span class="grow"></span>${pendingOf(t) ? `<span class="st" data-st="確認待ち">確認待ち ${pendingOf(t)}</span>` : ''}${t.conclusion ? st(t.conclusion.st === '確定' ? '結論あり' : '結論の案') : ''}</div>
+        <p class="${t.conclusion ? '' : 'muted'}">${t.conclusion ? esc(t.conclusion.text) : 'まだ結論はありません'}</p>
+        <div class="row">${t.threads.map((s) => `<button class="btn" data-act="focus" data-thread="${s.id}">${chan(s)}<span class="small">${s.with.map((w) => esc(PEOPLE[w].name)).join('・')}</span>${s.st === '返事待ち' ? st('返事待ち') : ''}</button>`).join('')}</div></div>`).join('')}
+    </div></div></div>`;
+  }
+  // きょう
+  const asks = [];
+  for (const t of TOPICS) {
+    if (t.conclusion?.st === '案') asks.push({ kind: 'concl', t });
+    for (const s of t.threads) s.msgs.forEach((m, i) => (m.dec ?? []).forEach((d, j) => { if (d.st === '案') asks.push({ kind: 'dec', t, s, m, d, path: `${s.id}.${i}.dec.${j}` }); }));
+  }
+  const drafts = TOPICS.flatMap((t) => t.threads.flatMap((s) => s.msgs.map((m, i) => ({ t, s, m, i })).filter((x) => x.m.kind === 'draft' && !x.m.sent)));
+  const moved = allThreads().slice(0, 5);
+  const crumb = (t, s) => `<p class="crumb"><button data-act="open-topic" data-topic="${t.id}">${esc(t.title)}</button>${s ? ` › <button data-act="focus" data-thread="${s.id}">${esc(CH[s.ch].label)} ${esc(s.ref)}（${s.with.map((w) => esc(PEOPLE[w].name)).join('・')}）</button>` : ''}</p>`;
+  return `<div class="C">${top}<div class="page"><div class="page-in">
+    <div class="brief"><p class="section-h">AI から（12/9 9:00 の取り込み）</p>
+      <p>QA表から 4 件、Slack から 3 件、Backlog から 2 件のメッセージを取り込み、スレッドに振り分けました。決定の案が 2 件、結論の案が 1 件あります。「切替の日程」は山田さんの返事が 6 日ありません。</p></div>
+    <div style="display:grid;gap:12px"><p class="section-h">あなたの確認 <span class="faint">${asks.length}</span></p>
+      ${asks.length ? asks.map((a) => a.kind === 'concl'
+        ? `<div class="ask">${crumb(a.t)}<p class="small" style="color:var(--accent);font-weight:700">結論の案（スレッドの決定を AI が集約）</p><p style="font-size:17px;font-weight:650">${esc(a.t.conclusion.text)}</p>
+            <div class="row">${agreed(a.t.conclusion.agreed)}<span class="small faint">${esc(a.t.conclusion.why ?? '')}</span><span class="grow"></span><button class="btn primary" data-act="conclude" data-topic="${a.t.id}">結論にする</button><button class="btn quiet" data-act="open-topic" data-topic="${a.t.id}">論点を見る</button></div></div>`
+        : `<div class="ask">${crumb(a.t, a.s)}<p class="small" style="color:var(--accent);font-weight:700">AI が読み取った決定の案</p><p style="font-size:17px;font-weight:650">${esc(a.d.text)}</p>
+            <div class="quote">${who(a.m.by)}\n${esc(a.m.text)}</div>
+            <div class="row">${agreed(a.d.agreed)}<span class="grow"></span><button class="btn primary" data-act="confirm" data-path="${a.path}">決定にする</button><button class="btn quiet" data-act="noop">直す</button><button class="btn quiet" data-act="noop">決定ではない</button></div></div>`).join('')
+        : '<p class="muted">確かめることはありません。</p>'}</div>
+    <div style="display:grid;gap:12px"><p class="section-h">送る文の下書き <span class="faint">${drafts.length}</span></p>
+      ${drafts.map((x) => `<div class="card">${crumb(x.t, x.s)}${messageHtml(x.m, `${x.s.id}.${x.i}`)}</div>`).join('')}</div>
+    <div style="display:grid;gap:8px"><p class="section-h">最近動いたスレッド</p>
+      ${moved.map(({ topic: t, thread: s }) => `<button class="card" data-act="focus" data-thread="${s.id}" style="grid-template-columns:auto 1fr auto;align-items:center;gap:12px">${chan(s)}<span><b>${esc(t.title)}</b><span class="small muted">　${esc(s.about)}・${s.with.map((w) => esc(PEOPLE[w].name)).join('・')}</span></span>${st(s.st)}</button>`).join('')}</div>
+  </div></div></div>`;
+}
+
+// ---------- 描画と操作 ----------
+const VARIANTS = [['A', '3 ペイン（Slack 型）', VariantA], ['B', 'ドキュメント型（論点を 1 枚の文書に）', VariantB], ['C', '受信箱型（AI がきょうのことを並べる）', VariantC]];
+const current = () => { const v = new URLSearchParams(location.search).get('variant'); return VARIANTS.find((x) => x[0] === v) ?? VARIANTS[0]; };
+function render() {
+  const [key, name, View] = current();
+  document.getElementById('app').innerHTML = View();
+  document.getElementById('switcher').innerHTML = `<button data-sw="-1" aria-label="前の案">‹</button><span class="lbl"><span class="tag">PROTOTYPE</span>${key}　${esc(name)}</span><button data-sw="1" aria-label="次の案">›</button>`;
+  document.title = `PROTOTYPE ${key}：ronten 0.2 の画面案`;
+}
+function step(d) {
+  const i = VARIANTS.indexOf(current());
+  const next = VARIANTS[(i + d + VARIANTS.length) % VARIANTS.length][0];
+  const u = new URL(location.href); u.searchParams.set('variant', next); history.replaceState(null, '', u);
+  render();
+}
+function at(path) { // "s4.1.dec.0" → 決定、"s2.1" → メッセージ
+  const [sid, mi, , di] = path.split('.');
+  const m = findThread(sid).thread.msgs[Number(mi)];
+  return di === undefined ? m : m.dec[Number(di)];
+}
+document.addEventListener('click', (e) => {
+  const sw = e.target.closest('[data-sw]');
+  if (sw) return step(Number(sw.dataset.sw));
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const a = el.dataset.act;
+  if (a === 'toggle') { e.preventDefault(); const id = el.dataset.thread; S.open.has(id) ? S.open.delete(id) : S.open.add(id); }
+  if (a === 'nav') { S.nav = el.dataset.nav; }
+  if (a === 'cnav') { S.cnav = el.dataset.nav; S.focus = null; }
+  if (a === 'open-topic') { S.topic = el.dataset.topic; S.thread = findTopic(S.topic).threads[0].id; S.nav = 'topics'; S.cnav = 'topics'; S.focus = null; }
+  if (a === 'open-thread') { S.thread = el.dataset.thread; }
+  if (a === 'focus') { S.focus = el.dataset.thread; const x = findThread(S.focus); S.topic = x.topic.id; S.thread = x.thread.id; }
+  if (a === 'confirm') { at(el.dataset.path).st = '確定'; }
+  if (a === 'conclude') { findTopic(el.dataset.topic).conclusion.st = '確定'; }
+  if (a === 'copy') { at(el.dataset.path).sent = true; }
+  if (a === 'drawer') { S.drawer = !S.drawer; }
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'ArrowRight') step(1);
+});
+render();
+</script>
+</body>
+</html>
