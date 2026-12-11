@@ -1,23 +1,25 @@
 // 画面に渡す形（View）。保存しないもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認）は、ここで導く。
 // digest・まとめ（report.ts）・show も、この形から作る（導き方を 1 か所に）。
 import { inboxChanges, inboxIssues } from './apply';
-import { byId, type DecisionId, requirementLabel, type ThreadId } from './ids';
-import type {
-  Config,
-  Issue,
-  Message,
-  PersonSide,
-  RoundRecord,
-  State,
-  Thread,
-  View,
-  ViewConclusion,
-  ViewDecision,
-  ViewIssue,
-  ViewMessage,
-  ViewPerson,
-  ViewThread,
-  ViewTodo,
+import { byId, type DecisionId, type IssueId, idNumber, requirementLabel, type ThreadId } from './ids';
+import {
+  type Config,
+  type Issue,
+  LINK_TYPES,
+  type Message,
+  type PersonSide,
+  type RoundRecord,
+  type State,
+  type Thread,
+  type View,
+  type ViewConclusion,
+  type ViewDecision,
+  type ViewIssue,
+  type ViewLink,
+  type ViewMessage,
+  type ViewPerson,
+  type ViewThread,
+  type ViewTodo,
 } from './model';
 import { meOf, nameKey } from './people';
 import { countSources } from './sources';
@@ -141,12 +143,52 @@ function needsReview(
   );
 }
 
+/**
+ * 開いた論点ごとの関連：出る向きは保存したもの、入る向きはほかの開いた論点の関連から。閉じた論点はまとめた先に読み替え
+ * （開いた論点にたどり着かないもの・自分自身への読み替えは捨てる）。同じ相手・向き・種類は 1 つ。相手の ID の順（同じ相手は出る向き・種類の順）
+ */
+function viewLinks(state: State): Map<IssueId, ViewLink[]> {
+  const openOf = (id: IssueId): Issue | undefined => {
+    let cur = state.issues[id];
+    const seen = new Set<string>();
+    while (cur?.status === 'closed' && cur.mergedInto !== null && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      cur = state.issues[cur.mergedInto];
+    }
+    return cur?.status === 'open' ? cur : undefined;
+  };
+  const out = new Map<IssueId, ViewLink[]>();
+  const add = (at: Issue, link: ViewLink): void => {
+    const list = out.get(at.id) ?? [];
+    if (!list.some((l) => l.issue === link.issue && l.dir === link.dir && l.type === link.type)) list.push(link);
+    out.set(at.id, list);
+  };
+  for (const from of Object.values(state.issues)) {
+    if (from.status !== 'open') continue;
+    for (const l of from.links) {
+      const to = openOf(l.to);
+      if (!to || to.id === from.id) continue;
+      add(from, { type: l.type, dir: 'out', issue: to.id, title: to.title, note: l.note });
+      add(to, { type: l.type, dir: 'in', issue: from.id, title: from.title, note: l.note });
+    }
+  }
+  for (const list of out.values())
+    list.sort(
+      (a, b) =>
+        idNumber(a.issue) - idNumber(b.issue) ||
+        (a.dir === b.dir ? 0 : a.dir === 'out' ? -1 : 1) ||
+        LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b.type),
+    );
+  return out;
+}
+
 function viewIssue(
   issue: Issue,
   threads: readonly ViewThread[],
   decisions: readonly ViewDecision[],
   outside: readonly Message[],
   byIdMap: ReadonlyMap<string, ViewDecision>,
+  links: readonly ViewLink[],
 ): ViewIssue {
   const conclusion: ViewConclusion | null = issue.conclusion
     ? { ...issue.conclusion, review: needsReview(issue, decisions, byIdMap) }
@@ -157,6 +199,7 @@ function viewIssue(
     conclusion,
     threads: threads.map((t) => t.id),
     decisions: decisions.map((d) => d.id),
+    links,
     counts: {
       threads: threads.length,
       active: decisions.filter((d) => d.state === 'active').length,
@@ -217,6 +260,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
   }
   const decisions = viewDecisions(state);
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));
+  const links = viewLinks(state);
   const threads = Object.values(state.threads)
     .sort(byId)
     .map((t) =>
@@ -239,6 +283,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         decisions.filter((d) => d.issue === i.id),
         outside.filter((m) => m.issue === i.id),
         decisionMap,
+        links.get(i.id) ?? [],
       ),
     );
   const speakers = unknownSpeakers(messages);

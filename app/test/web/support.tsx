@@ -5,10 +5,10 @@ import type { HumanOp, View } from '../../src/shared/model';
 import { App } from '../../src/web/App';
 import type { Reply, RontenApi } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
-import type { LayoutMemory } from '../../src/web/layout';
+import { DEFAULT_LAYOUT, type Layout, type LayoutMemory } from '../../src/web/layout';
 import type { Notifier, NotifyMemory, ViewChange } from '../../src/web/notify';
 import type { Place, ResumeMemory } from '../../src/web/resume';
-import type { FirstVisit, SeenRounds } from '../../src/web/seen';
+import type { BellMark, BellSeen, FirstVisit, SeenRounds } from '../../src/web/seen';
 import { createRontenStore, type RontenStore } from '../../src/web/store';
 import type { ThemeMemory } from '../../src/web/theme';
 
@@ -91,7 +91,31 @@ export function memorySeen(
   };
 }
 
-/** 最後に開いていた所・書きかけ・読んでいた位置を覚える先（メモリの上。案件は 1 つとして扱う） */
+/** ベルの既読を覚える先（メモリの上） */
+export function memoryBell(initial: BellMark | null = null): BellSeen & { mark: BellMark | null } {
+  const memory = {
+    mark: initial,
+    recall: () => memory.mark,
+    remember: (_project: string, mark: BellMark) => {
+      memory.mark = mark;
+    },
+  };
+  return memory;
+}
+
+/** 覚える先（メモリの上）の「一覧の並び」 */
+export function memoryLayout(initial: Partial<Layout> = {}): LayoutMemory & { saved: Layout } {
+  const memory = {
+    saved: { ...DEFAULT_LAYOUT, ...initial },
+    recall: () => memory.saved,
+    remember: (layout: Layout) => {
+      memory.saved = layout;
+    },
+  };
+  return memory;
+}
+
+/** 最後に開いていた所・書きかけを覚える先（メモリの上。案件は 1 つとして扱う） */
 export function memoryResume(): ResumeMemory & { place: Place | null; readonly drafts: Map<string, string> } {
   const memory = {
     place: null as Place | null,
@@ -105,8 +129,6 @@ export function memoryResume(): ResumeMemory & { place: Place | null; readonly d
       if (text === '') memory.drafts.delete(key);
       else memory.drafts.set(key, text);
     },
-    recallScroll: () => null,
-    rememberScroll: () => undefined,
   };
   return memory;
 }
@@ -115,6 +137,7 @@ export function renderApp(options: {
   view: View;
   server?: FakeServer;
   seen?: SeenRounds;
+  bellSeen?: BellSeen;
   firstVisit?: FirstVisit;
   themeMemory?: ThemeMemory;
   layoutMemory?: LayoutMemory;
@@ -128,6 +151,7 @@ export function renderApp(options: {
     view: options.view,
     api: options.server?.api ?? null,
     ...(options.seen ? { seen: options.seen } : {}),
+    ...(options.bellSeen ? { bellSeen: options.bellSeen } : {}),
     ...(options.firstVisit ? { firstVisit: options.firstVisit } : {}),
     ...(options.themeMemory ? { themeMemory: options.themeMemory } : {}),
     ...(options.layoutMemory ? { layoutMemory: options.layoutMemory } : {}),

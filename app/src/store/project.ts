@@ -207,7 +207,8 @@ export function pullHumanRounds(
 
 /**
  * `check`：整合の検査。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドと
- * メッセージと合意と置き換え・結論の決定と合意）・ID と採番・要件の番号の重複・根拠の資料の実在・往復の記録の番号。
+ * メッセージと合意と置き換え・結論の決定と合意・関連の相手（開いた論点どうし。自分自身でない））・ID と採番・要件の番号の重複・
+ * 根拠の資料の実在・往復の記録の番号。
  * 注意：あなた（立場 me）が 1 人でない・決定とスレッドの論点が違う・資料の今の版に無い根拠・抜けた往復の記録
  */
 export function checkProject(root: string, now: string): Result<{ readonly warnings: readonly string[] }, string> {
@@ -254,6 +255,13 @@ export function checkProject(root: string, now: string): Result<{ readonly warni
           errors.push(`${issue.id} の結論のもとにした決定 ${id} は論点 ${d.issue} のものです`);
       }
       people(issue.id, '結論の合意', c.agreed);
+    }
+    for (const l of issue.links) {
+      const to = state.issues[l.to];
+      if (!to) errors.push(`${issue.id} の関連の相手 ${l.to} がありません`);
+      else if (to.id === issue.id) errors.push(`${issue.id} に自分自身への関連があります`);
+      else if (issue.status === 'closed' || to.status === 'closed')
+        errors.push(`${issue.id} から ${l.to} への関連が閉じた論点に残っています`);
     }
   }
   for (const t of Object.values(state.threads)) {

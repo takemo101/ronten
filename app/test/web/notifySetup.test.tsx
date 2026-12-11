@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// 知らせの設定（ヘッダのベルのシート）と、一度だけの「知らせを受け取る」の案内：通知はオンにしたときに初めて許可を求め、拒まれたらオンにせず案内する。
+// 知らせの設定（ヘッダのベルのシートの「知らせ方」）と、一度だけの「知らせを受け取る」の案内：通知はオンにしたときに初めて許可を求め、
+// 拒まれたらオンにせず案内する。
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,8 +45,9 @@ function memoryNotify(): NotifyMemory & { settings: NotifySettings; seen: boolea
 
 async function openSetup() {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /^知らせ（/u }));
-  const sheet = screen.getByRole('dialog', { name: '知らせ' });
+  await user.click(screen.getByRole('button', { name: /^お知らせ/u }));
+  const sheet = screen.getByRole('dialog', { name: 'お知らせ' });
+  await user.click(within(sheet).getByText(/^知らせ方（音・通知）/u));
   return { user, sheet };
 }
 
@@ -83,9 +85,10 @@ describe('知らせの設定', () => {
     expect(notifier.test).toHaveBeenCalledWith(SAMPLE_PROJECT);
   });
 
-  it('見るだけの画面には、知らせの設定を出さない', () => {
+  it('見るだけの画面のベルには、知らせ方を出さない', async () => {
     renderApp({ view: sampleView('static') });
-    expect(screen.queryByRole('button', { name: /^知らせ（/u })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^お知らせ/u }));
+    expect(within(screen.getByRole('dialog', { name: 'お知らせ' })).queryByText(/^知らせ方/u)).toBeNull();
   });
 });
 

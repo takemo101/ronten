@@ -1,9 +1,10 @@
 // 実際の Chrome で、AI と人の往復を端から端まで通す。ビルド済みの skills/ronten/（ronten.js・public/app.html）を使う（先に pnpm build）。
 //   AI：apply（人・論点・Backlog のスレッドの取り込み・決定の案・結論の案・送る文の下書き・きょうの報告）
 //   → 人：きょうのカードで「決定にする」→「元に戻す」→ もう一度「決定にする」
-//   → 人：論点で「結論にする」→ まとめに要件（R-001）と結論が出る
+//   → 人：論点で「結論にする」（関係する論点・チャットの吹き出し）→ AI に聞く欄で聞く（広い幅では 4 列目）
+//   → ベル（AI から）・ボード（カードから論点へ）・まとめの図 → まとめに要件（R-001）と結論が出る
 //   → AI：pull で受け取る（受信箱が 1 つの往復になり、digest に人の確定が入る）
-//   → 狭い幅（390・320px）でも、ページはスクロールせず、中身が右へはみ出さない
+//   → 狭い幅（390・320px）でも広い幅（1440・2560px）でも、ページはスクロールせず、中身が右へはみ出さない
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -85,6 +86,14 @@ test('きょうで決定にする（元に戻してもう一度）→ 論点で�
           decider: true,
         },
         { op: 'add_issue', ref: 'notice', title: '予約の連絡手段', chapter: '予約' },
+        { op: 'add_issue', ref: 'move', title: 'データ移行', chapter: '移行' },
+        {
+          op: 'link',
+          issue: '@notice',
+          to: '@move',
+          type: 'premise',
+          note: '知らせを送るには、利用者の連絡先を移す必要がある。',
+        },
         {
           op: 'ingest',
           thread: {
@@ -161,16 +170,53 @@ test('きょうで決定にする（元に戻してもう一度）→ 論点で�
     .getByRole('navigation', { name: '論点の一覧' })
     .getByRole('button', { name: /予約の連絡手段/ })
     .click();
-  const issue = page.getByRole('region', { name: '論点' });
+  const issue = page.getByRole('region', { name: '論点', exact: true });
   const thread = page.getByRole('region', { name: 'スレッド', exact: true });
-  await expect(thread.getByRole('article', { name: '決定' })).toContainText('R-001');
+  await expect(thread.getByRole('article', { name: '決定', exact: true })).toContainText('R-001');
   await expect(thread).toContainText('山田発注元・生涯学習課・課長・決裁者');
+  // チャット：客先（山田）の吹き出しは左、あなた（私）は右
+  await expect(thread.getByRole('article', { name: '山田の発言' })).toContainText(REPLY);
+  await expect(thread.locator('.said[data-own]')).toHaveCount(1);
+  await expect(issue.getByRole('region', { name: '関係する論点' })).toContainText('データ移行');
   await issue.getByRole('button', { name: '結論にする' }).click();
   await expect(issue.getByRole('region', { name: '論点の結論' })).toContainText('確定');
   await pageDoesNotScroll(page);
 
-  // まとめ：要件の表と結論
+  // 広い幅：4 列目の AI に聞く欄で、このスレッドについて聞く（定型の頼み → 送る → 答え待ちは「AI の番」）
+  await page.setViewportSize({ width: 1500, height: 900 });
+  const ai = page.getByRole('complementary', { name: 'AI に聞く' });
+  await expect(ai).toBeVisible();
+  await ai.getByRole('button', { name: '相手に何を聞けばいい？' }).click();
+  await ai.getByRole('button', { name: '聞く', exact: true }).click();
+  await expect(ai.getByRole('article', { name: 'あなたの問い' })).toContainText('相手に何を聞けばいい？');
+  await expect(ai).toContainText('AI の番');
+  await pageDoesNotScroll(page);
+  await nothingCutOff(page);
+
+  // ベル：AI から（きょうの報告）
+  await page.getByRole('button', { name: /^お知らせ/ }).click();
+  const bell = page.getByRole('dialog', { name: 'お知らせ' });
+  await expect(bell.getByRole('region', { name: 'AI から' })).toContainText('Backlog から 2 件取り込み');
+  await bell.getByRole('button', { name: '閉じる' }).click();
+
+  // ボード：答えていない問いのある論点・スレッドの無い論点は「AI の番」。カードから論点を開き、← でボードへ
+  await page.getByRole('group', { name: '論点の見せ方' }).getByRole('button', { name: 'ボード' }).click();
+  const board = page.getByRole('region', { name: '論点のボード' });
+  const aiLane = board.getByRole('region', { name: /^AI の番/ });
+  await expect(aiLane).toContainText('予約の連絡手段');
+  await expect(aiLane).toContainText('データ移行');
+  await board.getByRole('button', { name: /データ移行/ }).click();
+  await expect(issue.getByRole('heading', { level: 2 })).toHaveText('データ移行');
+  await page.getByRole('button', { name: 'ボードへ戻る' }).click();
+  await expect(board).toBeVisible();
+  await page.getByRole('group', { name: '論点の見せ方' }).getByRole('button', { name: '一覧' }).click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // まとめ：図（論点と章の点）と、要件の表と結論
   await nav.getByRole('button', { name: 'まとめ' }).click();
+  await page.getByRole('group', { name: 'まとめの見せ方' }).getByRole('button', { name: '図' }).click();
+  await expect(page.getByRole('group', { name: /^論点のつながりの図：論点 2・章 2・関連 1/ })).toBeVisible();
+  await page.getByRole('group', { name: 'まとめの見せ方' }).getByRole('button', { name: '一覧' }).click();
   const doc = page.getByRole('main', { name: 'まとめ' }).getByRole('article', { name: '要件定義書' });
   await expect(doc).toContainText('図書館の予約システム更新 要件定義書（社内向け）');
   await expect(doc).toContainText('R-001');
@@ -184,9 +230,9 @@ test('きょうで決定にする（元に戻してもう一度）→ 論点で�
   expect(pulled.status).toBe('new');
   expect(pulled.digest).toContain('を確定した');
 
-  // 狭い幅：ページはスクロールせず、はみ出さない
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 760 });
+  // 狭い幅・広い幅：ページはスクロールせず、はみ出さない
+  for (const width of [390, 320, 1440, 2560]) {
+    await page.setViewportSize({ width, height: width > 1000 ? 1000 : 760 });
     for (const name of ['きょう', '論点', 'まとめ', '人']) {
       await nav.getByRole('button', { name, exact: false }).first().click();
       await pageDoesNotScroll(page);

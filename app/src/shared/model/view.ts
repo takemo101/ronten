@@ -1,7 +1,7 @@
 // 画面へ渡す形（view）と、案件のまとめ（要件定義書）の形。保存しない（状態から毎回作る）。
 import type { DecisionId, IssueId, PersonId, ThreadId } from '../ids';
 import type { Conclusion, Decision, Issue, Message, Note, Person, Thread } from './state';
-import type { Actor, DecisionKind, DecisionState, ThreadState } from './vocab';
+import type { Actor, DecisionKind, DecisionState, LinkType, ThreadState } from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
 
@@ -47,6 +47,18 @@ export interface ViewThread extends Thread {
   readonly activity: string;
 }
 
+/**
+ * 論点の関連（画面に出す形）：dir は out＝この論点から相手へ（保存した向き）、in＝相手からこの論点へ。
+ * 相手の論点の題。閉じた論点への関連は、まとめた先の論点に読み替える
+ */
+export interface ViewLink {
+  readonly type: LinkType;
+  readonly dir: 'out' | 'in';
+  readonly issue: IssueId;
+  readonly title: string;
+  readonly note: string;
+}
+
 /** 結論：確定したあとに、論点の決定が変わった（確定・取り消し・置き換え）なら review */
 export interface ViewConclusion extends Conclusion {
   readonly review: boolean;
@@ -56,10 +68,12 @@ export interface ViewConclusion extends Conclusion {
  * 論点：結論、スレッド（ID の順）、決定（ID の順。すべての状態）、数（スレッド・有効な決定・あなたの確認待ち（決定の案と結論の案）・
  * 返事待ち・遅れ・AI が読んでいない）、最後に動いた時刻
  */
-export interface ViewIssue extends Omit<Issue, 'conclusion'> {
+export interface ViewIssue extends Omit<Issue, 'conclusion' | 'links'> {
   readonly conclusion: ViewConclusion | null;
   readonly threads: readonly ThreadId[];
   readonly decisions: readonly DecisionId[];
+  /** 関連（出る向きと入る向き。相手の論点の ID の順） */
+  readonly links: readonly ViewLink[];
   readonly counts: {
     readonly threads: number;
     readonly active: number;

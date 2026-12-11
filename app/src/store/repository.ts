@@ -10,6 +10,8 @@ import {
   idNumber,
   invariant,
   issueId,
+  LINK_TYPES,
+  type LinkType,
   messageId,
   ok,
   type PersonSide,
@@ -195,6 +197,14 @@ const KIND_FROM_9: Readonly<Record<string, DecisionKind>> = {
   次期: '次期',
   拒否: '対象外',
 };
+/** 0.1 の関連の種類 → 関連の種類（食い違い conflicts は関連 relates に） */
+const LINK_FROM_9: Readonly<Record<string, LinkType>> = {
+  relates: 'relates',
+  conflicts: 'relates',
+  supersedes: 'supersedes',
+};
+/** 0.1 の関連の note は空のことがある（今は必須） */
+const LINK_NOTE_9 = '0.1 から引き継いだ関連';
 /** 0.1 の根拠のうち、ronten の中の文（`intake:T-0001`・`answer:A-0001`）を指すもの。資料ではないので持ち込まない */
 const isVirtualPath9 = (p: string): boolean => /^[a-z]+:/.test(p);
 /** 空でない文字。ほかは null */
@@ -209,7 +219,8 @@ const ABOUT_CHARS = 60;
  * 版 9 → 10（0.1 → 0.2）：確認事項・回答・決まり・依頼を、人・スレッド・メッセージ・決定にする。
  * 人は あなた（P-001）と確認先の名前。確認事項 1 つが 1 つのスレッド、送った質問はあなたの発言・回答は確認先の発言になる。
  * 決まりは決定（ID はそのまま。結論の案の行（draft）は、結論が案の論点だけ決定の案に残す）。依頼はスレッドの外の問いと答え。
- * 文・取り込み・ルール・メモ・わかっていること・食い違い・札・関連は捨てる。受信箱は空にする（前の版の人の操作は今の op にできない）
+ * 開いた論点の関連は引き継ぐ（conflicts は relates に。閉じた論点・無い論点・自分自身への関連は捨てる。版 11 の形の欄を先に持つ）。
+ * 文・取り込み・ルール・メモ・わかっていること・食い違い・札は捨てる。受信箱は空にする（前の版の人の操作は今の op にできない）
  */
 function upgradeFrom9(s: JsonObject, now: string): JsonObject {
   const seq = isObject(s.seq) ? s.seq : {};
@@ -253,9 +264,26 @@ function upgradeFrom9(s: JsonObject, now: string): JsonObject {
       status: closed ? 'closed' : 'open',
       mergedInto: closed ? (textOf(i.mergedInto) ?? null) : null,
       conclusion: null,
+      links: [],
       created: timeOf(i.created),
       updated: timeOf(i.updated),
     };
+  }
+  for (const i of oldIssues) {
+    const from = issues[String(i.id)];
+    if (from?.status !== 'open') continue;
+    const links: { to: unknown; type: LinkType; note: string; at: unknown }[] = [];
+    for (const l of objectsIn(i.links)) {
+      const type = LINK_FROM_9[String(l.type)];
+      const to = typeof l.to === 'string' ? issues[l.to] : undefined;
+      if (type === undefined || to?.status !== 'open' || to.id === from.id) continue;
+      if (links.some((x) => x.to === to.id && x.type === type)) continue;
+      links.push({ to: to.id, type, note: textOf(l.note) ?? LINK_NOTE_9, at: from.updated });
+    }
+    from.links = links.sort(
+      (a, b) =>
+        idNumber(String(a.to)) - idNumber(String(b.to)) || LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b.type),
+    );
   }
   /** まとめた論点は、まとめ先へたどる（無い論点は null） */
   const liveIssue = (v: unknown): string | null => {
@@ -281,6 +309,7 @@ function upgradeFrom9(s: JsonObject, now: string): JsonObject {
         status: 'open',
         mergedInto: null,
         conclusion: null,
+        links: [],
         created: now,
         updated: now,
       };
@@ -489,6 +518,13 @@ function upgradeFrom9(s: JsonObject, now: string): JsonObject {
   };
 }
 
+/** 版 10 → 11：論点に関連（links）を足す（0.2.0 の論点は関連を持たない。版 9 からの移行は先に持つ） */
+function upgradeFrom10(s: JsonObject): JsonObject {
+  for (const issue of objectsIn(s.issues)) fill(issue, { links: [] });
+  s.version = 11;
+  return s;
+}
+
 /** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す。now は移行の時刻 */
 const UPGRADES: Readonly<Record<number, (s: JsonObject, now: string) => JsonObject>> = {
   2: upgradeFrom2,
@@ -499,11 +535,12 @@ const UPGRADES: Readonly<Record<number, (s: JsonObject, now: string) => JsonObje
   7: upgradeFrom7,
   8: upgradeFrom8,
   9: upgradeFrom9,
+  10: upgradeFrom10,
 };
 
 /**
  * 読んだ状態（JSON）を今の版（STATE_VERSION）の形にして parse する。前の版は 1 版ずつ上げる。
- * 版 1 は移行を作らず、作り直しを促す（判断 14）。now は移行の時刻（版 10 の人・スレッドの読んだ時刻）。
+ * 版 1 は移行を作らず、作り直しを促す（判断 14）。now は移行の時刻（版 9 → 10 の人・スレッドの読んだ時刻）。
  * 往復の記録（rounds/）の op は、その時の版の op の形のまま残るので、形を問わずに読む（`pastOpSchema`）
  */
 export function upgradeState(raw: unknown, now: string): Result<State, string> {

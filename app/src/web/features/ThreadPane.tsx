@@ -1,16 +1,17 @@
-// スレッド（右の列）：頭（経路・label・題・状態・だれとのやり取り（名前・所属・役割・決裁者）・原文を開く・決着の切り替え・論点を移す）、
-// メッセージ（発言の下に決定のカード）、入力（AI に聞く｜発言を足す）。読んでいた位置を覚え、初めては末尾から。
+// スレッド（論点の画面の右の列。残りの幅をすべて使う）：頭（← ・経路・題・状態・原文を開く・だれとのやり取り（名前・所属・役割・
+// 決裁者）・決着の切り替え・論点を移す）、やり取り（チャット。Messages.tsx）、下に「発言を足す」。開いたら最新へ送り、
+// 新しい発言が来たら、下の方を見ていれば最新へ送る。
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { View, ViewDecision, ViewThread } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import { DecisionCard } from './Decision';
-import { Composer, MessageItem } from './Messages';
+import { ChatLog, chatMessages, SayComposer } from './Messages';
 import { ChannelMark, StateMark, Who } from './parts';
 
-/** 読んでいた位置を「末尾」とみなす余り（px） */
-const BOTTOM_SLACK = 24;
+/** 下の方を見ているとみなす余り（px） */
+const BOTTOM_SLACK = 80;
 
 export function ThreadPane({
   view,
@@ -24,8 +25,9 @@ export function ThreadPane({
 }) {
   const store = useRontenStore();
   const body = useRef<HTMLDivElement>(null);
+  const near = useRef(true);
   const decisions = t.decisions.flatMap((id) => decisionOf(view, id) ?? []);
-  const inThread = new Set(t.messages.map((m) => m.id));
+  const inThread = new Set<string>(t.messages.map((m) => m.id));
   const byMessage = new Map<string, ViewDecision[]>();
   for (const d of decisions) {
     if (d.message !== null && inThread.has(d.message))
@@ -33,14 +35,14 @@ export function ThreadPane({
   }
   // 根拠の発言がこのスレッドに無い決定（人が書いた決定など）は、末尾に
   const loose = decisions.filter((d) => d.message === null || !inThread.has(d.message));
+  const count = chatMessages(t).length;
 
-  // 開いたら、読んでいた位置へ（覚えていなければ末尾へ）
+  // 開いたら最新へ（スレッドごとに描き直すので、初めは下にいる）。新しい発言が来たら、下の方を見ていれば最新へ
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 発言の数が変わったときだけ動かす
   useLayoutEffect(() => {
     const el = body.current;
-    if (!el) return;
-    const top = store.getState().scrollOf(t.id);
-    el.scrollTop = top ?? el.scrollHeight;
-  }, [t.id, store]);
+    if (el && near.current) el.scrollTop = el.scrollHeight;
+  }, [count]);
 
   return (
     <section className="chat" aria-label="スレッド" title={t.id}>
@@ -56,8 +58,8 @@ export function ThreadPane({
             <ArrowLeft className="ic" aria-hidden="true" />
           </button>
           <ChannelMark channel={t.channel} label={t.label} />
-          <span className="grow" />
           <StateMark state={t.state} late={t.late} />
+          <span className="grow" />
           {t.url ? (
             <a className="btn quiet compact" href={t.url} target="_blank" rel="noopener noreferrer">
               原文を開く
@@ -81,15 +83,11 @@ export function ThreadPane({
         className="chat-body"
         onScroll={(e) => {
           const el = e.currentTarget;
-          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK;
-          store.getState().setScroll(t.id, atEnd ? null : el.scrollTop);
+          near.current = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK;
         }}
       >
-        <div className="msgs">
-          {t.messages.length === 0 ? <p className="muted small">まだ発言がありません。</p> : null}
-          {t.messages.map((m) => (
-            <MessageItem key={m.id} view={view} message={m} decisions={byMessage.get(m.id) ?? []} primary={primary} />
-          ))}
+        <div className="chat-log">
+          <ChatLog view={view} thread={t} byMessage={byMessage} primary={primary} />
           {loose.length > 0 ? (
             <section className="loose" aria-label="このスレッドの決定">
               <p className="part-h">このスレッドの決定</p>
@@ -100,7 +98,7 @@ export function ThreadPane({
           ) : null}
         </div>
       </div>
-      <Composer key={t.id} view={view} thread={t.id} issue={t.issue} about={`「${t.about}」`} />
+      <SayComposer key={t.id} view={view} thread={t.id} />
     </section>
   );
 }

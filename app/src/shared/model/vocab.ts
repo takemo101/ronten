@@ -63,6 +63,18 @@ export type MessageKind = (typeof MESSAGE_KINDS)[number];
 export const ISSUE_STATUSES = ['open', 'closed'] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
+/**
+ * 論点どうしの関連（保存する。論点 A から論点 B へ）：relates＝関連がある、premise＝A は B を前提にする（B の結論が先に要る）、
+ * supersedes＝A が B を置き換える（B の話は A に引き継いだ）
+ */
+export const LINK_TYPES = ['relates', 'premise', 'supersedes'] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
+export const LINK_LABELS: Readonly<Record<LinkType, string>> = {
+  relates: '関連',
+  premise: '前提',
+  supersedes: '置き換え',
+};
+
 export const CONCLUSION_STATES = ['proposed', 'approved', 'rejected'] as const;
 export type ConclusionState = (typeof CONCLUSION_STATES)[number];
 

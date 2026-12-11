@@ -1,7 +1,8 @@
 // 見本の view（作り物の案件。画面のテストと、開発（pnpm dev）の見るだけの画面で使う。vite.config.ts の alias `ronten-dev-sample`）。
 // 形は View の型で確かめる。中身は画面で確かめたいものを 1 つずつ含む：
 //   人 4 人（あなた・社内・客先 2 人（決裁者 1 人））／論点 3 つ（結論の案・確定・無し）／スレッド 5 つ（未分類 1 つ・返事が遅れている 1 つ）／
-//   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者。
+//   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者／
+//   論点の関連 2 つ（予約の連絡手段 → データ移行：前提、延滞の扱い → 予約の連絡手段：関連。相手の側には入る向きで）。
 import { decisionId, issueId, messageId, personId, threadId } from '../../src/shared/ids';
 import type {
   Channel,
@@ -38,6 +39,10 @@ export const S_UNSORTED = threadId(5);
 export const D_MAIL_OK = decisionId(1);
 export const D_SMS = decisionId(2);
 export const D_LATE_NEXT = decisionId(3);
+
+/** 関連の「なぜ」 */
+const NOTE_SAME_CHANNEL = '延滞の知らせも、予約の知らせと同じ手段で送る。';
+const NOTE_CONTACTS = '知らせを送るには、利用者の連絡先を旧システムから移す必要がある。';
 
 /** 送る文の下書き・全体の問いと答え・だれか分からない発言者のメッセージ */
 export const M_DRAFT = messageId(4);
@@ -343,6 +348,10 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       },
       threads: [S_BACKLOG, S_QA],
       decisions: [D_MAIL_OK, D_SMS],
+      links: [
+        { type: 'relates', dir: 'in', issue: I_LATE_FEE, title: '延滞の扱い', note: NOTE_SAME_CHANNEL },
+        { type: 'premise', dir: 'out', issue: I_MIGRATION, title: 'データ移行', note: NOTE_CONTACTS },
+      ],
       counts: counts({ threads: 2, active: 1, pending: 2 }),
       created: AT,
       updated: AT,
@@ -367,6 +376,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       },
       threads: [S_SLACK],
       decisions: [D_LATE_NEXT],
+      links: [{ type: 'relates', dir: 'out', issue: I_NOTICE, title: '予約の連絡手段', note: NOTE_SAME_CHANNEL }],
       counts: counts({ threads: 1, active: 1, waiting: 1, late: 1 }),
       created: AT,
       updated: AT,
@@ -381,6 +391,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       conclusion: null,
       threads: [S_MAIL],
       decisions: [],
+      links: [{ type: 'premise', dir: 'in', issue: I_NOTICE, title: '予約の連絡手段', note: NOTE_CONTACTS }],
       counts: counts({ threads: 1, unread: 1 }),
       created: AT,
       updated: AT,

@@ -7,6 +7,7 @@ import { conclusionAiSteps, conclusionHumanSteps } from './ops/conclusion';
 import type { AiApplyContext, Applied, HumanApplyContext } from './ops/context';
 import { decisionAiSteps, decisionHumanSteps } from './ops/decision';
 import { issueAiSteps, issueHumanSteps } from './ops/issue';
+import { linkAiSteps, linkHumanSteps } from './ops/link';
 import { messageAiSteps, messageHumanSteps } from './ops/message';
 import { personAiSteps, personHumanSteps } from './ops/person';
 import { projectAiSteps } from './ops/project';
@@ -18,6 +19,7 @@ import { fail, ok, type Result } from './result';
 const aiSteps: AiSteps = {
   ...personAiSteps,
   ...issueAiSteps,
+  ...linkAiSteps,
   ...threadAiSteps,
   ...messageAiSteps,
   ...decisionAiSteps,
@@ -31,6 +33,7 @@ const humanSteps: HumanSteps = {
   ...messageHumanSteps,
   ...personHumanSteps,
   ...issueHumanSteps,
+  ...linkHumanSteps,
   ...threadHumanSteps,
 };
 

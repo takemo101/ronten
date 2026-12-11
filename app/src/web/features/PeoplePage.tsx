@@ -12,7 +12,7 @@ export function PeoplePage({ view }: { readonly view: View }) {
   const can = useCanAct();
   const [editing, setEditing] = useState<ViewPerson | 'new' | null>(null);
   return (
-    <div className="page wide-page">
+    <div className="page">
       <div className="page-head row-head">
         <h2 className="page-title">人</h2>
         {can ? (

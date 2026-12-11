@@ -21111,6 +21111,12 @@ var THREAD_STATE_LABELS = {
 };
 var MESSAGE_KINDS = ["said", "note", "draft", "ask"];
 var ISSUE_STATUSES = ["open", "closed"];
+var LINK_TYPES = ["relates", "premise", "supersedes"];
+var LINK_LABELS = {
+  relates: "\u95A2\u9023",
+  premise: "\u524D\u63D0",
+  supersedes: "\u7F6E\u304D\u63DB\u3048"
+};
 var CONCLUSION_STATES = ["proposed", "approved", "rejected"];
 var DECISION_STATUSES = ["proposed", "active", "rejected", "retired", "withdrawn"];
 var DECISION_STATES = [...DECISION_STATUSES, "superseded"];
@@ -21203,6 +21209,10 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     chapter: nullableText.optional()
   }),
   external_exports.object({ op: external_exports.literal("merge_issues"), from: external_exports.array(issueIdSchema).min(1), into: issueRef }),
+  /** 論点から別の論点へ関連を付ける（同じ相手・同じ種類があれば note を書き直す） */
+  external_exports.object({ op: external_exports.literal("link"), issue: issueRef, to: issueRef, type: external_exports.enum(LINK_TYPES), note: text }),
+  /** AI が付けた関連を外す（理由は必須。変更の文に残す） */
+  external_exports.object({ op: external_exports.literal("unlink"), issue: issueRef, to: issueRef, reason: text }),
   // ---------- スレッドとメッセージ ----------
   /**
    * 取り込み：スレッドを key で探し（無ければ作り、あれば題・相手・リンクを直す）、メッセージを足す。
@@ -21352,6 +21362,8 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
     chapter: nullableText.optional()
   }),
   external_exports.object({ op: external_exports.literal("move_thread"), thread: threadIdSchema, issue: issueIdSchema.nullable() }),
+  /** 関連を外す（issue から to への関連をすべて） */
+  external_exports.object({ op: external_exports.literal("unlink"), issue: issueIdSchema, to: issueIdSchema }),
   external_exports.object({ op: external_exports.literal("settle_thread"), thread: threadIdSchema, settled: external_exports.boolean() })
 ]);
 var pastOpSchema = external_exports.object({ op: external_exports.string() }).passthrough();
@@ -21399,6 +21411,12 @@ var conclusionSchema = external_exports.object({
   /** 却下の理由 */
   reason: external_exports.string().nullable()
 });
+var linkSchema = external_exports.object({
+  to: issueIdSchema,
+  type: external_exports.enum(LINK_TYPES),
+  note: external_exports.string().min(1),
+  at: external_exports.string()
+});
 var issueSchema = external_exports.object({
   id: issueIdSchema,
   title: external_exports.string().min(1),
@@ -21407,6 +21425,8 @@ var issueSchema = external_exports.object({
   status: external_exports.enum(ISSUE_STATUSES),
   mergedInto: issueIdSchema.nullable(),
   conclusion: conclusionSchema.nullable(),
+  /** この論点から別の論点への関連（同じ相手・同じ種類は 1 つ） */
+  links: external_exports.array(linkSchema),
   created: external_exports.string(),
   updated: external_exports.string()
 });
@@ -21483,7 +21503,7 @@ var sourceEntrySchema = external_exports.object({
   firstSeen: external_exports.string()
 });
 var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
-var STATE_VERSION = 10;
+var STATE_VERSION = 11;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -23714,6 +23734,82 @@ var decisionHumanSteps = {
   }
 };
 
+// src/shared/ops/link.ts
+var linkOrder = (a, b3) => idNumber(a.to) - idNumber(b3.to) || LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b3.type);
+function addLink(issue2, link) {
+  if (link.to === issue2.id || issue2.links.some((l3) => l3.to === link.to && l3.type === link.type)) return false;
+  issue2.links.push(link);
+  issue2.links.sort(linkOrder);
+  return true;
+}
+function pairOf(s, from, to, refs) {
+  const a = findIssue(s, from, refs);
+  const b3 = findIssue(s, to, refs);
+  if (!a.ok || !b3.ok) return fail(...a.ok ? [] : a.errors, ...b3.ok ? [] : b3.errors);
+  if (a.value.id === b3.value.id) return fail(`${a.value.id} \u304B\u3089\u81EA\u5206\u81EA\u8EAB\u3078\u306F\u95A2\u9023\u3092\u4ED8\u3051\u3089\u308C\u307E\u305B\u3093`);
+  return ok({ from: a.value, to: b3.value });
+}
+function removeLinks(from, to, now) {
+  const removed = from.links.filter((l3) => l3.to === to.id).map((l3) => l3.type);
+  if (removed.length === 0) {
+    const reverse = to.links.some((l3) => l3.to === from.id) ? `\uFF08${to.id} \u304B\u3089 ${from.id} \u3078\u306E\u95A2\u9023\u306F\u3042\u308A\u307E\u3059\uFF09` : "";
+    return fail(`${from.id} \u304B\u3089 ${to.id} \u3078\u306E\u95A2\u9023\u306F\u3042\u308A\u307E\u305B\u3093${reverse}`);
+  }
+  from.links = from.links.filter((l3) => l3.to !== to.id);
+  from.updated = now;
+  return ok(removed);
+}
+function moveLinks(s, from, into) {
+  for (const l3 of from.links) addLink(into, l3);
+  from.links = [];
+  for (const issue2 of Object.values(s.issues)) {
+    const moved = issue2.links.filter((l3) => l3.to === from.id);
+    if (moved.length === 0) continue;
+    issue2.links = issue2.links.filter((l3) => l3.to !== from.id);
+    for (const l3 of moved) addLink(issue2, { ...l3, to: into.id });
+  }
+}
+var linkAiSteps = {
+  link(run, op) {
+    const { s, ctx } = run;
+    const pair = pairOf(s, op.issue, op.to, run.refs);
+    if (!pair.ok) return pair;
+    const { from, to } = pair.value;
+    const what = `${issueText(s, from.id)}\u304B\u3089 ${issueText(s, to.id)}\u3078\u306E\u95A2\u9023\uFF08${LINK_LABELS[op.type]}\uFF09`;
+    const found = from.links.find((l3) => l3.to === to.id && l3.type === op.type);
+    if (found) {
+      found.note = op.note;
+      found.at = ctx.now;
+    } else addLink(from, { to: to.id, type: op.type, note: op.note, at: ctx.now });
+    from.updated = ctx.now;
+    return ok([`${what}${found ? "\u306E\u7406\u7531\u3092\u76F4\u3057\u305F" : "\u3092\u4ED8\u3051\u305F"}\uFF1A${quoted(op.note)}`]);
+  },
+  unlink(run, op) {
+    const { s, ctx } = run;
+    const pair = pairOf(s, op.issue, op.to, run.refs);
+    if (!pair.ok) return pair;
+    const { from, to } = pair.value;
+    const removed = removeLinks(from, to, ctx.now);
+    if (!removed.ok) return removed;
+    const types = removed.value.map((t) => LINK_LABELS[t]).join("\u30FB");
+    return ok([
+      `${issueText(s, from.id)}\u304B\u3089 ${issueText(s, to.id)}\u3078\u306E\u95A2\u9023\uFF08${types}\uFF09\u3092\u5916\u3057\u305F\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09`
+    ]);
+  }
+};
+var linkHumanSteps = {
+  unlink: {
+    apply: (run, op) => {
+      const pair = pairOf(run.s, op.issue, op.to);
+      if (!pair.ok) return pair;
+      const removed = removeLinks(pair.value.from, pair.value.to, run.ctx.now);
+      return removed.ok ? ok(null) : removed;
+    },
+    describe: (s, op) => `${issueText(s, op.issue)}\u304B\u3089 ${issueText(s, op.to)}\u3078\u306E\u95A2\u9023\u3092\u5916\u3057\u305F`,
+    issues: (_s, op) => [op.issue, op.to]
+  }
+};
+
 // src/shared/ops/thread.ts
 function moveThread(s, thread, issue2, now) {
   for (const id of [thread.issue, issue2]) {
@@ -23917,6 +24013,7 @@ function addIssue(s, title, chapter, now) {
     status: "open",
     mergedInto: null,
     conclusion: null,
+    links: [],
     created: now,
     updated: now
   };
@@ -23937,6 +24034,7 @@ function mergeInto(s, from, into, now) {
     into.conclusion = from.conclusion;
     from.conclusion = null;
   }
+  moveLinks(s, from, into);
   from.status = "closed";
   from.mergedInto = into.id;
   from.updated = now;
@@ -24297,6 +24395,7 @@ var projectAiSteps = {
 var aiSteps = {
   ...personAiSteps,
   ...issueAiSteps,
+  ...linkAiSteps,
   ...threadAiSteps,
   ...messageAiSteps,
   ...decisionAiSteps,
@@ -24309,6 +24408,7 @@ var humanSteps = {
   ...messageHumanSteps,
   ...personHumanSteps,
   ...issueHumanSteps,
+  ...linkHumanSteps,
   ...threadHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
@@ -24440,7 +24540,38 @@ function needsReview(issue2, decisions, byIdMap) {
     (d) => d.status === "active" && after(d.decidedAt) || d.status === "retired" && after(d.updated) || d.supersededBy !== null && after(byIdMap.get(d.supersededBy)?.decidedAt)
   );
 }
-function viewIssue(issue2, threads, decisions, outside, byIdMap) {
+function viewLinks(state) {
+  const openOf = (id) => {
+    let cur = state.issues[id];
+    const seen = /* @__PURE__ */ new Set();
+    while (cur?.status === "closed" && cur.mergedInto !== null && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      cur = state.issues[cur.mergedInto];
+    }
+    return cur?.status === "open" ? cur : void 0;
+  };
+  const out = /* @__PURE__ */ new Map();
+  const add = (at2, link) => {
+    const list2 = out.get(at2.id) ?? [];
+    if (!list2.some((l3) => l3.issue === link.issue && l3.dir === link.dir && l3.type === link.type)) list2.push(link);
+    out.set(at2.id, list2);
+  };
+  for (const from of Object.values(state.issues)) {
+    if (from.status !== "open") continue;
+    for (const l3 of from.links) {
+      const to = openOf(l3.to);
+      if (!to || to.id === from.id) continue;
+      add(from, { type: l3.type, dir: "out", issue: to.id, title: to.title, note: l3.note });
+      add(to, { type: l3.type, dir: "in", issue: from.id, title: from.title, note: l3.note });
+    }
+  }
+  for (const list2 of out.values())
+    list2.sort(
+      (a, b3) => idNumber(a.issue) - idNumber(b3.issue) || (a.dir === b3.dir ? 0 : a.dir === "out" ? -1 : 1) || LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b3.type)
+    );
+  return out;
+}
+function viewIssue(issue2, threads, decisions, outside, byIdMap, links) {
   const conclusion = issue2.conclusion ? { ...issue2.conclusion, review: needsReview(issue2, decisions, byIdMap) } : null;
   const count = (p) => threads.filter(p).length;
   return {
@@ -24448,6 +24579,7 @@ function viewIssue(issue2, threads, decisions, outside, byIdMap) {
     conclusion,
     threads: threads.map((t) => t.id),
     decisions: decisions.map((d) => d.id),
+    links,
     counts: {
       threads: threads.length,
       active: decisions.filter((d) => d.state === "active").length,
@@ -24500,6 +24632,7 @@ function buildView(state, config2, opts) {
   }
   const decisions = viewDecisions(state);
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));
+  const links = viewLinks(state);
   const threads = Object.values(state.threads).sort(byId).map(
     (t) => viewThread(
       t,
@@ -24516,7 +24649,8 @@ function buildView(state, config2, opts) {
       threads.filter((t) => t.issue === i2.id),
       decisions.filter((d) => d.issue === i2.id),
       outside.filter((m) => m.issue === i2.id),
-      decisionMap
+      decisionMap,
+      links.get(i2.id) ?? []
     )
   );
   const speakers = unknownSpeakers(messages);
@@ -24664,6 +24798,11 @@ function issues(input2) {
       "",
       `- \u7D50\u8AD6\uFF1A${conclusion}`,
       `- \u6C7A\u5B9A\uFF1A\u6709\u52B9 ${i2.counts.active} \u4EF6\u30FB\u6848 ${proposed} \u4EF6`,
+      ...i2.links.length ? [
+        `- \u95A2\u9023\uFF1A${i2.links.map(
+          (l3) => `${issueLabel({ id: l3.issue, title: l3.title })}\uFF08${LINK_LABELS[l3.type]}${l3.dir === "in" ? "\u30FB\u76F8\u624B\u304B\u3089" : ""}\uFF09`
+        ).join("\u30FB")}`
+      ] : [],
       ...i2.threads.flatMap((id) => {
         const t = input2.threads.get(id);
         return t ? [threadLine(input2, t)] : [];
@@ -24998,6 +25137,12 @@ function showIssue(input2, issue2) {
       const d = input2.decisions.get(did);
       return d ? [decisionLine(d)] : [];
     }) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## \u95A2\u4FC2\u3059\u308B\u8AD6\u70B9",
+    "",
+    ...vi.links.length ? vi.links.map(
+      (l3) => `- ${issueLabel({ id: l3.issue, title: l3.title })}\uFF08${LINK_LABELS[l3.type]}\u30FB${l3.dir === "out" ? "\u3053\u306E\u8AD6\u70B9\u304B\u3089" : "\u76F8\u624B\u304B\u3089"}\uFF09\uFF1A${l3.note}`
+    ) : ["\uFF08\u306A\u3057\uFF09"],
     ...asks2.length ? ["", "## AI \u3068\u306E\u554F\u3044\u3068\u7B54\u3048", "", ...asks2.map((m) => messageLine(input2, m))] : []
   ];
 }
@@ -25229,6 +25374,12 @@ var KIND_FROM_9 = {
   \u6B21\u671F: "\u6B21\u671F",
   \u62D2\u5426: "\u5BFE\u8C61\u5916"
 };
+var LINK_FROM_9 = {
+  relates: "relates",
+  conflicts: "relates",
+  supersedes: "supersedes"
+};
+var LINK_NOTE_9 = "0.1 \u304B\u3089\u5F15\u304D\u7D99\u3044\u3060\u95A2\u9023";
 var isVirtualPath9 = (p) => /^[a-z]+:/.test(p);
 var textOf = (v2) => typeof v2 === "string" && v2.trim() !== "" ? v2 : null;
 var countOf = (v2) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= 0 ? v2 : 0;
@@ -25272,9 +25423,25 @@ function upgradeFrom9(s, now) {
       status: closed ? "closed" : "open",
       mergedInto: closed ? textOf(i2.mergedInto) ?? null : null,
       conclusion: null,
+      links: [],
       created: timeOf(i2.created),
       updated: timeOf(i2.updated)
     };
+  }
+  for (const i2 of oldIssues) {
+    const from = issues2[String(i2.id)];
+    if (from?.status !== "open") continue;
+    const links = [];
+    for (const l3 of objectsIn(i2.links)) {
+      const type = LINK_FROM_9[String(l3.type)];
+      const to = typeof l3.to === "string" ? issues2[l3.to] : void 0;
+      if (type === void 0 || to?.status !== "open" || to.id === from.id) continue;
+      if (links.some((x2) => x2.to === to.id && x2.type === type)) continue;
+      links.push({ to: to.id, type, note: textOf(l3.note) ?? LINK_NOTE_9, at: from.updated });
+    }
+    from.links = links.sort(
+      (a, b3) => idNumber(String(a.to)) - idNumber(String(b3.to)) || LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b3.type)
+    );
   }
   const liveIssue = (v2) => {
     let cur = typeof v2 === "string" ? issues2[v2] : void 0;
@@ -25298,6 +25465,7 @@ function upgradeFrom9(s, now) {
         status: "open",
         mergedInto: null,
         conclusion: null,
+        links: [],
         created: now,
         updated: now
       };
@@ -25487,6 +25655,11 @@ function upgradeFrom9(s, now) {
     cursor: { aiSeenRound: countOf(cursor.aiSeenRound) }
   };
 }
+function upgradeFrom10(s) {
+  for (const issue2 of objectsIn(s.issues)) fill(issue2, { links: [] });
+  s.version = 11;
+  return s;
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
@@ -25495,7 +25668,8 @@ var UPGRADES = {
   6: upgradeFrom6,
   7: upgradeFrom7,
   8: upgradeFrom8,
-  9: upgradeFrom9
+  9: upgradeFrom9,
+  10: upgradeFrom10
 };
 function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -28613,6 +28787,13 @@ function checkProject(root, now) {
       }
       people2(issue2.id, "\u7D50\u8AD6\u306E\u5408\u610F", c.agreed);
     }
+    for (const l3 of issue2.links) {
+      const to = state.issues[l3.to];
+      if (!to) errors.push(`${issue2.id} \u306E\u95A2\u9023\u306E\u76F8\u624B ${l3.to} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (to.id === issue2.id) errors.push(`${issue2.id} \u306B\u81EA\u5206\u81EA\u8EAB\u3078\u306E\u95A2\u9023\u304C\u3042\u308A\u307E\u3059`);
+      else if (issue2.status === "closed" || to.status === "closed")
+        errors.push(`${issue2.id} \u304B\u3089 ${l3.to} \u3078\u306E\u95A2\u9023\u304C\u9589\u3058\u305F\u8AD6\u70B9\u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
+    }
   }
   for (const t of Object.values(state.threads)) {
     if (t.issue !== null) liveIssue(t.id, t.issue);
@@ -29388,7 +29569,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.0" : "0.0.0-dev";
+var VERSION = true ? "0.2.1" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

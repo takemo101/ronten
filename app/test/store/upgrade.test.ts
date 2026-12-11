@@ -1,4 +1,4 @@
-// 前の版の状態（0.1 の実物の fixtures）を、今の版（10）で読む。
+// 前の版の状態（0.1・0.2.0 の実物の fixtures）を、今の版（11）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -97,6 +97,40 @@ describe('0.1（版 9）からの移行', () => {
     expect(s.seq).toMatchObject({ issue: 4, decision: 4, requirement: 2 });
   });
 
+  test('開いた論点の関連は引き継ぐ（食い違いは関連に。閉じた論点・無い論点・自分自身への関連は捨てる。空の理由は埋める）', () => {
+    const raw = fixture('state-v9.json');
+    const old = raw.issues as Record<string, Record<string, unknown>>;
+    const i1 = old['I-001'];
+    const i2 = old['I-002'];
+    if (!i1 || !i2) throw new Error('fixture に論点がありません');
+    // 閉じた論点から出る関連も持ち込まない
+    old['I-004'] = {
+      ...i1,
+      id: 'I-004',
+      title: 'まとめた論点',
+      status: 'closed',
+      mergedInto: 'I-001',
+      links: [{ to: 'I-002', type: 'relates', note: '閉じた論点から' }],
+    };
+    i1.links = [
+      { to: 'I-003', type: 'conflicts', note: '延滞の扱いと食い違う' },
+      { to: 'I-003', type: 'relates', note: '重なる' },
+      { to: 'I-002', type: 'supersedes', note: '' },
+      { to: 'I-004', type: 'relates', note: '閉じた' },
+      { to: 'I-009', type: 'relates', note: '無い' },
+      { to: 'I-001', type: 'relates', note: '自分' },
+    ];
+    i2.links = [{ to: 'I-001', type: 'relates', note: '上限と連絡' }];
+    const s = upgraded(raw);
+    expect(s.issues['I-001']?.links).toEqual([
+      { to: 'I-002', type: 'supersedes', note: '0.1 から引き継いだ関連', at: '2026-12-11T15:24:30.623Z' },
+      { to: 'I-003', type: 'relates', note: '延滞の扱いと食い違う', at: '2026-12-11T15:24:30.623Z' },
+    ]);
+    expect(s.issues['I-002']?.links.map((l) => [l.to, l.type, l.note])).toEqual([['I-001', 'relates', '上限と連絡']]);
+    expect(s.issues['I-003']?.links).toEqual([]);
+    expect(s.issues['I-004']).toMatchObject({ status: 'closed', mergedInto: 'I-001', links: [] });
+  });
+
   test('0.1 の往復の記録（今は無い op）も読める', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/rounds/000002.json', JSON.stringify(fixture('round-v9.json')));
@@ -110,6 +144,30 @@ describe('0.1（版 9）からの移行', () => {
       'ask_ai',
     ]);
     expect(r.value[0]?.changes).toHaveLength(4);
+  });
+});
+
+describe('0.2.0（版 10）からの移行', () => {
+  test('論点に関連（空）を足す。ほかは変えない', () => {
+    const raw = fixture('state-v10.json');
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    const oldIssues = raw.issues as Record<string, Record<string, unknown>>;
+    expect(Object.keys(s.issues)).toEqual(Object.keys(oldIssues));
+    expect(Object.values(s.issues).every((i) => i.links.length === 0)).toBe(true);
+    expect(s.issues['I-001']).toEqual({ ...oldIssues['I-001'], links: [] });
+    expect(s.threads).toEqual(raw.threads);
+    expect(s.decisions).toEqual(raw.decisions);
+  });
+
+  test('state.json の版 10 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v10.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
   });
 });
 

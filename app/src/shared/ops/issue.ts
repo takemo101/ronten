@@ -4,6 +4,7 @@ import { issueId } from '../ids';
 import type { Issue, State } from '../model';
 import { fail, ok, type Result } from '../result';
 import { issueText } from './changes';
+import { moveLinks } from './link';
 import { defineRef, findIssue } from './refs';
 import type { AiSteps, HumanSteps, Step } from './run';
 import { moveThread } from './thread';
@@ -17,6 +18,7 @@ function addIssue(s: State, title: string, chapter: string | null, now: string):
     status: 'open',
     mergedInto: null,
     conclusion: null,
+    links: [],
     created: now,
     updated: now,
   };
@@ -34,7 +36,7 @@ function updateIssue(issue: Issue, patch: { title?: string; chapter?: string | n
 const chapterText = (chapter: string | null | undefined): string =>
   chapter === undefined ? '' : chapter === null ? '（章を外した）' : `（章「${chapter}」）`;
 
-/** from の中身を into へ移し、from を閉じる。into に結論が無ければ from の結論を移す */
+/** from の中身（関連も）を into へ移し、from を閉じる。into に結論が無ければ from の結論を移す */
 function mergeInto(s: State, from: Issue, into: Issue, now: string): void {
   for (const t of Object.values(s.threads)) if (t.issue === from.id) moveThread(s, t, into.id, now);
   for (const m of Object.values(s.messages)) if (m.thread === null && m.issue === from.id) m.issue = into.id;
@@ -43,6 +45,7 @@ function mergeInto(s: State, from: Issue, into: Issue, now: string): void {
     into.conclusion = from.conclusion;
     from.conclusion = null;
   }
+  moveLinks(s, from, into);
   from.status = 'closed';
   from.mergedInto = into.id;
   from.updated = now;

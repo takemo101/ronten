@@ -1,11 +1,13 @@
-// 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・色・知らせ）と、開いている画面（きょう・論点・まとめ・人）、
+// 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・色・ベル）と、開いている画面（きょう・論点・まとめ・人）、
 // 下に重ねて出すもの（押したあと 5 秒の「元に戻す」・AI が止まった知らせ・エラー）。
-// 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点の画面は 3 列を自分で並べる（それぞれがスクロールする）。
+// 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点の画面は列を自分で並べる（それぞれがスクロールする。
+// AI に聞く欄もその中）。ほかの画面では、AI に聞く欄は右から出るシート（対象は全体）。
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from './aiTurn';
 import { useRonten, useRontenStore } from './context';
+import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
@@ -31,6 +33,7 @@ export function App() {
   const view = useRonten((s) => s.view);
   const page = useRonten((s) => s.page);
   const theme = useRonten((s) => s.theme);
+  const aiOpen = useRonten((s) => s.aiOpen);
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
   if (!view) {
     return (
@@ -57,6 +60,7 @@ export function App() {
           </main>
         )}
       </div>
+      {page !== 'issues' && aiOpen ? <AiPanel view={view} thread={null} issue={null} /> : null}
       <div className="toasts">
         <UndoBar />
         <StoppedBar />

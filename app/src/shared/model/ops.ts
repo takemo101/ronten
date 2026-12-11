@@ -7,6 +7,7 @@ import {
   DECISION_KINDS,
   decisionIdSchema,
   issueIdSchema,
+  LINK_TYPES,
   linesSchema,
   messageIdSchema,
   PERSON_SIDES,
@@ -88,6 +89,10 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     chapter: nullableText.optional(),
   }),
   z.object({ op: z.literal('merge_issues'), from: z.array(issueIdSchema).min(1), into: issueRef }),
+  /** 論点から別の論点へ関連を付ける（同じ相手・同じ種類があれば note を書き直す） */
+  z.object({ op: z.literal('link'), issue: issueRef, to: issueRef, type: z.enum(LINK_TYPES), note: text }),
+  /** AI が付けた関連を外す（理由は必須。変更の文に残す） */
+  z.object({ op: z.literal('unlink'), issue: issueRef, to: issueRef, reason: text }),
   // ---------- スレッドとメッセージ ----------
   /**
    * 取り込み：スレッドを key で探し（無ければ作り、あれば題・相手・リンクを直す）、メッセージを足す。
@@ -239,6 +244,8 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     chapter: nullableText.optional(),
   }),
   z.object({ op: z.literal('move_thread'), thread: threadIdSchema, issue: issueIdSchema.nullable() }),
+  /** 関連を外す（issue から to への関連をすべて） */
+  z.object({ op: z.literal('unlink'), issue: issueIdSchema, to: issueIdSchema }),
   z.object({ op: z.literal('settle_thread'), thread: threadIdSchema, settled: z.boolean() }),
 ]);
 export type HumanOp = z.infer<typeof humanOpSchema>;

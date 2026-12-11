@@ -7,7 +7,7 @@ import { StoreProvider } from './context';
 import { browserLayoutMemory } from './layout';
 import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
-import { browserFirstVisit, browserSeenRounds } from './seen';
+import { browserBellSeen, browserFirstVisit, browserSeenRounds } from './seen';
 import { createRontenStore, startPolling } from './store';
 import { browserThemeMemory } from './theme';
 import './styles/app.css';
@@ -62,6 +62,7 @@ async function boot(): Promise<void> {
     view,
     api,
     seen: browserSeenRounds(),
+    bellSeen: browserBellSeen(),
     themeMemory: browserThemeMemory(),
     layoutMemory: browserLayoutMemory(),
     resume: browserResumeMemory(),

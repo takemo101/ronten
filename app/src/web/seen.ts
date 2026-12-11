@@ -1,4 +1,5 @@
-// ブラウザに覚える、人ごと・端末ごとの値（状態には書かない。判断 15・16）：前に開いたときの往復の番号と、「はじめに」を閉じたか。
+// ブラウザに覚える、人ごと・端末ごとの値（状態には書かない。判断 15・16）：前に開いたときの往復の番号・ベルを最後に開いたときの
+// 印（既読）・「はじめに」を閉じたか。
 // 覚えられないブラウザでは、覚えないだけ（印も「はじめに」も出さない）。読み書きは browserMemory を通す。
 import { browserMemory, canRemember } from './memory';
 
@@ -18,6 +19,31 @@ export function browserSeenRounds(): SeenRounds {
       return Number.isInteger(n) ? n : null;
     },
     remember: (project, round) => seenOf(project).write(String(round)),
+  };
+}
+
+/** ベルを最後に開いたとき：AI から（解説・答え・きょうの報告）の最も新しい時刻と、最近の変化の最後の往復。開いたことが無ければ null */
+export interface BellMark {
+  readonly at: string | null;
+  readonly round: number | null;
+}
+
+export interface BellSeen {
+  recall(project: string): BellMark | null;
+  remember(project: string, mark: BellMark): void;
+}
+
+export function browserBellSeen(): BellSeen {
+  const of = (project: string) => browserMemory(`ronten:bell-seen:${project}`);
+  return {
+    recall: (project) => {
+      const raw = of(project).read();
+      if (raw === null) return null;
+      const [at = '', round = ''] = raw.split('\n');
+      const n = round === '' ? Number.NaN : Number(round);
+      return { at: at === '' ? null : at, round: Number.isInteger(n) ? n : null };
+    },
+    remember: (project, mark) => of(project).write(`${mark.at ?? ''}\n${mark.round ?? ''}`),
   };
 }
 

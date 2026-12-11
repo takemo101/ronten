@@ -1,6 +1,7 @@
-// ヘッダ：案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・まとめ・人）・「AI に聞く」（全体の問い。シート）・AI の状態の印・
-// 使い方・色のモード・知らせの設定（ベル。live だけ）。1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
-import { Bell, Bot, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
+// ヘッダ：案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・まとめ・人）・「AI に聞く」（AI に聞く欄を開く。論点の画面では
+// 今の対象、ほかの画面では全体）・AI の状態の印・使い方・色のモード・ベル（お知らせ。AI から｜最近の変化と知らせ方）。
+// 1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
+import { Bot, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { useLive, useRonten, useRontenStore } from '../context';
@@ -8,10 +9,9 @@ import type { Page } from '../store';
 import { THEME_LABELS, THEMES } from '../theme';
 import { formatWhen } from '../when';
 import { AiStatus } from './AiStatus';
-import { AskSheet } from './AskSheet';
+import { Bell } from './Bell';
 import { HelpDialog } from './Help';
-import { NotifySetup } from './Notify';
-import { Dialog, Menu } from './parts';
+import { Menu } from './parts';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'きょう' },
@@ -24,7 +24,6 @@ export function Header({ view }: { readonly view: View }) {
   const live = useLive();
   const store = useRontenStore();
   const page = useRonten((s) => s.page);
-  const asking = useRonten((s) => s.asking);
   return (
     <header className="hd">
       <h1 className="hd-title">{view.project || 'ronten'}</h1>
@@ -51,9 +50,9 @@ export function Header({ view }: { readonly view: View }) {
           <button
             type="button"
             className="btn quiet compact hd-ai"
-            title="AI に聞く（案件の全体）"
-            aria-label="AI に聞く（案件の全体）"
-            onClick={() => store.getState().setAsking(true)}
+            title="AI に聞く"
+            aria-label="AI に聞く"
+            onClick={() => store.getState().openAi()}
           >
             <Bot className="ic-s" aria-hidden="true" />
             <span className="hd-ai-label">AI に聞く</span>
@@ -69,9 +68,8 @@ export function Header({ view }: { readonly view: View }) {
         )}
         <HelpButton />
         <ThemeMenu />
-        {live ? <NotifyButton project={view.project} /> : null}
+        <Bell view={view} />
       </div>
-      {asking ? <AskSheet view={view} onClose={() => store.getState().setAsking(false)} /> : null}
     </header>
   );
 }
@@ -103,31 +101,6 @@ function HelpButton() {
         <CircleQuestionMark className="ic" aria-hidden="true" />
       </button>
       {open ? <HelpDialog onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-/** 知らせの設定（音・通知）：ベルのアイコン。オンなら小さな点 */
-function NotifyButton({ project }: { readonly project: string }) {
-  const [open, setOpen] = useState(false);
-  const on = useRonten((s) => s.notify.sound || s.notify.popup);
-  return (
-    <>
-      <button
-        type="button"
-        className="icon-btn"
-        aria-label={`知らせ（${on ? 'オン' : 'オフ'}）`}
-        title="知らせ"
-        onClick={() => setOpen(true)}
-      >
-        <Bell className="ic" aria-hidden="true" />
-        {on ? <span className="on-dot" aria-hidden="true" /> : null}
-      </button>
-      {open ? (
-        <Dialog title="知らせ" variant="sheet" dismissOutside onClose={() => setOpen(false)}>
-          <NotifySetup project={project} />
-        </Dialog>
-      ) : null}
     </>
   );
 }
