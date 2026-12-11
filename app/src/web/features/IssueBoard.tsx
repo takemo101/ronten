@@ -1,8 +1,10 @@
 // 論点のボード：論点を列（あなたの確認｜AI の番｜返事待ち｜結論の案｜確定）に並べて見る。列は view から導く（web/board.ts）。
-// カードを押すとその論点を開く（← でボードへ）。カードを動かして列を変えることはしない（決める操作は論点の画面のカードで）。
+// カードを押すとその論点を開く（論点の頭の「← ボード」でボードへ戻り、開いていた論点のカードが見える位置へ送る）。
+// カードを動かして列を変えることはしない（決める操作は論点の画面のカードで）。
 // 頭：「一覧｜ボード」・文字で探す・章（一覧と同じ条件を共有する）。列は横に並べ（入りきらなければ横にスクロール）、列の中だけ縦にスクロール。
 // カード：題・章・（結論の案の列は）だれの番・スレッドの数・確認待ち・返事待ち（遅れ）・最後に動いた日。
 import { Search } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { View, ViewIssue } from '../../shared/model';
 import { aiTurn, BOARD_LABELS, type BoardColumn, boardLanes } from '../board';
 import { useRonten, useRontenStore } from '../context';
@@ -17,8 +19,18 @@ export function IssueBoard({ view }: { readonly view: View }) {
   const chapters = chaptersOf(view);
   const lanes = boardLanes(view, filterIssues(view, query, { show: 'all', chapter }));
   const unsorted = view.threads.filter((t) => t.issue === null).length;
+  const root = useRef<HTMLElement>(null);
+  // ボードへ戻ったとき：開いていた論点のカードが見える位置へ送り、そこに焦点を置く
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ボードを開いたときだけ動かす
+  useLayoutEffect(() => {
+    const opened = store.getState().opened;
+    if (opened?.kind !== 'issue') return;
+    const card = root.current?.querySelector<HTMLElement>(`.board-card[data-issue="${opened.id}"]`);
+    card?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    card?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section className="board" aria-label="論点のボード">
+    <section ref={root} className="board" aria-label="論点のボード">
       <div className="board-head">
         <h2 className="side-title">
           論点 <span className="num muted">{view.issues.length}</span>
@@ -93,7 +105,13 @@ function BoardCard({
   const store = useRontenStore();
   const c = issue.counts;
   return (
-    <button type="button" className="board-card" title={issue.id} onClick={() => store.getState().openIssue(issue.id)}>
+    <button
+      type="button"
+      className="board-card"
+      title={issue.id}
+      data-issue={issue.id}
+      onClick={() => store.getState().openIssue(issue.id)}
+    >
       <span className="board-title">{issue.title}</span>
       {issue.chapter === null ? null : <span className="tag">{chapterLabel(issue.chapter)}</span>}
       {column === 'proposed' ? (

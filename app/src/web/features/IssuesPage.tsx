@@ -3,8 +3,10 @@
 //   広い幅：4 列（一覧と AI の欄は畳める）／中くらい：一覧｜論点｜スレッド（AI は右から出るシート）／
 //   タブレット：論点｜スレッド（一覧は引き出し）／スマホ：1 つずつ（← で戻る。見せる列は store の pane。AI は下から出るシート）。
 // 一覧・論点の列・AI の欄の幅は、境のつまみで変える（覚える）。
+// 見せ方が「ボード」のときは、ボードから開いた論点の画面に一覧を出さない（論点｜スレッド｜AI の 3 列。幅の決まりは同じで、
+// 一覧の引き出しの代わりに論点の頭の「← ボード」でボードへ戻る。0.1 と同じ）。
 // 主ボタン（塗り）は 1 つ：結論の案があれば「結論にする」、無ければ開いているスレッドの最初の決定の案の「決定にする」。
-import { ArrowLeft, LayoutGrid, MoreHorizontal, PanelLeftOpen, Pencil } from 'lucide-react';
+import { ArrowLeft, MoreHorizontal, PanelLeftOpen, Pencil } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import type { IssueId } from '../../shared/ids';
 import type { LinkType, View, ViewIssue, ViewLink, ViewThread } from '../../shared/model';
@@ -19,6 +21,7 @@ import { Handle } from './Handle';
 import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
+import { HiddenMessage, MemoCard } from './Messages';
 import { Menu } from './parts';
 import { ThreadCard } from './ThreadCard';
 import { ThreadPane } from './ThreadPane';
@@ -36,6 +39,7 @@ export function IssuesPage({ view }: { readonly view: View }) {
   const side = useRonten((s) => s.side);
   const listOpen = useRonten((s) => s.listOpen);
   const aiOpen = useRonten((s) => s.aiOpen);
+  const fromBoard = useRonten((s) => s.side.view === 'board');
   if (board) {
     return (
       <>
@@ -69,24 +73,29 @@ export function IssuesPage({ view }: { readonly view: View }) {
       data-hidden={side.hidden ? '' : undefined}
       data-ai-hidden={side.aiHidden ? '' : undefined}
       data-list-open={listOpen ? '' : undefined}
+      data-board={fromBoard ? '' : undefined}
       style={style}
     >
-      <IssueList view={view} />
-      {listOpen ? (
-        <button
-          type="button"
-          className="drawer-scrim"
-          aria-label="一覧を閉じる"
-          tabIndex={-1}
-          onClick={() => store.getState().closeList()}
-        />
-      ) : null}
-      <Handle
-        label="一覧の幅"
-        width={() => side.width ?? sideDefault()}
-        set={(w) => store.getState().setSideWidth(w === null ? null : clampSide(w))}
-        className="side-handle"
-      />
+      {fromBoard ? null : (
+        <>
+          <IssueList view={view} />
+          {listOpen ? (
+            <button
+              type="button"
+              className="drawer-scrim"
+              aria-label="一覧を閉じる"
+              tabIndex={-1}
+              onClick={() => store.getState().closeList()}
+            />
+          ) : null}
+          <Handle
+            label="一覧の幅"
+            width={() => side.width ?? sideDefault()}
+            set={(w) => store.getState().setSideWidth(w === null ? null : clampSide(w))}
+            className="side-handle"
+          />
+        </>
+      )}
       <section className="mid" aria-label="論点">
         {issue ? (
           <IssuePane view={view} issue={issue} threads={threads} shown={shown} />
@@ -117,7 +126,7 @@ export function IssuesPage({ view }: { readonly view: View }) {
   );
 }
 
-/** 論点の列の頭：（←）・（一覧を出す）・（ボードへ）・題・章・直す */
+/** 論点の列の頭：（← 一覧へ）・（一覧を出す）か、ボードから開いたときは「← ボード」・題・章・直す */
 function MidHead({
   title,
   chapter,
@@ -131,35 +140,39 @@ function MidHead({
   const boardFirst = useRonten((s) => s.side.view === 'board');
   return (
     <header className="mid-head">
-      <button
-        type="button"
-        className="icon-btn back"
-        aria-label="一覧へ戻る"
-        title="一覧へ戻る"
-        onClick={() => store.getState().back()}
-      >
-        <ArrowLeft className="ic" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="icon-btn side-show"
-        aria-label="一覧を出す"
-        title="一覧を出す"
-        onClick={() => store.getState().showList()}
-      >
-        <PanelLeftOpen className="ic-s" aria-hidden="true" />
-      </button>
       {boardFirst ? (
         <button
           type="button"
-          className="icon-btn"
+          className="btn quiet compact board-back"
           aria-label="ボードへ戻る"
           title="ボードへ戻る"
           onClick={() => store.getState().toBoard()}
         >
-          <LayoutGrid className="ic-s" aria-hidden="true" />
+          <ArrowLeft className="ic-s" aria-hidden="true" />
+          ボード
         </button>
-      ) : null}
+      ) : (
+        <>
+          <button
+            type="button"
+            className="icon-btn back"
+            aria-label="一覧へ戻る"
+            title="一覧へ戻る"
+            onClick={() => store.getState().back()}
+          >
+            <ArrowLeft className="ic" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn side-show"
+            aria-label="一覧を出す"
+            title="一覧を出す"
+            onClick={() => store.getState().showList()}
+          >
+            <PanelLeftOpen className="ic-s" aria-hidden="true" />
+          </button>
+        </>
+      )}
       <div className="mid-title-wrap">
         {title === null ? null : <h2 className="mid-title">{title}</h2>}
         {chapter === null ? null : <span className="tag">{chapterLabel(chapter)}</span>}
@@ -217,6 +230,8 @@ function IssuePane({
     const d = decisionOf(view, id);
     return d && d.thread === null ? [d] : [];
   });
+  // この論点のメモ（新しい順。書くのは AI に聞く欄の「メモとして残す」）
+  const memos = view.asks.filter((m) => m.kind === 'memo' && m.issue === issue.id).reverse();
   return (
     <>
       <MidHead title={issue.title} chapter={issue.chapter} {...(can ? { onEdit: () => setEditing(true) } : {})} />
@@ -229,6 +244,17 @@ function IssuePane({
             {loose.map((d) => (
               <DecisionCard key={d.id} view={view} decision={d} />
             ))}
+          </section>
+        ) : null}
+        {memos.length > 0 ? (
+          <section className="part" aria-label="メモ">
+            <p className="part-h">
+              メモ <span className="num muted">{memos.filter((m) => !m.hidden).length}</span>
+              <span className="small muted">新しい順</span>
+            </p>
+            {memos.map((m) =>
+              m.hidden ? <HiddenMessage key={m.id} message={m} /> : <MemoCard key={m.id} message={m} />,
+            )}
           </section>
         ) : null}
         <ThreadList view={view} threads={threads} shown={shown} />

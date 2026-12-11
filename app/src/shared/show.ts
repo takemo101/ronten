@@ -120,7 +120,9 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
   const id = issue.id;
   const vi = input.view.issues.find((i) => i.id === id);
   const c = vi?.conclusion ?? null;
-  const asks = input.view.asks.filter((m) => m.issue === id);
+  const outside = input.view.asks.filter((m) => m.issue === id);
+  const asks = outside.filter((m) => m.kind !== 'memo');
+  const memos = outside.filter((m) => m.kind === 'memo');
   const head = [
     `# 論点 ${issue.id}「${issue.title}」`,
     '',
@@ -174,6 +176,7 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
         )
       : ['（なし）']),
     ...(asks.length ? ['', '## AI との問いと答え', '', ...asks.map((m) => messageLine(input, m))] : []),
+    ...(memos.length ? ['', '## メモ（人の覚え書き）', '', ...memos.map((m) => messageLine(input, m))] : []),
   ];
 }
 

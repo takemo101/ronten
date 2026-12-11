@@ -109,7 +109,7 @@ export interface RontenState {
   openUnsorted(): void;
   /** スレッドを開く（その論点か未分類も開く） */
   openThread(id: ThreadId): void;
-  /** 狭い幅の ←：スレッド → 論点 → 一覧 */
+  /** 狭い幅の ←：スレッド → 論点 → 一覧（見せ方がボードなら、論点からはボードへ） */
   back(): void;
   setQuery(query: string): void;
   setFilter(patch: Partial<IssueFilter>): void;
@@ -320,7 +320,12 @@ export function createRontenStore(options: {
           pane: 'thread',
         });
       },
-      back: () => set((s) => ({ pane: s.pane === 'thread' ? 'issue' : 'list' })),
+      back: () =>
+        set((s) =>
+          s.pane === 'thread'
+            ? { pane: 'issue' }
+            : { pane: 'list', ...(s.side.view === 'board' ? { board: true } : {}) },
+        ),
       setQuery: (query) => set({ query }),
       setFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
       setAudience: (audience) => set({ audience }),

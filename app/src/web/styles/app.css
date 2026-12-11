@@ -1,8 +1,10 @@
 /* ronten の画面。方針：
    - トーン：落ち着いた道具（modern-minimal）。紙の色の明るい地と、少し明るめの墨色の暗い地。部品は面の差で分け、枠は入力欄・ボタン・カードだけに使う。
    - 色のモード：<html data-theme="light|dark">（theme.ts が、選んだモードか OS の設定から決める）。トークンは両方のモードで定義する。
-   - 色：アクセントは藍 1 色（OKLCH の色相 265）。主ボタン・確認待ち（案）・選んでいる行の左の線に使う。警告は朱 1 色（色相 30）、確定は緑 1 色（色相 150）。
-     人の立場は色で分ける（あなた＝藍・社内＝青緑・客先＝紫・AI と だれか分からない＝灰。だれか分からないは点線）。状態は色だけでなく文字で示す。
+   - 色：アクセントは藍 1 色（OKLCH の色相 265）。主ボタン・確認待ち（案）・選んでいる行の左の線に使う。警告は朱 1 色（色相 30）、確定は緑 1 色（色相 150）、
+     人のメモ（付箋）は淡い黄 1 色（色相 95。地と線だけ。字は本文の色）。
+     AI のもの（AI に聞く欄・AI の答え・解説・下書きの印・ベルの「AI から」）は橙 1 色（色相 55。--ai・--ai-ink・--ai-soft・--ai-line）。
+     人の立場は色で分ける（あなた＝藍・社内＝青緑・客先＝紫・AI＝橙・だれか分からない＝灰の点線）。状態は色だけでなく文字で示す。
    - 文字：日本語のシステムフォント（外部フォントは使わない）＋ 数字に ui-monospace。大きさは 5 段（--fs-cap 12・--fs-note 14・
      --fs-body 16・--fs-sub 18・--fs-lead 22）。太さは 400 と 600。
    - 色・余白・角丸・動きは :root のトークンだけで参照する。動きは transform と opacity だけ（prefers-reduced-motion で消す）。
@@ -36,6 +38,9 @@
   /* 確定（決定・結論）の緑 */
   --ok: oklch(45% 0.11 150);
   --ok-soft: oklch(95.5% 0.03 150);
+  /* 人のメモ（付箋）の地と線 */
+  --memo-soft: oklch(96.5% 0.045 95);
+  --memo-line: oklch(80% 0.09 95);
   /* 人の立場の色（字の色と、発言の地の色）：あなた・社内・客先・AI */
   --me: oklch(47% 0.15 265);
   --me-soft: oklch(95% 0.025 265);
@@ -43,7 +48,11 @@
   --us-soft: oklch(95.5% 0.02 200);
   --client: oklch(47% 0.13 320);
   --client-soft: oklch(96% 0.02 320);
-  --ai: oklch(50% 0.01 265);
+  /* AI の色（印と線・字・欄の地・枠） */
+  --ai: oklch(60% 0.15 55);
+  --ai-ink: oklch(47% 0.12 55);
+  --ai-soft: oklch(97% 0.022 60);
+  --ai-line: oklch(82% 0.07 60);
   --shadow-float: 0 10px 30px oklch(20% 0.02 265 / 0.14), 0 2px 6px oklch(20% 0.02 265 / 0.08);
 
   --font: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
@@ -67,6 +76,8 @@
   --page-w: 960px;
   --bubble-w: 640px;
   --control-h: 40px;
+  /* 道具の行（ボード・一覧・まとめ・人・スレッド・AI の欄の頭）の操作部品の高さ：切り替え・入力・select・小さいボタンを同じ高さ・同じ縦の中心に */
+  --control-h-s: 36px;
 
   --r-s: 6px;
   --r-m: 10px;
@@ -97,13 +108,18 @@
   --scrim: oklch(8% 0.01 265 / 0.6);
   --ok: oklch(78% 0.11 150);
   --ok-soft: oklch(30% 0.045 150);
+  --memo-soft: oklch(31% 0.04 95);
+  --memo-line: oklch(55% 0.07 95);
   --me: oklch(78% 0.1 265);
   --me-soft: oklch(31% 0.045 265);
   --us: oklch(78% 0.08 200);
   --us-soft: oklch(30% 0.035 200);
   --client: oklch(79% 0.1 320);
   --client-soft: oklch(31% 0.045 320);
-  --ai: oklch(68% 0.012 265);
+  --ai: oklch(76% 0.13 60);
+  --ai-ink: oklch(83% 0.1 65);
+  --ai-soft: oklch(25.5% 0.025 60);
+  --ai-line: oklch(48% 0.08 60);
   --shadow-float: 0 10px 30px oklch(6% 0.01 265 / 0.5), 0 2px 6px oklch(6% 0.01 265 / 0.35);
 }
 
@@ -151,7 +167,7 @@
   .btn.quiet { color: var(--ink-2); padding: 0 var(--s-2); font-weight: 400; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
   .btn.quiet:hover:not(:disabled) { color: var(--ink); text-decoration-color: currentColor; }
   .btn.quiet[aria-pressed="true"], .btn.quiet[aria-expanded="true"] { color: var(--ink); background: var(--sunken); text-decoration: none; }
-  .btn.compact { min-height: 32px; padding: 0 var(--s-3); font-size: var(--fs-note); }
+  .btn.compact { min-height: var(--control-h-s); padding: 0 var(--s-3); font-size: var(--fs-note); }
   .btn.quiet.compact { padding: 0 var(--s-2); }
   .btn.in-text { display: inline; min-height: 0; padding: 0 2px; font-size: inherit; vertical-align: baseline; }
   .icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--ink-2); transition: transform var(--t) var(--ease); }
@@ -184,7 +200,7 @@
   .field input:hover, .field textarea:hover, select:hover { border-color: var(--ink-3); }
   .field input:disabled, .field textarea:disabled, select:disabled { opacity: 0.5; }
   .field [aria-invalid="true"] { border-color: var(--warn); }
-  select { min-height: 36px; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
+  select { height: var(--control-h-s); max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
   /* その場で書く・直す欄（WriteForm）：どこでもカードの幅いっぱい */
   .sub-form { display: grid; gap: var(--s-3); width: 100%; justify-self: stretch; margin-top: var(--s-4); }
   .sub-form .actions { margin-top: 0; }
@@ -206,7 +222,7 @@
   .check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-note); line-height: 1.5; }
   .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .inline-field { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; }
-  .inline-field select, .inline-field input { min-height: 32px; min-width: 0; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
+  .inline-field select, .inline-field input { height: var(--control-h-s); min-width: 0; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
   .small-icon { width: 32px; height: 32px; }
   /* 題と道具の 1 行（題が伸び、道具は右に寄る。入らなければ折り返す）。.page-head の grid より強くする */
   .row-head, .page-head.row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
@@ -316,8 +332,16 @@
   .bubble-meta .small-icon { width: 28px; height: 28px; }
   .bubble-dec { width: min(560px, 100%); }
   /* AI の解説・送る文の下書き：真ん中寄せの点線のカード */
-  .ai-note-card, .draft { justify-self: center; display: grid; gap: var(--s-1); width: min(var(--bubble-w), 100%); min-width: 0; padding: var(--s-2) var(--s-4) var(--s-3); border: 1px dashed var(--line-strong); border-radius: var(--r-m); color: var(--ink-2); }
+  .ai-note-card, .draft { justify-self: center; display: grid; gap: var(--s-1); width: min(var(--bubble-w), 100%); min-width: 0; padding: var(--s-2) var(--s-4) var(--s-3); border: 1px dashed var(--ai); border-radius: var(--r-m); color: var(--ink-2); }
   .draft { border: 1.5px dashed var(--accent); background: var(--surface); color: var(--ink); }
+  /* きょうの下書きは、ほかのカードと同じ幅（真ん中寄せはチャットの中だけ） */
+  .part .draft { justify-self: stretch; width: 100%; }
+  /* 人のメモ：付箋のカード（淡い黄の地・実線・左の太い線。AI の点線のカードとも、発言の吹き出しとも違う）。.part の中ではほかのカードと同じ幅 */
+  .memo-card { justify-self: center; display: grid; gap: 2px; width: min(var(--bubble-w), 100%); min-width: 0; padding: var(--s-1) var(--s-2) var(--s-2) var(--s-4); border: 1px solid var(--memo-line); border-left-width: 4px; border-radius: var(--r-s); background: var(--memo-soft); color: var(--ink); }
+  .part .memo-card { justify-self: stretch; width: 100%; }
+  .memo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); min-height: 28px; font-size: var(--fs-cap); color: var(--ink-2); }
+  .memo-head .small-icon { width: 28px; height: 28px; }
+  .memo-tag { padding: 0 6px; border: 1px solid var(--memo-line); border-radius: 4px; font-size: var(--fs-cap); font-weight: 600; line-height: 1.6; color: var(--ink); background: var(--surface); }
   .draft[data-done] { opacity: 0.6; }
   .draft .actions { margin-top: var(--s-1); }
   .ai-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); font-size: var(--fs-cap); color: var(--ink-3); }
@@ -340,7 +364,7 @@
   .composer-box .btn { flex: none; }
   .composer-box:focus-within { border-color: var(--accent); }
   .seg { display: inline-flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--r-s); background: var(--sunken); }
-  .seg button { min-height: 32px; padding: 0 var(--s-3); border: 0; border-radius: 5px; background: none; color: var(--ink-2); font-size: var(--fs-note); white-space: nowrap; }
+  .seg button { min-height: calc(var(--control-h-s) - 4px); padding: 0 var(--s-3); border: 0; border-radius: 5px; background: none; color: var(--ink-2); font-size: var(--fs-note); white-space: nowrap; }
   .seg button[aria-pressed="true"] { color: var(--ink); background: var(--surface); font-weight: 600; box-shadow: 0 1px 2px oklch(20% 0.02 265 / 0.15); }
 
   /* ---------- 表 ---------- */
@@ -378,7 +402,9 @@
   /* ---------- きょう ---------- */
   .home { gap: var(--s-10); }
   .intro { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4); border-radius: var(--r-m); background: var(--sunken); font-size: var(--fs-note); }
-  .brief { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-4) var(--s-5); border-radius: var(--r-m); background: var(--sunken); }
+  /* きょうの報告は AI の文：AI の色の淡い面と左の線（AI に聞く欄と同じ印） */
+  .brief { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-4) var(--s-5); border-left: 3px solid var(--ai); border-radius: var(--r-m); background: var(--ai-soft); }
+  .brief > .part-h:first-child { color: var(--ai-ink); }
   .todo-list { gap: var(--s-4); }
   .speaker-card .actions, .speaker-actions { margin-top: 0; }
   .start .say-list li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -389,15 +415,18 @@
   .side { display: grid; flex: 0 0 var(--side-w); grid-template-rows: auto auto minmax(0, 1fr); width: var(--side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
   /* 一覧の頭は狭い列でも 1 行：題（あふれたら省く）・一覧｜ボード（印だけ）・足す・畳む */
   .side-head { display: flex; align-items: center; gap: 2px; min-width: 0; padding: var(--s-3) var(--s-1) 0 var(--s-4); }
-  .side-head .icon-btn { width: 32px; height: 32px; }
+  .side-head .icon-btn { width: var(--control-h-s); height: var(--control-h-s); }
+  /* ボードから開いた論点の頭の「← ボード」（狭い幅でも折り返さない） */
+  .board-back { flex: none; gap: var(--s-1); white-space: nowrap; }
+  .btn.board-back { white-space: nowrap; }
   .side-head .view-text { display: none; }
   .side-head .view-switch { margin-right: 2px; }
   .side-head .view-switch button { padding: 0 6px; }
-  .view-switch button { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 28px; padding: 0 var(--s-2); }
+  .view-switch button { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-2); }
   .side-title { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
   .side-filter { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3) var(--s-3); border-bottom: 1px solid var(--line); }
-  .search { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--ink-3); }
-  .search input { flex: 1 1 auto; min-width: 0; min-height: 36px; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--fs-note); }
+  .search { display: flex; align-items: center; gap: var(--s-2); height: var(--control-h-s); min-width: 0; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--ink-3); }
+  .search input { flex: 1 1 auto; align-self: stretch; min-width: 0; min-height: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--fs-note); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; margin: 0; padding: 0; border: 0; }
   .chip { min-height: 28px; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--fs-cap); white-space: nowrap; }
   .chip:hover { background: var(--hover); }
@@ -443,34 +472,48 @@
   .link-tag[data-type="supersedes"] { color: var(--warn); background: var(--warn-soft); }
 
   /* ---------- AI に聞く：論点の画面では列（4 列の幅）、ほかはシート。問いは右・答えは左 ---------- */
-  .ai-panel { position: fixed; z-index: 20; inset: auto 0 0 auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(var(--ai-w, 360px), 100vw); height: calc(100dvh - 56px); min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow-float); animation: appear var(--t) var(--ease) backwards; }
-  .ai-panel > .ai-handle { position: absolute; top: 0; bottom: 0; left: -4px; margin: 0; }
+  /* 欄の全体を AI の色の地にし、左の境（幅のつまみと重ねる）に AI の色の線。シートも同じ見た目 */
+  .ai-panel { position: fixed; z-index: 20; inset: auto 0 0 auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(var(--ai-w, 360px), 100vw); height: calc(100dvh - 56px); min-width: 0; min-height: 0; border-left: 3px solid var(--ai); background: var(--ai-soft); box-shadow: var(--shadow-float); animation: appear var(--t) var(--ease) backwards; }
+  .ai-panel > .ai-handle { position: absolute; top: 0; bottom: 0; left: -6px; margin: 0; }
   .ai-head { display: flex; align-items: center; gap: var(--s-1); min-width: 0; padding: var(--s-2) var(--s-2) var(--s-1) var(--s-4); }
-  .ai-title { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-body); font-weight: 600; }
-  .ai-fold, .ai-close { width: 32px; height: 32px; }
-  .ai-target { display: grid; gap: var(--s-1); min-width: 0; padding: 0 var(--s-4) var(--s-2); border-bottom: 1px solid var(--line); }
-  .ai-scope { justify-self: start; max-width: 100%; overflow-x: auto; }
+  .ai-title { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-body); font-weight: 600; color: var(--ai-ink); }
+  .ai-title-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--ai-soft); background: var(--ai); }
+  .ai-fold, .ai-close { width: var(--control-h-s); height: var(--control-h-s); }
+  .ai-target { display: grid; gap: var(--s-1); min-width: 0; padding: 0 var(--s-4) var(--s-2); border-bottom: 1px solid var(--ai-line); }
+  .ai-scope { justify-self: start; max-width: 100%; overflow-x: auto; background: color-mix(in oklch, var(--ai-line) 45%, var(--ai-soft)); }
   .ai-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-log { display: flex; flex-direction: column; gap: var(--s-4); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: var(--s-3) var(--s-4); list-style: none; }
   .ai-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
   .ai-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: 92%; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-l); font-size: var(--fs-note); line-height: 1.7; }
-  .ai-msg[data-side="me"] { justify-self: end; background: var(--me-soft); border-top-right-radius: var(--r-s); }
-  .ai-msg[data-side="ai"] { justify-self: start; border: 1px dashed var(--line-strong); background: var(--surface); border-top-left-radius: var(--r-s); }
+  /* 自分の問いは右寄せの中立の吹き出し、AI の答えは AI の色の左線のカード、メモはチャットの付箋と同じ */
+  .ai-msg[data-side="me"] { justify-self: end; border: 1px solid var(--line); background: var(--surface); border-top-right-radius: var(--r-s); }
+  .ai-msg[data-side="ai"] { justify-self: start; border: 1px solid var(--ai-line); border-left: 4px solid var(--ai); border-radius: var(--r-s); background: var(--surface); }
+  .ai-msg[data-side="ai"] > .ai-who { color: var(--ai-ink); font-weight: 600; }
+  .ai-msg[data-side="memo"] { justify-self: end; border: 1px solid var(--memo-line); border-left-width: 4px; border-radius: var(--r-s); background: var(--memo-soft); color: var(--ink); }
   .ai-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-cap); color: var(--ink-2); }
   .ai-wait { justify-self: start; padding: 0 var(--s-1); }
-  .ai-wait[data-working] { color: var(--accent-ink); }
-  .ai-empty { padding: 0 var(--s-1); }
+  .ai-wait[data-working] { color: var(--ai-ink); }
+  /* 空のとき：真ん中に AI の印・何を聞けるか・定型の頼み */
+  .ai-empty { display: grid; justify-items: center; gap: var(--s-3); margin: auto 0; padding: var(--s-6) var(--s-2); text-align: center; }
+  .ai-empty-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--ai-soft); background: var(--ai); }
+  .ai-empty-title { font-size: var(--fs-body); font-weight: 600; color: var(--ai-ink); }
+  .ai-empty .ai-chips { justify-content: center; }
   .ai-fresh { position: sticky; bottom: 0; display: flex; justify-content: center; pointer-events: none; }
   .ai-fresh > .btn { pointer-events: auto; box-shadow: var(--shadow-float); }
-  .ai-form { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--line); background: var(--surface); }
+  .ai-form { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--ai-line); }
   .ai-chips { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; margin: 0; padding: 0; border: 0; }
-  .ai-chip { min-height: 28px; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); text-align: left; }
-  .ai-chip:hover { border-color: var(--ink-3); color: var(--ink); }
-  .ai-box { display: flex; align-items: flex-end; gap: var(--s-1); min-width: 0; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--surface); }
-  .ai-box:focus-within { border-color: var(--accent); }
+  .ai-chip { min-height: 28px; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--ai-line); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); text-align: left; }
+  .ai-chip:hover { border-color: var(--ai); color: var(--ink); }
+  .ai-box { display: flex; align-items: flex-end; gap: var(--s-1); min-width: 0; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border: 1.5px solid var(--ai-line); border-radius: var(--r-m); background: var(--surface); }
+  .ai-box:focus-within { border-color: var(--ai); }
   .ai-box textarea { flex: 1 1 auto; min-width: 0; min-height: 2lh; max-height: 30dvh; padding: var(--s-1) 0; border: 0; outline: 0; background: none; font-size: var(--fs-note); line-height: 1.6; resize: none; field-sizing: content; }
-  .ai-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
-  .ai-send:disabled { background: none; color: var(--ink-3); opacity: 0.6; }
+  /* 送る：塗らない（AI の色の輪）。主ボタンは画面に 1 つのまま */
+  .ai-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1.5px solid var(--ai); border-radius: 50%; background: var(--ai-soft); color: var(--ai-ink); }
+  .ai-send:disabled { border-color: var(--line); background: none; color: var(--ink-3); opacity: 0.6; }
+  /* 「メモとして残す」：塗らない 2 つ目の操作（送る丸ボタンの左） */
+  .ai-memo { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 32px; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); white-space: nowrap; }
+  .ai-memo:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
+  .ai-memo:disabled { border-color: var(--line); color: var(--ink-3); opacity: 0.6; }
 
   /* ---------- 論点のボード：列（あなたの確認・AI の番・返事待ち・結論の案・確定）を横に。列の中だけ縦にスクロール ---------- */
   .board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
@@ -596,7 +639,9 @@
   .bell-head::-webkit-details-marker { display: none; }
   .bell-chev { color: var(--ink-3); transition: transform var(--t) var(--ease); }
   details[open] > .bell-head .bell-chev { transform: rotate(90deg); }
-  .bell-kind { font-weight: 600; }
+  /* 「AI から」の印：AI の色の点と字 */
+  .bell-kind { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ai-ink); }
+  .bell-kind::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ai); }
   .bell-where { min-width: 0; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8em; }
   .bell-head .new-mark { margin: 0; }
   .bell-at { margin-left: auto; font-size: var(--fs-cap); color: var(--ink-3); }
@@ -607,6 +652,7 @@
   .round-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--fs-note); color: var(--ink-2); }
   .round-head .new-mark { margin: 0; }
   .round-by { font-weight: 600; color: var(--ink); }
+  .round-by[data-by="ai"] { color: var(--ai-ink); }
   .help-list { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s-2); font-size: var(--fs-note); }
   .change-list { margin: var(--s-1) 0 0; padding-left: 1.2em; font-size: var(--fs-note); }
 
@@ -735,7 +781,7 @@
     .mid-body, .chat-body { padding-left: var(--s-3); padding-right: var(--s-3); }
     .chat-head, .composer { padding-left: var(--s-3); padding-right: var(--s-3); }
     /* AI に聞く：下から出るシート（幅のつまみは無し） */
-    .ai-panel, .ai-panel[data-docked][data-open] { inset: auto 0 0 0; width: 100vw; height: 82dvh; border-left: 0; border-radius: var(--r-l) var(--r-l) 0 0; }
+    .ai-panel, .ai-panel[data-docked][data-open] { inset: auto 0 0 0; width: 100vw; height: 82dvh; border-left: 0; border-top: 3px solid var(--ai); border-radius: var(--r-l) var(--r-l) 0 0; }
     .ai-panel > .ai-handle { display: none; }
     .said { grid-template-columns: 28px minmax(0, 1fr); gap: var(--s-2); }
     .said[data-own] { grid-template-columns: minmax(0, 1fr) 28px; }

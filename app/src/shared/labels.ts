@@ -22,6 +22,7 @@ export const MESSAGE_KIND_LABELS: Readonly<Record<MessageKind, string>> = {
   note: 'AI の注記',
   draft: '送る文の下書き',
   ask: 'AI への問い',
+  memo: 'メモ',
 };
 
 /** 半角（ASCII の印字できる文字）でない文字か（日本語の文字）。ID を題に読み替えたとき、間の半角の空白を詰める相手 */
@@ -57,7 +58,7 @@ export function personTitle(person: Pick<Person, 'name' | 'org' | 'role' | 'side
   return parts.length ? `${name}（${parts.join('・')}）` : name;
 }
 
-/** メッセージの発言者（名簿の人は名前と立場、名簿に無い名前はそのまま、AI の注記・下書きは AI） */
+/** メッセージの発言者（名簿の人は名前と立場、名簿に無い名前はそのまま、名簿に無いあなたの問い・メモはあなた、AI の注記・下書きは AI） */
 export function speakerTitle(
   m: Pick<Message, 'by' | 'name' | 'kind'>,
   people: ReadonlyMap<string, Pick<Person, 'name' | 'org' | 'role' | 'side' | 'decider'>>,
@@ -67,5 +68,5 @@ export function speakerTitle(
     return person ? personTitle(person) : m.by;
   }
   if (m.name !== null) return `${m.name}（名簿に無い）`;
-  return m.kind === 'ask' ? 'あなた' : 'AI';
+  return m.kind === 'ask' || m.kind === 'memo' ? 'あなた' : 'AI';
 }

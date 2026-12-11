@@ -21109,7 +21109,7 @@ var THREAD_STATE_LABELS = {
   waiting: "\u8FD4\u4E8B\u5F85\u3061",
   settled: "\u6C7A\u7740"
 };
-var MESSAGE_KINDS = ["said", "note", "draft", "ask"];
+var MESSAGE_KINDS = ["said", "note", "draft", "ask", "memo"];
 var ISSUE_STATUSES = ["open", "closed"];
 var LINK_TYPES = ["relates", "premise", "supersedes"];
 var LINK_LABELS = {
@@ -21327,6 +21327,8 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   // ---------- メッセージ ----------
   /** AI に聞く（スレッド・論点・案件の全体） */
   external_exports.object({ op: external_exports.literal("ask_ai"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
+  /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
+  external_exports.object({ op: external_exports.literal("memo"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
   external_exports.object({ op: external_exports.literal("say"), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
   external_exports.object({ op: external_exports.literal("hide_message"), message: messageIdSchema }),
@@ -21464,7 +21466,7 @@ var messageSchema = external_exports.object({
   evidence: evidenceSchema.nullable(),
   /** AI の答え（note）が答えた問い（ask） */
   replyTo: messageIdSchema.nullable(),
-  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問いは human） */
+  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: external_exports.enum(["ai", "human"]),
   /** 人が隠した・AI が取り下げた（消さずに残す） */
   hidden: external_exports.boolean(),
@@ -21503,7 +21505,7 @@ var sourceEntrySchema = external_exports.object({
   firstSeen: external_exports.string()
 });
 var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
-var STATE_VERSION = 11;
+var STATE_VERSION = 12;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -21579,7 +21581,8 @@ var MESSAGE_KIND_LABELS = {
   said: "\u767A\u8A00",
   note: "AI \u306E\u6CE8\u8A18",
   draft: "\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D",
-  ask: "AI \u3078\u306E\u554F\u3044"
+  ask: "AI \u3078\u306E\u554F\u3044",
+  memo: "\u30E1\u30E2"
 };
 var clip = (s, max2 = 40) => {
   const one = s.replace(/\s+/gu, " ").trim();
@@ -21600,7 +21603,7 @@ function speakerTitle(m, people2) {
     return person ? personTitle(person) : m.by;
   }
   if (m.name !== null) return `${m.name}\uFF08\u540D\u7C3F\u306B\u7121\u3044\uFF09`;
-  return m.kind === "ask" ? "\u3042\u306A\u305F" : "AI";
+  return m.kind === "ask" || m.kind === "memo" ? "\u3042\u306A\u305F" : "AI";
 }
 
 // node_modules/.pnpm/marked@18.4.0/node_modules/marked/lib/marked.esm.js
@@ -24167,6 +24170,7 @@ var messageAiSteps = {
     const m = findMessage(run.s, op.message);
     if (!m.ok) return m;
     const msg = m.value;
+    if (msg.kind === "memo") return fail(`${msg.id} \u306F\u4EBA\u306E\u30E1\u30E2\u3067\u3059\uFF08AI \u306F\u30E1\u30E2\u3092\u53D6\u308A\u4E0B\u3052\u307E\u305B\u3093\u3002\u96A0\u3059\u306E\u306F\u4EBA\uFF09`);
     if (msg.author !== "ai" || msg.kind !== "note" && msg.kind !== "draft")
       return fail(`${msg.id} \u306F AI \u304C\u66F8\u3044\u305F\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u53D6\u308A\u4E0B\u3052\u3089\u308C\u308B\u306E\u306F AI \u306E\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3060\u3051\uFF09`);
     if (msg.hidden) return fail(`${msg.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
@@ -24179,7 +24183,7 @@ var messageAiSteps = {
 };
 var hideText = (s, id, hidden) => {
   const m = mustMessage(s, id);
-  return `${placeText(s, m)}\u306E${quotedPlain(m.text)}\u3092${hidden ? "\u96A0\u3057\u305F" : "\u623B\u3057\u305F"}`;
+  return `${placeText(s, m)}\u306E${m.kind === "memo" ? "\u30E1\u30E2" : ""}${quotedPlain(m.text)}\u3092${hidden ? "\u96A0\u3057\u305F" : "\u623B\u3057\u305F"}`;
 };
 var messageHumanSteps = {
   ask_ai: {
@@ -24197,6 +24201,26 @@ var messageHumanSteps = {
     describe: (s, op) => {
       const place = placeOf2(s, op.thread, op.issue);
       return `${place.ok ? placeText(s, place.value) : "\u6848\u4EF6\u306E\u5168\u4F53"}\u306B\u3064\u3044\u3066 AI \u306B\u805E\u3044\u305F${quoted(op.text)}`;
+    },
+    issues: (s, op) => [op.thread === null ? op.issue : s.threads[op.thread]?.issue ?? null]
+  },
+  memo: {
+    apply: (run, op) => {
+      const place = placeOf2(run.s, op.thread, op.issue);
+      if (!place.ok) return place;
+      if (place.value.thread === null && place.value.issue === null)
+        return fail("\u30E1\u30E2\u306F\u30B9\u30EC\u30C3\u30C9\u304B\u8AD6\u70B9\u306B\u6B8B\u3057\u307E\u3059\uFF08thread \u304B issue \u304C\u8981\u308A\u307E\u3059\uFF09");
+      const me2 = meOf(run.s);
+      addMessage(
+        run.s,
+        { ...place.value, kind: "memo", by: me2?.id ?? null, text: op.text, author: "human", at: run.ctx.now },
+        run.ctx.now
+      );
+      return ok(null);
+    },
+    describe: (s, op) => {
+      const place = placeOf2(s, op.thread, op.issue);
+      return `${place.ok ? placeText(s, place.value) : "\u6848\u4EF6\u306E\u5168\u4F53"}\u306B\u30E1\u30E2\u3092\u6B8B\u3057\u305F${quoted(op.text)}`;
     },
     issues: (s, op) => [op.thread === null ? op.issue : s.threads[op.thread]?.issue ?? null]
   },
@@ -25101,7 +25125,9 @@ function showIssue(input2, issue2) {
   const id = issue2.id;
   const vi = input2.view.issues.find((i2) => i2.id === id);
   const c = vi?.conclusion ?? null;
-  const asks2 = input2.view.asks.filter((m) => m.issue === id);
+  const outside = input2.view.asks.filter((m) => m.issue === id);
+  const asks2 = outside.filter((m) => m.kind !== "memo");
+  const memos = outside.filter((m) => m.kind === "memo");
   const head = [
     `# \u8AD6\u70B9 ${issue2.id}\u300C${issue2.title}\u300D`,
     "",
@@ -25143,7 +25169,8 @@ function showIssue(input2, issue2) {
     ...vi.links.length ? vi.links.map(
       (l3) => `- ${issueLabel({ id: l3.issue, title: l3.title })}\uFF08${LINK_LABELS[l3.type]}\u30FB${l3.dir === "out" ? "\u3053\u306E\u8AD6\u70B9\u304B\u3089" : "\u76F8\u624B\u304B\u3089"}\uFF09\uFF1A${l3.note}`
     ) : ["\uFF08\u306A\u3057\uFF09"],
-    ...asks2.length ? ["", "## AI \u3068\u306E\u554F\u3044\u3068\u7B54\u3048", "", ...asks2.map((m) => messageLine(input2, m))] : []
+    ...asks2.length ? ["", "## AI \u3068\u306E\u554F\u3044\u3068\u7B54\u3048", "", ...asks2.map((m) => messageLine(input2, m))] : [],
+    ...memos.length ? ["", "## \u30E1\u30E2\uFF08\u4EBA\u306E\u899A\u3048\u66F8\u304D\uFF09", "", ...memos.map((m) => messageLine(input2, m))] : []
   ];
 }
 function showPerson(input2, p) {
@@ -25629,6 +25656,19 @@ function upgradeFrom9(s, now) {
   for (const m of objectsIn(s.messages))
     if (textOf(m.text) !== null)
       addMessage2({ issue: liveIssue(m.issue), kind: "note", at: textOf(m.at), text: m.text, created: timeOf(m.at) });
+  const memos = oldIssues.flatMap((i2) => objectsIn(i2.memos).map((memo2) => ({ issue: liveIssue(i2.id), memo: memo2 })));
+  memos.sort((a, b3) => String(a.memo.at).localeCompare(String(b3.memo.at)));
+  for (const { issue: issue2, memo: memo2 } of memos)
+    if (textOf(memo2.text) !== null)
+      addMessage2({
+        issue: issue2,
+        kind: "memo",
+        by: me2,
+        at: textOf(memo2.at),
+        text: memo2.text,
+        author: "human",
+        created: timeOf(memo2.at)
+      });
   const story = s.story;
   const cursor = isObject2(s.cursor) ? s.cursor : {};
   return {
@@ -25660,6 +25700,10 @@ function upgradeFrom10(s) {
   s.version = 11;
   return s;
 }
+function upgradeFrom11(s) {
+  s.version = 12;
+  return s;
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
@@ -25669,7 +25713,8 @@ var UPGRADES = {
   7: upgradeFrom7,
   8: upgradeFrom8,
   9: upgradeFrom9,
-  10: upgradeFrom10
+  10: upgradeFrom10,
+  11: upgradeFrom11
 };
 function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -29569,7 +29614,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.1" : "0.0.0-dev";
+var VERSION = true ? "0.2.2" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
