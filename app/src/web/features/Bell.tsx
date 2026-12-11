@@ -216,7 +216,9 @@ function ChangeTab({ view, before }: { readonly view: View; readonly before: Bel
             {d.list.map((r) => (
               <li key={r.n} className="round" data-new={isNewRound(r, before) ? '' : undefined}>
                 <p className="round-head">
-                  <span className="round-by">{r.by === 'ai' ? 'AI' : 'あなた'}</span>
+                  <span className="round-by" data-by={r.by}>
+                    {r.by === 'ai' ? 'AI' : 'あなた'}
+                  </span>
                   <time className="num" dateTime={r.at}>
                     {formatClock(r.at)}
                   </time>

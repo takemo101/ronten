@@ -71,7 +71,30 @@ describe('ボードの画面', () => {
     await user.click(within(proposed).getByRole('button'));
     expect(store.getState().opened).toEqual({ kind: 'issue', id: I_NOTICE });
     expect(screen.queryByRole('region', { name: '論点のボード' })).toBeNull();
+    // ボードから開いた論点の画面には、左の一覧を出さない（論点｜スレッド｜AI）
+    expect(screen.queryByRole('navigation', { name: '論点の一覧' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '一覧を出す' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'ボードへ戻る' }));
+    expect(screen.getByRole('region', { name: '論点のボード' })).toBeInTheDocument();
+    // 開いていた論点のカードへ戻る
+    expect(within(screen.getByRole('region', { name: /^結論の案/u })).getByRole('button')).toHaveFocus();
+  });
+
+  it('一覧から開いた論点の画面には、左に一覧がある（「← ボード」は無い）', () => {
+    const view = sampleView();
+    const { store } = renderApp({ view, layoutMemory: memoryLayout({ view: 'list' }) });
+    act(() => store.getState().go('issues'));
+    act(() => store.getState().openIssue(I_NOTICE));
+    expect(screen.getByRole('navigation', { name: '論点の一覧' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ボードへ戻る' })).toBeNull();
+  });
+
+  it('狭い幅の ← も、ボードから開いた論点ではボードへ戻る', () => {
+    const view = sampleView();
+    const { store } = renderApp({ view, layoutMemory: memoryLayout({ view: 'board' }) });
+    act(() => store.getState().go('issues'));
+    act(() => store.getState().openIssue(I_NOTICE));
+    act(() => store.getState().back());
     expect(screen.getByRole('region', { name: '論点のボード' })).toBeInTheDocument();
   });
 

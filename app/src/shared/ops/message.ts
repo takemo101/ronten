@@ -1,4 +1,4 @@
-// メッセージの op：AI の注記・送る文の下書き・取り下げ（AI）、AI に聞く・発言を足す・隠す（人）。
+// メッセージの op：AI の注記・送る文の下書き・取り下げ（AI）、AI に聞く・メモを残す・発言を足す・隠す（人）。
 // スレッドの中のメッセージの論点は、スレッドの論点にそろえる（スレッドを移すと一緒に移る）。
 import { type IssueId, messageId, type ThreadId } from '../ids';
 import type { Message, State } from '../model';
@@ -99,6 +99,7 @@ export const messageAiSteps: Pick<AiSteps, 'note' | 'draft' | 'withdraw_message'
     const m = findMessage(run.s, op.message);
     if (!m.ok) return m;
     const msg = m.value;
+    if (msg.kind === 'memo') return fail(`${msg.id} は人のメモです（AI はメモを取り下げません。隠すのは人）`);
     if (msg.author !== 'ai' || (msg.kind !== 'note' && msg.kind !== 'draft'))
       return fail(`${msg.id} は AI が書いた注記・下書きではありません（取り下げられるのは AI の注記・下書きだけ）`);
     if (msg.hidden) return fail(`${msg.id} は、もう隠れています`);
@@ -113,10 +114,10 @@ export const messageAiSteps: Pick<AiSteps, 'note' | 'draft' | 'withdraw_message'
 /** 隠す・戻すの文 */
 const hideText = (s: State, id: string, hidden: boolean): string => {
   const m = mustMessage(s, id);
-  return `${placeText(s, m)}の${quotedPlain(m.text)}を${hidden ? '隠した' : '戻した'}`;
+  return `${placeText(s, m)}の${m.kind === 'memo' ? 'メモ' : ''}${quotedPlain(m.text)}を${hidden ? '隠した' : '戻した'}`;
 };
 
-export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'say' | 'hide_message' | 'unhide_message'> = {
+export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hide_message' | 'unhide_message'> = {
   ask_ai: {
     apply: (run, op) => {
       const place = placeOf(run.s, op.thread, op.issue);
@@ -132,6 +133,26 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'say' | 'hide_messag
     describe: (s, op) => {
       const place = placeOf(s, op.thread, op.issue);
       return `${place.ok ? placeText(s, place.value) : '案件の全体'}について AI に聞いた${quoted(op.text)}`;
+    },
+    issues: (s, op) => [op.thread === null ? op.issue : (s.threads[op.thread]?.issue ?? null)],
+  },
+  memo: {
+    apply: (run, op) => {
+      const place = placeOf(run.s, op.thread, op.issue);
+      if (!place.ok) return place;
+      if (place.value.thread === null && place.value.issue === null)
+        return fail('メモはスレッドか論点に残します（thread か issue が要ります）');
+      const me = meOf(run.s);
+      addMessage(
+        run.s,
+        { ...place.value, kind: 'memo', by: me?.id ?? null, text: op.text, author: 'human', at: run.ctx.now },
+        run.ctx.now,
+      );
+      return ok(null);
+    },
+    describe: (s, op) => {
+      const place = placeOf(s, op.thread, op.issue);
+      return `${place.ok ? placeText(s, place.value) : '案件の全体'}にメモを残した${quoted(op.text)}`;
     },
     issues: (s, op) => [op.thread === null ? op.issue : (s.threads[op.thread]?.issue ?? null)],
   },

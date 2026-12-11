@@ -1,7 +1,8 @@
 // スレッドのやり取り（チャット）：日付の区切り・自分の側（あなた・社内）は右・客先とだれか分からない人は左の吹き出し・
 // 発言者の頭文字の印（立場の色）・続けて同じ人の発言は 1 つにまとめる（名前と所属・役割・決裁者の札は最初の 1 回）・
 // 時刻は吹き出しの横に小さく・「…」（隠す）も横に・決定のカードは根拠の発言の吹き出しの下・AI の解説は真ん中の点線のカード・
-// 送る文の下書き（コピー）・隠した発言（畳む。人が隠したものは「戻す」）。AI への問いと答えは「AI に聞く」の欄で見る（ここには出さない）。
+// 送る文の下書き（コピー）・人のメモ（付箋のカード。「メモ」の札・時刻・「…」で隠す）・隠した発言（畳む。人が隠したものは「戻す」）。
+// AI への問いと答えは「AI に聞く」の欄で見る（ここには出さない）。
 // 入力は「発言を足す」だけ：普段は 1 行の欄と「足す」。だれの発言・日付は上の小さな 1 行（「伊藤 として・今日 ▾」を押すと選べる）。
 import { ChevronDown, ExternalLink, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
@@ -17,7 +18,7 @@ import { AiText, CopyButton, Crumb, Menu, Who } from './parts';
 export const chatMessages = (t: ViewThread): ViewMessage[] =>
   t.messages.filter((m) => m.kind !== 'ask' && !(m.kind === 'note' && m.replyTo !== null));
 
-/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・隠した発言） */
+/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・メモ・隠した発言） */
 type Run =
   | { readonly kind: 'said'; readonly speaker: string; readonly list: ViewMessage[] }
   | { readonly kind: 'other'; readonly message: ViewMessage };
@@ -140,7 +141,7 @@ function SaidGroup({
                     原文 <ExternalLink className="ic-s" aria-hidden="true" />
                   </a>
                 ) : null}
-                <HideMenu message={m} />
+                <HideMenu message={m} label="発言の操作" />
               </span>
             </div>
             {(byMessage.get(m.id) ?? []).map((d) => (
@@ -155,7 +156,7 @@ function SaidGroup({
   );
 }
 
-/** 解説（真ん中の点線のカード）・送る文の下書き・隠した発言 */
+/** 解説（真ん中の点線のカード）・送る文の下書き・メモ・隠した発言 */
 function OtherMessage({
   view,
   thread,
@@ -167,6 +168,7 @@ function OtherMessage({
 }) {
   if (m.hidden) return <HiddenMessage message={m} />;
   if (m.kind === 'draft') return <DraftCard view={view} thread={thread} message={m} />;
+  if (m.kind === 'memo') return <MemoCard message={m} />;
   return (
     <article className="ai-note-card" aria-label="AI の解説" title={m.id}>
       <p className="ai-note-head">
@@ -178,14 +180,33 @@ function OtherMessage({
   );
 }
 
-/** 発言の「…」：隠す（元に戻せる） */
-function HideMenu({ message }: { readonly message: ViewMessage }) {
+/** 人のメモ（付箋のカード）：「メモ」の札・書いた時刻・「…」で隠す。AI には送らない覚え書き */
+export function MemoCard({ message: m }: { readonly message: ViewMessage }) {
+  return (
+    <article className="memo-card" aria-label="メモ">
+      <p className="memo-head">
+        <span className="memo-tag">メモ</span>
+        {m.at ? (
+          <time className="num" dateTime={m.at}>
+            {formatSaid(m.at, new Date())}
+          </time>
+        ) : null}
+        <span className="grow" />
+        <HideMenu message={m} label="メモの操作" />
+      </p>
+      <p className="pre">{m.text}</p>
+    </article>
+  );
+}
+
+/** 発言・メモの「…」：隠す（元に戻せる） */
+function HideMenu({ message, label }: { readonly message: ViewMessage; readonly label: string }) {
   const store = useRontenStore();
   const can = useCanAct();
   if (!can) return null;
   return (
     <Menu
-      label="発言の操作"
+      label={label}
       className="icon-btn small-icon"
       button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
       choices={[
@@ -205,14 +226,16 @@ function HideMenu({ message }: { readonly message: ViewMessage }) {
   );
 }
 
-/** 隠した発言・AI が取り下げた文：畳んで 1 行。人が隠したものは「戻す」 */
-function HiddenMessage({ message: m }: { readonly message: ViewMessage }) {
+/** 隠した発言・メモ・AI が取り下げた文：畳んで 1 行。人が隠したものは「戻す」 */
+export function HiddenMessage({ message: m }: { readonly message: ViewMessage }) {
   const store = useRontenStore();
   const can = useCanAct();
   const withdrawn = m.author === 'ai' && m.reason !== null;
   return (
     <details className="msg-hidden" title={m.id}>
-      <summary>{withdrawn ? `AI が取り下げた文（${m.reason}）` : '隠した発言'}</summary>
+      <summary>
+        {withdrawn ? `AI が取り下げた文（${m.reason}）` : m.kind === 'memo' ? '隠したメモ' : '隠した発言'}
+      </summary>
       <p className="pre small muted">{m.text}</p>
       {can && !withdrawn ? (
         <button

@@ -127,7 +127,7 @@ export const threadSchema = z.object({
 export type Thread = z.infer<typeof threadSchema>;
 
 /**
- * メッセージ：スレッドの中の 1 件（thread が null は、論点か案件の全体についての AI との問いと答え）。
+ * メッセージ：スレッドの中の 1 件（thread が null は、論点か案件の全体についての AI との問いと答えと、論点のメモ）。
  * by は発言者（名簿の人）。名簿に無い発言者は by が null で、name に取り込んだ名前。AI の note・draft は by も name も null。
  * at は発言の日時（出どころの日時。分からなければ null）、created は ronten に入った時刻
  */
@@ -147,7 +147,7 @@ export const messageSchema = z.object({
   evidence: evidenceSchema.nullable(),
   /** AI の答え（note）が答えた問い（ask） */
   replyTo: messageIdSchema.nullable(),
-  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問いは human） */
+  /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: z.enum(['ai', 'human']),
   /** 人が隠した・AI が取り下げた（消さずに残す） */
   hidden: z.boolean(),
@@ -203,7 +203,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 11;
+export const STATE_VERSION = 12;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

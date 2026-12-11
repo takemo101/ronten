@@ -1,4 +1,4 @@
-// 前の版の状態（0.1・0.2.0 の実物の fixtures）を、今の版（11）で読む。
+// 前の版の状態（0.1・0.2.0・0.2.1 の実物の fixtures）を、今の版（12）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -131,6 +131,29 @@ describe('0.1（版 9）からの移行', () => {
     expect(s.issues['I-004']).toMatchObject({ status: 'closed', mergedInto: 'I-001', links: [] });
   });
 
+  test('論点のメモは、移した先の論点のメモ（あなたの覚え書き・スレッドの外）に、書いた順で引き継ぐ', () => {
+    const raw = fixture('state-v9.json');
+    const old = raw.issues as Record<string, Record<string, unknown>>;
+    const i1 = old['I-001'];
+    const i2 = old['I-002'];
+    if (!i1 || !i2) throw new Error('fixture に論点がありません');
+    old['I-004'] = { ...i1, id: 'I-004', title: 'まとめた論点', status: 'closed', mergedInto: 'I-002', links: [] };
+    i1.memos = [{ id: 'M-0002', at: '2026-12-03T00:00:00.000Z', text: '上限は条例を確かめる' }];
+    i2.memos = [{ id: 'M-0001', at: '2026-12-02T00:00:00.000Z', text: '電話の件数は窓口に聞く' }];
+    (old['I-004'] as Record<string, unknown>).memos = [
+      { id: 'M-0003', at: '2026-12-04T00:00:00.000Z', text: 'まとめる前のメモ' },
+      { id: 'M-0004', at: '2026-12-05T00:00:00.000Z', text: '   ' },
+    ];
+    const s = upgraded(raw);
+    const memos = Object.values(s.messages).filter((m) => m.kind === 'memo');
+    expect(memos.map((m) => [m.id, m.thread, m.issue, m.by, m.author, m.at, m.text])).toEqual([
+      ['M-0006', null, 'I-002', 'P-001', 'human', '2026-12-02T00:00:00.000Z', '電話の件数は窓口に聞く'],
+      ['M-0007', null, 'I-001', 'P-001', 'human', '2026-12-03T00:00:00.000Z', '上限は条例を確かめる'],
+      ['M-0008', null, 'I-002', 'P-001', 'human', '2026-12-04T00:00:00.000Z', 'まとめる前のメモ'],
+    ]);
+    expect(s.seq.message).toBe(8);
+  });
+
   test('0.1 の往復の記録（今は無い op）も読める', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/rounds/000002.json', JSON.stringify(fixture('round-v9.json')));
@@ -166,6 +189,20 @@ describe('0.2.0（版 10）からの移行', () => {
     const data = readProject(root, NOW);
     if (!data.ok) throw new Error(data.errors.join('\n'));
     expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('0.2.1（版 11）からの移行', () => {
+  test('形は変えずに版だけを上げ、参照がそろう', () => {
+    const raw = fixture('state-v11.json');
+    expect(raw.version).toBe(11);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    expect({ ...s, version: raw.version }).toEqual(raw);
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(raw));
     const check = checkProject(root, NOW);
     if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
   });

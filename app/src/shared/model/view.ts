@@ -125,7 +125,7 @@ export interface View {
   readonly threads: readonly ViewThread[];
   /** すべての決定（ID の順） */
   readonly decisions: readonly ViewDecision[];
-  /** スレッドの外の AI との問いと答え（論点か案件の全体。古い順） */
+  /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順） */
   readonly asks: readonly ViewMessage[];
   readonly todo: readonly ViewTodo[];
   readonly overview: Note | null;

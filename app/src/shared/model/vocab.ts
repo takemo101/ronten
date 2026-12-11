@@ -52,9 +52,10 @@ export const THREAD_STATE_LABELS: Readonly<Record<ThreadState, string>> = {
 
 /**
  * said：実際の発言（取り込んだもの・人が足したもの。合意の根拠になる）。note：AI の解説・提案（やり取りではない）。
- * draft：AI が書いた、相手に送る文の下書き（人がコピーして送る）。ask：人から AI への問い（AI は note の replyTo で答える）
+ * draft：AI が書いた、相手に送る文の下書き（人がコピーして送る）。ask：人から AI への問い（AI は note の replyTo で答える）。
+ * memo：人の覚え書き（スレッドか論点に残す。AI は読むが、問いではなく、従わない・書かない。書き出しには入れない）
  */
-export const MESSAGE_KINDS = ['said', 'note', 'draft', 'ask'] as const;
+export const MESSAGE_KINDS = ['said', 'note', 'draft', 'ask', 'memo'] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 // ---------- 論点・結論・決定 ----------

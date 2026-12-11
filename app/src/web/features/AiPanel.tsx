@@ -2,9 +2,11 @@
 // ヘッダの「AI に聞く」で右から出るシート（スマホの幅では下から）。どの幅で何になるかは CSS の 1 か所（app.css）。
 // 対象は「このスレッド｜この論点｜全体」（開いていないものは選べない。ほかの画面では全体だけ）。
 // 問いと答えを会話のように古い順に積む（あなたの問いは右、AI の答えは左。答え待ちは「AI が作業中」か「AI の番」）。
+// 対象がスレッド・論点のときは、入力を「メモとして残す」（AI に送らない人の覚え書き。memo）こともでき、残したメモも会話に積む。
+// 欄は AI の色（地・左の境の線・頭の印）で、ほかの欄と分ける。空のときは真ん中に AI の印・何を聞けるか・定型の頼み。
 // 定型の頼み（押すと入力に入る）・Cmd/Ctrl+Enter で送る・幅のつまみ（覚える）。新しい答えが来たら、その答えの頭へ送る
 // （上の古いやり取りを読んでいる間は動かさず「新しい答え ↓」）。
-import { ArrowUp, Bot, PanelRightClose, X } from 'lucide-react';
+import { ArrowUp, Bot, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { View, ViewIssue, ViewMessage, ViewThread } from '../../shared/model';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
@@ -24,24 +26,31 @@ export const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
   all: ['まだ決まっていないことは？', '次にすることは？'],
 };
 
-/** 問い 1 つと、その答え（古い順） */
-interface Exchange {
-  readonly ask: ViewMessage;
-  readonly answers: readonly ViewMessage[];
-}
+/** 会話の 1 つ：問い 1 つとその答え（古い順）か、残したメモ */
+type Exchange =
+  | { readonly kind: 'ask'; readonly ask: ViewMessage; readonly answers: readonly ViewMessage[] }
+  | { readonly kind: 'memo'; readonly memo: ViewMessage };
 
-/** 対象の問いと答え：スレッドはスレッドの中の問い、論点・全体はスレッドの外の問い。答えは問いへの AI の文（隠したものは除く） */
+/**
+ * 対象の会話：スレッドはスレッドの中、論点・全体はスレッドの外の問いとメモ（古い順。隠したものは除く）。
+ * 答えは問いへの AI の文（隠したものは除く）
+ */
 function exchanges(view: View, scope: AiScope, thread: ViewThread | null, issue: ViewIssue | null): Exchange[] {
-  const source =
+  const source = (
     scope === 'thread' && thread
       ? thread.messages
-      : view.asks.filter((m) => (scope === 'issue' ? m.issue === issue?.id : m.issue === null));
-  const asks = source.filter((m) => m.kind === 'ask' && !m.hidden);
-  const ids = new Set<string>(asks.map((m) => m.id));
+      : view.asks.filter((m) => (scope === 'issue' ? m.issue === issue?.id : m.issue === null))
+  ).filter((m) => (m.kind === 'ask' || m.kind === 'memo') && !m.hidden);
+  const ids = new Set<string>(source.flatMap((m) => (m.kind === 'ask' ? [m.id] : [])));
   const answers = allMessages(view).filter(
     (m) => m.kind === 'note' && !m.hidden && m.replyTo !== null && ids.has(m.replyTo),
   );
-  return asks.map((ask) => ({ ask, answers: answers.filter((a) => a.replyTo === ask.id) }));
+  return source.map(
+    (m): Exchange =>
+      m.kind === 'memo'
+        ? { kind: 'memo', memo: m }
+        : { kind: 'ask', ask: m, answers: answers.filter((a) => a.replyTo === m.id) },
+  );
 }
 
 /** 送るキーの案内（Mac は ⌘Enter・ほかは Ctrl+Enter。キーボードの無い指の画面では出さない） */
@@ -80,7 +89,7 @@ export function AiPanel({
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const list = exchanges(view, scope, thread, issue);
-  const answered = list.reduce((n, e) => n + e.answers.length, 0);
+  const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
 
   // 対象が変わったら、その書きかけに替える
   // biome-ignore lint/correctness/useExhaustiveDependencies: 鍵が変わったときだけ読み直す
@@ -134,11 +143,12 @@ export function AiPanel({
     setTextState(next);
     store.getState().setDraft(key, next);
   };
-  const send = async () => {
+  /** 送る：AI に聞く（ask_ai）か、メモとして残す（memo。対象が全体のときは無い） */
+  const send = async (op: 'ask_ai' | 'memo') => {
     const body = text.trim();
     if (!body || pending) return;
     const ok = await store.getState().run({
-      op: 'ask_ai',
+      op,
       thread: target?.id ?? null,
       issue: target ? target.issue : (about?.id ?? null),
       text: body,
@@ -151,6 +161,17 @@ export function AiPanel({
   };
   const width = saved ?? AI_DEFAULT;
   const now = new Date();
+  // 定型の頼み（書きかけが無いときだけ）。会話が空なら真ん中に、あれば入力の上に
+  const chips =
+    can && text.trim() === '' ? (
+      <fieldset className="ai-chips" aria-label="定型の頼み">
+        {AI_PRESETS[scope].map((p) => (
+          <button key={p} type="button" className="ai-chip" onClick={() => pick(p)}>
+            {p}
+          </button>
+        ))}
+      </fieldset>
+    ) : null;
 
   return (
     <aside
@@ -169,7 +190,9 @@ export function AiPanel({
       />
       <div className="ai-head">
         <h2 className="ai-title">
-          <Bot className="ic-s" aria-hidden="true" />
+          <span className="ai-title-mark" aria-hidden="true">
+            <Bot className="ic-s" />
+          </span>
           AI に聞く
         </h2>
         <span className="grow" />
@@ -219,33 +242,33 @@ export function AiPanel({
         }}
       >
         {list.length === 0 ? (
-          <li className="ai-empty small muted">
-            {scope === 'all' ? '案件の全体' : SCOPE_LABELS[scope]}について、AI に聞けます。答えはここに出ます。
+          <li className="ai-empty">
+            <span className="ai-empty-mark" aria-hidden="true">
+              <Bot className="ic" />
+            </span>
+            <p className="ai-empty-title">{scope === 'all' ? '案件の全体' : SCOPE_LABELS[scope]}について AI に聞く</p>
+            <p className="small muted">
+              答えはここに出ます。
+              {scope === 'all' ? '' : '自分の覚え書きは、AI に送らず「メモ」で残せます。'}
+            </p>
+            {chips}
           </li>
         ) : null}
-        {list.map(({ ask, answers }) => (
-          <li key={ask.id} className="ai-pair" title={ask.id}>
-            <article className="ai-msg" data-side="me" aria-label="あなたの問い">
-              <p className="ai-who">あなた{ask.at ? <span className="num">・{formatSaid(ask.at, now)}</span> : null}</p>
-              <p className="pre">{ask.text}</p>
-            </article>
-            {answers.length > 0 ? (
-              answers.map((a) => (
-                <article key={a.id} className="ai-msg" data-side="ai" aria-label="AI の答え" title={a.id}>
-                  <p className="ai-who">
-                    <Bot className="ic-s" aria-hidden="true" />
-                    AI
-                  </p>
-                  <AiText view={view} text={a.text} />
-                </article>
-              ))
-            ) : (
-              <p className="ai-wait small muted" data-working={working ? '' : undefined}>
-                {working ? 'AI が作業中…' : 'AI の番（エージェントが受け取ると答えます）'}
-              </p>
-            )}
-          </li>
-        ))}
+        {list.map((e) =>
+          e.kind === 'memo' ? (
+            <li key={e.memo.id} className="ai-pair">
+              <article className="ai-msg" data-side="memo" aria-label="あなたのメモ">
+                <p className="ai-who">
+                  <span className="memo-tag">メモ</span>
+                  {e.memo.at ? <span className="num">{formatSaid(e.memo.at, now)}</span> : null}
+                </p>
+                <p className="pre">{e.memo.text}</p>
+              </article>
+            </li>
+          ) : (
+            <AskPair key={e.ask.id} view={view} ask={e.ask} answers={e.answers} working={working} now={now} />
+          ),
+        )}
         {fresh ? (
           <li className="ai-fresh">
             <button type="button" className="btn second compact" onClick={toLatestAnswer}>
@@ -260,33 +283,38 @@ export function AiPanel({
           aria-label="AI に聞く"
           onSubmit={(e) => {
             e.preventDefault();
-            void send();
+            void send('ask_ai');
           }}
         >
-          {text.trim() === '' ? (
-            <fieldset className="ai-chips" aria-label="定型の頼み">
-              {AI_PRESETS[scope].map((p) => (
-                <button key={p} type="button" className="ai-chip" onClick={() => pick(p)}>
-                  {p}
-                </button>
-              ))}
-            </fieldset>
-          ) : null}
+          {list.length === 0 ? null : chips}
           <div className="ai-box">
             <textarea
               ref={area}
               rows={1}
               aria-label="AI に聞くこと"
-              placeholder={`聞くことを書く${sendKeyHint()}`}
+              placeholder={`${scope === 'all' ? '聞くこと' : '聞くこと・メモ'}を書く${sendKeyHint()}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
-                  void send();
+                  void send('ask_ai');
                 }
               }}
             />
+            {scope === 'all' ? null : (
+              <button
+                type="button"
+                className="ai-memo"
+                aria-label="メモとして残す"
+                title="AI に送らず、メモとして残す"
+                disabled={pending || text.trim() === ''}
+                onClick={() => void send('memo')}
+              >
+                <NotebookPen className="ic-s" aria-hidden="true" />
+                メモ
+              </button>
+            )}
             <button
               type="submit"
               className="ai-send"
@@ -300,5 +328,44 @@ export function AiPanel({
         </form>
       ) : null}
     </aside>
+  );
+}
+
+/** 問い 1 つと、その答え（答え待ちは「AI が作業中」か「AI の番」） */
+function AskPair({
+  view,
+  ask,
+  answers,
+  working,
+  now,
+}: {
+  readonly view: View;
+  readonly ask: ViewMessage;
+  readonly answers: readonly ViewMessage[];
+  readonly working: boolean;
+  readonly now: Date;
+}) {
+  return (
+    <li className="ai-pair" title={ask.id}>
+      <article className="ai-msg" data-side="me" aria-label="あなたの問い">
+        <p className="ai-who">あなた{ask.at ? <span className="num">・{formatSaid(ask.at, now)}</span> : null}</p>
+        <p className="pre">{ask.text}</p>
+      </article>
+      {answers.length > 0 ? (
+        answers.map((a) => (
+          <article key={a.id} className="ai-msg" data-side="ai" aria-label="AI の答え" title={a.id}>
+            <p className="ai-who">
+              <Bot className="ic-s" aria-hidden="true" />
+              AI
+            </p>
+            <AiText view={view} text={a.text} />
+          </article>
+        ))
+      ) : (
+        <p className="ai-wait small muted" data-working={working ? '' : undefined}>
+          {working ? 'AI が作業中…' : 'AI の番（エージェントが受け取ると答えます）'}
+        </p>
+      )}
+    </li>
   );
 }

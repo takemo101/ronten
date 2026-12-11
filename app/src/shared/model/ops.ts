@@ -209,6 +209,8 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   // ---------- メッセージ ----------
   /** AI に聞く（スレッド・論点・案件の全体） */
   z.object({ op: z.literal('ask_ai'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
+  /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
+  z.object({ op: z.literal('memo'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
   z.object({ op: z.literal('say'), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
   z.object({ op: z.literal('hide_message'), message: messageIdSchema }),
