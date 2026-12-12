@@ -25,6 +25,9 @@ export const sideDefault = (): number => Math.min(300, Math.max(220, Math.round(
 const sideMax = (): number => Math.max(SIDE_MIN, Math.floor(window.innerWidth / 3));
 export const clampSide = (width: number): number => Math.min(sideMax(), Math.max(SIDE_MIN, Math.round(width)));
 
+/** 資料の一覧の幅：既定（画面の 24%。260〜360px。CSS の --mat-side-w と同じ）。最小と最大は論点の一覧と同じ */
+export const matSideDefault = (): number => Math.min(360, Math.max(260, Math.round(window.innerWidth * 0.24)));
+
 /** 論点の列（中）の幅：既定（CSS の --mid-w と同じ）・最小・最大（スレッドの列が MID_KEEP 以上残る幅） */
 export const MID_DEFAULT = 360;
 const MID_MIN = 300;
@@ -107,9 +110,15 @@ export const PREVIEW_KEEP = 320;
 export const clampEditor = (width: number, room: number): number =>
   Math.round(Math.min(Math.max(width, EDITOR_MIN), Math.max(EDITOR_MIN, room - PREVIEW_KEEP)));
 
-/** エディタの幅（px。null は既定）をこのブラウザに覚える */
-const editorWidth = browserMemory('ronten:material-editor-width');
-export const editorWidthMemory = {
-  recall: (): number | null => pxOf(editorWidth.read()),
-  remember: (width: number | null): void => editorWidth.write(pxText(width)),
-};
+/** 幅（px。null は既定）をこのブラウザに覚える 1 つの値 */
+function widthMemory(key: string) {
+  const memory = browserMemory(key);
+  return {
+    recall: (): number | null => pxOf(memory.read()),
+    remember: (width: number | null): void => memory.write(pxText(width)),
+  };
+}
+/** 資料を直す画面のエディタの幅 */
+export const editorWidthMemory = widthMemory('ronten:material-editor-width');
+/** 資料の一覧の幅 */
+export const matSideWidthMemory = widthMemory('ronten:material-side-width');

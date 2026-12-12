@@ -821,7 +821,7 @@
   .toc-link { padding: 2px 0; border: 0; background: none; color: var(--accent-ink); text-align: left; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
   .toc-link:hover { text-decoration-color: currentColor; }
   /* 資料を直す：一覧を畳み、頭（← 題 未保存｜切り替え やめる 保存）と、エディタ｜プレビュー（広い幅は 2 列。境は引いて変える） */
-  .mats[data-editing] > .mat-side { display: none; }
+  .mats[data-editing] > :is(.mat-side, .mat-handle) { display: none; }
   .med { grid-row: 1 / -1; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
   .med-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); background: var(--surface); }
   .med-head .icon-btn { width: var(--control-h-s); height: var(--control-h-s); }
@@ -854,7 +854,7 @@
   .md .md-block:hover { box-shadow: -10px 0 0 -6px var(--line); }
   .md .md-block[data-current] { background: color-mix(in oklch, var(--accent-soft) 60%, transparent); box-shadow: -10px 0 0 -6px var(--accent); }
   @media (max-width: 760px) {
-    .mats[data-pane="list"] > .mat-read, .mats[data-pane="read"] > .mat-side { display: none; }
+    .mats[data-pane="list"] > .mat-read, .mats[data-pane="read"] > .mat-side, .mat-handle { display: none; }
     .med-head { padding: var(--s-1) var(--s-2); }
     /* 狭い幅：1 行目に ← と題（と未保存）、2 行目に切り替え・やめる・保存 */
     .med-title { flex: 1 1 calc(100% - 120px); }
