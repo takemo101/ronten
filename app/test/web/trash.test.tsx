@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 削除（ゴミ箱）と人の CRUD：論点・スレッド・発言の削除（元に戻す）・「表示」の「削除したもの（n）」から戻す・きょうの「AI が削除したもの」・
+// 削除（ゴミ箱）と人の CRUD：論点・スレッド・発言の削除（元に戻す）・論点の一覧の下端の「削除したもの（n）」から戻す・きょうの「AI が削除したもの」・
 // スレッドを足す（論点・未分類）・直す・発言を直す（人が入れたものだけ）・ホストの画面でも出る。
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -97,10 +97,15 @@ describe('削除と元に戻す', () => {
 });
 
 describe('削除したもの', () => {
-  it('「表示」の「削除したもの（n）」：種類ごとに題・だれが・理由。「戻す」で種類ごとの restore', async () => {
-    const { user, server } = open(withTrash(sampleView()));
+  it('論点の一覧の下端の「削除したもの（n）」：種類ごとに題・だれが・理由。「戻す」で種類ごとの restore', async () => {
+    const { user, server, store } = open(withTrash(sampleView()));
+    act(() => store.getState().openIssue(I_NOTICE));
+    // 「表示」のメニューには無い（色と密度だけ）
     await user.click(screen.getByRole('button', { name: '表示' }));
-    await user.click(screen.getByRole('menuitem', { name: '削除したもの（3）' }));
+    expect(screen.queryByRole('menuitem', { name: /削除したもの/ })).toBeNull();
+    await user.keyboard('{Escape}');
+    const list = screen.getByRole('navigation', { name: '論点の一覧' });
+    await user.click(within(list).getByRole('button', { name: '削除したもの（3）' }));
     const dialog = screen.getByRole('dialog', { name: '削除したもの' });
     const issues = within(dialog).getByRole('region', { name: '削除した論点' });
     expect(issues).toHaveTextContent('古い論点');
@@ -130,9 +135,10 @@ describe('削除したもの', () => {
 
   it('見るだけの画面では「戻す」は出ない', async () => {
     const user = userEvent.setup();
-    renderApp({ view: withTrash(sampleView('static')) });
-    await user.click(screen.getByRole('button', { name: '表示' }));
-    await user.click(screen.getByRole('menuitem', { name: '削除したもの（3）' }));
+    const { store } = renderApp({ view: withTrash(sampleView('static')) });
+    act(() => store.getState().openIssue(I_NOTICE));
+    const list = screen.getByRole('navigation', { name: '論点の一覧' });
+    await user.click(within(list).getByRole('button', { name: '削除したもの（3）' }));
     expect(
       within(screen.getByRole('dialog', { name: '削除したもの' })).queryByRole('button', { name: /を戻す/u }),
     ).toBeNull();

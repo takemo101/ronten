@@ -6,6 +6,7 @@ import { filterMaterials, fromText, materialIssues } from '../materials';
 import { issueOf, titledText } from '../names';
 import { formatDay } from '../when';
 import { KindMark } from './Attachments';
+import { TrashLink } from './TrashDialog';
 
 export function MaterialList({
   view,
@@ -89,6 +90,11 @@ export function MaterialList({
           ))}
         </ul>
       </div>
+      {view.trash.length > 0 ? (
+        <div className="side-foot">
+          <TrashLink view={view} />
+        </div>
+      ) : null}
     </aside>
   );
 }

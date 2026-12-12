@@ -502,7 +502,7 @@
   /* ---------- 論点の画面：列（一覧・論点・スレッド・AI に聞く）を横に並べる。境は線 1 本で、つまみはその線に重ねる。
      どの幅で何を出すかは、下の「論点の画面の幅の決まり」の 1 か所 ---------- */
   .three { --side-w: var(--col-side); --mid-w: var(--col-mid); --ai-w: var(--col-ai); position: relative; display: flex; min-height: 0; min-width: 0; overflow: hidden; }
-  .side { display: grid; flex: 0 0 var(--side-w); grid-template-rows: auto auto minmax(0, 1fr); width: var(--side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
+  .side { display: grid; flex: 0 0 var(--side-w); grid-template-rows: auto auto minmax(0, 1fr) auto; width: var(--side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
   /* 一覧の頭は狭い列でも 1 行：題（あふれたら省く）・一覧｜ボード（印だけ）・足す・畳む */
   .side-head { display: flex; align-items: center; gap: 2px; min-width: 0; padding: var(--s-3) var(--s-1) 0 var(--s-4); }
   .side-head .icon-btn { width: var(--control-h-s); height: var(--control-h-s); }
@@ -515,6 +515,8 @@
   .view-switch button { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-2); }
   .side-title { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
   .side-filter { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3) var(--s-3); border-bottom: 1px solid var(--line); }
+  /* 一覧の下端：「削除したもの（n）」（ゴミ箱。削除したものがあるときだけ） */
+  .side-foot { display: flex; min-width: 0; padding: var(--s-1) var(--s-2); border-top: 1px solid var(--line); }
   .search { display: flex; align-items: center; gap: var(--s-2); height: var(--control-h-s); min-width: 0; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); color: var(--ink-3); }
   .search input { flex: 1 1 auto; align-self: stretch; min-width: 0; min-height: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: var(--fs-note); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -622,6 +624,7 @@
   .board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
   .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
   .board-head .side-title { flex: 0 0 auto; }
+  .board-head .board-trash { margin-left: auto; }
   .board-find { flex: 1 1 200px; max-width: 360px; }
   .board-lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(240px, calc(100vw - 2 * var(--s-6))), 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s-3); min-height: 0; overflow-x: auto; padding: var(--s-3) var(--s-4) var(--s-4); scroll-snap-type: x proximity; scroll-padding-inline: var(--s-4); }
   .lane { display: grid; grid-template-rows: auto minmax(0, 1fr); align-self: start; max-height: 100%; min-width: 0; min-height: 0; border-radius: var(--r-l); background: var(--sunken); scroll-snap-align: start; }
@@ -854,7 +857,7 @@
 
   /* ---------- 資料：一覧｜読む画面 の 2 列（狭い幅では 1 つずつ。data-pane） ---------- */
   .mats { --mat-side-w: var(--col-mat-side); display: flex; min-width: 0; min-height: 0; overflow: hidden; }
-  .mat-side { display: grid; flex: 0 0 var(--mat-side-w); grid-template-rows: auto auto minmax(0, 1fr); width: var(--mat-side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
+  .mat-side { display: grid; flex: 0 0 var(--mat-side-w); grid-template-rows: auto auto minmax(0, 1fr) auto; width: var(--mat-side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
   .mat-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4) 0; }
   .mat-rows { display: grid; align-content: start; gap: var(--s-3); min-height: 0; overflow-y: auto; padding: var(--s-2) var(--s-2) var(--s-12); }
   .mat-card { display: grid; gap: 2px; width: 100%; min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); color: var(--ink); text-align: left; transition: border-color var(--t) var(--ease); }

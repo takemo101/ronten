@@ -1,5 +1,7 @@
-// 削除したもの（ヘッダの「表示」の「削除したもの（n）」から開く）：種類ごと（論点・スレッド・メッセージ・資料）に、題・文の頭・
-// だれが（人／AI）・いつ・理由・「戻す」（restore_*）。view.trash に入っているものは全部戻せる。
+// 削除したもの（論点の一覧・資料の一覧の下端と、ボードの頭の「削除したもの（n）」から開く。TrashLink）：種類ごと（論点・
+// スレッド・メッセージ・資料）に、題・文の頭・だれが（人／AI）・いつ・理由・「戻す」（restore_*）。view.trash に入っているものは全部戻せる。
+import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { type HumanOp, TRASH_KIND_LABELS, TRASH_KINDS, type View, type ViewTrash } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import { formatWhen } from '../when';
@@ -46,6 +48,21 @@ export function TrashRow({ item: t }: { readonly item: ViewTrash }) {
         </button>
       ) : null}
     </li>
+  );
+}
+
+/** 「削除したもの（n）」：押すとダイアログ。削除したものが無ければ出さない（一覧の下端・ボードの頭に置く） */
+export function TrashLink({ view, className }: { readonly view: View; readonly className?: string }) {
+  const [open, setOpen] = useState(false);
+  if (view.trash.length === 0) return null;
+  return (
+    <>
+      <button type="button" className={`btn quiet compact ${className ?? ''}`} onClick={() => setOpen(true)}>
+        <Trash2 className="ic-s" aria-hidden="true" />
+        削除したもの（{view.trash.length}）
+      </button>
+      {open ? <TrashDialog view={view} onClose={() => setOpen(false)} /> : null}
+    </>
   );
 }
 
