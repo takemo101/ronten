@@ -1,5 +1,5 @@
 // 画面（src/web）を、1 つの `app.html`（JS・CSS を埋め込んだ「雛形」。vite.config.ts）と、重い部品の chunk（assets/：図の Mermaid・
-// 数式の KaTeX。vite.assets.config.ts）にビルドし、両方にバンドルした依存のライセンスを THIRD-PARTY-LICENSES.txt に書く。
+// draw.io・数式の KaTeX。vite.assets.config.ts）にビルドし、両方にバンドルした依存のライセンスを THIRD-PARTY-LICENSES.txt に書く。
 //   pnpm exec tsx scripts/build-web.ts [--outdir <dir>]
 // 既定の出力は skills/ronten/public/。**試すときは `--outdir /tmp/…` を付ける**。
 import fs from 'node:fs';
@@ -45,10 +45,10 @@ licenses.write(path.join(outDir, 'THIRD-PARTY-LICENSES.txt'));
 const html = fs.readFileSync(path.join(outDir, 'app.html'), 'utf8');
 if (html.includes(SAMPLE_PROJECT)) throw new Error('app.html に開発用の見本（test/web/sample.ts）が入っています');
 // 図・数式の部品が本体に紛れ込んでいないこと（入れば app.html が数 MB になる。Embeds.tsx の読み方を確かめる）
-if (/securityLevel|katex-mathml/u.test(html))
-  throw new Error('app.html に図・数式の部品（Mermaid・KaTeX）が入っています');
+if (/securityLevel|katex-mathml|mxGraphModel/u.test(html))
+  throw new Error('app.html に図・数式の部品（Mermaid・draw.io・KaTeX）が入っています');
 // 画面が読む chunk の入口があること
-for (const file of ['diagramChunk.js', 'mathChunk.js', 'mathChunk.css']) {
+for (const file of ['diagramChunk.js', 'drawioChunk.js', 'mathChunk.js', 'mathChunk.css']) {
   if (!fs.existsSync(path.join(assetsDir, file))) throw new Error(`assets/${file} がありません`);
 }
 

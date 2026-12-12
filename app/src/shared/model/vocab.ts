@@ -13,6 +13,14 @@ export type SourceKind = (typeof SOURCE_KINDS)[number];
 export const SOURCE_STATUSES = ['unread', 'read', 'changed', 'missing'] as const;
 export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
+/** 資料（A-001）の種類：copy＝元の資料の写し、summary＝AI がまとめた資料 */
+export const MATERIAL_KINDS = ['copy', 'summary'] as const;
+export type MaterialKind = (typeof MATERIAL_KINDS)[number];
+export const MATERIAL_KIND_LABELS: Readonly<Record<MaterialKind, string>> = {
+  copy: '写し',
+  summary: 'AI がまとめた資料',
+};
+
 // ---------- 人 ----------
 
 /** 立場：me＝この画面を使う人（あなた）、us＝社内のメンバー、client＝客先（相手） */

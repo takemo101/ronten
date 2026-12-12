@@ -15,6 +15,7 @@ import { plainOf } from './markdown';
 import {
   type Config,
   LINK_LABELS,
+  MATERIAL_KIND_LABELS,
   PERSON_SIDE_LABELS,
   type RoundRecord,
   type State,
@@ -246,7 +247,13 @@ function materialLine(input: DigestInput, m: ViewMaterial): string {
     const issue = input.state.issues[id];
     return issue ? issueLabel(issue) : id;
   });
+  const attached = m.attached.map((id) => {
+    const msg = input.state.messages[id];
+    return msg ? `${id}（${placeOf(input, { thread: msg.thread, issue: msg.issue, material: null })}）` : id;
+  });
   const marks = [
+    MATERIAL_KIND_LABELS[m.kind],
+    ...(attached.length ? [`添付先：${attached.join('・')}`] : []),
     `論点：${issues.length ? issues.join('・') : 'なし'}`,
     `元：${materialFromLabel(m.from)}`,
     `${m.lines} 行`,
@@ -260,7 +267,7 @@ function materials(input: DigestInput): string[] {
   const shown = input.view.materials.filter((m) => !m.hidden);
   const hidden = input.view.materials.length - shown.length;
   return [
-    '## 8. 資料（Markdown にした写し。考えの材料で、決定の根拠にはしない。本文は show A-…）',
+    '## 8. 資料（写しと AI がまとめた資料。考えの材料で、決定の根拠にはしない。本文は show A-…）',
     '',
     ...list(shown.map((m) => materialLine(input, m))),
     ...(hidden ? [`- 隠した・取り下げた資料 ${hidden} 件`] : []),

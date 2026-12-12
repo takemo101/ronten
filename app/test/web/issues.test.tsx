@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // 論点：一覧の絞り込み（確認待ち・文字・章）・論点を選ぶ・スレッドを選ぶ（動いた順・選んだカード）・結論にする・関係する論点（出す・外す）・
-// やり取り（日付の区切り・自分の側は右・まとまり）・発言を足す（発言者を選ぶ。入力はこれだけ）・決着・移す・未分類のスレッド・
+// やり取り（日付の区切り・自分の側は右・まとまり）・発言を記録（ログの最後の「＋ 発言を記録」→ 記録のカード。常設の入力は無い）・
+// 資料の添付（吹き出しの下のカード・付ける・外す・資料から開いた発言へ）・決着・移す・未分類のスレッド・
 // 狭い幅の列の切り替え（← で戻る）。
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,22 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import { ASK_CONCLUSION } from '../../src/web/features/Conclusion';
 import { dateKey } from '../../src/web/when';
-import { I_LATE_FEE, I_MIGRATION, I_NOTICE, ME, S_BACKLOG, S_QA, S_UNSORTED, SATO, SUZUKI, sampleView } from './sample';
+import {
+  A_FEE,
+  A_FLOW,
+  I_LATE_FEE,
+  I_MIGRATION,
+  I_NOTICE,
+  M_FEE_SAID,
+  S_BACKLOG,
+  S_QA,
+  S_SLACK,
+  S_UNSORTED,
+  SATO,
+  SUZUKI,
+  sampleView,
+  YAMADA,
+} from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -106,36 +122,105 @@ describe('論点とスレッド', () => {
     });
   });
 
-  it('スレッドの入力は「発言を足す」だけ：既定は あなた・今日。上の小さな行で だれの発言・日付 を選ぶ（Cmd/Ctrl+Enter でも足せる）', async () => {
+  it('スレッドに常設の入力は無い。ログの最後の「＋ 発言を記録」で記録のカード（だれの発言は必須・日付は今日・相手には送られない）→ say', async () => {
     const user = userEvent.setup();
     const { server } = openIssues();
     await user.click(within(list()).getByRole('button', { name: /予約の連絡手段/u }));
-    expect(within(chat()).getAllByRole('form')).toHaveLength(1);
-    expect(within(chat()).queryByRole('textbox', { name: 'AI に聞くこと' })).toBeNull();
-    const composer = within(chat()).getByRole('form', { name: '発言を足す' });
-    const today = dateKey(new Date());
-    const body = within(composer).getByRole('textbox', { name: '発言の本文' });
-    // 選ぶ欄は畳んである（私 として・今日）
-    expect(within(composer).queryByRole('combobox', { name: 'だれの発言' })).toBeNull();
-    await user.type(body, '打合せで、SMS は不要と話しました。');
+    expect(within(chat()).queryByRole('form')).toBeNull();
+    expect(within(chat()).queryByRole('textbox')).toBeNull();
+    // 控えめな塗らないボタン（主ボタンではない）
+    const open = within(chat()).getByRole('button', { name: '発言を記録' });
+    expect(open).toHaveClass('quiet');
+    await user.click(open);
+    const form = within(chat()).getByRole('form', { name: '発言を記録' });
+    expect(form).toHaveTextContent('相手には送られません。会議・電話で言われたことを記録します');
+    expect(within(form).getByLabelText('日付')).toHaveValue(dateKey(new Date()));
+    const record = within(form).getByRole('button', { name: '記録する' });
+    expect(record).not.toHaveClass('primary');
+    // だれの発言を選ぶまで記録できない
+    await user.type(within(form).getByRole('textbox', { name: '本文' }), '打合せで、SMS は不要と言われました。');
+    expect(record).toBeDisabled();
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'だれの発言' }), YAMADA);
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(server.ops).toEqual([
-      { op: 'say', thread: S_BACKLOG, by: ME, text: '打合せで、SMS は不要と話しました。', at: today },
+      {
+        op: 'say',
+        thread: S_BACKLOG,
+        by: YAMADA,
+        text: '打合せで、SMS は不要と言われました。',
+        at: dateKey(new Date()),
+      },
     ]);
-    expect(body).toHaveValue('');
+    // 記録したら閉じる
+    expect(within(chat()).queryByRole('form')).toBeNull();
 
-    await user.click(within(composer).getByRole('button', { name: 'だれの発言・日付：私 として・今日' }));
-    await user.selectOptions(within(composer).getByRole('combobox', { name: 'だれの発言' }), SATO);
-    await user.clear(within(composer).getByLabelText('日付'));
-    await user.type(body, '電話で、メールだけでよいと聞きました。');
-    await user.click(within(composer).getByRole('button', { name: '足す' }));
+    // 日付を消すと日付なし。「やめる」で書きかけを捨てて閉じる
+    await user.click(within(chat()).getByRole('button', { name: '発言を記録' }));
+    const again = within(chat()).getByRole('form', { name: '発言を記録' });
+    await user.selectOptions(within(again).getByRole('combobox', { name: 'だれの発言' }), SATO);
+    await user.clear(within(again).getByLabelText('日付'));
+    await user.type(within(again).getByRole('textbox', { name: '本文' }), '電話で、メールだけでよいと聞きました。');
+    await user.click(within(again).getByRole('button', { name: '記録する' }));
     expect(server.ops.at(-1)).toEqual({
       op: 'say',
       thread: S_BACKLOG,
       by: SATO,
       text: '電話で、メールだけでよいと聞きました。',
     });
-    expect(within(composer).getByRole('button', { name: /^だれの発言・日付：佐藤 として/u })).toBeInTheDocument();
+    await user.click(within(chat()).getByRole('button', { name: '発言を記録' }));
+    await user.type(within(chat()).getByRole('textbox', { name: '本文' }), '書きかけ');
+    await user.click(within(chat()).getByRole('button', { name: 'やめる' }));
+    expect(within(chat()).queryByRole('form')).toBeNull();
+    await user.click(within(chat()).getByRole('button', { name: '発言を記録' }));
+    expect(within(chat()).getByRole('textbox', { name: '本文' })).toHaveValue('');
+  });
+
+  it('添付された資料：吹き出しの下のカード（題・種類の印）。押すと読む画面、「…」で添付を外す（元に戻せる）', async () => {
+    const user = userEvent.setup();
+    const { server, store } = openIssues();
+    act(() => store.getState().openThread(S_SLACK));
+    const item = chat().querySelector(`[data-message="${M_FEE_SAID}"]`) as HTMLElement;
+    const cards = within(item).getByRole('list', { name: '添付された資料' });
+    const card = within(cards).getByRole('button', { name: /延滞料の試算/u });
+    expect(card).toHaveTextContent('写し');
+    expect(card).toHaveAttribute('title', A_FEE);
+    await user.click(within(cards).getByRole('button', { name: '添付の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '添付を外す' }));
+    expect(server.ops).toEqual([{ op: 'detach_material', material: A_FEE, message: M_FEE_SAID }]);
+    await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
+    expect(server.ops.at(-1)).toEqual({ op: 'attach_material', material: A_FEE, message: M_FEE_SAID });
+    await user.click(card);
+    expect(store.getState().page).toBe('materials');
+    expect(store.getState().material).toBe(A_FEE);
+  });
+
+  it('発言の「…」の「資料を添付」：資料を選ぶ（付けてあるもの・隠したものは出さない）と attach_material', async () => {
+    const user = userEvent.setup();
+    const { server, store } = openIssues();
+    act(() => store.getState().openThread(S_SLACK));
+    const item = chat().querySelector(`[data-message="${M_FEE_SAID}"]`) as HTMLElement;
+    await user.click(within(item).getByRole('button', { name: '発言の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '資料を添付' }));
+    const dialog = screen.getByRole('dialog', { name: '資料を添付' });
+    const choices = within(within(dialog).getByRole('list', { name: '添付できる資料' })).getAllByRole('button');
+    expect(choices.map((c) => c.querySelector('.mat-title')?.textContent)).toEqual([
+      '予約の知らせの整理',
+      '予約の知らせの流れ（打合せ資料）',
+    ]);
+    expect(choices[0]).toHaveTextContent('AI がまとめた');
+    await user.click(within(dialog).getByRole('button', { name: /予約の知らせの流れ/u }));
+    expect(server.ops).toEqual([{ op: 'attach_material', material: A_FLOW, message: M_FEE_SAID }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('資料から開いた発言へ送り、目立たせる', () => {
+    const { store } = openIssues();
+    act(() => store.getState().openThread(S_SLACK, M_FEE_SAID));
+    const item = chat().querySelector(`[data-message="${M_FEE_SAID}"]`);
+    expect(item).toHaveAttribute('data-focus');
+    expect(item?.scrollIntoView).toHaveBeenCalled();
+    act(() => store.getState().openIssue(I_NOTICE));
+    expect(store.getState().focus).toBeNull();
   });
 
   it('やり取り：日付の区切り、自分の側は右・客先は左、同じ人の続けての発言は頭を 1 回、AI への問いは出さない', async () => {

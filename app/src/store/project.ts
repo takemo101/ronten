@@ -219,7 +219,7 @@ export function pullHumanRounds(
 
 /**
  * `check`：整合の検査。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドと
- * メッセージと合意と置き換え・結論の決定と合意・関連の相手（開いた論点どうし。自分自身でない）・メッセージの資料・資料の論点）・
+ * メッセージと合意と置き換え・結論の決定と合意・関連の相手（開いた論点どうし。自分自身でない）・メッセージの資料・資料の論点ともとにしたものと添付先）・
  * ID と採番・要件の番号の重複・根拠の資料の実在・往復の記録の番号。
  * 注意：あなた（立場 me）が 1 人でない・決定とスレッドの論点が違う・資料の今の版に無い根拠・抜けた往復の記録・
  * 資料（A-…）の元のファイルが無い・本文のファイルが無い・本文がファイルで直された
@@ -337,6 +337,19 @@ export function checkProject(root: string, now: string): Result<{ readonly warni
   const material = materialReader(root);
   for (const m of Object.values(state.materials)) {
     for (const id of m.issues) liveIssue(m.id, id);
+    for (const id of m.basis.messages)
+      if (!state.messages[id]) errors.push(`${m.id} のもとにした発言 ${id} がありません`);
+    for (const id of m.basis.decisions)
+      if (!state.decisions[id]) errors.push(`${m.id} のもとにした決定 ${id} がありません`);
+    for (const id of m.basis.materials)
+      if (id === m.id || !state.materials[id]) errors.push(`${m.id} のもとにした資料 ${id} がありません`);
+    if (m.kind === 'summary' && m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0)
+      warnings.push(`${m.id} は AI がまとめた資料ですが、もとにしたものがありません`);
+    for (const id of m.attached) {
+      const msg = state.messages[id];
+      if (!msg) errors.push(`${m.id} の添付先のメッセージ ${id} がありません`);
+      else if (msg.kind !== 'said') errors.push(`${m.id} の添付先 ${id} は発言ではありません`);
+    }
     if (m.from.path !== null && !fileExists(m.from.path))
       warnings.push(`${m.id} の元の資料 ${m.from.path} がありません`);
     const body = material(m.id);

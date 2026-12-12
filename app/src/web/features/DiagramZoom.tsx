@@ -1,11 +1,11 @@
-// 図（Mermaid）の拡大：全画面のダイアログ。図は本文に描いた SVG（無害化したもの）の写しを、CSS の transform で動かす。
+// 図（Mermaid・draw.io。両方で共用）の拡大：全画面のダイアログ。図は本文に描いた SVG（無害化したもの）の写しを、CSS の transform で動かす。
 // - 頭の 1 本の道具の列：題（図の直前の見出し。無ければ「図」）と資料の題｜− ％ ＋｜全体を表示｜100%｜ソース｜閉じる。
 // - 動かす：ドラッグ・ホイール（トラックパッドのピンチも）・2 本指（ピンチで拡大・2 本指で移動）・ダブルクリック（ダブルタップ）でその場所を拡大。
 //   キー：+ − 0（100%）F（全体）矢印（移動）Esc（閉じる：dialog の標準）。操作感はまとめの図（IssueMap.tsx）と同じ。
 // - 開いたとき：どの幅でも「全体」か「字が 14px になる倍率」の大きい方。縦は真ん中（はみ出すなら頭から）、横ははみ出すなら左から。
 //   はみ出す分は、全体図と動かして見る。
 // - 地はまとめの図と同じ点の格子（動かすと一緒に動く）。図が枠より大きいときは右下に全体図（今見ている枠つき。押すとそこへ）。
-// - 最初の 1 回だけ「ドラッグ・ホイールで動かす／拡大」（狭い画面は「ドラッグ・ピンチで動かす／拡大」）の案内（ブラウザに覚える）。「ソース」で Mermaid のソース（コピーできる）。
+// - 最初の 1 回だけ「ドラッグ・ホイールで動かす／拡大」（狭い画面は「ドラッグ・ピンチで動かす／拡大」）の案内（ブラウザに覚える）。「ソース」で図のソース（Mermaid・draw.io の XML。コピーできる）。
 import { Check, Code, Copy, Minus, Plus, X } from 'lucide-react';
 import {
   type CSSProperties,
@@ -54,6 +54,9 @@ const KEYS: Readonly<Partial<Record<string, KeyAction>>> = {
   ArrowUp: [0, PAN_STEP],
   ArrowDown: [0, -PAN_STEP],
 };
+
+/** Markdown の図の言葉（```mermaid・```drawio） */
+export type DiagramLang = 'mermaid' | 'drawio';
 
 /** 案内を見たか（このブラウザに覚える） */
 const hintMemory = browserMemory('ronten:zoom-hint-seen');
@@ -122,13 +125,16 @@ function fontPxOf(svg: Element): number {
 export function DiagramZoom({
   svg,
   code,
+  lang,
   title,
   subtitle,
   onClose,
 }: {
   readonly svg: SVGSVGElement;
-  /** Mermaid のソース（「ソース」で見せる・コピーする） */
+  /** 図のソース（「ソース」で見せる・コピーする） */
   readonly code: string;
+  /** 図の言葉の名前（Mermaid・draw.io。「〜のソース」） */
+  readonly lang: string;
   /** 図の直前の見出し（無ければ「図」） */
   readonly title: string;
   /** 資料の題（無ければ null） */
@@ -369,8 +375,8 @@ export function DiagramZoom({
       <button
         type="button"
         className="icon-btn"
-        aria-label="Mermaid のソースを見る"
-        title="Mermaid のソースを見る"
+        aria-label={`${lang} のソースを見る`}
+        title={`${lang} のソースを見る`}
         aria-pressed={source}
         onClick={() => setSource(!source)}
       >
@@ -441,9 +447,9 @@ export function DiagramZoom({
           ) : null}
         </div>
         {source ? (
-          <section className="zoom-source" aria-label="Mermaid のソース">
+          <section className="zoom-source" aria-label={`${lang} のソース`}>
             <div className="zoom-source-head">
-              <span className="small muted">Mermaid のソース</span>
+              <span className="small muted">{lang} のソース</span>
               <button type="button" className="btn second compact" onClick={() => void copy()}>
                 {copied ? <Check className="ic-s" aria-hidden="true" /> : <Copy className="ic-s" aria-hidden="true" />}
                 {copied ? 'コピーしました' : 'コピー'}

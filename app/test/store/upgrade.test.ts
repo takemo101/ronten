@@ -251,6 +251,36 @@ describe('0.2.2（版 12）からの移行', () => {
   });
 });
 
+describe('0.2.4（版 13）からの移行', () => {
+  test('資料は写し・もとにしたものは空・添付は無い。ほかは変えない', () => {
+    const raw = fixture('state-v13.json');
+    expect(raw.version).toBe(13);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    const list = Object.values(s.materials);
+    expect(list.length).toBeGreaterThan(0);
+    for (const m of list) {
+      expect(m.kind).toBe('copy');
+      expect(m.basis).toEqual({ messages: [], decisions: [], materials: [] });
+      expect(m.attached).toEqual([]);
+    }
+    const strip = Object.fromEntries(
+      Object.entries(s.materials).map(([id, { kind: _k, basis: _b, attached: _a, ...m }]) => [id, m] as const),
+    );
+    expect({ ...s, materials: strip, version: raw.version }).toEqual(raw);
+  });
+
+  test('state.json の版 13 を読み、参照がそろう（資料のファイルは無い）', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v13.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
 describe('それより前の版（2〜8）', () => {
   test.each([2, 3, 4, 5, 6, 7, 8])('版 %i の state.json は今の版で読め、参照がそろう', (v) => {
     const root = makeProject({});

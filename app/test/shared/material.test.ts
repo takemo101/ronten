@@ -51,8 +51,11 @@ describe('資料の op（AI）', () => {
     expect(r.state.materials['A-001']).toEqual({
       id: 'A-001',
       title: '見積の条件（改）',
+      kind: 'copy',
       issues: ['I-001'],
       from: { path: 'docs/見積の条件.md', note: null },
+      basis: { messages: [], decisions: [], materials: [] },
+      attached: [],
       by: 'ai',
       hash: textHash(BODY),
       aiRead: LATER,
@@ -147,7 +150,7 @@ describe('資料の人の直しと、AI の読み直し', () => {
       '### 人が直した資料（読んで read_material）\n\n- A-001「見積の条件」：show A-001 で読んで read_material',
     );
     expect(digest).toContain(
-      '- A-001「見積の条件」（論点：I-001「予約の連絡手段」・元：docs/見積の条件.md・3 行・人が直した）',
+      '- A-001「見積の条件」（写し・論点：I-001「予約の連絡手段」・元：docs/見積の条件.md・3 行・人が直した）',
     );
 
     const later = '2026-04-03T09:00:00.000Z';
@@ -232,11 +235,117 @@ describe('show', () => {
     expect(md).toContain('- 元：docs/見積の条件.md');
     expect(md).toContain(`## 本文\n\n${BODY}`);
     expect(unwrap(showRecord(s, config, 'I-001', LATER, read))).toContain(
-      '## 資料（Markdown にした写し。本文は show A-…）\n\n- A-001「見積の条件」（元：docs/見積の条件.md・4 行・最後に書いた：AI）',
+      '## 資料（写しと AI がまとめた資料。本文は show A-…）\n\n- A-001「見積の条件」（写し・元：docs/見積の条件.md・4 行・最後に書いた：AI）',
     );
     expect(errorsOf(showRecord(s, config, 'A-009', LATER, read))).toEqual(['A-009 はありません']);
     expect(unwrap(showRecord(s, config, 'A-001', NOW, memoryMaterials(new Map())))).toContain(
       '（本文のファイルがありません）',
+    );
+  });
+});
+
+describe('AI がまとめた資料（kind: summary）と添付', () => {
+  const SUMMARY = {
+    op: 'add_material',
+    ref: 'sum',
+    kind: 'summary',
+    title: '連絡手段の整理',
+    issues: ['I-001'],
+    from: { note: '佐藤さんに頼まれて AI がまとめた' },
+    text: '# 連絡手段の整理\n\n- メールだけ\n',
+  };
+
+  test('summary は basis が 1 つ以上要る。写しは空でよい', () => {
+    expect(errorsOf(tryAi(seeded(), [SUMMARY], memoryCtx(DOCS))).join('\n')).toContain('もとにしたもの');
+    const s = ai(
+      seeded(),
+      [ADD, { ...SUMMARY, basis: { messages: ['M-0001'], materials: ['@est'] } }],
+      memoryCtx(DOCS),
+    );
+    expect(s.materials['A-002']).toMatchObject({
+      kind: 'summary',
+      basis: { messages: ['M-0001'], decisions: [], materials: ['A-001'] },
+      attached: [],
+    });
+    expect(s.materials['A-001']?.kind).toBe('copy');
+  });
+
+  test('basis は在るもの（無い発言・決定・資料、自分自身の資料はエラー）', () => {
+    const bad = (basis: unknown) => errorsOf(tryAi(seeded(), [{ ...SUMMARY, basis }], memoryCtx(DOCS))).join('\n');
+    expect(bad({ messages: ['M-0099'] })).toContain('メッセージ M-0099 がありません');
+    expect(bad({ decisions: ['D-0099'] })).toContain('決定 D-0099 がありません');
+    expect(bad({ materials: ['A-099'] })).toContain('資料 A-099 がありません');
+    expect(bad({ materials: ['@sum'] })).toContain('ref');
+    const s = ai(seeded(), [{ ...SUMMARY, basis: { messages: ['M-0001'] } }], memoryCtx(DOCS));
+    expect(
+      errorsOf(
+        tryAi(s, [{ op: 'update_material', material: 'A-001', basis: { materials: ['A-001'] } }], memoryCtx(DOCS)),
+      ).join('\n'),
+    ).toContain('その資料自身');
+    expect(
+      errorsOf(tryAi(s, [{ op: 'update_material', material: 'A-001', basis: {} }], memoryCtx(DOCS))).join('\n'),
+    ).toContain('空にはできません');
+  });
+
+  test('attach は在る発言（said）だけ。update の basis・attach は置き換え', () => {
+    const memo = human(seeded(), { op: 'memo', thread: 'S-001', issue: null, text: '覚え書き' });
+    expect(errorsOf(tryAi(memo, [{ ...ADD, attach: ['M-0002'] }], memoryCtx(DOCS))).join('\n')).toContain(
+      '発言ではありません',
+    );
+    expect(errorsOf(tryAi(memo, [{ ...ADD, attach: ['M-0099'] }], memoryCtx(DOCS))).join('\n')).toContain(
+      'M-0099 がありません',
+    );
+    const s = ai(memo, [{ ...ADD, attach: ['M-0001'] }], memoryCtx(DOCS));
+    expect(s.materials['A-001']?.attached).toEqual(['M-0001']);
+    const r = unwrap(tryAi(s, [{ op: 'update_material', material: 'A-001', attach: [] }], memoryCtx(DOCS)));
+    expect(r.state.materials['A-001']?.attached).toEqual([]);
+    expect(r.changes[0]).toContain('（添付）');
+  });
+
+  test('人の attach_material・detach_material：在る資料と発言・重ねない・隠した資料は不可・付いていなければエラー', () => {
+    const s = ai(seeded(), [ADD], memoryCtx(DOCS));
+    const r = unwrap(tryHuman(s, { op: 'attach_material', material: 'A-001', message: 'M-0001' }));
+    expect(r.state.materials['A-001']?.attached).toEqual(['M-0001']);
+    expect(r.changes[0]).toContain('資料 A-001「見積の条件」を発言');
+    expect(inboxIssues(r.state)).toEqual(['I-001']);
+    expect([...r.materialWrites]).toEqual([['A-001', null]]);
+    expect(errorsOf(tryHuman(r.state, { op: 'attach_material', material: 'A-001', message: 'M-0001' }))[0]).toContain(
+      'もう',
+    );
+    expect(errorsOf(tryHuman(s, { op: 'attach_material', material: 'A-009', message: 'M-0001' }))[0]).toContain(
+      'A-009',
+    );
+    expect(errorsOf(tryHuman(s, { op: 'attach_material', material: 'A-001', message: 'M-0099' }))[0]).toContain(
+      'M-0099',
+    );
+    const hidden = human(s, { op: 'hide_material', material: 'A-001' });
+    expect(errorsOf(tryHuman(hidden, { op: 'attach_material', material: 'A-001', message: 'M-0001' }))[0]).toContain(
+      '隠れています',
+    );
+    const detached = unwrap(tryHuman(r.state, { op: 'detach_material', material: 'A-001', message: 'M-0001' }));
+    expect(detached.state.materials['A-001']?.attached).toEqual([]);
+    expect(errorsOf(tryHuman(s, { op: 'detach_material', material: 'A-001', message: 'M-0001' }))[0]).toContain(
+      '添付されていません',
+    );
+  });
+
+  test('失敗した列は状態を返さない。digest・show に種類・もとにしたもの・添付', () => {
+    const s0 = seeded();
+    expect(
+      tryAi(s0, [ADD, { ...SUMMARY, attach: ['M-0099'], basis: { messages: ['M-0001'] } }], memoryCtx(DOCS)).ok,
+    ).toBe(false);
+    expect(s0.seq.material).toBe(0);
+    const s = ai(s0, [{ ...SUMMARY, basis: { messages: ['M-0001'] }, attach: ['M-0001'] }], memoryCtx(DOCS));
+    const files = new Map([['A-001', SUMMARY.text]]);
+    const read = memoryMaterials(files);
+    const digest = buildDigest(s, config, { now: LATER, materials: read });
+    expect(digest).toContain('- A-001「連絡手段の整理」（AI がまとめた資料・添付先：M-0001（');
+    const md = unwrap(showRecord(s, config, 'A-001', LATER, read));
+    expect(md).toContain('種類：AI がまとめた資料');
+    expect(md).toContain('## もとにしたもの\n\n- M-0001（スレッド S-001');
+    expect(md).toContain('## 添付されたメッセージ\n\n- M-0001');
+    expect(unwrap(showRecord(s, config, 'S-001', LATER, read))).toContain(
+      '- 添付の資料：A-001「連絡手段の整理」（AI がまとめた資料）',
     );
   });
 });

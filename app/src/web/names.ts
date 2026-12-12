@@ -7,6 +7,7 @@ import {
   PERSON_SIDE_LABELS,
   type PersonSide,
   type View,
+  type ViewMessage,
   type ViewPerson,
   type ViewThread,
 } from '../shared/model';
@@ -25,6 +26,18 @@ export const decisionOf = (view: View, id: string | null) =>
 
 export const materialOf = (view: View, id: string | null) =>
   id === null ? null : (view.materials.find((m) => m.id === id) ?? null);
+
+/** スレッドの発言と、そのスレッド（無ければ null。資料のもとにした発言・添付されたメッセージ） */
+export function messagePlace(
+  view: View,
+  id: string,
+): { readonly message: ViewMessage; readonly thread: ViewThread } | null {
+  for (const thread of view.threads) {
+    const message = thread.messages.find((m) => m.id === id);
+    if (message) return { message, thread };
+  }
+  return null;
+}
 
 /** すべてのメッセージ（スレッドの中と外） */
 export const allMessages = (view: View) => [...view.threads.flatMap((t) => t.messages), ...view.asks];

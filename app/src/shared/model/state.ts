@@ -13,6 +13,7 @@ import {
   issueIdSchema,
   LINK_TYPES,
   linesSchema,
+  MATERIAL_KINDS,
   MESSAGE_KINDS,
   materialIdSchema,
   messageIdSchema,
@@ -208,10 +209,20 @@ export type SourceEntry = z.infer<typeof sourceEntrySchema>;
 export const materialSchema = z.object({
   id: materialIdSchema,
   title: z.string().min(1),
+  /** 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図） */
+  kind: z.enum(MATERIAL_KINDS),
   /** 関わる論点（無くてもよい） */
   issues: z.array(issueIdSchema),
-  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」） */
+  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」・「伊藤さんに頼まれて AI がまとめた」） */
   from: z.object({ path: z.string().nullable(), note: z.string().nullable() }),
+  /** もとにしたもの（まとめた資料が何から作ったか。写しは空でよい）：発言・決定・ほかの資料 */
+  basis: z.object({
+    messages: z.array(messageIdSchema),
+    decisions: z.array(decisionIdSchema),
+    materials: z.array(materialIdSchema),
+  }),
+  /** 添付されたメッセージ（その資料が付いてきたメール・Slack の発言など。スレッドの吹き出しの下にカードで出す） */
+  attached: z.array(messageIdSchema),
   /** 本文を最後に書いたのはだれか（AI の op か、人の画面の「直す」） */
   by: z.enum(['ai', 'human']),
   hash: z.string(),
@@ -232,7 +243,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 13;
+export const STATE_VERSION = 14;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

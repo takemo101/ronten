@@ -195,7 +195,7 @@ describe('CLI', () => {
     expect(show).toContain('- 元：docs/qa.md');
     expect(show).toContain('graph LR\n  予約 --> 連絡');
     expect(String((await run(['digest'])).out.digest)).toContain(
-      '- A-001「QA 表の写し」（論点：I-001「予約の連絡手段」・元：docs/qa.md・6 行）',
+      '- A-001「QA 表の写し」（写し・論点：I-001「予約の連絡手段」・元：docs/qa.md・6 行）',
     );
     expect((await run(['status'])).out).toMatchObject({ materials: { total: 1, edited: 0 } });
 

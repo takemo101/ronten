@@ -8,6 +8,12 @@ import { useRontenStore } from '../context';
 import { idParts, idTarget, issueOf, materialOf, personDetail, personOf, SIDE_TEXT, sideOf, withText } from '../names';
 import { RichText } from './RichText';
 
+/** ⌘/Ctrl+Enter の案内（`⌘Enter で送る`。Mac は ⌘・ほかは Ctrl。キーボードの無い指の画面では空） */
+export function enterKeyHint(action: string): string {
+  if (window.matchMedia('(pointer: coarse)').matches) return '';
+  return `${/Mac|iPhone|iPad/u.test(navigator.userAgent) ? '⌘Enter' : 'Ctrl+Enter'} で${action}`;
+}
+
 type CopyState = 'idle' | 'done' | 'manual';
 
 /**

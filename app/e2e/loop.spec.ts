@@ -1,12 +1,13 @@
 // 実際の Chrome で、AI と人の往復を端から端まで通す。ビルド済みの skills/ronten/（ronten.js・public/app.html）を使う（先に pnpm build）。
 //   AI：apply（人・論点・Backlog のスレッドの取り込み・決定の案・結論の案・送る文の下書き・きょうの報告）
 //   → 人：きょうのカードで「決定にする」→「元に戻す」→ もう一度「決定にする」
-//   → 人：論点で「結論にする」（関係する論点・チャットの吹き出し）→ AI に聞く欄で聞く（広い幅では 4 列目）
+//   → 人：論点で「結論にする」（関係する論点・チャットの吹き出し・「＋ 発言を記録」で会議の発言を記録）→ AI に聞く欄で聞く（広い幅では 4 列目）
 //   → ベル（AI から）・ボード（カードから論点へ）・まとめの図 → まとめに要件（R-001）と結論が出る
 //   → AI：pull で受け取る（受信箱が 1 つの往復になり、digest に人の確定が入る）
 //   → 狭い幅（390・320px）でも広い幅（1440・2560px）でも、ページはスクロールせず、中身が右へはみ出さない
 // もう 1 つ：AI が資料（Markdown の写し）を足す → 論点の欄の「資料」から開く → 図（Mermaid）が SVG に・数式が KaTeX に
 //   （chunk はサーバーの /assets/ から読む）→ 直す（プレビュー → 保存）→ AI の digest に「人が直した資料」
+//   → .drawio の写し（```drawio）が SVG になり、拡大でソース（draw.io）を見られる
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -179,6 +180,18 @@ test('きょうで決定にする（元に戻してもう一度）→ 論点で�
   // チャット：客先（山田）の吹き出しは左、あなた（私）は右
   await expect(thread.getByRole('article', { name: '山田の発言' })).toContainText(REPLY);
   await expect(thread.locator('.said[data-own]')).toHaveCount(1);
+  // 発言を記録：常設の入力は無い。ログの最後の「＋ 発言を記録」→ 記録のカード（相手には送られない）→ 吹き出しになる
+  await expect(thread.getByRole('form')).toHaveCount(0);
+  await thread.getByRole('button', { name: '発言を記録' }).click();
+  const record = thread.getByRole('form', { name: '発言を記録' });
+  await expect(record).toContainText('相手には送られません');
+  await record.getByRole('combobox', { name: 'だれの発言' }).selectOption({ label: '山田（発注元・生涯学習課）' });
+  await record.getByRole('textbox', { name: '本文' }).fill('打合せで、SMS は来年度と言われました。');
+  await record.getByRole('button', { name: '記録する' }).click();
+  await expect(thread.getByRole('form')).toHaveCount(0);
+  await expect(
+    thread.getByRole('article', { name: '山田の発言' }).filter({ hasText: 'SMS は来年度と言われました' }),
+  ).toBeVisible();
   await expect(issue.getByRole('region', { name: '関係する論点' })).toContainText('データ移行');
   await issue.getByRole('button', { name: '結論にする' }).click();
   await expect(issue.getByRole('region', { name: '論点の結論' })).toContainText('確定');
@@ -252,6 +265,25 @@ test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数�
     JSON.stringify({
       ops: [
         { op: 'add_issue', ref: 'notice', title: '予約の連絡手段', chapter: '予約' },
+        {
+          op: 'add_material',
+          ref: 'map',
+          title: '予約の流れ図',
+          issues: ['@notice'],
+          from: { note: '中村さんからメールで受け取った draw.io の図' },
+          text: [
+            '# 予約の流れ図',
+            '',
+            '```drawio',
+            '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>',
+            '<mxCell id="a" value="予約を受ける" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="48" as="geometry"/></mxCell>',
+            '<mxCell id="b" value="確保の知らせ" style="rounded=1;fillColor=#dae8fc;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="140" height="48" as="geometry"/></mxCell>',
+            '<mxCell id="e" style="endArrow=classic;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>',
+            '</root></mxGraphModel>',
+            '```',
+            '',
+          ].join('\n'),
+        },
         {
           op: 'add_material',
           ref: 'flow',
@@ -330,6 +362,25 @@ test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数�
   // ← 論点で戻る
   await reader.getByRole('button', { name: '論点', exact: true }).click();
   await expect(issue.getByRole('heading', { level: 2 })).toHaveText('予約の連絡手段');
+
+  // draw.io の写し：```drawio が SVG になる（chunk は /assets/drawioChunk.js）。拡大では draw.io のソース
+  await issue
+    .getByRole('region', { name: '資料' })
+    .getByRole('button', { name: /予約の流れ図/ })
+    .click();
+  const drawio = reader.getByRole('figure', { name: '図' });
+  await expect(drawio).toHaveAttribute('data-lang', 'drawio');
+  await expect(drawio).toHaveAttribute('data-state', 'ok');
+  await expect(drawio.locator('.md-diagram-svg svg')).toBeVisible();
+  await expect(drawio).toContainText('確保の知らせ');
+  await drawio.getByRole('button', { name: '図を拡大' }).click();
+  const drawioZoom = page.getByRole('dialog', { name: '予約の流れ図' });
+  await drawioZoom.getByRole('button', { name: 'draw.io のソースを見る' }).click();
+  await expect(drawioZoom.getByRole('region', { name: 'draw.io のソース' })).toContainText('<mxGraphModel>');
+  await page.keyboard.press('Escape');
+  await expect(drawioZoom).toHaveCount(0);
+  await pageDoesNotScroll(page);
+  await nothingCutOff(page);
 
   const pulled = ronten<{ digest: string }>(root, ['pull']);
   expect(pulled.digest).toContain('予約の知らせの流れ');

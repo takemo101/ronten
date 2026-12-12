@@ -51,10 +51,28 @@ export const M_DRAFT = messageId(4);
 export const M_ASK = messageId(10);
 export const M_ANSWER = messageId(11);
 
-/** 資料：打合せ資料（図・表・数式・脚注・コード）・人が直した試算・隠した古い画面案 */
+/**
+ * 資料：打合せ資料（図・表・数式・脚注・コード）・人が直した試算（Slack の発言に添付）・隠した古い画面案・
+ * AI がまとめた整理（draw.io の図。もとにした発言・決定・資料つき）
+ */
 export const A_FLOW = materialId(1);
 export const A_FEE = materialId(2);
 export const A_OLD = materialId(3);
+export const A_SUMMARY = materialId(4);
+
+/** 試算が添付された発言（Slack の #lib-dev） */
+export const M_FEE_SAID = messageId(5);
+
+/** 見本の draw.io の図（圧縮しない mxGraphModel） */
+export const SAMPLE_DRAWIO = [
+  '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>',
+  '<mxCell id="a" value="予約を受ける" style="rounded=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="0" y="40" width="120" height="48" as="geometry"/></mxCell>',
+  '<mxCell id="b" value="確保の知らせ（メール）" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="180" y="40" width="160" height="48" as="geometry"/></mxCell>',
+  '<mxCell id="c" value="SMS（次期）" style="rounded=1;dashed=1;whiteSpace=wrap;" vertex="1" parent="1"><mxGeometry x="180" y="130" width="160" height="48" as="geometry"/></mxCell>',
+  '<mxCell id="e1" style="endArrow=classic;" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>',
+  '<mxCell id="e2" value="次期" style="endArrow=classic;dashed=1;" edge="1" parent="1" source="a" target="c"><mxGeometry relative="1" as="geometry"/></mxCell>',
+  '</root></mxGraphModel>',
+].join('\n');
 
 /** 資料の本文（live はサーバーの GET /api/material/:id・static は起動データの materialTexts が返すもの） */
 export const SAMPLE_MATERIAL_TEXTS: Readonly<Record<string, string>> = {
@@ -110,6 +128,21 @@ export const SAMPLE_MATERIAL_TEXTS: Readonly<Record<string, string>> = {
     '',
   ].join('\n'),
   [A_OLD]: '# 古い画面案\n\n予約の画面の古い案。\n',
+  [A_SUMMARY]: [
+    '# 予約の知らせの整理',
+    '',
+    '「予約の連絡手段」の発言・決定・打合せ資料から、AI がまとめた。',
+    '',
+    '```drawio',
+    SAMPLE_DRAWIO,
+    '```',
+    '',
+    '| 手段 | 扱い | もとにした決定 |',
+    '|:--|:--|:--|',
+    '| メール | 今回 | R-001 |',
+    '| SMS | 次期（案） | 決定の案 |',
+    '',
+  ].join('\n'),
 };
 
 function person(
@@ -245,7 +278,10 @@ function material(
     id: materialId(n),
     title,
     issues: [...issues],
+    kind: 'copy',
     from: { path: null, note: null },
+    basis: { messages: [], decisions: [], materials: [] },
+    attached: [],
     by: 'ai',
     hash: `sample-${n}`,
     aiRead: AT,
@@ -506,6 +542,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       }),
       material(2, '延滞料の試算', [I_LATE_FEE, I_NOTICE], {
         from: { path: null, note: '山田さんからメールで受け取った表' },
+        attached: [M_FEE_SAID],
         by: 'human',
         edited: true,
         updated: '2026-11-30T09:00:00.000Z',
@@ -514,6 +551,12 @@ export function sampleView(mode: View['mode'] = 'live'): View {
         from: { path: 'docs/画面案.pptx', note: null },
         hidden: true,
         reason: '新しい版に置き換えた',
+      }),
+      material(4, '予約の知らせの整理', [I_NOTICE], {
+        kind: 'summary',
+        from: { path: null, note: '私に頼まれて AI がまとめた' },
+        basis: { messages: [messageId(3), messageId(2)], decisions: [D_MAIL_OK, D_SMS], materials: [A_FLOW] },
+        updated: '2026-12-01T09:00:00.000Z',
       }),
     ],
     asks: [
