@@ -78,7 +78,7 @@ export function fakeHost(version: number) {
   let acked = 0;
   const ops: HostOpEntry[] = [];
   const published: Published[] = [];
-  const keys: { id: string; name: string; scope: string }[] = [];
+  const keys: { id: string; name: string; scope: string; expiresAt: string | null }[] = [];
   /** publish を受ける前に一度だけ呼ぶ（その間に画面で op が増えた、を作る） */
   let beforePublish: (() => void) | null = null;
 
@@ -108,6 +108,15 @@ export function fakeHost(version: number) {
     ops.push({ seq: ++seq, at, by, kind: 'ai', input, created: createdIds(copy, r.value.state) });
     copy = r.value.state;
   };
+
+  /** 一覧の 1 行（期限切れは、作り物の今 2026-04-01T09:00Z で決める） */
+  const shownKey = (key: (typeof keys)[number]) => ({
+    ...key,
+    prefix: 'rtk_abcdef',
+    createdAt: 'x',
+    lastUsedAt: null,
+    status: key.expiresAt !== null && key.expiresAt <= '2026-04-01T09:00:00.000Z' ? 'expired' : 'active',
+  });
 
   const json = (status: number, body: unknown): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -145,21 +154,17 @@ export function fakeHost(version: number) {
         return json(200, { ok: true, revision: published.length, publishedAt: '2026-04-01T09:00:00.000Z' });
       }
       case 'POST /api/host/keys': {
-        const key = { id: `K-${keys.length + 1}`, name: String(body.name), scope: String(body.scope) };
+        const key = {
+          id: `K-${keys.length + 1}`,
+          name: String(body.name),
+          scope: String(body.scope),
+          expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : null,
+        };
         keys.push(key);
-        return json(200, {
-          ok: true,
-          key: {
-            ...key,
-            prefix: 'rtk_abcdef',
-            createdAt: 'x',
-            expiresAt: null,
-            lastUsedAt: null,
-            status: 'active',
-          },
-          secret: 'rtk_SECRET-VALUE-0123456789',
-        });
+        return json(200, { ok: true, key: shownKey(key), secret: 'rtk_SECRET-VALUE-0123456789' });
       }
+      case 'GET /api/host/keys':
+        return json(200, { keys: keys.map(shownKey) });
       default:
         return json(404, { ok: false, errors: ['経路がありません'] });
     }

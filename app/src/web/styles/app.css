@@ -733,6 +733,42 @@
   .host-facts > div { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: var(--s-2); }
   .host-facts dt { color: var(--ink-2); }
   .host-facts dd { margin: 0; overflow-wrap: anywhere; }
+  /* MCP（host。共有の重ね表示から開くシート）：API キーの一覧・足す・作った秘密（1 回だけ）・エージェント別の設定の例（横に長い行は箱の中だけ動く） */
+  .dlg[data-variant="sheet"]:has(.mcp) { width: min(720px, 100vw); }
+  .mcp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; }
+  .mcp-url { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+  .mcp-inline { min-width: 0; font: var(--fs-note)/1.6 var(--mono); overflow-wrap: anywhere; }
+  .mcp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .mcp .part-h { font-size: var(--fs-body); color: var(--ink); }
+  .mcp .part-h .num { font-weight: 400; font-size: var(--fs-note); color: var(--ink-2); }
+  .mcp-form { margin-top: 0; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-m); }
+  .mcp-date { max-width: 16em; margin-top: var(--s-2); }
+  .mcp-issued { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4); border: 1px solid var(--accent); border-radius: var(--r-m); background: var(--accent-soft); }
+  .mcp-issued .actions { margin-top: 0; }
+  .mcp-secret { display: block; padding: var(--s-2) var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font: var(--fs-note)/1.6 var(--mono); overflow-wrap: anywhere; word-break: break-all; user-select: all; }
+  .mcp-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .mcp-key { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+  .mcp-key-row { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
+  .mcp-key-row > .btn { flex: none; }
+  .mcp-key-main { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+  .mcp-key-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; }
+  .mcp-key-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .mcp-key[data-expired] .mcp-key-name { color: var(--ink-2); }
+  .tag.mcp-expired { color: var(--warn); background: var(--warn-soft); }
+  .mcp-prefix { font: var(--fs-cap)/1.6 var(--mono); color: var(--ink-3); }
+  .mcp-meta { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); margin: 0; }
+  .mcp-confirm { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-s); background: var(--warn-soft); }
+  .mcp-confirm .actions { margin-top: 0; }
+  .mcp-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-width: 0; }
+  .mcp-checked { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; color: var(--ink-2); }
+  .mcp-checked[data-verified="true"] .tag { color: var(--ok); background: var(--ok-soft); }
+  .mcp-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); min-width: 0; }
+  .mcp-block-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+  .mcp-block-head h4 { margin: 0; font-size: var(--fs-note); font-weight: 600; }
+  .mcp-code { margin: 0; padding: var(--s-2) var(--s-3); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--sunken); font: var(--fs-code)/1.6 var(--mono); white-space: pre; }
+  .mcp-where > div { grid-template-columns: 7em minmax(0, 1fr); }
+  .mcp-where { font-size: var(--fs-note); }
+  .mcp-notes { display: grid; gap: var(--s-1); margin: 0; padding-left: 1.2em; overflow-wrap: anywhere; }
   .on-dot { position: absolute; top: calc(50% - var(--ic) / 2 - 1px); right: calc(50% - var(--ic) / 2 - 1px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   /* ベル（お知らせ）：数の札・AI から｜最近の変化の切り替え・日ごとの一覧 */
   .bell-count { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: var(--fs-cap); font-weight: 600; line-height: 18px; color: var(--on-accent); background: var(--accent); }

@@ -530,6 +530,29 @@ async function status(root: string, args: Args, ctx: CliContext): Promise<Output
 
 const KEY_SUBS = ['add', 'list', 'delete'] as const;
 const SECRET_MODE = 0o600;
+const DAY_MS = 86_400_000;
+const isoTime = z.iso.datetime({ offset: true });
+
+/** add の期限：--days（今から N 日）か --expires（未来の時刻）。どちらも無ければ null（無期限） */
+function keyExpiry(args: Args, now: string, errors: string[]): string | null {
+  const { days, expires } = args.flags;
+  if (days !== undefined && expires !== undefined) {
+    errors.push('--days と --expires は、どちらか 1 つにしてください');
+    return null;
+  }
+  if (days !== undefined) return new Date(Date.parse(now) + days * DAY_MS).toISOString();
+  if (expires === undefined) return null;
+  if (!isoTime.safeParse(expires.trim()).success) {
+    errors.push(`--expires は ISO 8601 の時刻にしてください（例：2027-03-31T23:59:59+09:00。"${expires}"）`);
+    return null;
+  }
+  const ms = Date.parse(expires.trim());
+  if (ms <= Date.parse(now)) {
+    errors.push(`--expires は未来の時刻にしてください（"${expires}"）`);
+    return null;
+  }
+  return new Date(ms).toISOString();
+}
 
 async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
   const sub = KEY_SUBS.find((s) => s === args.pos[1]);
@@ -546,16 +569,19 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
     sub !== 'add' &&
     (args.flags.name !== undefined ||
       args.flags.scope !== undefined ||
+      args.flags.days !== undefined ||
+      args.flags.expires !== undefined ||
       args.flags.out !== undefined ||
       args.flags.force)
   )
-    return failure(['--name・--scope・--out・--force は host key add だけで使えます']);
+    return failure(['--name・--scope・--days・--expires・--out・--force は host key add だけで使えます']);
   if (sub === 'delete' && id === undefined)
     return failure(['消すキーの ID を書いてください（host key list で確かめる）']);
 
   // add：秘密を書くファイルを、キーを作る前に確かめる（作ったあとで書けないと、秘密が失われる）
   let out: string | undefined;
   let scope: KeyScope = 'read';
+  let expiresAt: string | null = null;
   if (sub === 'add') {
     const errors: string[] = [];
     const name = args.flags.name?.trim();
@@ -565,6 +591,7 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
       if (given === undefined) errors.push(`--scope は read か write です（"${args.flags.scope}"）`);
       else scope = given;
     }
+    expiresAt = keyExpiry(args, ctx.clock.now(), errors);
     if (args.flags.out === undefined)
       errors.push('--out <ファイル> が要ります。キーの秘密は画面に出さず、このファイル（権限 600）にだけ書きます');
     else {
@@ -588,7 +615,7 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
         : failure(messages(r.errors));
     }
     case 'add': {
-      const r = await client.addKey(args.flags.name?.trim() ?? '', scope);
+      const r = await client.addKey(args.flags.name?.trim() ?? '', scope, expiresAt);
       if (!r.ok) return failure(messages(r.errors));
       const { key: made, secret } = r.value;
       const file = out ?? '';
@@ -598,9 +625,13 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
       return {
         ok: true,
         key: made,
+        ...(made.expiresAt === null ? { unlimited: true } : {}),
         out: file,
         note:
           'キーの秘密は --out のファイルにだけ書きました（権限 600。二度と出せません）。MCP には Authorization: Bearer <キー> で渡します' +
+          (made.expiresAt === null
+            ? '。期限はありません（使わなくなったら host key delete で消してください）'
+            : `。期限は ${made.expiresAt} まで`) +
           (scope === 'write'
             ? '。write のキーで書いた AI の op は、ronten host pull で手元に入ります（往復の記録にキーの名前）'
             : ''),

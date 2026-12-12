@@ -141,6 +141,60 @@ describe('host key', () => {
     expect((await run(['host', 'key', 'list', '--scope', 'write'])).code).toBe(1);
     expect(host.keys).toHaveLength(2);
   });
+
+  test('期限：--days は今から N 日・--expires は未来の時刻・省くと無期限。list に期限と状態', async () => {
+    const { root, host, run } = await setup();
+    const out = (name: string) => path.join(root, 'secret', `${name}.txt`);
+    const days = await run(['host', 'key', 'add', '--name', 'd', '--days', '30', '--out', out('d'), '--url', URL_A]);
+    expect(days.out).toMatchObject({ ok: true, key: { expiresAt: '2026-05-01T09:00:00.000Z' } });
+    expect(days.out.unlimited).toBeUndefined();
+    const at = await run([
+      'host',
+      'key',
+      'add',
+      '--name',
+      'e',
+      '--expires',
+      '2027-03-31T23:59:59+09:00',
+      '--out',
+      out('e'),
+    ]);
+    expect(at.out).toMatchObject({ ok: true, key: { expiresAt: '2027-03-31T14:59:59.000Z' } });
+    const none = await run(['host', 'key', 'add', '--name', 'n', '--out', out('n')]);
+    expect(none.out).toMatchObject({ ok: true, unlimited: true, key: { expiresAt: null } });
+    expect(host.keys.map((k) => k.expiresAt)).toEqual(['2026-05-01T09:00:00.000Z', '2027-03-31T14:59:59.000Z', null]);
+    host.keys.push({ id: 'K-old', name: 'old', scope: 'read', expiresAt: '2026-03-01T00:00:00.000Z' });
+    const listed = await run(['host', 'key', 'list']);
+    expect(listed.out).toMatchObject({ ok: true, total: 4 });
+    expect((listed.out.keys as { expiresAt: string | null; status: string }[]).map((k) => k.status)).toEqual([
+      'active',
+      'active',
+      'active',
+      'expired',
+    ]);
+  });
+
+  test('期限の誤り（範囲外の --days・形の違う／過去の --expires・両方・add の外）は、キーを作らずエラー', async () => {
+    const { root, host, run } = await setup();
+    const out = path.join(root, 'secret', 'x.txt');
+    const add = (...extra: string[]) =>
+      run(['host', 'key', 'add', '--name', 'x', '--out', out, '--url', URL_A, ...extra]);
+    for (const bad of ['0', '3651', '1.5', '-1', 'abc'])
+      expect((await add('--days', bad)).out.errors).toEqual([expect.stringContaining('--days は 1〜3650 の整数')]);
+    expect((await add('--expires', '2027-03-31')).out.errors).toEqual([expect.stringContaining('ISO 8601')]);
+    expect((await add('--expires', '2026-03-01T00:00:00Z')).out.errors).toEqual([
+      expect.stringContaining('未来の時刻'),
+    ]);
+    expect((await add('--days', '7', '--expires', '2027-03-31T00:00:00Z')).out.errors).toEqual([
+      expect.stringContaining('どちらか 1 つ'),
+    ]);
+    expect((await run(['host', 'key', 'list', '--days', '7'])).out.errors).toEqual([
+      expect.stringContaining('host key add だけ'),
+    ]);
+    expect((await run(['host', 'status', '--days', '7'])).code).toBe(1);
+    expect(host.keys).toHaveLength(0);
+    expect(fs.existsSync(out)).toBe(false);
+  });
 });
 
 describe('host pull（ホストの MCP の AI の op）', () => {

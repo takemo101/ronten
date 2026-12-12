@@ -152,8 +152,9 @@ export class HostClient {
     return this.#call('POST', '/api/host/ack', ackResultSchema, { through });
   }
 
-  addKey(name: string, scope: KeyScope): Api<KeyCreated> {
-    return this.#call('POST', '/api/host/keys', keyCreatedSchema, { name, scope, expiresAt: null });
+  /** expiresAt：未来の時刻（ISO 8601）か null（無期限） */
+  addKey(name: string, scope: KeyScope, expiresAt: string | null): Api<KeyCreated> {
+    return this.#call('POST', '/api/host/keys', keyCreatedSchema, { name, scope, expiresAt });
   }
 
   async listKeys(): Api<readonly HostKey[]> {

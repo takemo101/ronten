@@ -473,6 +473,13 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 - **メモの欄**：論点の画面では、AI に聞く欄の代わりに、同じ場所に「メモ」の欄（`web/features/MemoPanel.tsx`）。並びの決まりは AI に聞く欄と同じ（広い幅は右に常設・幅のつまみ・畳める、狭い幅はシート）。対象は「このスレッド｜この論点」（開いていないものは選べない。全体は無い）。その対象のメモだけを古い順に出し（AI との問いと答えは出さない）、下の入力で `memo` を残す（Cmd/Ctrl+Enter でも）。色はメモの色（付箋の色。AI の色・印は使わない）。論点の列の頭に host だけの「メモ」ボタン（畳んだ欄を出して入力へ・狭い幅ではシートを開く）。
 - **AI のものを出さない**：AI に聞く欄（代わりに上のメモの欄）・ヘッダの「AI に聞く」・AI の状態の印・「AI に結論の案を頼む」「AI に見直しを頼む」・AI の答えの「資料にする」・AI が答えたときの知らせと設定・『続けて』のコピー。ベルの「AI から」は見られる（AI に聞く欄だけが開く先の答えは「開く ›」を出さない）。きょうが空のときは、エージェントに言うことの代わりに「手元で取り込んで host publish すると、ここに出ます」。
 - **ヘッダの「共有」の印**：人の印と「共有」・未取り込みの数の札。押すと重ね表示に、publish した時刻・ログインしている人・未取り込みの数と、正本は手元にあること。
+- **MCP のシート**（`web/features/McpDialog.tsx`。「共有」の重ね表示の「MCP の API キー・接続の設定」から開く右のシート。host だけ。live・static には無い）：ホストの管理の道具なので、画面の切り替え（どのモードにも同じ 5 つ）には足さず、host だけの「共有」の印の中に置く。
+  - 接続先（`location.origin` ＋ `/mcp`）とそのコピー。
+  - **API キーの一覧**（`GET /api/host/keys`）：名前・権限（読むだけ／書ける）・頭の 10 字・期限（無期限・あと何日（1 日を切ったら何時間）・期限切れ（ホストの `status` か、今の時刻で切れたもの））・最後に使った日・作った日・「削除…」（その行で確かめてから `DELETE`。「消すと、このキーはすぐ使えなくなり…元に戻せません」）。数（n / 50）。50 個あれば「キーを足す」を押せない。
+  - **キーを足す**（主ボタン。押すとその場のフォーム。フォームと秘密を見せている間は隠す）：名前（80 字まで）・権限（読むだけ（既定）／書ける）・期限（7 日・30 日・90 日（既定）・1 年・無期限・日付を選ぶ（きょうから 10 年。その日の終わり＝利用者の時刻の 23:59:59.999））。`POST /api/host/keys`。
+  - **作った秘密は 1 回だけ**：応答の `secret` を、そのシートの中にだけ（React の state）見せ、コピーできる。「閉じると、二度と表示できません」。閉じる・シートを閉じると捨てる（localStorage・URL・ログ・設定の例に入れない）。
+  - **エージェントにつなぐ**（`web/mcpSetup.ts`）：omp・Claude Code・Codex・pi・opencode・grok・agy・Cursor・Claude Desktop から選ぶ（既定は Claude Code）。選んだものの「キーを環境変数に入れる」（`read -rs RONTEN_MCP_AUTH && export RONTEN_MCP_AUTH`。貼り付けた値は画面にも履歴にも出ない）・「追加のコマンド」・「設定ファイルの例」（このホストの URL 入り）と、それぞれのコピー・設定の場所（ユーザー全体・プロジェクト）・注意・確かめた範囲（omp だけ「確かめた」。ほかは「未確認」と、書き方を調べた版・出どころ）。**例にキーの値は入れない**：環境変数 `RONTEN_MCP_AUTH` を参照する（名前は `_KEY`・`_TOKEN`・`_SECRET` で終わらない。Cursor の版によっては、その名前を MCP に渡さないため）。環境変数が使えない agy・Claude Desktop（中継の `mcp-remote`。未確認）は `<キー>` の印と、置き換えて・共有しないの注意。
+  - **使えるツール**：読むだけのキーのツール・書けるキーの `ronten_apply`・人が決める op は MCP に無いこと・回数の制限・Access のときは `/mcp` を外すこと。
 - 401・403 は「ログインが切れたか、この画面に入る権限がありません。画面を開き直して、ログインしてください」と出す。
 
 ## 書き込み（コミット）
@@ -654,7 +661,7 @@ flowchart LR
 | `publish [--url URL] [--auth basic\|access]` | 取り込んでから写す（上）。`{ok, url, revision, publishedAt, pulled, applied, skipped, warnings}` |
 | `pull [--url URL] [--auth basic\|access]` | 取り込む（上）。`{ok, url, applied: [{seq, kind, by, change, round?}], skipped: [{seq, kind, op, by, reason}], pulled, warnings, next?}`（`round` は AI の項目の手元の往復の番号。`next` は人の op を取り込んだときだけ） |
 | `status [--url URL] [--auth basic\|access]` | `{ok, url, auth, pulled, host: {version, publishedAt, revision, pending}, warnings?}`（ホストの版が手元と違えば `warnings`） |
-| `key add --name NAME [--scope read\|write] --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。`--scope` は `read`（既定。読むツールだけ）か `write`（AI の op も書ける）。`--name` はホストの MCP で書いた op の「だれ」（往復の記録に残る）。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
+| `key add --name NAME [--scope read\|write] [--days N \| --expires ISO] --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。期限は `--days`（今から 1〜3650 日）か `--expires`（未来の ISO 8601 の時刻）。どちらも無ければ無期限（出力に `unlimited: true`）。両方・範囲外・過去・形の違いは、キーを作らずに失敗。`list` の各キーに `expiresAt` と `status`（`active`・`expired`）。`--scope` は `read`（既定。読むツールだけ）か `write`（AI の op も書ける）。`--name` はホストの MCP で書いた op の「だれ」（往復の記録に残る）。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
 
 - **接続先**：`--url`（`https://`。`http://` は 127.0.0.1・localhost だけ。ユーザー名・パスワードを URL に入れない）・`--auth` か `.ronten/host.json`。変われば `host.json` に書く。
 - **証明は環境変数だけ**（保存しない）：`basic` は `RONTEN_HOST_USER`・`RONTEN_HOST_PASSWORD`、`access` は `RONTEN_HOST_ACCESS_CLIENT_ID`・`RONTEN_HOST_ACCESS_CLIENT_SECRET`（サービストークン。`CF-Access-Client-Id`・`CF-Access-Client-Secret` のヘッダーで送る）。

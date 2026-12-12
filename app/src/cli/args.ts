@@ -19,6 +19,8 @@ type ValueOption =
   | 'users-file'
   | 'name'
   | 'scope'
+  | 'days'
+  | 'expires'
   | 'port';
 /** 値を取らないオプション（help・version は、どのコマンドの前後にも書ける） */
 type BooleanOption = 'no-open' | 'deleted' | 'dry-run' | 'force' | 'help' | 'version';
@@ -39,6 +41,8 @@ const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
   'users-file': 'value',
   name: 'value',
   scope: 'value',
+  days: 'value',
+  expires: 'value',
   port: 'value',
   'no-open': 'boolean',
   deleted: 'boolean',
@@ -106,7 +110,7 @@ export const HOST_SUB_OPTIONS = {
   publish: ['url', 'auth'],
   pull: ['url', 'auth'],
   status: ['url', 'auth'],
-  key: ['url', 'auth', 'name', 'scope', 'out', 'force'],
+  key: ['url', 'auth', 'name', 'scope', 'days', 'expires', 'out', 'force'],
 } as const satisfies Readonly<Record<string, readonly CommandOption[]>>;
 export type HostSub = keyof typeof HOST_SUB_OPTIONS;
 
@@ -158,6 +162,10 @@ export interface Flags {
   readonly name?: string;
   /** host key add：キーの権限（read か write。検査は host のコマンド） */
   readonly scope?: string;
+  /** host key add：期限（今から何日。1〜3650） */
+  readonly days?: number;
+  /** host key add：期限の時刻（ISO 8601。検査は host のコマンド。未来の時刻か） */
+  readonly expires?: string;
   /** host dev：待ち受けるポート（0 は空いているポート） */
   readonly port?: number;
   readonly dryRun: boolean;
@@ -190,6 +198,16 @@ function portOf(v: string | true | undefined, errors: string[]): number | undefi
   const n = Number(v);
   if (/^\d+$/.test(v) && n <= 65535) return n;
   errors.push(`--port は 0〜65535 の整数にしてください（"${v}"）`);
+  return undefined;
+}
+
+/** キーの期限の日数（1〜3650。省いたら undefined） */
+const KEY_DAYS_MAX = 3650;
+function daysOf(v: string | true | undefined, errors: string[]): number | undefined {
+  if (typeof v !== 'string') return undefined;
+  const n = Number(v);
+  if (/^\d+$/.test(v) && n >= 1 && n <= KEY_DAYS_MAX) return n;
+  errors.push(`--days は 1〜${KEY_DAYS_MAX} の整数にしてください（"${v}"）`);
   return undefined;
 }
 
@@ -227,6 +245,8 @@ export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
     usersFile: textOf(raw.given.get('users-file')),
     name: textOf(raw.given.get('name')),
     scope: textOf(raw.given.get('scope')),
+    days: daysOf(raw.given.get('days'), errors),
+    expires: textOf(raw.given.get('expires')),
     port: portOf(raw.given.get('port'), errors),
     dryRun: raw.given.has('dry-run'),
     force: raw.given.has('force'),

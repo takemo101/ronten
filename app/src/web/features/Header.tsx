@@ -2,8 +2,8 @@
 // 今の対象、ほかの画面では全体）・AI の状態の印・使い方・表示（色のモードと表示の密度）・ベル（お知らせ。AI から｜最近の変化と知らせ方）。
 // 1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
 // host（ホスト型）は、AI のもの（AI に聞く・AI の状態）の代わりに「共有」の印（押すと publish した時刻・ログインしている人・
-// 手元がまだ取り込んでいない op の数）。static は「見るだけ」の印。
-import { Bot, CircleQuestionMark, Eye, MonitorCog, Users } from 'lucide-react';
+// 手元がまだ取り込んでいない op の数と、MCP（API キーとエージェントの接続の設定）を開くボタン）。static は「見るだけ」の印。
+import { Bot, CircleQuestionMark, Eye, KeyRound, MonitorCog, Users } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { View, ViewHost } from '../../shared/model';
 import { useAiReach, useHost, useRonten, useRontenStore } from '../context';
@@ -14,6 +14,7 @@ import { formatWhen } from '../when';
 import { AiStatus } from './AiStatus';
 import { Bell } from './Bell';
 import { HelpDialog } from './Help';
+import { McpDialog } from './McpDialog';
 import { Menu, useDismiss } from './Menu';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
@@ -83,10 +84,11 @@ export function Header({ view }: { readonly view: View }) {
 
 /**
  * 共有の印（host）：人の印と「共有」・手元がまだ取り込んでいない op の数の札。押すと、ページを押し下げない重ね表示に、
- * publish した時刻・ログインしている人・未取り込みの数と、取り込みの説明
+ * publish した時刻・ログインしている人・未取り込みの数と、取り込みの説明、MCP のシート（McpDialog）を開くボタン
  */
 function HostMark({ host }: { readonly host: ViewHost | null }) {
   const [open, setOpen] = useState(false);
+  const [mcp, setMcp] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useDismiss(wrap, open, setOpen);
   const pending = host?.pending ?? 0;
@@ -141,8 +143,20 @@ function HostMark({ host }: { readonly host: ViewHost | null }) {
             ここで確定・記録・直したことは共有の写しに入ります。手元で host pull すると手元に反映され、AI
             が受け取ります。
           </p>
+          <button
+            type="button"
+            className="btn second compact"
+            onClick={() => {
+              setOpen(false);
+              setMcp(true);
+            }}
+          >
+            <KeyRound className="ic-s" aria-hidden="true" />
+            MCP の API キー・接続の設定
+          </button>
         </section>
       ) : null}
+      {mcp ? <McpDialog onClose={() => setMcp(false)} /> : null}
     </div>
   );
 }
