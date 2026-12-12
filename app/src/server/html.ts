@@ -4,15 +4,15 @@ import path from 'node:path';
 import type { Boot } from '../shared';
 import { Fault } from '../store/fault';
 
-export const TITLE_PLACEHOLDER = '__TITLE__';
-export const BOOT_PLACEHOLDER = '<script type="application/json" id="ronten-boot">__BOOT_JSON__</script>';
+const TITLE_PLACEHOLDER = '__TITLE__';
+const BOOT_PLACEHOLDER = '<script type="application/json" id="ronten-boot">__BOOT_JSON__</script>';
 const PLACEHOLDER_RE = /__TITLE__|<script type="application\/json" id="ronten-boot">__BOOT_JSON__<\/script>/g;
 
-export const escapeHtml = (s: string): string =>
+const escapeHtml = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
 /** `<script type="application/json">` に入れる JSON（`<` を \u003c に） */
-export const jsonForHtml = (v: unknown): string =>
+const jsonForHtml = (v: unknown): string =>
   JSON.stringify(v)
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')

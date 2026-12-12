@@ -237,7 +237,7 @@
 | 人の名簿の照らし合わせ（名前・別名 → 人・だれか分からない発言者の束ね方） | `shared/people.ts` |
 | 導くもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認） | `shared/view.ts`（digest・まとめ・show も view から読む） |
 | 語彙の表示名と短い引用 | `shared/labels.ts` |
-| Markdown（AI が書く文）のトークンと平文（画面での描き方は `web/features/RichText.tsx`） | `shared/markdown.ts` |
+| Markdown（AI が書く文・資料の本文）の字句の規則（GitHub の表記・数式・脚注。画面と平文で同じ）と 1 行の平文（描き方は `web` の `features/RichText.tsx`、目次と脚注の番号は `markdown/lex.ts`） | `shared/markdown.ts`・`shared/mathLex.ts` |
 | 資料の件数 | `shared/sources.ts` |
 | AI に渡す文の先頭の注意（`DATA_NOTICE`） | `shared/notice.ts` |
 | 読み手ごとの出力 | `shared/digest.ts`・`shared/show.ts`・`shared/find.ts`（言葉で探す）・`shared/report.ts`（要件定義書：社内向け・客先に出す版・AI が読む版） |
@@ -247,7 +247,7 @@
 | 書き込みの束（コミット：一時ファイル → 記録 → rename・ロールフォワード） | `store/commit.ts`（`stageCommit`・`finishCommit`・`commitWrites`）。排他は `store/lock.ts` |
 | 想定する失敗（Fault：書けない・排他が取れない・ポート） | `store/fault.ts`（`Fault`・`isFault`）。CLI はこれだけを `{ok: false}` にし、ほかは内部エラー |
 | 資料の本文のファイル・資料の元のパスの検査 | `store/materials.ts`（`isProjectFile`：実パスで root の中・`.ronten/` の外の通常のファイル） |
-| 元の資料の描画・scan・next・照合 | `store/render.ts`・`store/scan.ts`・`store/next.ts`・`store/evidence.ts` など |
+| 元の資料の描画・scan・next・照合 | `store/render.ts`・`store/scan.ts`・`store/next.ts`・`store/evidence.ts` など（壊れた・未対応の資料は `store/fault.ts` の `Unreadable` で、読めない資料に縮退） |
 | 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 14／`json.ts`：移行が共有する JSON の読み方） |
 
 - `store`・`server`・`cli` は、`shared/index.ts` を通して使う。

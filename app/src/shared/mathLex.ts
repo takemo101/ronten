@@ -1,11 +1,12 @@
 // 数式の記法（GitHub と同じ：文中 `$…$`・`` $`…`$ ``・別行 `$$…$$`・```math）の字句解析。範囲を見つける規則だけ（HTML も DOM も作らない）。
+// marked への組み込みは markdown.ts（画面の描き方も 1 行の平文も、同じ規則でトークンにする）。
 // rikai（shared/mathLex.ts）と同じ規則。**数式と識別できないものは、ふつうの文字のまま**：
 //   - 開く `$` の直後は空白でない／閉じる `$` の直前は空白でなく、直後は数字でない（「$5 と $10」は通貨のまま）
 //   - `\$` はエスケープ。コードスパン・コードブロックの中は marked が先に取る
 //   - 空の式・空白だけの式・空行をまたぐ式は数式にしない。別行の `$$` は、閉じる行が無ければ段落のまま
 import type { TokenizerExtension, Tokens } from 'marked';
 
-export interface InlineMath {
+interface InlineMath {
   /** Markdown の元の文字（`$` などの記号を含む） */
   readonly raw: string;
   /** TeX のソース（記号を除く） */
@@ -41,7 +42,7 @@ function findUnescaped(src: string, needle: string, from: number): number {
 }
 
 /** `src` の先頭（`$`）から文中の数式を読む。数式でなければ null */
-export function matchInlineMath(src: string): InlineMath | null {
+function matchInlineMath(src: string): InlineMath | null {
   if (src[0] !== '$') return null;
   if (src[1] === '`') {
     const end = src.indexOf('`$', 2);
@@ -66,7 +67,7 @@ export function matchInlineMath(src: string): InlineMath | null {
 const trimEnd = (s: string): string => s.replace(/[ \t\r]+$/u, '');
 
 /** `src`（ブロックの先頭）から別行の数式を読む（1 行の `$$ 式 $$` か、`$$` の行から `$$` で終わる行まで。空行はまたがない） */
-export function matchBlockMath(src: string): { readonly raw: string; readonly tex: string } | null {
+function matchBlockMath(src: string): { readonly raw: string; readonly tex: string } | null {
   const open = /^ {0,3}\$\$/u.exec(src);
   if (!open) return null;
   const nl = src.indexOf('\n');

@@ -16,7 +16,7 @@ export const lateThreads = (view: View): ViewThread[] =>
     .sort((a, b) => (a.waitingSince ?? a.created).localeCompare(b.waitingSince ?? b.created));
 
 /** 最近動いたスレッド（新しい順に n 件） */
-export const RECENT_THREADS = 5;
+const RECENT_THREADS = 5;
 export const recentThreads = (view: View): ViewThread[] =>
   [...view.threads].sort((a, b) => b.activity.localeCompare(a.activity)).slice(0, RECENT_THREADS);
 

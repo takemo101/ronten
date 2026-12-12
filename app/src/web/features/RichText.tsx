@@ -1,5 +1,5 @@
 // Markdown の文（結論・わかっていること・AI に頼むの答え・メモ・論点の概要・AI のメッセージ・資料の本文）を描く 1 つの部品。
-// 字句解析（web/markdown/lex.ts。GitHub と同じ表記に数式・脚注を足したもの）のトークンを React の要素に組み立てる
+// 字句解析（shared/markdown.ts の lexMarkdown。GitHub と同じ表記に数式・脚注を足したもの）のトークンを React の要素に組み立てる
 // （HTML の文字列は作らない・dangerouslySetInnerHTML は使わない。文字は文字として描く）。
 // - 対応：見出し・段落・改行（1 つの改行も改行）・強調・斜体・取り消し線・リンク・自動リンク・箇条書き（入れ子・番号・タスク（表示だけ））・
 //   表・引用・注意書き（`> [!NOTE]` など）・コード（言語ごとの色分け：markdown/highlight.ts）・インラインコード・区切り線・脚注・
@@ -13,10 +13,10 @@
 import { Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
 import type { Token, Tokens } from 'marked';
 import { type ReactNode, useId, useMemo } from 'react';
-import { type Alert, alertOf, decode, isType } from '../../shared/markdown';
+import { type Alert, alertOf, decode, type FootnoteRefToken, isType, lexMarkdown } from '../../shared/markdown';
+import type { MathBlockToken, MathInlineToken } from '../../shared/mathLex';
 import { highlight } from '../markdown/highlight';
-import { type FootnoteRefToken, footnotesOf, headingText, lexRich } from '../markdown/lex';
-import type { MathBlockToken, MathInlineToken } from '../markdown/mathLex';
+import { footnotesOf, headingText } from '../markdown/lex';
 import { Diagram, MathView } from './Embeds';
 import { ScrollBox } from './ScrollBox';
 
@@ -357,6 +357,6 @@ export function RichText({
   readonly source?: SourceMap | null;
 }) {
   const uid = useId();
-  const lexed = useMemo(() => tokens ?? lexRich(text ?? ''), [text, tokens]);
+  const lexed = useMemo(() => tokens ?? lexMarkdown(text ?? ''), [text, tokens]);
   return <div className={className ? `md ${className}` : 'md'}>{renderer(leaf, lexed, uid, outline, source)}</div>;
 }

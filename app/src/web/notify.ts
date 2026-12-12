@@ -40,7 +40,7 @@ export function browserNotifyMemory(): NotifyMemory {
 
 /** 続けて届いた往復を待つ長さ（最後の往復からこれだけ静かなら知らせる）と、最初の往復からの上限 */
 export const GATHER_MS = 6000;
-export const GATHER_MAX_MS = 20_000;
+const GATHER_MAX_MS = 20_000;
 
 /** 音の大きさ（0〜1）：見ていないとき・見ているとき（小さく） */
 const VOLUME_AWAY = 0.12;

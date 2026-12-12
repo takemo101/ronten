@@ -39,7 +39,7 @@ const BLOCK = new Set([
 ]);
 
 /** ラベルの文字の長さの上限（これを超える分は捨てる） */
-export const LABEL_MAX = 2000;
+const LABEL_MAX = 2000;
 
 /** HTML のラベルを、文字だけにする。`<br>`→改行・ブロック要素→改行・その他のタグは捨てる */
 export function htmlToText(html: string): string {
@@ -77,7 +77,7 @@ const WIDE =
   /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|[\u{20000}-\u{3fffd}]/u;
 
 /** 文字幅の近似（canvas を使えないとき・テスト）：全角は 1em・英数字は 0.56em・空白は 0.3em */
-export const approxMeasure: Measure = (text, fontSize, bold) => {
+const approxMeasure: Measure = (text, fontSize, bold) => {
   let w = 0;
   for (const ch of text) w += WIDE.test(ch) ? 1 : ch === ' ' ? 0.3 : /[A-Z0-9]/.test(ch) ? 0.64 : 0.54;
   return w * fontSize * (bold ? 1.06 : 1);

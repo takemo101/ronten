@@ -2,7 +2,7 @@
 // OS の通知（notify.ts）の 1 か所。外のファイルは読まない（data: URL）。地の色は app.css の `--accent`（ライト。oklch(47% 0.15 265)）の sRGB。
 // 16px のタブでも形が分かるように、細い線・文字を使わず、余白を少なめにする。
 
-export const ICON_SVG =
+const ICON_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">' +
   '<rect width="64" height="64" rx="14" fill="#3054ae"/>' +
   '<path d="M20 11H44A11 11 0 0 1 55 22V36A11 11 0 0 1 44 47H28L17 56V46.2A11 11 0 0 1 9 36V22A11 11 0 0 1 20 11Z" fill="#fff"/>' +

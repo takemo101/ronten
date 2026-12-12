@@ -129,7 +129,7 @@ const ALIASES: Readonly<Record<string, string>> = {
 };
 
 /** 言語の名前から読み方を選ぶ（無ければ null：色を付けない） */
-export function grammarOf(lang: string): Grammar | null {
+function grammarOf(lang: string): Grammar | null {
   const name = lang.trim().split(/\s+/u)[0]?.toLowerCase() ?? '';
   return GRAMMARS[ALIASES[name] ?? name] ?? null;
 }

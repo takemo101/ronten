@@ -496,10 +496,3 @@ export function buildModel(model: Element, pages = 1): DxModel {
   for (const u of unsupported) notes.push(`未対応の図形（${u}）は、四角で描きました`);
   return { items, byId, notes };
 }
-
-/** 展開済みの XML（`<mxGraphModel>` か、圧縮されていない `<mxfile>`）から、モデルを作る */
-export function parseDrawio(xml: string): DxModel {
-  const page = pageOf(xml);
-  if (!page.model) throw new DrawioError('圧縮された図は、先に展開してください');
-  return buildModel(page.model, page.pages);
-}

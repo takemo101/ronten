@@ -41,7 +41,7 @@ export interface Style {
 }
 
 /** 色を検査する。`none`・`inherit`・16 進・色名・`light-dark(a,b)`。それ以外・`default`・空は null */
-export function checkColor(raw: string, theme: 'light' | 'dark'): ColorValue | null {
+function checkColor(raw: string, theme: 'light' | 'dark'): ColorValue | null {
   const v = raw.trim().toLowerCase();
   if (!v || v === 'default' || v === 'automatic') return null;
   if (v === 'none' || v === 'inherit') return v;
@@ -89,7 +89,7 @@ export function parseStyle(src: string | null | undefined): Style {
 }
 
 /** 16 進の色（`#rgb`・`#rrggbb`・`#rrggbbaa`）か色名の、明るさ（0〜1：相対輝度）。読めなければ null */
-export function luminanceOf(color: string): number | null {
+function luminanceOf(color: string): number | null {
   let hex = color.startsWith('#') ? color : (NAMED.get(color) ?? '');
   if (!hex) return null;
   hex = hex.slice(1);

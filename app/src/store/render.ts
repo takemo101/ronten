@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { SourceKind } from '../shared';
 import { renderDrawio } from './drawio';
+import { Unreadable } from './fault';
 import { errnoOf } from './files';
 import { renderDocx, renderPptx, renderXlsx } from './ooxml';
 
@@ -35,6 +36,8 @@ export function decodeText(data: Uint8Array): string {
   try {
     text = utf8.decode(data);
   } catch {
+    // 想定内：UTF-8 でない文字の並び（fatal の TextDecoder が投げるのはこれだけ）。日本の資料の古い文字コードとして読み直す
+    //（Shift_JIS の decoder は fatal でないので、読めない文字は置き換えの文字になり、投げない）
     text = shiftJis.decode(data);
   }
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -46,6 +49,7 @@ function splitLines(text: string): string[] {
   return lines;
 }
 
+/** pdftotext（外のコマンド）の失敗は、無い・PDF が壊れているなど、どれも資料の側の想定する失敗：読めない資料にする */
 function renderPdf(file: string): Rendered {
   try {
     const out = cp.execFileSync('pdftotext', ['-layout', '-enc', 'UTF-8', file, '-'], {
@@ -59,7 +63,10 @@ function renderPdf(file: string): Rendered {
   }
 }
 
-/** 描く。zip が壊れているなどで読めなければ readable: false（理由つき） */
+/**
+ * 描く。壊れた・未対応のファイル（Unreadable）は readable: false（理由つき）に縮退する（設計原則 5）。
+ * それ以外の例外は ronten の不具合（Defect）なので、縮退させずに上げる
+ */
 export function renderFile(file: string, kind: SourceKind, data?: Uint8Array): Rendered {
   if (kind === 'binary') return { readable: false, reason: 'この種類のファイルは読めません' };
   if (kind === 'pdf') return renderPdf(file);
@@ -78,6 +85,7 @@ export function renderFile(file: string, kind: SourceKind, data?: Uint8Array): R
         return { readable: true, lines: renderDrawio(decodeText(bytes)) };
     }
   } catch (e) {
-    return { readable: false, reason: `ファイルを開けません：${e instanceof Error ? e.message : String(e)}` };
+    if (e instanceof Unreadable) return { readable: false, reason: `ファイルを開けません：${e.message}` };
+    throw e;
   }
 }

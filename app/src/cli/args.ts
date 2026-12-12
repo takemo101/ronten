@@ -71,7 +71,7 @@ interface CommandSpec {
 }
 
 /** コマンドごとに受けるオプションと位置の引数（`--help` の使い方と同じにする） */
-export const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
+const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   init: { options: [], args: 0 },
   scan: { options: [], args: 0 },
   next: { options: ['limit', 'path', 'from'], args: 0 },

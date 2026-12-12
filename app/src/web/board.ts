@@ -7,7 +7,7 @@ import type { View, ViewIssue } from '../shared/model';
 import { conclusionMark } from './issues';
 import { allMessages } from './names';
 
-export const BOARD_COLUMNS = ['you', 'ai', 'them', 'proposed', 'settled'] as const;
+const BOARD_COLUMNS = ['you', 'ai', 'them', 'proposed', 'settled'] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 export const BOARD_LABELS: Readonly<Record<BoardColumn, string>> = {

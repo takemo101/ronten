@@ -1,6 +1,7 @@
 // draw.io（.drawio）：ページごとに `[page N] ページ名` の見出しと、図形・線の文字（1 行＝表示の 1 行）を出す。
 // 図形の文字は HTML（<br>・<div> など）を含むので、改行にしてからタグを外す。圧縮されたページ（deflate＋base64）も読む。
 import { inflateSync, strFromU8 } from 'fflate';
+import { readWithLibrary } from './fault';
 import { decodeXml } from './ooxml';
 
 /** XML の 5 つのほかに、図形の HTML でよく出る文字参照 */
@@ -31,10 +32,12 @@ function labelLines(raw: string): string[] {
     .filter((l) => l !== '');
 }
 
-/** 圧縮されたページ：base64 → raw deflate → URI エンコードの XML */
+/** 圧縮されたページ：base64 → raw deflate → URI エンコードの XML。ほどけなければ Unreadable */
 function inflatePage(body: string): string {
-  const bytes = Uint8Array.from(atob(body.trim()), (c) => c.charCodeAt(0));
-  return decodeURIComponent(strFromU8(inflateSync(bytes)));
+  return readWithLibrary('圧縮されたページを展開できません', () => {
+    const bytes = Uint8Array.from(atob(body.trim()), (c) => c.charCodeAt(0));
+    return decodeURIComponent(strFromU8(inflateSync(bytes)));
+  });
 }
 
 export function renderDrawio(xml: string): string[] {

@@ -1,5 +1,5 @@
 // 設定の glob（`**/*.md`・`資料/**`・`{a,b}`）を正規表現にする。パスは root からの相対・`/` 区切り。
-export function globToRegExp(glob: string): RegExp {
+function globToRegExp(glob: string): RegExp {
   let re = '';
   let braces = 0;
   for (let i = 0; i < glob.length; i++) {

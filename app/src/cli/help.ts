@@ -1,5 +1,5 @@
 // コマンドの名前と使い方（--help）。
-export const COMMAND_NAMES = [
+const COMMAND_NAMES = [
   'init',
   'scan',
   'next',

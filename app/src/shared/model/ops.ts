@@ -18,7 +18,7 @@ import {
 } from './vocab';
 
 /** 資料のファイルとの照合の入力：パス・行（省ける。行の範囲・1 行・`"12-14"`）・引用 */
-export const evidenceInputSchema = z.object({
+const evidenceInputSchema = z.object({
   path: z.string().min(1),
   lines: z.union([linesSchema, z.number().int().min(1), z.string()]).optional(),
   quote: z.string().min(1),
@@ -58,7 +58,7 @@ const whenSchema = z
 const urlSchema = z.string().url().nullable();
 
 /** 取り込むメッセージ 1 件（ingest） */
-export const ingestMessageSchema = z.object({
+const ingestMessageSchema = z.object({
   /** 出どころの中の、そのメッセージの印（Slack の ts・Backlog のコメント ID・QA表の行と列）。同じ key は 2 度取り込まない */
   key: z.string().trim().min(1).optional(),
   /** 発言者：P-…・@ref・名前か別名。名簿に無い名前は、名前のまま残す（画面の「だれか分からない発言者」） */
@@ -72,7 +72,7 @@ export const ingestMessageSchema = z.object({
 });
 export type IngestMessage = z.infer<typeof ingestMessageSchema>;
 
-export const aiOpSchema = z.discriminatedUnion('op', [
+const aiOpSchema = z.discriminatedUnion('op', [
   // ---------- 人 ----------
   z.object({
     op: z.literal('add_person'),

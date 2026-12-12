@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { SOURCE_ROLES } from './vocab';
 
-export const sourceRuleSchema = z.object({
+const sourceRuleSchema = z.object({
   glob: z.string().min(1),
   role: z.enum(SOURCE_ROLES).default('material'),
 });

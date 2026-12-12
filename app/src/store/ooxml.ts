@@ -1,9 +1,17 @@
 // Office の文書（xlsx・docx・pptx）：zip を開いて XML から文字を取り出す。XML は正規表現で必要なところだけ読む。
+// zip として開けない・その種類の中心の部品（`xl/workbook.xml` など）が無いファイルは Unreadable（読めない資料。理由つき）。
 import { strFromU8, unzipSync } from 'fflate';
+import { readWithLibrary, Unreadable } from './fault';
 
-function unzip(data: Uint8Array, want: (name: string) => boolean): Record<string, string> {
-  const files = unzipSync(data, { filter: (f) => want(f.name) });
-  return Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, strFromU8(bytes)]));
+/** zip を開いて、`want` に合う部品を文字で返す。`required` の部品が無ければ、その種類のファイルではない */
+function unzip(data: Uint8Array, want: (name: string) => boolean, required: string): Record<string, string> {
+  const files = readWithLibrary('zip として開けません', () => {
+    const parts = unzipSync(data, { filter: (f) => want(f.name) });
+    return Object.fromEntries(Object.entries(parts).map(([name, bytes]) => [name, strFromU8(bytes)]));
+  });
+  if (!Object.hasOwn(files, required))
+    throw new Unreadable(`${required} がありません（壊れているか、別の形のファイルです）`);
+  return files;
 }
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -14,7 +22,8 @@ export function decodeXml(s: string): string {
     .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, ref: string) => {
       if (ref[0] !== '#') return ENTITIES[ref] ?? m;
       const code = ref[1] === 'x' || ref[1] === 'X' ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      // 文字の範囲の外（壊れた参照）は、書いた文字のまま
+      return code <= 0x10ffff ? String.fromCodePoint(code) : m;
     })
     .replace(/_x([0-9a-f]{4})_/gi, (_m, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 }
@@ -100,7 +109,11 @@ function parseSheet(xml: string, shared: readonly string[]): Map<number, string[
 
 /** ブックのシートを、ブックの順に読む */
 function readWorkbook(data: Uint8Array): Sheet[] {
-  const files = unzip(data, (n) => n.startsWith('xl/') && (n.endsWith('.xml') || n.endsWith('.rels')));
+  const files = unzip(
+    data,
+    (n) => n.startsWith('xl/') && (n.endsWith('.xml') || n.endsWith('.rels')),
+    'xl/workbook.xml',
+  );
   const shared = [...(files['xl/sharedStrings.xml'] ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) =>
     joinT((m[1] ?? '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')),
   );
@@ -136,7 +149,7 @@ export function renderXlsx(data: Uint8Array): string[] {
 // ---------- docx ----------
 
 export function renderDocx(data: Uint8Array): string[] {
-  const xml = unzip(data, (n) => n === 'word/document.xml')['word/document.xml'] ?? '';
+  const xml = unzip(data, (n) => n === 'word/document.xml', 'word/document.xml')['word/document.xml'] ?? '';
   const lines: string[] = [];
   for (const pm of xml.matchAll(/<w:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/w:p>)/g)) {
     const body = (pm[1] ?? '').replace(/<w:pPr\b[\s\S]*?<\/w:pPr>/g, '');
@@ -153,7 +166,11 @@ export function renderDocx(data: Uint8Array): string[] {
 // ---------- pptx ----------
 
 export function renderPptx(data: Uint8Array): string[] {
-  const files = unzip(data, (n) => n.startsWith('ppt/') && (n.endsWith('.xml') || n.endsWith('.rels')));
+  const files = unzip(
+    data,
+    (n) => n.startsWith('ppt/') && (n.endsWith('.xml') || n.endsWith('.rels')),
+    'ppt/presentation.xml',
+  );
   const targets = relTargets(files['ppt/_rels/presentation.xml.rels'], 'ppt');
   const slides = [...(files['ppt/presentation.xml'] ?? '').matchAll(/<p:sldId\b[^>]*>/g)]
     .map((m) => targets.get(attrs(m[0]).get('r:id') ?? ''))

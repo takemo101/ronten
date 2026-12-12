@@ -51,7 +51,7 @@ export function readProject(root: string, now: string): Result<ProjectData, stri
 }
 
 /** 最近の往復（画面の「最近の変化」に出す RECENT_ROUNDS 件。古い順。buildView が新しい順に並べる） */
-export function recentRounds(root: string, state: State): Result<RoundRecord[], string> {
+function recentRounds(root: string, state: State): Result<RoundRecord[], string> {
   return readRounds(root, Math.max(0, state.seq.round - RECENT_ROUNDS));
 }
 

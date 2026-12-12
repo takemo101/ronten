@@ -73,6 +73,19 @@ describe('next', () => {
     expect(r.ok).toBe(false);
   });
 
+  test('壊れた Excel は読めない資料に縮退し、理由を reason と案内に出す', async () => {
+    const clock = fixedClock();
+    const root = makeProject({ '確認表.xlsx': new Uint8Array([0x50, 0x4b, 1, 2, 3]) });
+    await value(scanProject(root, clock));
+    const s = next(root).sources[0];
+    expect(s).toMatchObject({
+      path: '確認表.xlsx',
+      readable: false,
+      reason: expect.stringContaining('zip として開けません'),
+    });
+    expect(s?.guide).toContain(s?.reason ?? '?');
+  });
+
   test('context は取り込みに使う人の名簿（名前・別名）と、開いている論点', async () => {
     const clock = fixedClock();
     const root = makeProject({ 'a.md': '見本' });

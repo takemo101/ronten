@@ -11,7 +11,7 @@ export const ok = <T>(value: T): Result<T, never> => ({ ok: true, value });
 export const fail = <E>(...errors: E[]): Result<never, E> => ({ ok: false, errors });
 
 /** 契約違反（バグ）。握りつぶさずに、止める */
-export class DefectError extends Error {
+class DefectError extends Error {
   override readonly name = 'DefectError';
 }
 

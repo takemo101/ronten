@@ -20,10 +20,10 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { MaterialId } from '../../shared/ids';
+import { lexMarkdown } from '../../shared/markdown';
 import { useRonten, useRontenStore } from '../context';
 import { indent } from '../editor';
 import { clampEditor, EDITOR_MIN, editorWidthMemory, PHONE_MAX, PREVIEW_KEEP, TABLET_MAX, widerThan } from '../layout';
-import { lexRich } from '../markdown/lex';
 import { type Anchor, blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../markdown/sourceMap';
 import { DocTitleContext } from './Embeds';
 import { Handle } from './Handle';
@@ -84,7 +84,7 @@ export function MaterialEditor({
   const choices: readonly EditorMode[] = wide ? [] : medium ? ['write', 'preview', 'split'] : ['write', 'preview'];
   const shown = useDeferredValue(text);
   // プレビューの本文は 1 度だけ字句解析し、描画とエディタの行の対応（塊の頭の行）の両方に使う
-  const tokens = useMemo(() => lexRich(shown), [shown]);
+  const tokens = useMemo(() => lexMarkdown(shown), [shown]);
   const starts = useMemo(() => blockStarts(tokens), [tokens]);
   const current = blockOfLine(starts, caretLine);
   const dirty = text !== initial;

@@ -86,6 +86,8 @@ ID は採番（`ids.ts`。6 種類：人 `P-`・論点 `I-`・スレッド `S-`�
 | pdf | pdf | `pdftotext -layout` の 1 行（コマンドが無ければ読めない） |
 | binary | そのほか | 読めない |
 
+**読めない資料**：種類が binary・`pdftotext` が無い／失敗した・壊れた／未対応のファイル（zip として開けない・その種類の中心の部品（`xl/workbook.xml`・`word/document.xml`・`ppt/presentation.xml`）が無い・draw.io の圧縮されたページをほどけない）は、読めない資料に縮退する（`store/render.ts`。[設計原則 5](design-principles.md#5-エラーの分類error--defect--fault--failure) の Fault）。`next` は `readable: false` と理由（`reason`。案内 `guide` にも入れる）を返し、その資料から取り込む発言の根拠は `verified: false` で受ける。縮退させるのは、ライブラリ（zip・deflate・base64・URI のほどき）が資料の中身を読めなかったときと、中心の部品が無いときだけ。ronten の不具合（想定していない例外）は縮退させず、CLI の「内部エラー」として上げる。UTF-8 として読めない文字は、失敗にせず Shift_JIS として読み直す。
+
 ## 資料（Markdown にした写し）
 
 論点に関わる資料・人からもらった資料を、AI が Markdown にしたもの（`A-001`）。種類は 2 つ：`copy`（元の資料の写し）と `summary`（人に頼まれて、AI が案件の発言・決定・資料からまとめた資料。整理・比較表・図）。人も画面で読み、本文を直せる。**どちらも決定の根拠にはしない**（AI が整形・まとめたもの。[判断 26](decisions.md#26-ai-がまとめた資料と添付--もとにしたものを辿れ根拠にはしない)。根拠は今どおり発言と、元の資料の照合だけ。[判断 25](decisions.md#25-資料を-markdown-の写しにする--根拠にせず図と数式は別ファイル)）。
@@ -205,7 +207,7 @@ view・digest・要件定義書が同じ関数を使う。
 | `findRecords(state, query, {materials, limit, hidden})`・`FIND_LIMIT` | `find` の中身（[find](#find言葉で探す)。`Result<FindResult>`：`{words, total, hits}`。語が無ければエラー）。`materials` は資料の本文の読み手 |
 | `searchWords(query)`・`hasAllWords(texts, words)`・`matchesWords(texts, query)`・`foldForSearch(s)`（`search.ts`） | 探す文のそろえ方（NFKC・小文字、空白で区切った語の AND）。画面の論点の一覧・ボード・資料の一覧の絞り込みと `find` が使う |
 | `requirementsDoc(view, audience)`・`renderReport(doc)`・`buildReport(state, config, {now, audience})` | 要件定義書の形（純粋。画面も使う）・Markdown にする・状態から組んで Markdown にする |
-| `countSources(state)`・`DATA_NOTICE`・`clip(s, max)`・`plainOf(markdown)` | 資料の件数・データの注意の文・文を切る・Markdown を平文に |
+| `countSources(state)`・`DATA_NOTICE`・`clip(s, max)`・`plainOf(markdown)`・`lexMarkdown(markdown)` | 資料の件数・データの注意の文・文を切る・Markdown を 1 行の平文に（[Markdown の描き方](#markdown-の描き方)）・Markdown をトークンにする（画面と平文で同じ字句の規則） |
 | `normalizeForMatch`・`indexLines`・`locateQuote`・`matchEvidence`（`evidence.ts`） | 照合の純粋な部分 |
 | `isUnread(message, reviewedAt)` | AI が読んでいないメッセージか（[導くもの](#導くもの保存しない)） |
 
@@ -293,8 +295,10 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 ## Markdown の描き方
 
-結論・AI の文・メモ・資料は、どれも同じ部品で描く。表記は GitHub と同じ：見出し・段落・強調・取り消し線・リンク・自動リンク・リスト・タスクリスト・表・引用・注意書き（`[!NOTE]` など）・コード（色分け）・インラインコード・区切り線・脚注・数式（`$…$`・`$$…$$`・```math）・Mermaid（```mermaid）・draw.io（```drawio）。
+結論・AI の文・メモ・資料は、どれも同じ部品で描く。表記は GitHub と同じ：見出し・段落・強調・取り消し線・リンク・自動リンク・リスト・タスクリスト・表・引用・注意書き（`[!NOTE]` など）・コード（色分け）・インラインコード・区切り線・脚注・数式（`$…$`・`` $`…`$ ``・`$$…$$`・```math）・Mermaid（```mermaid）・draw.io（```drawio）。
 
+- **字句の規則は 1 か所**（`shared/markdown.ts` の `lexMarkdown`。数式の範囲は `shared/mathLex.ts`）：gfm・1 つの改行も改行・数式・脚注（`[^1]` と、字下げで続く定義 `[^1]: …`）。数式と識別できないもの（`$5 と $10`・空の式）と定義の無い `[^x]` は、ふつうの文字のまま。画面の描き方（`web/features/RichText.tsx`）と 1 行の平文（`plainOf`）は、同じトークンから別々に作る（読み手が違う。[設計原則 6](design-principles.md#6-意図ベースの共通化)）。
+- **1 行の平文**（`plainOf`。`digest` の結論の頭・変更の文の引用・画面の一覧とカードとベルと知らせの頭）：記号を外して空白を 1 つにそろえる。数式は TeX の元の文字（`$` などを外したもの）。脚注は、参照も定義も消す（頭を切って見せる 1 行に、本文の後ろの注は要らない。注まで読むのは画面と `show`）。HTML・画像は説明の文字だけ。
 - React の要素で描く（文字は文字として）。文中の HTML は文字のまま出す。外の画像は読み込まない（alt とリンクの文字だけ）。
 - **例外は 3 つ**（どれも ref で差し込む）：KaTeX と Mermaid の出力（下）・draw.io の描画（下の **draw.io**）・図の拡大（描いた SVG の写し `cloneNode` を、拡大のダイアログとミニマップに差し込む）。KaTeX と Mermaid の出力（ライブラリが作る SVG・HTML）は、DOMPurify（svg・mathml のプロファイル。script・style・`foreignObject` の中の HTML など危ないものを落とす）を通し、ref で差し込む（`dangerouslySetInnerHTML` は使わない）。Mermaid は `securityLevel: 'strict'`、ライト・ダークで配色、描けなければコードと「図を描けませんでした」。
 - **draw.io**：```drawio（draw.io の XML。`<mxfile>`・`<mxGraphModel>`・圧縮された `<diagram>` は DecompressionStream で戻す）を、依存なしで XML から SVG の要素を DOM で作って描く（文字は文字。ref で差し込む。rikai の描画を移したもの）。Mermaid と同じ扱い：元の大きさ・図を拡大・ソースを見る・ライト/ダーク。大きすぎる・描けなければソースと「図を描けませんでした（draw.io）」。

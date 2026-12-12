@@ -37,7 +37,7 @@ const TOOLS_H = 40;
 const GRID = 20;
 
 /** 結論の進み具合の言い方（図の凡例と小窓） */
-export const MAP_MARK_LABELS: Readonly<Record<ConclusionMark, string>> = {
+const MAP_MARK_LABELS: Readonly<Record<ConclusionMark, string>> = {
   none: 'まだ',
   proposed: '案',
   approved: '確定',

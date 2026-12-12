@@ -46,7 +46,6 @@ const nth =
 export const PERSON_ID = idPattern('person');
 export const ISSUE_ID = idPattern('issue');
 export const THREAD_ID = idPattern('thread');
-export const MESSAGE_ID = idPattern('message');
 export const DECISION_ID = idPattern('decision');
 export const MATERIAL_ID = idPattern('material');
 
@@ -58,9 +57,6 @@ export const ID_IN_TEXT = new RegExp(
   `\\b(${(['issue', 'thread', 'decision', 'message', 'person', 'material'] as const).map(idSource).join('|')})\\b`,
   'gu',
 );
-
-/** 括弧で書いた論点の ID（`支払い方法（I-003）` の `（I-003）`。1 つ目の組が ID）。前が同じ題なら、人が読む文では括弧ごと外す */
-export const ISSUE_IN_PARENS = new RegExp(`[（(](${idSource('issue')})[）)]`, 'gu');
 
 export const personId = nth('person');
 export const issueId = nth('issue');
