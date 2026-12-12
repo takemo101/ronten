@@ -297,7 +297,7 @@ describe('AI に聞く（この資料）', () => {
     await user.type(box, '8 日目の扱いは？');
     await user.click(within(panel).getByRole('button', { name: '聞く' }));
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: null, issue: I_LATE_FEE, material: A_FEE, text: '8 日目の扱いは？' },
+      { op: 'ask_ai', thread: null, issue: I_LATE_FEE, material: A_FEE, message: null, text: '8 日目の扱いは？' },
     ]);
     // 全体の会話には、資料の問いを入れない
     await user.click(within(panel).getByRole('button', { name: '全体' }));

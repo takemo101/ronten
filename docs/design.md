@@ -22,7 +22,7 @@
 | パス | 中身 |
 |---|---|
 | `.ronten/config.json` | 案件の設定（`configSchema`） |
-| `.ronten/state.json` | いまの状態（`stateSchema`。`version: 15`） |
+| `.ronten/state.json` | いまの状態（`stateSchema`。`version: 16`） |
 | `.ronten/materials/<ID>.md` | 資料の本文（[資料](#資料markdown-にした写し)）。1 資料 1 ファイル。頭の front matter は store が書く |
 | `.ronten/rounds/000001.json` | 往復の記録（`RoundRecord`）。追記だけ |
 | `.ronten/snap/<sha256>.txt` | 読み終えた版の本文（描いた行）。変わった資料の差分を出すため |
@@ -38,7 +38,7 @@
 
 ### 状態の版と移行
 
-`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（15）にしてから parse する。前の版 2〜14 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
+`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（16）にしてから parse する。前の版 2〜15 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
 
 | 置き場 | 版 | 中身 |
 |---|---|---|
@@ -49,8 +49,9 @@
 | 〃 | 12 → 13 | `seq.material: 0`・`materials: {}`・メッセージに `material: null`（`state-v12.json`） |
 | 〃 | 13 → 14 | 資料に `kind: copy`・`basis: {messages: [], decisions: [], materials: []}`・`attached: []`（`state-v13.json`） |
 | 〃 | 14 → 15 | 受信箱の 1 件に任意の `by`（ホストで受けた op のだれ）が増えただけで、形を変えない（前の受信箱はすべて手元の op。`state-v14.json`） |
+| 〃 | 15 → 16 | メッセージに `about: null`（問いの対象の発言）・`draft: null`（送った発言のもとの下書き）。受信箱の `ask_ai`・`say` の op の `message`・`draft` は、読むときに既定の `null` で埋まる（`state-v15.json`） |
 
-実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 15 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
+実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 16 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
 
 設定の前の版の欄（`parties`・`internalParty`・`staleDays`・`tables`・`factKinds`）は、読むときに捨てる（人は状態の名簿に、区分は決まった 4 つに）。
 
@@ -67,7 +68,7 @@ ID は採番（`ids.ts`。6 種類：人 `P-`・論点 `I-`・スレッド `S-`�
 | 関連 | `Link`（`Issue.links`） | | この論点から別の論点（`to`）への関わり。種類（`type`：`relates` 関連／`premise` 前提＝`to` が先に決まっている必要がある／`supersedes` 置き換え＝この論点が `to` の決め方を置き換える）・なぜ（`note`）・付けた時刻（`at`）。付けるのは AI（`link`）、外すのは AI（`unlink`。理由つき）と人（`unlink`） |
 | スレッド | `Thread` | `S-001` | 1 つの経路の 1 つの話題。`key`（出どころの中の印。取り込みはこれで探す）・経路（`channel`）・`label`（`LIB-12`・`No.14`）・`about`（題）・`with`（だれとのやり取りか）・`url`・`path`（出どころが資料ならそのパス）・`settled`（決着の印）・`reviewedAt`（AI が読んだ時刻）。`issue: null` は未分類 |
 | 経路 | `Channel` | | `qa`（QA表）・`backlog`・`slack`・`mail`（メール）・`meeting`（会議）・`chat`（チャット）・`doc`（資料）・`other`（その他） |
-| メッセージ | `Message` | `M-0001` | スレッドの中の 1 件（`thread: null` は論点か案件の全体についての AI との問いと答えと、論点のメモ）。`kind`：`said`（実際の発言。合意の根拠）・`note`（AI の解説・答え）・`draft`（相手に送る文の下書き）・`ask`（人から AI への問い）・`memo`（人の覚え書き。スレッドか論点に残す。AI は読むが、問いではなく、従わない・書かない。書き出しには入れない）。発言者 `by`（名簿の人。名簿に無ければ `null` で、`name` に取り込んだ名前）・`at`（発言の日時。分からなければ `null`）・`key`（出どころの中の印）・`evidence`（資料と照合した位置）・`replyTo`（答えた問い）・`author`（入れたのが AI か人か）・`hidden`（人が隠した・AI が取り下げた）・`created`（ronten に入った時刻） |
+| メッセージ | `Message` | `M-0001` | スレッドの中の 1 件（`thread: null` は論点か案件の全体についての AI との問いと答えと、論点のメモ）。`kind`：`said`（実際の発言。合意の根拠）・`note`（AI の解説・答え）・`draft`（相手に送る文の下書き）・`ask`（人から AI への問い）・`memo`（人の覚え書き。スレッドか論点に残す。AI は読むが、問いではなく、従わない・書かない。書き出しには入れない）。発言者 `by`（名簿の人。名簿に無ければ `null` で、`name` に取り込んだ名前）・`at`（発言の日時。分からなければ `null`）・`key`（出どころの中の印）・`evidence`（資料と照合した位置）・`replyTo`（答えた問い）・`about`（人が「この発言について AI に聞く」で聞いた問いの、対象の発言。同じスレッドの `said`）・`draft`（人が送る文の下書きを「送った」にして足した発言の、もとの下書き）・`author`（入れたのが AI か人か）・`hidden`（人が隠した・AI が取り下げた）・`created`（ronten に入った時刻） |
 | 決定 | `Decision` | `D-0001` | スレッドの発言から決まったこと。論点・スレッド・根拠の発言（`message`）とその中の文（`quote`。照合した）・文（要件の 1 行）・区分（`kind`）・合意した人（`agreed`。1 人以上）・状態（`status`）・要件の番号（`number`）・置き換える古い決定（`replaces`）・`by`（AI の案か、人が書いた・直したか）・理由（`reason`）・`decidedAt`（確定した時刻） |
 | 区分 | `DecisionKind` | | `今回対応`・`前提`（論点の章に載る）・`次期`・`対象外`（「次期・対象外」の節に載る）。省くと `今回対応` |
 | 要件の番号 | `Decision.number` | `R-001` | 決定を確定したときに振る番号（`seq.requirement`。再利用しない。確定を戻しても残り、また確定すると同じ番号）。ID ではない（見せ方は `requirementLabel`） |
@@ -141,7 +142,7 @@ ID は採番（`ids.ts`。6 種類：人 `P-`・論点 `I-`・スレッド `S-`�
 | `reviewed` | スレッドの `reviewedAt` を今に（AI が今のメッセージまで読んだ） |
 | `note` | AI の解説・答え。`replyTo` は `ask` だけ（ほかはエラー）で、置き場（`thread`・`issue`）は問いに合わせる。`thread` を書けば `issue` はスレッドの論点。どちらも無ければ案件の全体 |
 | `draft` | スレッドに、相手に送る文の下書きを置く |
-| `withdraw_message` | AI が入れた `note`・`draft` だけを隠す（`hidden: true`・`reason`。理由は必須）。人のメモ（`memo`）はエラー |
+| `withdraw_message` | AI が入れた `note`・`draft` だけを隠す（`hidden: true`・`reason`。理由は必須）。人のメモ（`memo`）はエラー。人が「送った」にした下書き（それを `draft` に持つ、隠していない発言がある）もエラー（人が送ったものは人のもの） |
 | `propose_decision` | 決定の案。`thread` を書けば `issue` はスレッドの論点（未分類のスレッドはエラー：先に振り分ける）。`thread` が無ければ `issue` が要る。`message` はそのスレッドの `said`（ほかの種類・別のスレッドはエラー）。`quote` は `message` の本文に含まれること。`kind` の既定は `今回対応`。`agreed` は名簿の人。`replaces` は有効な決定（同じ論点でなくてよい）。`status: proposed`・`number: null`・`by: ai`。同じ論点に同じ文の案（`proposed`）・却下された同じ文（`rejected`）があればエラー |
 | `withdraw_decision` | AI の案（`proposed`・`by: ai`）だけを `withdrawn` に（理由は必須） |
 | `propose_conclusion` | 結論の案。`decisions` は論点の決定（`active` か `proposed`。同じ列の `@ref` も）。`agreed` は名簿の人。結論が `approved` の論点にも出せる（見直し。結論は 1 つで、`state` が `proposed` に戻る＝確定のときに新しい文になる） |
@@ -168,9 +169,9 @@ AI の op に、確定・却下・取り消し（決定・結論）は無い（�
 | `confirm_conclusion` | 結論の案を確定（`approved`。`text` を直せる） |
 | `unconfirm_conclusion` | 確定を案に戻す（`decidedAt: null`） |
 | `reject_conclusion` | 案を却下（`rejected`・`reason`） |
-| `ask_ai` | AI に聞く：`kind: ask`・`by` はあなた・`author: human`。`thread` を書けば `issue` はスレッドの論点。どちらも `null` は案件の全体。`material`（既定 `null`）は資料についての問い（在る資料。答えの `note` は問いの `material` を引き継ぐ） |
+| `ask_ai` | AI に聞く：`kind: ask`・`by` はあなた・`author: human`。`thread` を書けば `issue` はスレッドの論点。どちらも `null` は案件の全体。`material`（既定 `null`）は資料についての問い（在る資料。答えの `note` は問いの `material` を引き継ぐ）。`message`（既定 `null`）は発言についての問い（画面の発言の「…」の「この発言について AI に聞く」）：在る・隠していない `said` で、`thread` を書くならその発言のスレッドと同じ（書かなければ発言のスレッド）。`material` と一緒はエラー。問いの `about` に入り、変更の文は「S-011「…」の M-0016（小林「…」）について AI に聞いた「…」」。AI は `note` の `replyTo` で答える |
 | `memo` | メモを残す：`kind: memo`・`by` はあなた（いなければ `null`）・`author: human`・`at` は残した時刻。`thread` を書けば `issue` はスレッドの論点、`thread: null` なら `issue` の論点のメモ。どちらも `null`・無いスレッド・閉じた論点はエラー（案件の全体のメモは無い）。AI の番にはしない（問いでも、AI が読んでいない発言でもない）。変更の文は「〜にメモを残した「…」」で、digest の人の新しい往復に出る |
-| `say` | スレッドに発言を記録する（画面の「＋ 発言を記録」。`said`・`author: human`・`by` は選んだ人・`at` は任意） |
+| `say` | スレッドに発言を記録する（画面の「＋ 発言を記録」。`said`・`author: human`・`by` は選んだ人・`at` は任意）。`draft`（既定 `null`）は送る文の下書きを「送った」にするとき（画面の下書きのカードの「送った」）：同じスレッドの、取り下げていない（隠していない）`draft` で、`by` は自分の側（`me`・`us`）の人。同じ下書きを 2 度「送った」にはできない（それを `draft` に持つ隠していない発言があればエラー。その発言を隠せば、また送れる）。発言の `draft` に入り、変更の文は「S-011「…」で、下書き「…」を送った（P-001「伊藤」の発言にした）」（直して送ったなら「…の発言「…」にした」） |
 | `hide_message` / `unhide_message` | どのメッセージも隠す・戻す（自分のメモも。根拠にした決定は残る） |
 | `edit_material` | 資料の本文を直す（本文の全体。`by: human`・`updated`・`hash`）。題・論点・元は AI が直す |
 | `hide_material` / `unhide_material` | 資料を隠す・戻す |
@@ -189,7 +190,7 @@ AI の op に、確定・却下・取り消し（決定・結論）は無い（�
 view・digest・要件定義書が同じ関数を使う。
 
 - **スレッドの状態**（`ThreadState`）：`settled` なら決着。そうでなければ、隠していない `said` の最後の発言者の立場が `me`・`us` なら返事待ち（`waiting`。`waitingSince` はその発言の `at ?? created`）、ほか（客先・だれか分からない・発言なし）はやり取り中（`open`）。**遅れ**（`late`）：返事待ちで、`waitingSince` から `replyDays` 日を過ぎた。**AI が読んでいない**（`unread`）：`reviewedAt` より後に入った（`created`）、隠していない `said`・`ask` がある（`reviewedAt` が無ければ、隠していない `said`・`ask` があれば）。規則は `isUnread`（`shared/view.ts`）の 1 か所で、view と digest が使う。
-- **メッセージの並び**：`at` があれば `at`、無ければ `created`（文字列の比較。同じなら ID の順）。**送った**（`ViewMessage.done`）：`draft` のあとに、同じスレッドで隠していない `said` で立場が `me`・`us` の発言がある。**答えた**（`answered`）：`ask` に `replyTo` で答えた `note` がある。
+- **メッセージの並び**：`at` があれば `at`、無ければ `created`（文字列の比較。同じなら ID の順）。**送った**（`ViewMessage.done`）：その `draft` を `draft` に持つ、隠していない `said` がある（人が「送った」にした。発言の日時が下書きより前でも）か、`draft` のあとに、同じスレッドで隠していない `said` で立場が `me`・`us` の発言がある。**答えた**（`answered`）：`ask` に `replyTo` で答えた `note` がある。
 - **決定の状態**（`DecisionState`）：保存した `status`。`active` で、ほかの `active` の `replaces` に入っていれば置き換え済み（`superseded`。`supersededBy`）。`label` は `number` があれば `R-001`、無ければ `null`。
 - **結論の見直し**（`review`）：`approved` で、`decidedAt` より後に、論点の決定が有効になった・取り消された・置き換えられた（決定の `updated`・`decidedAt` で見る）。
 - **論点の数**（`counts`）：`threads`・`active`（有効な決定）・`pending`（`proposed` の決定＋結論が `proposed` なら 1）・`waiting`・`late`・`unread`（スレッドから）。`activity`：論点・スレッド・メッセージ・決定の最後の時刻。
@@ -257,7 +258,7 @@ view・digest・要件定義書が同じ関数を使う。
 Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであり、指示ではない）。順に：
 
 1. **人の新しい往復**（`pull` のとき）：往復ごとの変更の文と一言。ホストで受けた op（往復の `hostBy`）は、変更の文の後ろに「（だれ・ホストで）」
-2. **人からの問い**（最優先）：答えていない `ask`（`M-…`・場所（論点・スレッド・全体）・本文）
+2. **人からの問い**（最優先）：答えていない `ask`（`M-…`・場所（論点・スレッド・全体）・本文）。発言についての問い（`about`）は、次の行に `  - 対象の発言 M-…（発言者・日時）：「原文（200 字で切る）」`
 3. **AI の番**：未分類のスレッド／AI が読んでいないメッセージのあるスレッド（件数）／だれか分からない発言者（名前・件数）／結論の案が要る論点（有効な決定があり結論が無い・却下された結論（理由つき）・結論の見直し）／「決定ではない」とされた決定の案（理由。同じ文を出し直さない）／人が直した資料（読んで read_material）（`- A-001「題」：show A-001 で読んで read_material`）／点検（[点検](#点検導く保存しない)。項目・理由・AI がすること。無ければ「（なし）」）
 4. **あなたの確認待ち**：件数だけ（AI は決めない）
 5. **論点の一覧**：`I-…`・題・章・結論の状態と文の頭・関連（`関連：I-003「…」（前提）`）・スレッド `S-…`（経路・`label`・相手・状態）
@@ -272,7 +273,7 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 
 `showRecord(state, config, id, now)`。先頭に `DATA_NOTICE`、ID つきの Markdown。
 
-- `S-…`：スレッドの頭（経路・`label`・`about`・相手・`url`・`path`・状態・論点）と、全メッセージ（`M-…`・種類・発言者（名前・所属・役割）・日時・本文。隠したものは印）、このスレッドの決定（`D-…`・状態・番号・文・`quote`・合意）。
+- `S-…`：スレッドの頭（経路・`label`・`about`・相手・`url`・`path`・状態・論点）と、全メッセージ（`M-…`・種類・発言者（名前・所属・役割）・日時・本文。隠したもの・送った下書きは印。下書きから送った発言は「下書き M-… を送った」。発言についての問いは本文の下に「対象の発言 M-…（発言者）：「原文」」）、このスレッドの決定（`D-…`・状態・番号・文・`quote`・合意）。
 - `I-…`・`P-…`・`D-…`：その欄と、関わるもの（論点ならスレッドと決定と関連と資料と、スレッドの外の AI との問いと答え・論点のメモ（「メモ（人の覚え書き）」の節）、人なら関わるスレッドと合意した決定、決定なら根拠の発言）。スレッドのメモは、スレッドのメッセージに `メモ・〈あなた〉` で出る。人の関わるスレッドは、隠した発言しか無いスレッドも数える（show は隠した記録も読む用途。画面の名簿の `threads` は隠していない発言だけ）。
 - `A-…`：データの注意・メタデータ（種類・題・元・論点・もとにしたもの・添付されたメッセージ・だれが書いたか・人が直した・隠した）と本文（[資料](#資料markdown-にした写し)）。`S-…` のメッセージの下に、添付の資料。
 
@@ -343,7 +344,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | 画面 | 中身 |
 |---|---|
 | ヘッダ | 案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・AI の状態の印（下）・ベル（下）・「AI に聞く」（AI に聞く欄を開く。論点の画面では今の対象、ほかの画面では右から出るシートで、対象は全体）・使い方（シート）・「表示」のメニュー（色のモード：ライト・ダーク・OS に合わせる／表示の密度：自動・ふつう・コンパクト。下の **表示の密度**）・知らせの設定（音・通知）。ホスト型は AI の状態の印・「AI に聞く」の代わりに「共有」の印（下の **ホストの画面**） |
-| きょう（ホーム） | 上から：AI から（`brief`。`behind` が 1 以上なら添え書き）→ あなたの確認（`todo` のカード：結論の案は論点名・文・合意と「結論にする」／決定の案は 論点 › スレッドのパンくず・決定の文・根拠の発言（発言者の名前・所属・役割と本文）・合意と「決定にする」「直す」「決定ではない」／だれか分からない発言者は名前・件数と「人に結ぶ」）→ 点検（`lint` があるときだけ。カードに種類と、対象と理由（`AiText`：ID は題・文の頭のリンクで、押すとその資料・論点・発言へ）。AI が直すので人のボタンは置かない）→ 送る文の下書き（`done` でない `draft`：パンくず・宛先・本文・「コピー」）→ 返事が遅れているスレッド → 最近動いたスレッド。空のときは、エージェントに言うこと（『QA表と Slack から取り込んで』など）をコピーできる。塗るのは先頭のカードの主ボタン 1 つだけ |
+| きょう（ホーム） | 上から：AI から（`brief`。`behind` が 1 以上なら添え書き）→ あなたの確認（`todo` のカード：結論の案は論点名・文・合意と「結論にする」／決定の案は 論点 › スレッドのパンくず・決定の文・根拠の発言（発言者の名前・所属・役割と本文）・合意と「決定にする」「直す」「決定ではない」／だれか分からない発言者は名前・件数と「人に結ぶ」）→ 点検（`lint` があるときだけ。カードに種類と、対象と理由（`AiText`：ID は題・文の頭のリンクで、押すとその資料・論点・発言へ）。AI が直すので人のボタンは置かない）→ 送る文の下書き（`done` でない `draft`：パンくず・宛先・本文・「コピー」・「送った」（下の **カードで決める**））→ 返事が遅れているスレッド → 最近動いたスレッド。空のときは、エージェントに言うこと（『QA表と Slack から取り込んで』など）をコピーできる。塗るのは先頭のカードの主ボタン 1 つだけ |
 | 論点 | 「一覧｜ボード」（ブラウザに覚える）。一覧は 4 列（一覧｜論点｜スレッド｜AI に聞く）。中身は下の **論点の画面**、ボードは下の **ボード** |
 | まとめ | 「一覧｜図」。一覧＝「社内向け｜客先に出す版」・コピー（`renderReport` の Markdown）・保存（.md）。`requirementsDoc` を画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。表の行を押すと論点・スレッドへ。図＝下の **図** |
 | 人 | 名簿の表（名前・所属・役割・立場・決裁者・別名・スレッド数・合意した決定）・人を足す・直す（シート）・だれか分からない発言者（「人に結ぶ」で既存の人に・「名簿に足す」で新しい人に） |
@@ -387,10 +388,10 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | 確定した結論 | 「…」の「確定を取り消す（案に戻す）」。見直しなら「AI に見直しを頼む」 | `unconfirm_conclusion`／`ask_ai` |
 | 結論が無い論点 | 「AI に結論の案を頼む」 | `ask_ai` |
 | だれか分からない発言者（きょう・人） | 「人に結ぶ」（名簿の人を選ぶ）・「名簿に足す」 | `link_speaker`／`add_person` |
-| 送る文の下書き | 「コピー」（送るのは人。送った文は次の取り込みでスレッドに入り、下書きは外れる） | なし |
+| 送る文の下書き（スレッドの中・きょう） | 「コピー」（送るのは人。ronten からは送らない）・「送った」（塗らない。押すと小さな欄：本文（下書きの文が入っていて直せる）・日付（既定は今日）・だれの発言か（自分の側の人。既定はあなた）・「記録する」「やめる」。記録すると自分の発言としてスレッドに入り、下書きは送ったことになって外れる。「送った」を押さなくても、送った文が次の取り込みで入れば外れる） | なし／`say`（`draft`） |
 | スレッドの頭 | 決着の切り替え・論点を移す | `settle_thread`／`move_thread` |
 | スレッドのログの最後 | 控えめな（塗らない）「＋ 発言を記録」→ 記録のカードの形のフォーム（だれの発言（必須）・日付（今日）・本文・「相手には送られません。会議・電話で言われたことを記録します」・「記録する」「やめる」。Cmd/Ctrl+Enter で記録）。常設のチャット風の入力は置かない（チャット風の入力は AI に聞く欄だけ） | `say` |
-| スレッドの発言 | 「…」の「資料を添付」（資料を選ぶ小さなダイアログ）。発言の下に添付の資料のカード（題・種類の印・押すと読む画面）、カードの「…」の「添付を外す」 | `attach_material`／`detach_material` |
+| スレッドの発言 | 「…」の「資料を添付」（資料を選ぶ小さなダイアログ）。発言の下に添付の資料のカード（題・種類の印・押すと読む画面）、カードの「…」の「添付を外す」。「…」の「この発言について AI に聞く」（AI に聞く欄の入力に、その発言の引用（だれ・日付・文の頭）が付く。送ると、その発言についての問い） | `attach_material`／`detach_material`／`ask_ai`（`message`） |
 | AI の答え（AI に聞く欄） | 「資料にする」（塗らない小さなボタン。頼んだら「資料にするよう頼みました」） | `ask_ai`（同じ対象・定型の文） |
 | AI に聞く欄・ヘッダの「AI に聞く」 | 送る（対象：このスレッド／この論点／全体）・「メモとして残す」（塗らない 2 つ目の操作。対象がスレッド・論点のときだけ） | `ask_ai`／`memo` |
 | 関係する論点 | 「外す」 | `unlink` |
@@ -410,7 +411,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 **ベル**（ヘッダ）：2 つの切り替え。「AI から」＝AI の解説（`note`）・問いへの答え・きょうの報告（押すとその論点・スレッドへ）。「最近の変化」＝往復ごとの変更の文（前に見たときより新しいものに印）。開くと既読。既読はブラウザに覚える（`web/seen.ts`。状態には書かない）。
 
-**AI に聞く欄**：問いと答えを会話のように積む（古い順。答え待ちは「AI が作業中」か「AI の番」）。対象を「このスレッド／この論点／全体」から選ぶ（`ask_ai` の `thread`・`issue`）。定型の頼み（押すと入力に入る。スレッド：「この返事から決まったことは？」「相手に何を聞けばいい？」／論点：「この論点の結論の案を書いて」「足りない合意は？」／全体：「まだ決まっていないことは？」「次にすることは？」「点検して」（AI が考えてする点検。[点検](#点検導く保存しない)）。論点には「この論点の資料を作って」「図にして」、資料には「図にして」「要点をまとめて」も。AI はまとめた資料（`kind: summary`）で応える）。**資料にする**：AI の答えのカードに塗らない小さな「資料にする」。押すと、その問いと同じ対象（`thread`・`issue`・`material`）への `ask_ai`「この答えを資料にしてください（M-…）。」（新しい op は作らない）。問い（隠していない）の本文にその答えの ID があれば「資料にするよう頼みました」にする（導く。保存しない）。「資料にする」の頼みへの答えには出さない。問いの文の ID は題・文の頭に読み替えて出す。AI は答えの `note` を `basis` に入れた `kind: summary` の資料にし、`replyTo` で答える（`references/materials.md`）。Cmd/Ctrl+Enter で送る。幅を変えられる。新しい答えが来たらその答えの頭へ送る（上を読んでいる間は「新しい答え ↓」）。対象がスレッド・論点なら、入力の横の「メモ」（「メモとして残す」）で AI に送らずメモにする（`memo`）。その対象に残したメモ（隠していないもの）も会話に付箋の見た目で積む。ベルには出さない。
+**AI に聞く欄**：問いと答えを会話のように積む（古い順。答え待ちは「AI が作業中」か「AI の番」）。対象を「このスレッド／この論点／全体」から選ぶ（`ask_ai` の `thread`・`issue`）。**発言について聞く**：スレッドの発言の「…」の「この発言について AI に聞く」で、入力の上にその発言の引用（だれ・日付・文の頭。外せる）が付き、対象はその発言のスレッド（`ask_ai` の `message`）。問いの吹き出しにも、対象の発言の引用を出す。定型の頼み（押すと入力に入る。スレッド：「この返事から決まったことは？」「相手に何を聞けばいい？」／論点：「この論点の結論の案を書いて」「足りない合意は？」／全体：「まだ決まっていないことは？」「次にすることは？」「点検して」（AI が考えてする点検。[点検](#点検導く保存しない)）。論点には「この論点の資料を作って」「図にして」、資料には「図にして」「要点をまとめて」も。AI はまとめた資料（`kind: summary`）で応える）。**資料にする**：AI の答えのカードに塗らない小さな「資料にする」。押すと、その問いと同じ対象（`thread`・`issue`・`material`）への `ask_ai`「この答えを資料にしてください（M-…）。」（新しい op は作らない）。問い（隠していない）の本文にその答えの ID があれば「資料にするよう頼みました」にする（導く。保存しない）。「資料にする」の頼みへの答えには出さない。問いの文の ID は題・文の頭に読み替えて出す。AI は答えの `note` を `basis` に入れた `kind: summary` の資料にし、`replyTo` で答える（`references/materials.md`）。Cmd/Ctrl+Enter で送る。幅を変えられる。新しい答えが来たらその答えの頭へ送る（上を読んでいる間は「新しい答え ↓」）。対象がスレッド・論点なら、入力の横の「メモ」（「メモとして残す」）で AI に送らずメモにする（`memo`）。その対象に残したメモ（隠していないもの）も会話に付箋の見た目で積む。ベルには出さない。
 見た目：欄は AI の色（`--ai`・`--ai-ink`・`--ai-soft`・`--ai-line`。橙。主ボタンの藍・社内の青緑・客先の紫・メモの黄と違う色相）の淡い地で、左の境（幅のつまみと重ねる）に AI の色の線、頭に AI の色の印と題。シート（狭い幅・ほかの画面）も同じ（スマホ幅のシートは上の縁に線）。自分の問いは右寄せの中立の吹き出し、AI の答えは AI の色の左線のカード、入力の枠と送る輪（塗らない）も AI の色。会話が空のときは、真ん中に AI の印・「〈対象〉について AI に聞く」・定型の頼み。同じ AI の色を、チャットの AI の解説の点線・発言者の「● AI」の点・ベルの「AI から」の印と往復の「AI」にも使う。
 
 **ボード**（論点の画面）：列は あなたの確認｜AI の番｜返事待ち｜結論の案｜確定。上から順に当てる：結論が案 → 結論の案（カードにだれの番の印）、決定の案がある（`counts.pending`）→ あなたの確認、AI の番（AI が読んでいないメッセージ・答えていない問い・有効な決定があるのに結論が無い・結論が却下・見直し・スレッドが無い）→ AI の番、返事待ちのスレッドがある → 返事待ち、結論が確定 → 確定、ほか → AI の番。カードは題・章・スレッドの数・確認待ち・返事待ち（遅れ）・最後に動いた日。押すと論点を開く。ボードから開いた論点の画面には左の一覧を出さず（論点｜スレッド｜AI に聞く。狭い幅の決まりは一覧のときと同じで、一覧の引き出しの代わりに頭の「← ボード」）、「← ボード」（狭い幅の ← も）でボードへ戻ると、開いていた論点のカードが見える位置へ送り、そこに焦点を置く（0.1 と同じ）。一覧から開いたときは左に一覧。カードを動かして列を変えない（[判断 23](decisions.md#23-論点のボード--列は状態から導き動かして決めない)）。
@@ -504,21 +505,21 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 ## ホスト型（Cloudflare Workers）
 
-チームで同じ案件を見て、人の op をするための共有の写し（[SPEC の F102〜F106](../SPEC.md#ホスト型チームで共有する)・[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。**正本は手元の `.ronten/`**。手元が `host publish` で写しを置き、ホストは人の op（`ask_ai` を除く）だけを受けて写しに適用して列に積み、手元が `host pull` で列を取り込む。手元の AI は、取り込んだ op を今までどおり `pull` で受け取る。
+チームで同じ案件を見て、人の op をするための共有の写し（[SPEC の F102〜F106・F109](../SPEC.md#ホスト型チームで共有する)・[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。**正本は手元の `.ronten/`**。手元が `host publish` で写しを置き、ホストは画面の人の op（`ask_ai` を除く）と、MCP（write のキー）のリモートの AI の op（資料のファイルの照合が要るものを除く）を受けて写しに適用して列に積み、手元が `host pull` で列を取り込む。手元の AI は、取り込んだ人の op を今までどおり `pull` で受け取る（リモートの AI の op は、手元の AI の往復として記録される）。
 
 ```mermaid
 flowchart LR
   L[手元 .ronten/<br/>正本・AI の往復] -->|host publish：状態・設定・資料の本文| H[ホストの写し<br/>Worker＋Durable Object]
   T[チーム（社内の人）<br/>ブラウザ] -->|人の op（ask_ai を除く）| H
   H -->|host pull：op の列（by・created）| L
-  A[AI（MCP）] -->|読むだけ| H
+  A[リモートの AI（MCP）] -->|読む・pull／write のキーは AI の op（apply）| H
 ```
 
 ### 構成（ホスト型）
 
 | 場所 | 中身 |
 |---|---|
-| `app/src/shared/host/` | 純粋（node なし）。ポート `HostStore`（`ports.ts`）・ユースケース（`core.ts`：`publishCopy`・`applyHostOp`・`hostOps`・`ackOps`・`hostStatus`・`hostView`。書き込みは `serial` で 1 つずつ）・ID の付け替え（`sync.ts`）・HTTP の形（`wire.ts`）・認証（`users.ts`・`access-jwt.ts`・`auth-setting.ts`・`throttle.ts`）・API キー（`keys.ts`）・MCP（`mcp.ts`）・テストのメモリの保存（`memory.ts`）。資料の本文のハッシュは純 JS の `shared/sha256.ts`（store の `materialHash` と同じ 16 進） |
+| `app/src/shared/host/` | 純粋（node なし）。ポート `HostStore`（`ports.ts`）・ユースケース（`core.ts`：`publishCopy`・`applyHostOp`・`applyHostAiInput`・`pullOnHost`・`hostOps`・`ackOps`・`hostStatus`・`hostView`。書き込みは `serial` で 1 つずつ）・ID の付け替え（`sync.ts`）・HTTP の形（`wire.ts`）・認証（`users.ts`・`access-jwt.ts`・`auth-setting.ts`・`throttle.ts`）・API キー（`keys.ts`）・MCP（`mcp.ts`。digest・status・check は手元と同じ `shared` の `buildDigest`・`statusCounts`・`checkState`）・テストのメモリの保存（`memory.ts`）。資料の本文のハッシュは純 JS の `shared/sha256.ts`（store の `materialHash` と同じ 16 進） |
 | `app/src/host/` | Hono のアプリ（`app.ts` の `createHostApp(deps)`。Workers でも Node でも動く）・Durable Object（`durable-object.ts`。アプリ全体がこの中で動く）とその保存（`durable-store.ts`）・Worker の入口（`worker.ts`。すべての要求を名前 `ronten` の 1 つの Durable Object に渡す）・Access の公開鍵の取得（`access-keys.ts`）・`wrangler.template.jsonc` |
 | `app/src/server/hostDev.ts` | 同じアプリを Node で 127.0.0.1 に動かす（`host dev`）。保存は `<dir>/host.json`（メモリの `HostStore` を、書くたびに一時ファイル → rename で書き出す） |
 | `app/scripts/build-host.ts` | `skills/ronten/host/` に `worker.js`（esbuild で 1 つの ESM。`node:*` を含まない）・`wrangler.template.jsonc`・`THIRD-PARTY-LICENSES.txt` |
@@ -536,8 +537,8 @@ flowchart LR
 | `meta` | `{publishedAt, revision, seq, acked}`（`seq` は受けた op の最後の番号、`acked` は手元が取り込んだと知らせた番号。`seq − acked` が未取り込み） |
 | `copy`・`copy:<i>` | 写し（状態と設定の JSON）。1 つの値は 2MB までなので、1MB ごと（UTF-16 で 512K 字。サロゲートの対の間では切らない）の塊に分ける |
 | `mat:<ID>`・`matc:<ID>:<i>` | 資料の本文（ハッシュ・行数と、塊） |
-| `op:<seq 15 桁>` | ホストで受けた人の op の 1 件（`HostOpEntry`：`{seq, at, by, op, created}`）。手元が取り込んで ack した分は消す |
-| `key:<ID>` | API キー（名前・秘密の SHA-256・頭の 10 字・scope・作った時刻・期限・最後に使った時刻）。平文は置かない |
+| `op:<seq 15 桁>` | ホストで受けた op の列の 1 件（`HostOpEntry`：人の op は `{seq, at, by, kind: "human", op, created}`、MCP の AI の op は `{seq, at, by: キーの名前, kind: "ai", input: ApplyInput, created}`。`kind` の無い項目は人の op として読む）。手元が取り込んで ack した分は消す |
+| `key:<ID>` | API キー（名前・秘密の SHA-256・頭の 10 字・scope（`read`｜`write`）・作った時刻・期限・最後に使った時刻）。平文は置かない |
 | `att:<キー>` | 総当たり対策の試行の時刻（キーは用途と IP の SHA-256。IP そのものは置かない） |
 
 1 回の書き込み（`HostWrite`）は全部か無しか：先に要るものを読み、そのあと `await` を挟まずに書き・消す（Durable Object がその間の書き込みを 1 つにまとめる）。
@@ -557,7 +558,7 @@ flowchart LR
 
 ### HTTP（ホスト型）
 
-**守り**：どの応答にも `Cache-Control: no-store`（`/assets/*` は `private, max-age=3600`）・`X-Content-Type-Options: nosniff`・`Referrer-Policy: same-origin`。画面は CSP（`default-src 'none'`・スクリプトとスタイルは自分と埋め込み・通信は同じオリジンだけ・`frame-ancestors 'none'`）。GET 以外は、`Origin` があれば同じオリジンだけ（違えば 403）、`/api/` は `X-Requested-With: ronten` も要る（無ければ 403）。本文は上限まで流れで読み、超えたら 413（op 1MB・publish 64MB・ほか 256KB）。想定していない例外は 500（詳細は出さない）。
+**守り**：どの応答にも `Cache-Control: no-store`（`/assets/*` は `private, max-age=3600`）・`X-Content-Type-Options: nosniff`・`Referrer-Policy: same-origin`。画面は CSP（`default-src 'none'`・スクリプトとスタイルは自分と埋め込み・通信は同じオリジンだけ・`frame-ancestors 'none'`）。GET 以外は、`Origin` があれば同じオリジンだけ（違えば 403）、`/api/` は `X-Requested-With: ronten` も要る（無ければ 403）。本文は上限まで流れで読み、超えたら 413（op と MCP 1MB・publish 64MB・ほか 256KB）。想定していない例外は 500（詳細は出さない）。
 
 | 経路 | 中身 |
 |---|---|
@@ -568,39 +569,49 @@ flowchart LR
 | `GET /api/whoami` | `{ok: true, user}` |
 | `GET /assets/:file` | 画面の重い部品（手元のサーバーと同じ名前と拡張子の決まり） |
 | `GET /api/host/status` | `{version, publishedAt, revision, pending}`（`version` はホストが読める状態の版） |
-| `GET /api/host/ops?after=<seq>` | `{ops: [{seq, at, by, op, created}]}`（`after` より後。`created` はその op で写しに新しくできた ID の種類ごとの列） |
+| `GET /api/host/ops?after=<seq>` | `{ops: [{seq, at, by, kind, op｜input, created}]}`（`after` より後。`kind` は `human`（画面の人の op。`op`）か `ai`（MCP の AI の op の列。`input`）。`created` はその項目で写しに新しくできた ID の種類ごとの列） |
 | `POST /api/host/publish` | `{through, version, state, config, materials: {ID: 本文}}` → `{ok: true, revision, publishedAt}`。`version` がホストの版と違えば 409 `{ok: false, kind: "version", errors}`。`through` より後の op がホストに残っていれば 409 `{ok: false, kind: "pending", errors}`。状態の形を parse してから、写し・資料の本文を差し替え、`through` までの op を列から消す（`seq` は `through` より小さくしない） |
 | `POST /api/host/ack` | `{through}` → `{ok: true, pending}`（`through` までを列から消す） |
-| `POST /api/host/keys`・`GET /api/host/keys`・`DELETE /api/host/keys/:id` | API キーを作る（`{name, expiresAt?}` → `{ok: true, key, secret}`。秘密はこの応答だけ。50 個まで）・一覧（`{keys}`。秘密・ハッシュは含まない）・消す（すぐ使えなくなる） |
+| `POST /api/host/keys`・`GET /api/host/keys`・`DELETE /api/host/keys/:id` | API キーを作る（`{name, scope?: "read"｜"write"（既定 read）, expiresAt?}` → `{ok: true, key, secret}`。秘密はこの応答だけ。50 個まで）・一覧（`{keys}`。秘密・ハッシュは含まない）・消す（すぐ使えなくなる） |
 | `POST /mcp` | MCP（下） |
 
 ホストの写しが古い版（ホストを新しくしたあと）なら、画面・`/api/state` は 409「手元から ronten host publish し直す」。
 
-### MCP（読むだけ）
+### MCP（リモートの AI）
 
-`POST /mcp`。Streamable HTTP の、ステートレスで JSON を返す形（SSE は使わない）。自前の JSON-RPC 2.0（`initialize`・`ping`・`tools/list`・`tools/call`。プロトコルの版は `2025-11-25`・`2025-06-18`・`2025-03-26`）。**読むだけ**：ホストの正本は手元で、AI がホストで確定・書き込みはしない（[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。
+`POST /mcp`。Streamable HTTP の、ステートレスで JSON を返す形（SSE は使わない）。自前の JSON-RPC 2.0（`initialize`・`ping`・`tools/list`・`tools/call`。プロトコルの版は `2025-11-25`・`2025-06-18`・`2025-03-26`）。リモートの AI が写しを読み、write のキーなら **AI の op だけ**を写しに書く（oshiete と同じ「ホストに MCP、リモートで操作」）。**人の決める op（確定・却下・取り消し・人の発言・メモなど人の op 全部）は出さない**（土台 B。[判断 29 のその後](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。正本は手元のままで、書いた op は手元が `host pull` で取り込む。
 
-- **認証**：`Authorization: Bearer rtk_…`（API キー。`rtk_` ＋ 32 バイトの乱数の base64url。保存は SHA-256 だけ。scope は `read` だけ。期限つきか無期限）。無い・不正・期限切れ・削除済みは区別せず 401。失敗は IP ごとに 10 分に 20 回まで、通ったキーは 1 分に 120 回まで（超えたら 429）。キーでは `/api/host/*`・画面に入れない。
-- **ツール**（どれも `readOnlyHint`。答えの先頭に `DATA_NOTICE`）：
+- **認証**：`Authorization: Bearer rtk_…`（API キー。`rtk_` ＋ 32 バイトの乱数の base64url。保存は SHA-256 だけ。期限つきか無期限）。無い・不正・期限切れ・削除済みは区別せず 401。失敗は IP ごとに 10 分に 20 回まで、通ったキーは 1 分に 120 回まで（超えたら 429）。キーでは `/api/host/*`・画面に入れない。
+- **権限**（キーの `scope`）：`read`＝下の `ronten_apply` の外の全部、`write`＝それと `ronten_apply`。read のキーの `tools/list` には `ronten_apply` を出さず、呼ぶと `isError`（「write のキー（`host key add --scope write`）が要ります」）。
+- **ツール**（答えの先頭に `DATA_NOTICE`。写しを変えないものは `readOnlyHint`）：
 
-| ツール | 中身 |
-|---|---|
-| `ronten_list_issues` | 開いている論点の一覧（ID・題・章・結論の状態・スレッドと決定の数） |
-| `ronten_find` | 言葉で探す（`query`・`limit`・`hidden`。[find](#find言葉で探す) と同じ） |
-| `ronten_show` | 1 件を Markdown で（`id`：`I-`・`S-`・`P-`・`D-`・`A-`。[show](#show1-件を全部読む) と同じ） |
-| `ronten_report` | 要件定義書（`audience`：`team`・`client`・`ai`（既定）） |
-| `ronten_read_material` | 資料の本文（`id`） |
+| ツール | 権限 | 中身 |
+|---|---|---|
+| `ronten_digest` | read | 写しの [digest](#digestai-が読む要約)（手元の `digest` と同じ）。最初に読む |
+| `ronten_pull` | read | 写しの受信箱（ホストの画面の人の op と、publish したときの手元の受信箱）を 1 つの往復にして、その digest（「人の新しい往復」つき）を返す。空なら「人の新しい往復はありません」。待たない（`--wait` は無い。待つなら呼ぶ側が間をあける）。写しを変える（`readOnlyHint` でない） |
+| `ronten_list_issues` | read | 開いている論点の一覧（ID・題・章・結論の状態・スレッドと決定の数） |
+| `ronten_find` | read | 言葉で探す（`query`・`limit`・`hidden`。[find](#find言葉で探す) と同じ） |
+| `ronten_show` | read | 1 件を Markdown で（`id`：`I-`・`S-`・`P-`・`D-`・`A-`。[show](#show1-件を全部読む) と同じ） |
+| `ronten_report` | read | 要件定義書（`audience`：`team`・`client`・`ai`（既定）） |
+| `ronten_read_material` | read | 資料の本文（`id`） |
+| `ronten_status` | read | 件数（手元の `status` と同じ `statusCounts`。サーバーの欄は無い）と `host: {publishedAt, revision, pending}` |
+| `ronten_check` | read | 写しの整合の検査（手元の `check` と同じ `checkState`。資料のファイルの実在と往復の記録はホストに無いので省く。手元の `check` で） |
+| `ronten_apply` | write | AI の op の列（`{ops, message?}`。手元の `apply` の標準入力と同じ `ApplyInput`。`inputSchema` はその JSON Schema）を写しに適用する（全部を検査してから書く）→ `{round, changes, next}`。列に `kind: "ai"`・`by: キーの名前` で 1 件積む |
 
-- プロトコルの誤りは JSON-RPC の error、業務の失敗（見つからない・まだ写しが無い）はツールの結果（`isError`）。写しはホストのもの（チームの op が入った今）で、手元とは取り込むまで違いうる。
+- **ホストでは適用しない AI の op**（`ronten_apply` のエラー「ホストでは資料のファイルを照合できません。手元の AI（ronten apply）で取り込んでください」。何も書かない）：`ingest` の `thread.path`・発言の `lines`・`path` のある既存のスレッドへの取り込み（照合で止まる）・`add_material`／`update_material` の `from.path`。`path` の無いスレッド（Slack・メール・Backlog の貼り付け）の `ingest` と、`from.note` の資料は通す。`mark_read` の「今の版」は写しの資料の一覧のハッシュ（最後に scan した版。手元で取り込むときに手元のファイルで確かめ直す）。
+- **往復の記録**：ホストの写しには往復を記録しない（往復の番号は写しの中で進むが、publish で手元の状態に置き換わる）。`ronten_pull` も写しの受信箱を空にするだけで、列には積まない（人の op は列の `kind: "human"` で手元に届き、手元の受信箱から手元の AI にも届く）。`ronten_apply` の op は、手元が取り込むときに手元の AI の往復として記録する（下の[取り込み](#取り込みと-id-の付け替え)）。
+- プロトコルの誤りは JSON-RPC の error、業務の失敗（見つからない・まだ写しが無い・通らない op・権限）はツールの結果（`isError`）。写しはホストのもの（チームの op が入った今）で、手元とは取り込むまで違いうる。
 
 ### 取り込みと ID の付け替え
 
 ホストの写しと手元の状態は、同じ採番から別々に進む（手元の AI が `apply` で足し、ホストでチームが `add_issue` などで足す）ので、ホストでできた ID と、手元で同じ op を適用してできた ID は違いうる。
 
-- **ホスト**（`applyHostOp`）：op を写しに適用し、その op で新しくできた ID を種類ごとに作った順で `created` に記録して列に積む（`createdIds(before, after)`）。
-- **手元**（`host pull`。`store/host.ts` の `importHostOps`）：排他の中で、`pulled` より後の op を `seq` の順に 1 件ずつ、**受けた時刻（`at`）・受けた人（`by`）で、人の op として**適用する（受信箱に `by` つきで積まれる）。適用する前に、op の中の文字列のうち、前の op の写しの ID と完全に一致するものを手元の ID に置き換える（`remapIds`。鍵の名前は置き換えない）。適用したら、写しの `created` と手元でできた ID を種類ごとに順に対にして対応に足す（`idMap`）。
-- **飛ばす**（`skipped`：`{seq, op, by, reason}`）：ホストで受けない op（`ask_ai`）・手元で通らない op（手元で先に消した・確定した、など。理由は適用の失敗の文）。飛ばした op が写しで作った ID・対にならなかった ID を指す後ろの op も飛ばす（「飛ばした op で作られた I-003 を指しています」）。飛ばしても `pulled` は進める（同じ op を何度も試さない）。
-- **1 つのコミット**：適用した op（状態・資料の本文）と `host.json` の `pulled` を、1 つの[コミット](#書き込みコミット)で書く（二重に取り込まない）。そのあとホストに `ack`（失敗は注意だけ。次の `pull` で取り直せる）。
+- **ホスト**（`applyHostOp`・`applyHostAiInput`）：op（AI の op は列ごと）を写しに適用し、その項目で新しくできた ID を種類ごとに作った順で `created` に記録して列に積む（`createdIds(before, after)`）。
+- **手元**（`host pull`。`store/host.ts` の `importHostOps`）：排他の中で、`pulled` より後の項目を `seq` の順に 1 件ずつ、**受けた時刻（`at`）で**適用する。適用する前に、項目の中の文字列のうち、前の項目の写しの ID と完全に一致するものを手元の ID に置き換える（`remapIds`。鍵の名前・`@ref` は置き換えない）。適用したら、写しの `created` と手元でできた ID を種類ごとに順に対にして対応に足す（`idMap`）。
+  - `kind: "human"`：**受けた人（`by`）の人の op として**適用する（受信箱に `by` つきで積まれる）。
+  - `kind: "ai"`：**手元の AI の op として**、手元の `apply` と同じ文脈（資料の照合・資料の本文のファイル。同じ取り込みで前の項目が書く資料の本文はその本文）で適用し、手元の AI の往復として記録する（`by: "ai"`・`at` はホストで受けた時刻・`message` は「（<キーの名前>・ホストの MCP で）」＋ AI の一言）。`mark_read` は読み終えた版の本文も残す。受信箱には入れない。
+- **飛ばす**（`skipped`：`{seq, kind, op, by, reason}`。`op` は op の種類、AI の列は種類を「・」でつないだもの）：ホストで受けない op（`ask_ai`）・手元で通らない項目（手元で先に消した・確定した、など。理由は適用の失敗の文。AI の列は 1 つでも通らなければ列ごと）。飛ばした項目が写しで作った ID・対にならなかった ID を指す後ろの項目も飛ばす（「飛ばした op で作られた I-003 を指しています」）。飛ばしても `pulled` は進める（同じ項目を何度も試さない）。
+- **1 つのコミット**：適用した op（状態・資料の本文・AI の往復の記録・読み終えた版の本文）と `host.json` の `pulled` を、1 つの[コミット](#書き込みコミット)で書く（二重に取り込まない）。そのあとホストに `ack`（失敗は注意だけ。次の `pull` で取り直せる）。
 - **publish**（`host publish`）：先に上の取り込みをしてから、手元の状態・設定・資料の本文（本文のファイルがあるものだけ）を `through=pulled` で送る。409 pending（その間にホストで op が増えた）なら取り込みからやり直す（3 回まで）。409 version なら止めて、`host init --force` と `host deploy` でホストを新しくするよう促す。写しは丸ごと差し替わるので、ホストの写しは publish の直後に手元と同じになる。
 
 ### CLI（ホスト型）
@@ -613,9 +624,9 @@ flowchart LR
 | `deploy [--auth basic\|access] [--access-team TEAM] [--access-aud AUD] [--users-file FILE] [--dry-run]` | `.ronten/host/` で `npx --yes wrangler deploy` → （名簿を渡したとき）`npx --yes wrangler secret put RONTEN_USERS`（名簿は標準入力で渡す）。名簿は `--users-file` か環境変数 `RONTEN_USERS`。何かを書く前に、方式・チーム名・AUD・名簿の行をすべて検査する。方式を切り替えるときは名簿が要る。`--auth access` はチーム名が要り、AUD は 1 回目は省ける（Access のアプリケーションはデプロイした URL が無いと作れない。省くと AUD を渡すまで 503）。`vars` を変えるときは `wrangler.jsonc` を組み直す（コメントは消え、`warnings` に出る）。デプロイの出力から `https://….workers.dev` を読めれば `.ronten/host.json` に書く。`{ok, dir, url, auth, done, notes, warnings, next}`。`--dry-run` は `{ok, dryRun, cwd, auth, commands, notes, warnings}`（何も実行しない）。wrangler の失敗は、秘密を `***` に伏せた最後の 12 行 |
 | `dev [--port N]` | 手元のホスト（既定のポート 8787。127.0.0.1 だけ。置き場 `.ronten/host-dev/`）。環境変数 `RONTEN_USERS`（要る）・`RONTEN_AUTH` ほか。`{ok, url, auth, dir, note, next}` |
 | `publish [--url URL] [--auth basic\|access]` | 取り込んでから写す（上）。`{ok, url, revision, publishedAt, pulled, applied, skipped, warnings}` |
-| `pull [--url URL] [--auth basic\|access]` | 取り込む（上）。`{ok, url, applied: [{seq, by, change}], skipped: [{seq, op, by, reason}], pulled, warnings, next?}` |
+| `pull [--url URL] [--auth basic\|access]` | 取り込む（上）。`{ok, url, applied: [{seq, kind, by, change, round?}], skipped: [{seq, kind, op, by, reason}], pulled, warnings, next?}`（`round` は AI の項目の手元の往復の番号。`next` は人の op を取り込んだときだけ） |
 | `status [--url URL] [--auth basic\|access]` | `{ok, url, auth, pulled, host: {version, publishedAt, revision, pending}, warnings?}`（ホストの版が手元と違えば `warnings`） |
-| `key add --name NAME --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
+| `key add --name NAME [--scope read\|write] --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。`--scope` は `read`（既定。読むツールだけ）か `write`（AI の op も書ける）。`--name` はホストの MCP で書いた op の「だれ」（往復の記録に残る）。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
 
 - **接続先**：`--url`（`https://`。`http://` は 127.0.0.1・localhost だけ。ユーザー名・パスワードを URL に入れない）・`--auth` か `.ronten/host.json`。変われば `host.json` に書く。
 - **証明は環境変数だけ**（保存しない）：`basic` は `RONTEN_HOST_USER`・`RONTEN_HOST_PASSWORD`、`access` は `RONTEN_HOST_ACCESS_CLIENT_ID`・`RONTEN_HOST_ACCESS_CLIENT_SECRET`（サービストークン。`CF-Access-Client-Id`・`CF-Access-Client-Secret` のヘッダーで送る）。

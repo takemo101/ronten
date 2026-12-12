@@ -172,7 +172,7 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 - **正本は手元の `.ronten/`**。手元から `ronten host publish` でホストに写し、チームがホストで押したことを `ronten host pull` で手元に取り込みます。取り込んだ操作は、だれが押したか（「（佐藤・ホストで）」）つきで手元の AI に届きます。
 - **ホストに AI はいません**。ホストの画面には「AI に聞く」や「AI に結論の案を頼む」などの AI のものが無く、論点の画面の右（AI に聞く欄の場所）は「メモ」の欄になります（このスレッド／この論点のメモを古い順に見て、下の入力で残す。Cmd/Ctrl+Enter。論点の頭の「メモ」でも開けます）。ヘッダに「共有」の印（いつ写したか・ログインしている人・まだ手元に取り込んでいない操作の数）が出ます。AI に聞くのは、手元の画面か会話で。
 - **見られるのは社内の人だけ**：Basic 認証（名簿の `名前:パスワード`）か Cloudflare Access（会社の ID でログイン）。客先には見せません（社内の版の画面です）。
-- **AI からホストを読む MCP**（読むだけ）：論点の一覧・言葉で探す・1 件を見る・要件定義書・資料の本文。AI がホストで確定・書き込みをすることはありません。
+- **ホストの MCP で、AI がリモートで操作できます**：API キーでつなぎ、read のキーは読むだけ（要約・論点の一覧・言葉で探す・1 件を見る・要件定義書・資料の本文など）、write のキー（`ronten host key add --scope write`）は AI の案（論点・関連・解説・下書き・決定と結論の案など）を写しに書けます。書いたものはホストの画面にすぐ出て、`ronten host pull` で手元に入ります（往復の記録に「（キーの名前・ホストの MCP で）」）。**確定・却下・取り消しなど、決めることは AI にはできません**（決めるのは人）。元の資料のファイルとの照合が要る取り込みは、手元の AI で。
 
 **実際の Cloudflare へのデプロイ・本物の Cloudflare Access・実際の MCP のクライアントからの接続は、まだ確かめていません**（手元の `host dev` と偽の wrangler で確かめました）。
 
@@ -202,7 +202,8 @@ ronten host status                                   # 写した時刻・まだ�
 ### MCP をつなぐ
 
 ```bash
-ronten host key add --name "Claude Code" --out key.txt   # API キー。秘密は key.txt（権限 600）にだけ書かれる
+ronten host key add --name "Claude Code" --out key.txt   # API キー（読むだけ）。秘密は key.txt（権限 600）にだけ書かれる
+# AI の案も書かせるなら：ronten host key add --name "Claude Code" --scope write --out key.txt
 export RONTEN_KEY=$(cat key.txt)
 claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_KEY}'
 ```

@@ -243,7 +243,9 @@
   /* 小さなメニュー（色のモード・ほかの書き方）：重ねて出す。ページを押し下げない */
   .menu-wrap { position: relative; display: inline-flex; }
   .menu { position: absolute; top: calc(100% + var(--s-1)); right: 0; z-index: 30; display: grid; min-width: 12em; padding: var(--s-1); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); animation: appear var(--t) var(--ease) backwards; }
-  .menu[data-up] { top: auto; bottom: calc(100% + var(--s-1)); left: 0; right: auto; }
+  /* はみ出すときの向き（Menu.tsx が測って決める）：左端にそろえる・上へ */
+  .menu[data-start] { left: 0; right: auto; }
+  .menu[data-up] { top: auto; bottom: calc(100% + var(--s-1)); }
   .menu-item { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h); padding: 0 var(--s-3) 0 var(--s-2); border: 0; border-radius: var(--r-s); background: none; color: var(--ink); font-size: var(--fs-body); text-align: left; white-space: nowrap; }
   .menu-item:hover { background: var(--hover); }
   .menu-check { display: inline-flex; width: 16px; }
@@ -425,6 +427,8 @@
   .memo-tag { padding: 0 6px; border: 1px solid var(--memo-line); border-radius: 4px; font-size: var(--fs-cap); font-weight: 600; line-height: 1.6; color: var(--ink); background: var(--surface); }
   .draft[data-done] { opacity: 0.6; }
   .draft .actions { margin-top: var(--s-1); }
+  .draft-sent { padding: 0 var(--s-1); border: 1px solid var(--line-strong); border-radius: var(--r-s); font-weight: 600; color: var(--ink-2); }
+  .draft .record-card { justify-self: stretch; width: 100%; margin-top: var(--s-1); padding: var(--s-3); }
   .ai-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); font-size: var(--fs-cap); color: var(--ink-3); }
   .chat-empty { text-align: center; }
   .src { color: var(--ink-3); overflow-wrap: anywhere; }
@@ -598,6 +602,14 @@
   .ai-memo { display: inline-flex; flex: none; align-items: center; gap: 2px; height: var(--control-h-xs); padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); white-space: nowrap; }
   .ai-memo:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
   .ai-memo:disabled { border-color: var(--line); color: var(--ink-3); opacity: 0.6; }
+  /* 発言の引用（だれ・日付・文の頭）：入力の上（× で外す）・問いの吹き出し・ベルの答え。押せるものはその発言へ */
+  .said-quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); min-width: 0; max-width: 100%; margin: 0; padding: 2px var(--s-2); border: 0; border-left: 3px solid var(--line-strong); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--sunken); font-size: var(--fs-cap); line-height: 1.6; color: var(--ink-2); text-align: left; }
+  .said-quote-text { min-width: 0; overflow-wrap: anywhere; }
+  button.said-quote:hover { color: var(--ink); background: var(--hover); }
+  .ai-quote { display: flex; align-items: flex-start; gap: var(--s-1); min-width: 0; margin: 0; padding: 0; border: 0; }
+  .ai-quote > .said-quote { flex: 1 1 auto; }
+  .ai-msg .said-quote { margin: 2px 0; }
+  .bell-about { display: grid; gap: 2px; min-width: 0; margin: 0; }
 
   /* ---------- 論点のボード：列（あなたの確認・AI の番・返事待ち・結論の案・確定）を横に。列の中だけ縦にスクロール ---------- */
   .board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }

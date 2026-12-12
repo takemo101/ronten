@@ -1,16 +1,22 @@
-// API キー（read）と MCP（読むだけ）：キーで /mcp に入れ、/api/host/* には入れない。消すと使えない。どの答えも先頭にデータの注意。
+// API キー（read・write）と MCP：キーで /mcp に入れ、/api/host/* には入れない。消すと使えない。どの答えも先頭にデータの注意。
+// write のキーだけが AI の op を写しに書け（列に kind: ai で積む）、人の決める op はどのキーにも無い。
 import { describe, expect, test } from 'vitest';
-import { DATA_NOTICE } from '../../src/shared';
+import { DATA_NOTICE, type HostOpEntry } from '../../src/shared';
 import { type Harness, makeHarness, ORIGIN, publishBody } from './harness';
 
-async function withKey(expiresAt: string | null = null): Promise<{ h: Harness; secret: string; id: string }> {
+async function withKey(
+  expiresAt: string | null = null,
+  scope: 'read' | 'write' = 'read',
+): Promise<{ h: Harness; secret: string; id: string }> {
   const h = makeHarness();
   await h.call('/api/host/publish', { json: publishBody() });
-  const res = await h.call('/api/host/keys', { json: { name: '手元の AI', expiresAt } });
+  const res = await h.call('/api/host/keys', {
+    json: { name: '手元の AI', expiresAt, ...(scope === 'write' ? { scope } : {}) },
+  });
   expect(res.status).toBe(200);
   const body = (await res.json()) as { ok: true; secret: string; key: { id: string; scope: string; prefix: string } };
   expect(body.secret).toMatch(/^rtk_[A-Za-z0-9_-]{43}$/);
-  expect(body.key.scope).toBe('read');
+  expect(body.key.scope).toBe(scope);
   expect(body.secret.startsWith(body.key.prefix)).toBe(true);
   return { h, secret: body.secret, id: body.key.id };
 }
@@ -92,20 +98,28 @@ describe('API キー', () => {
   });
 });
 
-describe('MCP のツール（読むだけ）', () => {
-  test('一覧は読むだけの 5 つ', async () => {
+type ToolInfo = { name: string; annotations: { readOnlyHint: boolean }; inputSchema: { properties?: object } };
+const toolNames = async (h: Harness, secret: string) =>
+  ((await (await rpc(h, secret, 'tools/list')).json()) as { result: { tools: ToolInfo[] } }).result.tools;
+
+const READ_TOOLS = [
+  'ronten_digest',
+  'ronten_pull',
+  'ronten_list_issues',
+  'ronten_find',
+  'ronten_show',
+  'ronten_report',
+  'ronten_read_material',
+  'ronten_status',
+  'ronten_check',
+];
+
+describe('MCP のツール（読む）', () => {
+  test('read のキーの一覧は読むツールと pull だけ（写しを変えるのは pull だけ）。人の決める op のツールは無い', async () => {
     const { h, secret } = await withKey();
-    const body = (await (await rpc(h, secret, 'tools/list')).json()) as {
-      result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
-    };
-    expect(body.result.tools.map((t) => t.name)).toEqual([
-      'ronten_list_issues',
-      'ronten_find',
-      'ronten_show',
-      'ronten_report',
-      'ronten_read_material',
-    ]);
-    expect(body.result.tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
+    const tools = await toolNames(h, secret);
+    expect(tools.map((t) => t.name)).toEqual(READ_TOOLS);
+    expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['ronten_pull']);
   });
 
   test('論点の一覧・探す・1 件・要件定義書・資料の本文が答える', async () => {
@@ -144,5 +158,118 @@ describe('MCP のツール（読むだけ）', () => {
       csrf: false,
     });
     expect(notJson.status).toBe(400);
+  });
+
+  test('digest・status・check は写しを読んで答える', async () => {
+    const { h, secret } = await withKey();
+    const digest = await tool(h, secret, 'ronten_digest');
+    expect(digest.text).toContain('# ronten の要約（digest）');
+    expect(digest.text).toContain('予約の連絡手段');
+    const status = JSON.parse((await tool(h, secret, 'ronten_status')).text) as Record<string, unknown>;
+    expect(status).toMatchObject({
+      issues: { open: 1 },
+      decisions: { proposed: 1 },
+      host: { revision: 1, pending: 0 },
+    });
+    const check = await tool(h, secret, 'ronten_check');
+    expect(check.isError).toBe(false);
+    expect(JSON.parse(check.text)).toMatchObject({ ok: true });
+  });
+
+  test('pull は写しの受信箱（ホストの画面の人の op）を 1 つの往復にした digest を返し、2 度目は「ありません」', async () => {
+    const { h, secret } = await withKey();
+    expect((await h.call('/api/op', { json: { op: 'settle_thread', thread: 'S-001', settled: true } })).status).toBe(
+      200,
+    );
+    const first = await tool(h, secret, 'ronten_pull');
+    expect(first.text).toContain('（佐藤・ホストで）');
+    expect((await tool(h, secret, 'ronten_pull')).text).toContain('人の新しい往復はありません');
+    // 写しの受信箱だけを空にする（列は手元が取り込むまで残る）
+    const ops = (await (await h.call('/api/host/ops?after=0')).json()) as { ops: HostOpEntry[] };
+    expect(ops.ops.map((o) => o.kind)).toEqual(['human']);
+  });
+});
+
+describe('MCP の ronten_apply（write のキー）', () => {
+  const opsOf = async (h: Harness) =>
+    ((await (await h.call('/api/host/ops?after=0')).json()) as { ops: HostOpEntry[] }).ops;
+
+  test('read のキーには出さず、呼ぶと isError（何も書かない）', async () => {
+    const { h, secret } = await withKey();
+    const r = await tool(h, secret, 'ronten_apply', { ops: [{ op: 'add_issue', title: '書けない', chapter: null }] });
+    expect(r).toMatchObject({ isError: true, text: expect.stringContaining('--scope write') });
+    expect(await opsOf(h)).toEqual([]);
+  });
+
+  test('write のキー：AI の op を写しに書き、列に kind: ai・キーの名前・新しくできた ID つきで積む', async () => {
+    const { h, secret } = await withKey(null, 'write');
+    const tools = await toolNames(h, secret);
+    expect(tools.map((t) => t.name)).toEqual([...READ_TOOLS, 'ronten_apply']);
+    expect(tools.find((t) => t.name === 'ronten_apply')?.inputSchema.properties).toHaveProperty('ops');
+    const input = {
+      ops: [
+        { op: 'add_issue', ref: 'n', title: '通知の文面', chapter: '予約' },
+        { op: 'note', issue: '@n', text: '文面の案を客先に聞く' },
+      ],
+      message: 'リモートから',
+    };
+    const r = await tool(h, secret, 'ronten_apply', input);
+    expect(r.isError).toBe(false);
+    expect(JSON.parse(r.text)).toMatchObject({
+      changes: expect.arrayContaining([expect.stringContaining('通知の文面')]),
+    });
+    const state = (await (await h.call('/api/state')).json()) as { issues: { id: string; title: string }[] };
+    expect(state.issues.map((i) => i.title)).toContain('通知の文面');
+    const ops = await opsOf(h);
+    expect(ops).toMatchObject([
+      { seq: 1, kind: 'ai', by: '手元の AI', input: { message: 'リモートから' }, created: { issue: ['I-002'] } },
+    ]);
+    expect((await (await h.call('/api/host/status')).json()) as object).toMatchObject({ pending: 1 });
+  });
+
+  test('資料のファイルの照合が要る op（path のある取り込み・行・元の資料の path）はエラーで、何も書かない。path の無い取り込み・note の資料は通す', async () => {
+    const { h, secret } = await withKey(null, 'write');
+    const thread = { key: 'qa:1', channel: 'qa', label: 'No.1', about: '通知' };
+    for (const ops of [
+      [{ op: 'ingest', thread: { ...thread, path: 'docs/qa.xlsx' }, messages: [{ by: '山田', text: 'メールで' }] }],
+      [{ op: 'ingest', thread, messages: [{ by: '山田', text: 'メールで', lines: 3 }] }],
+      [{ op: 'add_material', title: '条件', from: { path: 'docs/条件.md' }, text: '# 条件\n' }],
+      [{ op: 'update_material', material: 'A-001', from: { path: 'docs/条件.md' } }],
+    ]) {
+      const r = await tool(h, secret, 'ronten_apply', { ops });
+      expect(r).toMatchObject({
+        isError: true,
+        text: expect.stringContaining('ホストでは資料のファイルを照合できません'),
+      });
+    }
+    expect(await opsOf(h)).toEqual([]);
+
+    const fine = await tool(h, secret, 'ronten_apply', {
+      ops: [
+        {
+          op: 'ingest',
+          thread: { ...thread, key: 'mail:1', channel: 'mail' },
+          messages: [{ by: '山田', text: 'メールで' }],
+        },
+        { op: 'add_material', title: '電話の記録', from: { note: '電話で聞いた' }, text: '# 電話\n\nメールで\n' },
+      ],
+    });
+    expect(fine.isError).toBe(false);
+    expect((await opsOf(h))[0]?.created).toMatchObject({ thread: ['S-002'], message: ['M-0002'], material: ['A-002'] });
+    expect((await tool(h, secret, 'ronten_read_material', { id: 'A-002' })).text).toContain('メールで');
+  });
+
+  test('通らない op の列は 1 つも書かない（全部を検査してから書く）', async () => {
+    const { h, secret } = await withKey(null, 'write');
+    const r = await tool(h, secret, 'ronten_apply', {
+      ops: [
+        { op: 'add_issue', title: '足すはず', chapter: null },
+        { op: 'note', issue: 'I-099', text: '無い論点' },
+      ],
+    });
+    expect(r.isError).toBe(true);
+    expect(await opsOf(h)).toEqual([]);
+    const state = (await (await h.call('/api/state')).json()) as { issues: { title: string }[] };
+    expect(state.issues.map((i) => i.title)).not.toContain('足すはず');
   });
 });

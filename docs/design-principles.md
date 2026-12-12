@@ -84,9 +84,9 @@
 | ホスト型 | （`ronten host`） | 利用者の Cloudflare の Worker に案件の写しを置き、社内のチームが人の op をする使い方。正本は手元 |
 | ホストの写し・共有の写し | `HostCopy` | 手元が publish した状態と設定に、ホストで受けた人の op を適用した今。資料の「写し」（`copy`）とは別のもの。混ざるときは「ホストの写し」「共有の写し」と書く |
 | 写す・取り込む | `host publish`・`host pull`（`publishCopy`・`importHostOps`） | 手元からホストへ写しを置く・ホストで受けた人の op を手元に人の op として入れる |
-| ホストの op の列 | `HostOpEntry`（`seq`・`by`・`created`） | ホストで受けて、手元がまだ取り込んでいない人の op。`by` は受けた人、`created` はその op で写しにできた ID |
+| ホストの op の列 | `HostOpEntry`（`seq`・`by`・`kind`・`created`） | ホストで受けて、手元がまだ取り込んでいない op。`kind` は `human`（画面の人の op。`by` は受けた人）か `ai`（MCP の AI の op の列。`by` はキーの名前）、`created` はその項目で写しにできた ID |
 | ID の付け替え | `createdIds`・`idMap`・`remapIds` | 写しでできた ID を、同じ op で手元にできた ID に読み替えること |
-| API キー | `StoredKey`（`rtk_…`） | AI がホストの MCP（読むだけ）に入る鍵。保存はハッシュだけ |
+| API キー | `StoredKey`（`rtk_…`） | AI がホストの MCP に入る鍵。権限は `read`（読むだけ）か `write`（AI の op も書ける）。保存はハッシュだけ |
 | 表示の密度 | `Density`（`auto`・`comfortable`・`compact`） | 画面の詰め方。画面は「自動」「ふつう」「コンパクト」。ブラウザに覚える |
 | 案件のまとめ・要件定義書 | `RequirementsDoc`（`report`） | 状態から組む 1 つの文書。社内向け（`team`）・客先に出す版（`client`）・AI が読む版（`ai`） |
 | 往復 | `RoundRecord` | 人が画面で押したこと（次の `pull` で 1 つにまとまる）か、AI の `apply` 1 回分 |
@@ -224,8 +224,8 @@
 
 **やること**
 
-- 形にバージョンを持たせる（今は `version: 15`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 14 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
-- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v14.json`）。
+- 形にバージョンを持たせる（今は `version: 16`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 15 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
+- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v15.json`）。
 - CLI の出力はキーの追加を許し、削除と意味の変更は SKILL.md と同じ変更でだけ行う。
 - AI が書く op は未信頼の入力（1 と同じ）。
 

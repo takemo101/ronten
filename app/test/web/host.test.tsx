@@ -9,7 +9,7 @@ import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
 import { createHttpApi } from '../../src/web/api';
 import type { Page } from '../../src/web/store';
-import { A_FEE, A_FLOW, I_MIGRATION, I_NOTICE, ME, message, S_BACKLOG, sampleView, YAMADA } from './sample';
+import { A_FEE, A_FLOW, I_MIGRATION, I_NOTICE, M_DRAFT, ME, message, S_BACKLOG, sampleView, YAMADA } from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -131,7 +131,34 @@ describe('ホスト型の画面：人の op', () => {
     await user.type(within(form).getByRole('textbox', { name: '本文' }), '打合せで、SMS は不要と言われました。');
     await user.click(within(form).getByRole('button', { name: '記録する' }));
     expect(server.ops).toEqual([
-      { op: 'say', thread: S_BACKLOG, by: YAMADA, text: '打合せで、SMS は不要と言われました。' },
+      { op: 'say', thread: S_BACKLOG, by: YAMADA, text: '打合せで、SMS は不要と言われました。', draft: null },
+    ]);
+    expect(screen.getByText('共有の写しに入りました。手元で host pull すると反映されます')).toBeInTheDocument();
+  });
+
+  it('発言の「…」に「この発言について AI に聞く」は出ない。下書きの「送った」は出て、say（draft つき）', async () => {
+    const user = userEvent.setup();
+    const { server, store } = renderHost();
+    act(() => store.getState().openThread(S_BACKLOG));
+    const chat = screen.getByRole('region', { name: 'スレッド' });
+    const item = chat.querySelector(`[data-message="${messageId(2)}"]`) as HTMLElement;
+    await user.click(within(item).getByRole('button', { name: '発言の操作' }));
+    expect(screen.getByRole('menuitem', { name: '隠す' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'この発言について AI に聞く' })).toBeNull();
+    await user.keyboard('{Escape}');
+
+    const draft = within(chat).getByRole('article', { name: '送る文の下書き' });
+    await user.click(within(draft).getByRole('button', { name: '送った' }));
+    await user.click(within(draft).getByRole('button', { name: '送ったとして記録' }));
+    expect(server.ops).toEqual([
+      {
+        op: 'say',
+        thread: S_BACKLOG,
+        by: ME,
+        text: '承知しました。SMS は次期の検討として記録しておきます。',
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u),
+        draft: M_DRAFT,
+      },
     ]);
     expect(screen.getByText('共有の写しに入りました。手元で host pull すると反映されます')).toBeInTheDocument();
   });

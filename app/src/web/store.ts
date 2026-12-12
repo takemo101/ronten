@@ -90,6 +90,8 @@ export interface RontenState {
   readonly aiScope: AiScope;
   /** 「AI に聞く」を押した回数（押すたびに入力へフォーカス） */
   readonly aiFocus: number;
+  /** 「この発言について AI に聞く」で選んだ発言（AI に聞く欄の入力の上の引用。対象を替える・ほかを開く・送ると外す） */
+  readonly aiAbout: MessageId | null;
   /** 一覧を引き出しで開いているか（タブレットの幅） */
   readonly listOpen: boolean;
   /** 論点の画面でボードを見せているか（論点を開くと列の画面になり、← でボードへ） */
@@ -147,6 +149,10 @@ export interface RontenState {
   /** 4 列の AI の欄を畳む（覚える） */
   foldAi(): void;
   setAiScope(scope: AiScope): void;
+  /** 発言について AI に聞く：欄を開き、対象を「このスレッド」に、入力の上にその発言の引用を付けて入力へ */
+  askAbout(message: MessageId): void;
+  /** 入力の上の引用を外す */
+  dropAiAbout(): void;
   /** AI の欄の幅（null で既定）。覚える */
   setAiWidth(width: number | null): void;
   /** 一覧を出す（畳んだ一覧を出す・引き出しを開く） */
@@ -179,8 +185,8 @@ export interface RontenState {
   run(op: HumanOp): Promise<boolean>;
   /** op を順に送る（失敗したら、そこで止める）。全部できたら true */
   runAll(ops: readonly HumanOp[]): Promise<boolean>;
-  /** op を送り、できたら「元に戻す」を出す */
-  act(op: HumanOp, undo: Undo): Promise<boolean>;
+  /** op を送り、できたら「元に戻す」を出す（関数なら、返った view から作る：足したものの ID が要るとき。null なら出さない） */
+  act(op: HumanOp, undo: Undo | ((view: View) => Undo | null)): Promise<boolean>;
   runUndo(): Promise<void>;
   dropUndo(): void;
   setStopped(text: string | null): void;
@@ -302,7 +308,14 @@ export function createRontenStore(options: {
     const since = options.view ? notice(options.view) : undefined;
     const side = layoutMemory?.recall() ?? DEFAULT_LAYOUT;
     /** 論点・スレッドを開いたときに閉じるもの（ボード・一覧の引き出し・AI のシート・目立たせる発言） */
-    const opening = { page: 'issues', board: false, listOpen: false, aiOpen: false, focus: null } as const;
+    const opening = {
+      page: 'issues',
+      board: false,
+      listOpen: false,
+      aiOpen: false,
+      focus: null,
+      aiAbout: null,
+    } as const;
     return {
       mode: options.mode,
       view: options.view,
@@ -321,6 +334,7 @@ export function createRontenStore(options: {
       aiOpen: false,
       aiScope: 'thread',
       aiFocus: 0,
+      aiAbout: null,
       listOpen: false,
       board: side.view === 'board',
       bell: options.view ? (bellSeen?.recall(options.view.project) ?? null) : null,
@@ -345,6 +359,7 @@ export function createRontenStore(options: {
           page,
           pane: 'list',
           aiOpen: false,
+          aiAbout: null,
           listOpen: false,
           materialFrom: null,
           board: page === 'issues' ? s.side.view === 'board' : s.board,
@@ -371,7 +386,7 @@ export function createRontenStore(options: {
       setQuery: (query) => set({ query }),
       setFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
       openMaterial: (id, from = null) =>
-        set({ page: 'materials', material: id, materialFrom: from, aiOpen: false, listOpen: false }),
+        set({ page: 'materials', material: id, materialFrom: from, aiOpen: false, aiAbout: null, listOpen: false }),
       closeMaterial: () => set({ material: null, materialFrom: null }),
       setMaterialFilter: (patch) => set((s) => ({ materialFilter: { ...s.materialFilter, ...patch } })),
       loadMaterial: async (id) => {
@@ -390,7 +405,12 @@ export function createRontenStore(options: {
         layout({ aiHidden: true });
         set({ aiOpen: false });
       },
-      setAiScope: (aiScope) => set({ aiScope }),
+      setAiScope: (aiScope) => set({ aiScope, aiAbout: null }),
+      askAbout: (message) => {
+        get().openAi('thread');
+        set({ aiAbout: message });
+      },
+      dropAiAbout: () => set({ aiAbout: null }),
       setAiWidth: (ai) => layout({ ai }),
       showList: () => {
         if (get().side.hidden) layout({ hidden: false });
@@ -470,7 +490,9 @@ export function createRontenStore(options: {
       },
       act: async (op, undo) => {
         const ok = await get().run(op);
-        if (ok) set({ undo: { ...undo, about: undo.about === null ? null : clip(undo.about, 24) } });
+        const view = get().view;
+        const made = !ok ? null : typeof undo === 'function' ? (view ? undo(view) : null) : undo;
+        if (made) set({ undo: { ...made, about: made.about === null ? null : clip(made.about, 24) } });
         return ok;
       },
       runUndo: async () => {

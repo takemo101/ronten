@@ -4,7 +4,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { assertNever, fail, hostUsersProblems, ok, type Result, STATE_VERSION } from '../shared';
+import {
+  assertNever,
+  fail,
+  hostUsersProblems,
+  KEY_SCOPES,
+  type KeyScope,
+  ok,
+  type Result,
+  STATE_VERSION,
+} from '../shared';
 import { writeFileAtomic } from '../store/files';
 import {
   HOST_AUTHS,
@@ -440,7 +449,9 @@ async function pull(root: string, args: Args, ctx: CliContext): Promise<Output> 
     ok: true,
     url: conn.value.config.url,
     ...r.value,
-    ...(r.value.applied.length ? { next: '受信箱に入りました。AI は ronten pull で受け取ります' } : {}),
+    ...(r.value.applied.some((a) => a.kind === 'human')
+      ? { next: '人の op は受信箱に入りました。AI は ronten pull で受け取ります' }
+      : {}),
   };
 }
 
@@ -531,17 +542,29 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
     ]);
   const id = args.pos[2];
   if (sub !== 'delete' && id !== undefined) return failure([`余分な引数があります：${id}`]);
-  if (sub !== 'add' && (args.flags.name !== undefined || args.flags.out !== undefined || args.flags.force))
-    return failure(['--name・--out・--force は host key add だけで使えます']);
+  if (
+    sub !== 'add' &&
+    (args.flags.name !== undefined ||
+      args.flags.scope !== undefined ||
+      args.flags.out !== undefined ||
+      args.flags.force)
+  )
+    return failure(['--name・--scope・--out・--force は host key add だけで使えます']);
   if (sub === 'delete' && id === undefined)
     return failure(['消すキーの ID を書いてください（host key list で確かめる）']);
 
   // add：秘密を書くファイルを、キーを作る前に確かめる（作ったあとで書けないと、秘密が失われる）
   let out: string | undefined;
+  let scope: KeyScope = 'read';
   if (sub === 'add') {
     const errors: string[] = [];
     const name = args.flags.name?.trim();
     if (!name) errors.push('--name <名前>（見分けるための名前）が要ります');
+    if (args.flags.scope !== undefined) {
+      const given = KEY_SCOPES.find((s) => s === args.flags.scope?.trim());
+      if (given === undefined) errors.push(`--scope は read か write です（"${args.flags.scope}"）`);
+      else scope = given;
+    }
     if (args.flags.out === undefined)
       errors.push('--out <ファイル> が要ります。キーの秘密は画面に出さず、このファイル（権限 600）にだけ書きます');
     else {
@@ -565,7 +588,7 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
         : failure(messages(r.errors));
     }
     case 'add': {
-      const r = await client.addKey(args.flags.name?.trim() ?? '');
+      const r = await client.addKey(args.flags.name?.trim() ?? '', scope);
       if (!r.ok) return failure(messages(r.errors));
       const { key: made, secret } = r.value;
       const file = out ?? '';
@@ -576,7 +599,11 @@ async function key(root: string, args: Args, ctx: CliContext): Promise<Output> {
         ok: true,
         key: made,
         out: file,
-        note: 'キーの秘密は --out のファイルにだけ書きました（権限 600。二度と出せません）。MCP には Authorization: Bearer <キー> で渡します',
+        note:
+          'キーの秘密は --out のファイルにだけ書きました（権限 600。二度と出せません）。MCP には Authorization: Bearer <キー> で渡します' +
+          (scope === 'write'
+            ? '。write のキーで書いた AI の op は、ronten host pull で手元に入ります（往復の記録にキーの名前）'
+            : ''),
       };
     }
     default:

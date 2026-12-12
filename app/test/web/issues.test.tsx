@@ -3,7 +3,7 @@
 // やり取り（日付の区切り・自分の側は右・まとまり）・発言を記録（ログの最後の「＋ 発言を記録」→ 記録のカード。常設の入力は無い）・
 // 資料の添付（吹き出しの下のカード・付ける・外す・資料から開いた発言へ）・決着・移す・未分類のスレッド・
 // 狭い幅の列の切り替え（← で戻る）。
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
@@ -15,7 +15,10 @@ import {
   I_LATE_FEE,
   I_MIGRATION,
   I_NOTICE,
+  M_DRAFT,
   M_FEE_SAID,
+  ME,
+  message,
   S_BACKLOG,
   S_QA,
   S_SLACK,
@@ -118,6 +121,7 @@ describe('論点とスレッド', () => {
       thread: null,
       issue: I_MIGRATION,
       material: null,
+      message: null,
       text: ASK_CONCLUSION,
     });
   });
@@ -149,6 +153,7 @@ describe('論点とスレッド', () => {
         by: YAMADA,
         text: '打合せで、SMS は不要と言われました。',
         at: dateKey(new Date()),
+        draft: null,
       },
     ]);
     // 記録したら閉じる
@@ -166,6 +171,7 @@ describe('論点とスレッド', () => {
       thread: S_BACKLOG,
       by: SATO,
       text: '電話で、メールだけでよいと聞きました。',
+      draft: null,
     });
     await user.click(within(chat()).getByRole('button', { name: '発言を記録' }));
     await user.type(within(chat()).getByRole('textbox', { name: '本文' }), '書きかけ');
@@ -173,6 +179,92 @@ describe('論点とスレッド', () => {
     expect(within(chat()).queryByRole('form')).toBeNull();
     await user.click(within(chat()).getByRole('button', { name: '発言を記録' }));
     expect(within(chat()).getByRole('textbox', { name: '本文' })).toHaveValue('');
+  });
+
+  it('時刻の無い下書きは、日付の区切りを ronten に入った時刻で決める（前の発言の日に入れない）', () => {
+    const view = sampleView();
+    const now = new Date().toISOString();
+    const server = fakeServer({
+      ...view,
+      threads: view.threads.map((t) =>
+        t.id === S_BACKLOG
+          ? { ...t, messages: t.messages.map((m) => (m.id === M_DRAFT ? { ...m, at: null, created: now } : m)) }
+          : t,
+      ),
+    });
+    const { store } = renderApp({ view: server.view, server });
+    act(() => store.getState().openThread(S_BACKLOG));
+    const draft = within(chat()).getByRole('article', { name: '送る文の下書き' });
+    expect(draft.closest('section')).toHaveAttribute('aria-label', '今日');
+    expect(within(chat()).getAllByText('今日')).toHaveLength(1);
+  });
+
+  it('送る文の下書きの「送った」：カードの中の記録の欄（本文は下書き・日付は今日・だれは自分の側で既定はあなた）→ say（draft つき。今日でない日付は日付だけ）→ 元に戻すは発言を隠す', async () => {
+    const user = userEvent.setup();
+    const { server, store } = openIssues();
+    act(() => store.getState().openThread(S_BACKLOG));
+    const draft = within(chat()).getByRole('article', { name: '送る文の下書き' });
+    const sent = within(draft).getByRole('button', { name: '送った' });
+    expect(sent).not.toHaveClass('primary');
+    await user.click(sent);
+    const form = within(draft).getByRole('form', { name: '送ったとして記録' });
+    const who = within(form).getByRole('combobox', { name: 'だれの発言' });
+    expect(who).toHaveValue(ME);
+    expect(
+      within(who)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['選ぶ', '私（開発会社）', '鈴木（開発会社）']);
+    expect(within(form).getByLabelText('日付')).toHaveValue(dateKey(new Date()));
+    const body = within(form).getByRole('textbox', { name: '本文' });
+    expect(body).toHaveValue('承知しました。SMS は次期の検討として記録しておきます。');
+    expect(body).toHaveFocus();
+    // 「やめる」で閉じ、開き直すと下書きの文に戻る
+    await user.type(body, '（追記）');
+    await user.click(within(form).getByRole('button', { name: 'やめる' }));
+    await user.click(within(draft).getByRole('button', { name: '送った' }));
+    expect(within(draft).getByRole('textbox', { name: '本文' })).toHaveValue(
+      '承知しました。SMS は次期の検討として記録しておきます。',
+    );
+
+    const again = within(draft).getByRole('form', { name: '送ったとして記録' });
+    await user.selectOptions(within(again).getByRole('combobox', { name: 'だれの発言' }), SUZUKI);
+    await user.clear(within(again).getByRole('textbox', { name: '本文' }));
+    await user.type(within(again).getByRole('textbox', { name: '本文' }), '承知しました。SMS は次期に回します。');
+    fireEvent.change(within(again).getByLabelText('日付'), { target: { value: '2020-01-15' } });
+    // サーバーは、送った発言を足した view を返す
+    const said = message(50, S_BACKLOG, I_NOTICE, 'said', '承知しました。SMS は次期に回します。', {
+      by: SUZUKI,
+      author: 'human',
+      draft: M_DRAFT,
+      at: '2020-01-15',
+    });
+    server.view = {
+      ...server.view,
+      threads: server.view.threads.map((t) =>
+        t.id === S_BACKLOG
+          ? { ...t, messages: t.messages.map((m) => (m.id === M_DRAFT ? { ...m, done: true } : m)).concat(said) }
+          : t,
+      ),
+    };
+    await user.click(within(again).getByRole('button', { name: '送ったとして記録' }));
+    expect(server.ops).toEqual([
+      {
+        op: 'say',
+        thread: S_BACKLOG,
+        by: SUZUKI,
+        text: '承知しました。SMS は次期に回します。',
+        at: '2020-01-15',
+        draft: M_DRAFT,
+      },
+    ]);
+    // 送った下書きは薄く「送った」の印（ボタンは出さない）
+    const done = within(chat()).getByRole('article', { name: '送る文の下書き' });
+    expect(done).toHaveAttribute('data-done');
+    expect(done).toHaveTextContent('送った');
+    expect(within(done).queryByRole('button', { name: '送った' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '元に戻す' }));
+    expect(server.ops.at(-1)).toEqual({ op: 'hide_message', message: said.id });
   });
 
   it('添付された資料：吹き出しの下のカード（題・種類の印）。押すと読む画面、「…」で添付を外す（元に戻せる）', async () => {

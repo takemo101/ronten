@@ -108,6 +108,8 @@ function ingestMessage(run: AiRun, thread: Thread, m: IngestMessage): Result<boo
     url: m.url ?? null,
     evidence,
     replyTo: null,
+    about: null,
+    draft: null,
     material: null,
     author: 'ai',
     hidden: false,

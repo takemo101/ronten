@@ -1,9 +1,11 @@
 // ホスト型のテストの道具：資料と論点・スレッドのある一時プロジェクトと、/api/host/* を真似る作り物のホスト（fetch）。
 // 作り物のホストも、写しへの人の op の適用と「新しくできた ID」は本物と同じ shared の関数で作る。
 import {
+  applyAiInput,
   applyHumanOp,
   applyInputSchema,
   createdIds,
+  fail,
   type HostOpEntry,
   type HumanOp,
   humanOpSchema,
@@ -76,7 +78,7 @@ export function fakeHost(version: number) {
   let acked = 0;
   const ops: HostOpEntry[] = [];
   const published: Published[] = [];
-  const keys: { id: string; name: string }[] = [];
+  const keys: { id: string; name: string; scope: string }[] = [];
   /** publish を受ける前に一度だけ呼ぶ（その間に画面で op が増えた、を作る） */
   let beforePublish: (() => void) | null = null;
 
@@ -86,7 +88,24 @@ export function fakeHost(version: number) {
     const op: HumanOp = humanOpSchema.parse(raw);
     const r = applyHumanOp(copy, op, { now: at, hash: (t) => `h:${t.length}` }, by);
     if (!r.ok) throw new Error(r.errors.join('\n'));
-    ops.push({ seq: ++seq, at, by, op, created: createdIds(copy, r.value.state) as HostOpEntry['created'] });
+    ops.push({ seq: ++seq, at, by, kind: 'human', op, created: createdIds(copy, r.value.state) });
+    copy = r.value.state;
+  };
+
+  /** 写しに AI の op の列を適用して列に積む（MCP の ronten_apply と同じ。資料のファイルは照合しない） */
+  const aiOp = (raw: unknown, by: string, at = '2026-04-02T11:00:00.000Z'): void => {
+    if (copy === null) throw new Error('まだ写しがありません');
+    const input = applyInputSchema.parse(raw);
+    const r = applyAiInput(copy, input, {
+      now: at,
+      hash: (t) => `h:${t.length}`,
+      resolveEvidence: () => fail('照合しない'),
+      currentHash: () => null,
+      isFile: () => false,
+      materialBody: () => null,
+    });
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    ops.push({ seq: ++seq, at, by, kind: 'ai', input, created: createdIds(copy, r.value.state) });
     copy = r.value.state;
   };
 
@@ -126,14 +145,13 @@ export function fakeHost(version: number) {
         return json(200, { ok: true, revision: published.length, publishedAt: '2026-04-01T09:00:00.000Z' });
       }
       case 'POST /api/host/keys': {
-        const key = { id: `K-${keys.length + 1}`, name: String(body.name) };
+        const key = { id: `K-${keys.length + 1}`, name: String(body.name), scope: String(body.scope) };
         keys.push(key);
         return json(200, {
           ok: true,
           key: {
             ...key,
             prefix: 'rtk_abcdef',
-            scope: 'read',
             createdAt: 'x',
             expiresAt: null,
             lastUsedAt: null,
@@ -150,6 +168,8 @@ export function fakeHost(version: number) {
   return {
     fetch: fetchFn,
     hostOp,
+    aiOp,
+    keys,
     published,
     ops,
     get acked() {

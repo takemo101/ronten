@@ -1,10 +1,12 @@
-// ホスト型のユースケース（純粋。保存は HostStore のポート）。手元が正本：手元が publish で写しを置き、ホストでは人の op
-// （ask_ai を除く）だけを受けて写しに適用し、列に積む。手元は列を pull で取り込み、ack で知らせる。
+// ホスト型のユースケース（純粋。保存は HostStore のポート）。手元が正本：手元が publish で写しを置き、ホストでは
+// 画面の人の op（ask_ai を除く）と、MCP（write のキー）の AI の op（資料のファイルの照合が要るものを除く）を受けて写しに適用し、列に積む。
+// 手元は列を pull で取り込み、ack で知らせる。
 // 書き込みは 1 つずつ（serial）。Workers では 1 つの Durable Object がこれを持つ（状態の書き手は 1 か所）。
-import { applyHumanOp } from '../apply';
+import { applyAiInput, applyHumanOp, sendInbox } from '../apply';
+import { buildDigest } from '../digest';
 import type { MaterialId } from '../ids';
-import { type HumanOp, STATE_VERSION, stateSchema, type View } from '../model';
-import { bodyLines, type Clock, type MaterialBody, type MaterialReader } from '../ops/context';
+import { type ApplyInput, type HumanOp, STATE_VERSION, stateSchema, type View } from '../model';
+import { type AiApplyContext, bodyLines, type Clock, type MaterialBody, type MaterialReader } from '../ops/context';
 import { fail, ok, type Result } from '../result';
 import { sha256Hex } from '../sha256';
 import { buildView } from '../view';
@@ -136,7 +138,14 @@ export function applyHostOp(core: HostCore, op: HumanOp, by: string | null): Pro
     const set = new Map<string, MaterialBody>();
     for (const [id, text] of r.value.materialWrites as ReadonlyMap<MaterialId, string | null>)
       if (text !== null) set.set(id, materialBodyOf(text));
-    const entry: HostOpEntry = { seq: meta.seq + 1, at, by, op, created: createdIds(copy.state, r.value.state) };
+    const entry: HostOpEntry = {
+      seq: meta.seq + 1,
+      at,
+      by,
+      kind: 'human',
+      op,
+      created: createdIds(copy.state, r.value.state),
+    };
     const next: HostMeta = { ...meta, seq: entry.seq };
     const nextCopy: HostCopy = { state: r.value.state, config: copy.config };
     await core.store.commit({
@@ -146,6 +155,113 @@ export function applyHostOp(core: HostCore, op: HumanOp, by: string | null): Pro
       appendOp: entry,
     });
     return ok({ meta: next, copy: nextCopy, changes: r.value.changes });
+  });
+}
+
+/** ホストでは照合できない（資料のファイルが無い）ときの答え */
+export const HOST_NO_SOURCE_FILES =
+  'ホストでは資料のファイルを照合できません。手元の AI（ronten apply）で取り込んでください';
+
+/**
+ * ホストでは適用できない AI の op（資料のファイルとの照合が要るもの）：path のあるスレッドへの取り込み・行（lines）を書いた発言・
+ * 元の資料の path。path の無いスレッド（Slack・メール・Backlog の貼り付け）と、元の資料の note は通す
+ */
+export function hostApplyProblems(input: ApplyInput): string[] {
+  const problems: string[] = [];
+  input.ops.forEach((op, i) => {
+    const at = `ops[${i}]（${op.op}）`;
+    switch (op.op) {
+      case 'ingest':
+        if (op.thread.path != null) problems.push(`${at}：thread.path：${HOST_NO_SOURCE_FILES}`);
+        op.messages.forEach((m, j) => {
+          if (m.lines !== undefined) problems.push(`${at}：messages[${j}].lines：${HOST_NO_SOURCE_FILES}`);
+        });
+        return;
+      case 'add_material':
+      case 'update_material':
+        if (op.from?.path !== undefined) problems.push(`${at}：from.path：${HOST_NO_SOURCE_FILES}`);
+        return;
+      default:
+        return;
+    }
+  });
+  return problems;
+}
+
+export interface AiAppliedOnHost {
+  /** 写しの往復の番号（手元で取り込むと、手元の番号になる） */
+  readonly round: number;
+  readonly changes: readonly string[];
+}
+
+/**
+ * AI の op の列（MCP の ronten_apply）を写しに適用して、列に 1 件（kind: ai）として積む。全部を検査してから書く。
+ * 資料のファイルの照合が要るものはエラー（hostApplyProblems。path のある既存のスレッドへの取り込みも照合で止まる）。
+ * mark_read の「今の版」は、写しの資料の一覧のハッシュ（最後に scan した版）。by は API キーの名前
+ */
+export function applyHostAiInput(
+  core: HostCore,
+  input: ApplyInput,
+  by: string,
+): Promise<Result<AiAppliedOnHost, HostError>> {
+  return core.serial(async () => {
+    const problems = hostApplyProblems(input);
+    if (problems.length) return fail({ kind: 'invalid', errors: problems });
+    const opened = await openCopy(core);
+    if (!opened.ok) return opened;
+    const { meta, copy } = opened.value;
+    const at = core.clock.now();
+    const ctx: AiApplyContext = {
+      now: at,
+      hash: sha256Hex,
+      resolveEvidence: () => fail(HOST_NO_SOURCE_FILES),
+      currentHash: (path) =>
+        Object.hasOwn(copy.state.sources, path) ? (copy.state.sources[path]?.hash ?? null) : null,
+      isFile: () => false,
+      materialBody: await hostMaterialReader(core),
+    };
+    const r = applyAiInput(copy.state, input, ctx);
+    if (!r.ok) return fail({ kind: 'invalid', errors: r.errors });
+    const set = new Map<string, MaterialBody>();
+    for (const [id, text] of r.value.materialWrites as ReadonlyMap<MaterialId, string | null>)
+      if (text !== null) set.set(id, materialBodyOf(text));
+    const entry: HostOpEntry = {
+      seq: meta.seq + 1,
+      at,
+      by,
+      kind: 'ai',
+      input,
+      created: createdIds(copy.state, r.value.state),
+    };
+    await core.store.commit({
+      meta: { ...meta, seq: entry.seq },
+      copy: { state: r.value.state, config: copy.config },
+      ...(set.size > 0 ? { materials: { replace: false, set } } : {}),
+      appendOp: entry,
+    });
+    return ok({ round: r.value.state.seq.round, changes: r.value.changes });
+  });
+}
+
+/**
+ * 写しの受信箱（ホストの画面の人の op と、publish したときの手元の受信箱）を 1 つの往復にして、その digest を返す（待たない）。
+ * 受信箱が空なら null。写しは受信箱を空にして往復の番号を進めるだけで、往復は記録しない（手元は人の op を取り込んで、手元で往復にする）。
+ * 列には積まない（publish で写しごと置き換わる）
+ */
+export function pullOnHost(core: HostCore): Promise<Result<string | null, HostError>> {
+  return core.serial(async () => {
+    const opened = await openCopy(core);
+    if (!opened.ok) return opened;
+    const { meta, copy } = opened.value;
+    if (copy.state.inbox.length === 0) return ok(null);
+    const now = core.clock.now();
+    const sent = sendInbox(copy.state, undefined, now);
+    if (!sent.ok) return fail({ kind: 'invalid', errors: sent.errors });
+    const state = { ...sent.value.state, cursor: { aiSeenRound: sent.value.round.n } };
+    await core.store.commit({ meta, copy: { state, config: copy.config } });
+    return ok(
+      buildDigest(state, copy.config, { now, rounds: [sent.value.round], materials: await hostMaterialReader(core) }),
+    );
   });
 }
 

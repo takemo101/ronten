@@ -1,15 +1,19 @@
-// ホスト型の手元の側：接続先（`.ronten/host.json`）と、ホストで受けた人の op の取り込み（状態の書き手はここ＝store）。
-// 取り込みは、排他の中で 1 件ずつ人の op として適用し（写しの ID を手元の ID に付け替える）、適用した op と取り込んだ seq を 1 つのコミットで書く。
+// ホスト型の手元の側：接続先（`.ronten/host.json`）と、ホストで受けた op の取り込み（状態の書き手はここ＝store）。
+// 取り込みは、排他の中で 1 件ずつ適用し（写しの ID を手元の ID に付け替える）：人の op は受信箱へ、AI の op（ホストの MCP）は
+// 手元の AI の往復として記録する。適用した op・往復の記録と取り込んだ seq を 1 つのコミットで書く。
 import { z } from 'zod';
 import {
+  type Applied,
+  applyAiInput,
   applyHumanOp,
+  bodyLines,
   type Clock,
   type Config,
   type CreatedIds,
   createdIds,
   fail,
+  type HostAiEntry,
   type HostOpEntry,
-  type HumanOp,
   idMap,
   isHostHumanOp,
   type MaterialId,
@@ -19,13 +23,14 @@ import {
   type State,
 } from '../shared';
 import { commitWrites, type FileWrite } from './commit';
+import { sourceReader } from './evidence';
 import { readIfExists } from './files';
 import { withLock } from './lock';
 import { materialFileWrites, materialHash, materialReader } from './materials';
 import { parseJsonWith } from './parse';
 import { hostConfigFile } from './paths';
-import { readProject } from './project';
-import { stateWrite } from './repository';
+import { aiApplyContext, readProject, readSnapWrites } from './project';
+import { roundWrite, stateWrite } from './repository';
 
 export const HOST_AUTHS = ['basic', 'access'] as const;
 export type HostAuth = (typeof HOST_AUTHS)[number];
@@ -65,20 +70,27 @@ export function saveHostTarget(root: string, url: string, auth: HostAuth): Promi
   });
 }
 
-/** 取り込んだ op 1 件（受信箱に by つきで入った） */
+/** 取り込んだ項目 1 件（human：受信箱に by つきで入った。ai：手元の往復 round になった） */
 export interface ImportedOp {
   readonly seq: number;
+  readonly kind: HostOpEntry['kind'];
   readonly by: string | null;
   readonly change: string;
+  readonly round?: number;
 }
 
-/** 手元で通らず飛ばした op 1 件 */
+/** 手元で通らず飛ばした項目 1 件（op は op の種類。ai は列の op の種類を「・」でつないだもの） */
 export interface SkippedOp {
   readonly seq: number;
-  readonly op: HumanOp['op'];
+  readonly kind: HostOpEntry['kind'];
+  readonly op: string;
   readonly by: string | null;
   readonly reason: string;
 }
+
+/** ホストの MCP で書いた AI の往復の、往復の記録の一言（だれの API キーか） */
+export const hostAiMessage = (entry: Pick<HostAiEntry, 'by' | 'input'>): string =>
+  `（${entry.by ?? 'API キー'}・ホストの MCP で）${entry.input.message ? ` ${entry.input.message}` : ''}`;
 
 export interface ImportOutcome {
   readonly applied: readonly ImportedOp[];
@@ -101,10 +113,12 @@ function mentioned(op: unknown, ids: ReadonlySet<string>): string[] {
 }
 
 /**
- * ホストで受けた op を取り込む（`host pull`）。pulled より後の op を seq の順に、手元で人の op として適用する：
- * 前の op で写しにできた ID は、同じ op で手元にできた ID に付け替え（idMap・remapIds）、受信箱に by つきで積む。
- * 手元で通らない op は飛ばして理由を返す（その op が写しで作った ID を指す後ろの op も飛ばす）。
- * 適用した op（状態・資料の本文）と host.json の pulled は 1 つのコミットで書く（二重に取り込まない）
+ * ホストで受けた op を取り込む（`host pull`）。pulled より後の項目を seq の順に適用する：
+ * 前の項目で写しにできた ID は、同じ項目で手元にできた ID に付け替え（idMap・remapIds）る。
+ * 人の op（kind: human）は受信箱に by つきで積む。AI の op（kind: ai）は手元の AI の op として適用し（資料の照合も手元で）、
+ * ホストで受けた時刻で、往復の記録に「（キーの名前・ホストの MCP で）」と残す。
+ * 手元で通らない項目は飛ばして理由を返す（その項目が写しで作った ID を指す後ろの項目も飛ばす）。
+ * 適用した op（状態・資料の本文・往復の記録・読み終えた版）と host.json の pulled は 1 つのコミットで書く（二重に取り込まない）
  */
 export function importHostOps(
   root: string,
@@ -123,6 +137,15 @@ export function importHostOps(
     /** 写しで作られたが、手元の ID と対にならなかった ID */
     const orphans = new Set<string>();
     const writes = new Map<MaterialId, string | null>();
+    /** 往復の記録・読み終えた版の本文 */
+    const files: FileWrite[] = [];
+    const read = sourceReader(root);
+    const onDisk = materialReader(root);
+    /** 資料の本文：同じ取り込みで前の項目が書く本文があれば、その本文（ファイルはまだ古い） */
+    const materialBody = (id: MaterialId) => {
+      const text = writes.get(id);
+      return typeof text === 'string' ? { text, hash: materialHash(text), lines: bodyLines(text) } : onDisk(id);
+    };
     const applied: ImportedOp[] = [];
     const skipped: SkippedOp[] = [];
     let pulled = config.pulled;
@@ -132,20 +155,41 @@ export function importHostOps(
       const hostCreated = Object.values(entry.created).flat();
       const skip = (reason: string): void => {
         for (const id of hostCreated) orphans.add(id);
-        skipped.push({ seq: entry.seq, op: entry.op.op, by: entry.by, reason });
+        const op = entry.kind === 'ai' ? entry.input.ops.map((o) => o.op).join('・') : entry.op.op;
+        skipped.push({ seq: entry.seq, kind: entry.kind, op, by: entry.by, reason });
       };
-      if (!isHostHumanOp(entry.op)) {
+      if (entry.kind === 'human' && !isHostHumanOp(entry.op)) {
         skip('ホストでは受けない op です');
         continue;
       }
-      const missing = mentioned(entry.op, orphans);
+      const missing = mentioned(entry.kind === 'ai' ? entry.input : entry.op, orphans);
       if (missing.length) {
         skip(`飛ばした op で作られた ${[...new Set(missing)].join('・')} を指しています`);
         continue;
       }
-      const op = remapIds(entry.op, map);
-      // ホストの op は、ホストで受けた時刻で、受けた人のものとして適用する
-      const r = applyHumanOp(state, op, { now: entry.at, hash: materialHash }, entry.by ?? undefined);
+      // ホストの op は、ホストで受けた時刻で適用する。人の op は受けた人のもの
+      let r: Result<Applied, string>;
+      let round: number | undefined;
+      if (entry.kind === 'ai') {
+        const input = remapIds(entry.input, map);
+        r = applyAiInput(state, input, { ...aiApplyContext(root, state, entry.at, read), materialBody });
+        if (r.ok) {
+          round = r.value.state.seq.round;
+          const record = roundWrite(root, {
+            n: round,
+            by: 'ai',
+            at: entry.at,
+            ops: input.ops,
+            message: hostAiMessage(entry),
+            changes: r.value.changes,
+          });
+          if (!record.ok) return record;
+          files.push(record.value);
+          for (const snap of readSnapWrites(root, input.ops, r.value.state, read))
+            if (!files.some((w) => w.file === snap.file)) files.push(snap);
+        }
+      } else
+        r = applyHumanOp(state, remapIds(entry.op, map), { now: entry.at, hash: materialHash }, entry.by ?? undefined);
       if (!r.ok) {
         skip(r.errors.join('・'));
         continue;
@@ -156,11 +200,17 @@ export function importHostOps(
       // 同じ資料の本文を続けて直したときは、最後の本文（front matter だけの書き直しは、前の本文を保つ）
       for (const [id, text] of r.value.materialWrites) writes.set(id, text ?? writes.get(id) ?? null);
       state = r.value.state;
-      applied.push({ seq: entry.seq, by: entry.by, change: r.value.changes.join('・') });
+      applied.push({
+        seq: entry.seq,
+        kind: entry.kind,
+        by: entry.by,
+        change: r.value.changes.join('・'),
+        ...(round === undefined ? {} : { round }),
+      });
     }
     if (pulled !== config.pulled)
       commitWrites(root, [
-        ...(applied.length ? [...materialFileWrites(root, state, writes), stateWrite(root, state)] : []),
+        ...(applied.length ? [...files, ...materialFileWrites(root, state, writes), stateWrite(root, state)] : []),
         hostConfigWrite(root, { ...config, pulled }),
       ]);
     return ok({ applied, skipped, pulled });

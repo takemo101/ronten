@@ -10,7 +10,7 @@
 //
 // 失敗は、ほかの経路と同じ `{ok: false, errors}`（hostFailureSchema）。
 import { z } from 'zod';
-import { configSchema, humanOpSchema } from '../model';
+import { applyInputSchema, configSchema, humanOpSchema } from '../model';
 
 const idList = z.array(z.string()).readonly();
 export const createdIdsSchema = z.object({
@@ -34,15 +34,29 @@ export const hostStatusSchema = z.object({
 });
 export type HostStatus = z.infer<typeof hostStatusSchema>;
 
-/** ホストで受けた人の op の 1 件。by はログインした人（Basic のユーザー名か Access のメールアドレス） */
-export const hostOpEntrySchema = z.object({
+const entryBase = {
   seq: z.number().int().min(1),
   at: z.string(),
+  /** human：ログインした人（Basic のユーザー名か Access のメールアドレス）。ai：API キーの名前 */
   by: z.string().nullable(),
-  op: humanOpSchema,
-  /** この op で写しに新しくできた ID（手元で取り込むときの付け替えに使う） */
+  /** この項目で写しに新しくできた ID（手元で取り込むときの付け替えに使う） */
   created: createdIdsSchema,
+};
+
+/** 画面で受けた人の op（kind の無い項目は、kind を足す前に積んだ人の op） */
+export const hostHumanEntrySchema = z.object({
+  ...entryBase,
+  kind: z.literal('human').default('human'),
+  op: humanOpSchema,
 });
+export type HostHumanEntry = z.infer<typeof hostHumanEntrySchema>;
+
+/** MCP（write のキー）で受けた AI の op の列（`ronten apply` の標準入力と同じ形。ID は写しのまま） */
+export const hostAiEntrySchema = z.object({ ...entryBase, kind: z.literal('ai'), input: applyInputSchema });
+export type HostAiEntry = z.infer<typeof hostAiEntrySchema>;
+
+/** ホストで受けた op の列の 1 件 */
+export const hostOpEntrySchema = z.union([hostAiEntrySchema, hostHumanEntrySchema]);
 export type HostOpEntry = z.infer<typeof hostOpEntrySchema>;
 
 export const hostOpsSchema = z.object({ ops: z.array(hostOpEntrySchema) });
@@ -83,14 +97,15 @@ export type AckBody = z.infer<typeof ackBodySchema>;
 export const ackResultSchema = z.object({ ok: z.literal(true), pending: z.number().int().min(0) });
 export type AckResult = z.infer<typeof ackResultSchema>;
 
-// ---------- API キー（/mcp に入る鍵。scope は read だけ） ----------
+// ---------- API キー（/mcp に入る鍵。read＝読むだけ・write＝読む＋AI の op） ----------
 
-export const KEY_SCOPES = ['read'] as const;
+export const KEY_SCOPES = ['read', 'write'] as const;
 export type KeyScope = (typeof KEY_SCOPES)[number];
 
-/** 作る：name は見分けるための名前。expiresAt は未来の時刻（ISO 8601）か null（無期限） */
+/** 作る：name は見分けるための名前（ホストの MCP で書いた op の「だれ」）。expiresAt は未来の時刻（ISO 8601）か null（無期限） */
 export const keyAddBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
+  scope: z.enum(KEY_SCOPES).default('read'),
   expiresAt: z.iso.datetime({ offset: true }).nullable().default(null),
 });
 export type KeyAddBody = z.infer<typeof keyAddBodySchema>;

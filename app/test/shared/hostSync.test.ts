@@ -4,12 +4,13 @@ import {
   applyHumanOp,
   createdIds,
   HOST_HUMAN_OPS,
+  hostOpsSchema,
   humanOpSchema,
   idMap,
   NO_CREATED_IDS,
   remapIds,
 } from '../../src/shared';
-import { humanCtx, seeded, unwrap } from './support';
+import { ai, human, humanCtx, seeded, unwrap } from './support';
 
 describe('createdIds', () => {
   test('op で新しくできた ID を、種類ごとに番号の順で', () => {
@@ -47,6 +48,54 @@ describe('idMap と remapIds', () => {
       agreed: ['P-004', 'P-005'],
     });
     expect(remapIds(op, map)).toMatchObject({ text: 'P-004 の確認', agreed: ['P-007', 'P-005'] });
+  });
+});
+
+describe('下書きを「送った」にする op の付け替え', () => {
+  test('ホストで送った発言の ID は手元の ID に付け替わり、もとの下書きの ID（両方にある）はそのまま', () => {
+    // ホストの写しと手元は、同じ下書き M-0002 を持つ。手元では、その前にメモ M-0003 を残していた
+    const host = ai(seeded(), [{ op: 'draft', thread: 'S-001', text: 'メールで統一します。' }]);
+    const local = human(host, { op: 'memo', thread: 'S-001', issue: null, text: '件名を確かめる' });
+    const sent = humanOpSchema.parse({
+      op: 'say',
+      thread: 'S-001',
+      by: 'P-003',
+      text: 'メールで統一します。',
+      draft: 'M-0002',
+    });
+    const hostAfter = unwrap(applyHumanOp(host, sent, humanCtx())).state;
+    const localAfter = unwrap(applyHumanOp(local, sent, humanCtx())).state;
+    const map = idMap(createdIds(host, hostAfter), createdIds(local, localAfter));
+    expect([...map]).toEqual([['M-0003', 'M-0004']]);
+    expect(localAfter.messages['M-0004']).toMatchObject({ kind: 'said', draft: 'M-0002' });
+    // ホストで続けて、送った発言を隠した：手元では M-0004 を隠す。下書きはまた送っていないことになる
+    const hide = remapIds(humanOpSchema.parse({ op: 'hide_message', message: 'M-0003' }), map);
+    expect(hide).toEqual({ op: 'hide_message', message: 'M-0004' });
+    const hidden = unwrap(applyHumanOp(localAfter, hide, humanCtx())).state;
+    expect(hidden.messages['M-0003']).toMatchObject({ kind: 'memo', hidden: false });
+    expect(hidden.messages['M-0004']).toMatchObject({ kind: 'said', hidden: true });
+    // 同じ下書きをもう一度送る op の draft は、付け替えない（手元にも同じ下書きがある）
+    expect(remapIds(sent, map)).toEqual(sent);
+  });
+});
+
+describe('列の項目の形（wire）', () => {
+  test('kind の無い項目（前の版のホストが積んだ人の op）は human として読む。ai は input（apply の形）を持つ', () => {
+    const base = { seq: 1, at: '2026-04-02T10:00:00.000Z', by: 'sato', created: NO_CREATED_IDS };
+    const old = hostOpsSchema.parse({
+      ops: [{ ...base, op: { op: 'settle_thread', thread: 'S-001', settled: true } }],
+    });
+    expect(old.ops[0]).toMatchObject({ kind: 'human', op: { op: 'settle_thread' } });
+    const ai = hostOpsSchema.parse({
+      ops: [{ ...base, kind: 'ai', input: { ops: [{ op: 'add_issue', title: '通知', chapter: null }] } }],
+    });
+    expect(ai.ops[0]).toMatchObject({ kind: 'ai', input: { ops: [{ op: 'add_issue' }] } });
+    // AI の項目に人の op は入らない
+    expect(
+      hostOpsSchema.safeParse({
+        ops: [{ ...base, kind: 'ai', input: { ops: [{ op: 'confirm_decision', decision: 'D-0001' }] } }],
+      }).success,
+    ).toBe(false);
   });
 });
 

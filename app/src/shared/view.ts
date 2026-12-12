@@ -24,6 +24,7 @@ import {
   type ViewTodo,
 } from './model';
 import type { MaterialReader } from './ops/context';
+import { sentDrafts } from './ops/message';
 import { meOf, nameKey } from './people';
 import { countSources } from './sources';
 
@@ -96,8 +97,9 @@ function viewMessages(
   answered: ReadonlySet<string>,
   sideOf: ReadonlyMap<string, PersonSide>,
 ): ViewMessage[] {
-  // 後ろから見て、自分の側の発言があったか（draft のあとに自分の側の発言があれば done）
-  const done = new Set<string>();
+  // 人が「送った」にした下書きは done（送った発言の日時が下書きより前でも）。
+  // ほかは、後ろから見て、自分の側の発言があったか（draft のあとに自分の側の発言があれば done）
+  const done = new Set<string>(sentDrafts(sorted).keys());
   let ownAfter = false;
   for (let i = sorted.length - 1; i >= 0; i--) {
     const m = sorted[i];
