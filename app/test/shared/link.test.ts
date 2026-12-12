@@ -1,7 +1,7 @@
 // 論点の関連：付ける・外す（AI・人）、まとめたときの付け替え、画面の向き、digest と show。内容はすべて作り物。
 import { describe, expect, test } from 'vitest';
 import { buildDigest, buildView, inboxIssues, issueId, type State, showRecord } from '../../src/shared';
-import { ai, errorsOf, human, LATER, NOW, seeded, testConfig, tryAi, tryHuman, unwrap } from './support';
+import { ai, errorsOf, human, LATER, NOW, noMaterials, seeded, testConfig, tryAi, tryHuman, unwrap } from './support';
 
 const config = testConfig();
 
@@ -200,14 +200,14 @@ describe('digest と show の関連', () => {
       linkOp('I-001', 'I-002', 'premise', '上限が先'),
       linkOp('I-003', 'I-001', 'relates', '延滞の連絡'),
     ]);
-    expect(buildDigest(s, config, { now: LATER })).toContain(
+    expect(buildDigest(s, config, { now: LATER, materials: noMaterials })).toContain(
       '- 関連：I-002「予約の上限冊数」（前提）・I-003「延滞中の予約」（関連・相手から）',
     );
-    const md = unwrap(showRecord(s, config, 'I-001', LATER));
+    const md = unwrap(showRecord(s, config, 'I-001', LATER, noMaterials));
     expect(md).toContain('## 関係する論点');
     expect(md).toContain('- I-002「予約の上限冊数」（前提・この論点から）：上限が先');
     expect(md).toContain('- I-003「延滞中の予約」（関連・相手から）：延滞の連絡');
-    expect(unwrap(showRecord(s, config, 'I-004', LATER))).toContain('## 関係する論点\n\n（なし）');
+    expect(unwrap(showRecord(s, config, 'I-004', LATER, noMaterials))).toContain('## 関係する論点\n\n（なし）');
   });
 
   test('人が外したあとは digest にも出ない', () => {
@@ -216,6 +216,6 @@ describe('digest と show の関連', () => {
       issue: 'I-001',
       to: 'I-002',
     });
-    expect(buildDigest(s, config, { now: LATER })).not.toContain('- 関連：');
+    expect(buildDigest(s, config, { now: LATER, materials: noMaterials })).not.toContain('- 関連：');
   });
 });

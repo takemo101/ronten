@@ -42,6 +42,7 @@ function aiDrafts(view: View, text: string, thread = S_MAIL): View {
     url: null,
     evidence: null,
     replyTo: null,
+    material: null,
     author: 'ai',
     hidden: false,
     reason: null,

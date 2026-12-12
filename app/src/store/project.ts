@@ -29,6 +29,7 @@ import {
 import { currentHashOf, evidenceResolver, sourceReader } from './evidence';
 import { aiWaiting } from './live';
 import { withLock } from './lock';
+import { materialHash, materialReader, projectFileExists, writeMaterials } from './materials';
 import { configFile, sourcePath, stateFile } from './paths';
 import { kindOf } from './render';
 import {
@@ -67,7 +68,13 @@ export function projectView(root: string, data: ProjectData, mode: View['mode'],
   const rounds = recentRounds(root, data.state);
   if (!rounds.ok) return rounds;
   return ok(
-    buildView(data.state, data.config, { mode, now, rounds: rounds.value, aiLive: mode === 'live' && aiWaiting(root) }),
+    buildView(data.state, data.config, {
+      mode,
+      now,
+      rounds: rounds.value,
+      aiLive: mode === 'live' && aiWaiting(root),
+      materials: materialReader(root),
+    }),
   );
 }
 
@@ -104,7 +111,7 @@ export interface ApplyOutcome {
   readonly changes: readonly string[];
 }
 
-/** `apply`：すべて検査してから、往復の記録と状態を書く。1 つでも失敗したら何も書かない */
+/** `apply`：すべて検査してから、資料の本文・往復の記録・状態の順に書く。1 つでも失敗したら何も書かない */
 export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<Result<ApplyOutcome, string>> {
   return withLock(root, () => {
     const now = clock.now();
@@ -114,8 +121,11 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
     const read = sourceReader(root);
     const ctx: AiApplyContext = {
       now,
+      hash: materialHash,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read),
+      isFile: projectFileExists(root),
+      materialBody: materialReader(root),
     };
     const applied = applyAiInput(state, input, ctx);
     if (!applied.ok) return applied;
@@ -128,6 +138,7 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
       const rendered = read(op.path, next.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
       if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
     }
+    writeMaterials(root, next, applied.value.materialWrites);
     const written = writeRound(root, {
       n,
       by: 'ai',
@@ -142,15 +153,16 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
   });
 }
 
-/** 画面の人の op：適用してすぐ書き、受信箱に積む */
+/** 画面の人の op：適用してすぐ書き（資料の本文 → 状態）、受信箱に積む */
 export function applyHuman(root: string, op: HumanOp, clock: Clock): Promise<Result<Applied & ProjectData, string>> {
   return withLock(root, () => {
     const now = clock.now();
     const data = readProject(root, now);
     if (!data.ok) return data;
     const { config, state } = data.value;
-    const r = applyHumanOp(state, op, { now });
+    const r = applyHumanOp(state, op, { now, hash: materialHash });
     if (!r.ok) return r;
+    writeMaterials(root, r.value.state, r.value.materialWrites);
     saveState(root, r.value.state);
     return ok({ ...r.value, config });
   });
@@ -198,7 +210,7 @@ export function pullHumanRounds(
     if (!rounds.ok) return rounds;
     const human = rounds.value.filter((r) => r.by === 'human');
     if (human.length === 0) return ok(null);
-    const digest = buildDigest(state, config, { now, rounds: human });
+    const digest = buildDigest(state, config, { now, rounds: human, materials: materialReader(root) });
     const seen = Math.max(...rounds.value.map((r) => r.n));
     saveState(root, { ...state, cursor: { aiSeenRound: seen } });
     return ok({ rounds: human.map((r) => r.n), digest });
@@ -207,9 +219,10 @@ export function pullHumanRounds(
 
 /**
  * `check`：整合の検査。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドと
- * メッセージと合意と置き換え・結論の決定と合意・関連の相手（開いた論点どうし。自分自身でない））・ID と採番・要件の番号の重複・
- * 根拠の資料の実在・往復の記録の番号。
- * 注意：あなた（立場 me）が 1 人でない・決定とスレッドの論点が違う・資料の今の版に無い根拠・抜けた往復の記録
+ * メッセージと合意と置き換え・結論の決定と合意・関連の相手（開いた論点どうし。自分自身でない）・メッセージの資料・資料の論点）・
+ * ID と採番・要件の番号の重複・根拠の資料の実在・往復の記録の番号。
+ * 注意：あなた（立場 me）が 1 人でない・決定とスレッドの論点が違う・資料の今の版に無い根拠・抜けた往復の記録・
+ * 資料（A-…）の元のファイルが無い・本文のファイルが無い・本文がファイルで直された
  */
 export function checkProject(root: string, now: string): Result<{ readonly warnings: readonly string[] }, string> {
   const data = readProject(root, now);
@@ -224,6 +237,7 @@ export function checkProject(root: string, now: string): Result<{ readonly warni
     ['thread', state.threads],
     ['message', state.messages],
     ['decision', state.decisions],
+    ['material', state.materials],
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -283,6 +297,7 @@ export function checkProject(root: string, now: string): Result<{ readonly warni
       if (!t) errors.push(`${m.id} のスレッド ${m.thread} がありません`);
     } else if (m.issue !== null && !state.issues[m.issue]) errors.push(`${m.id} の論点 ${m.issue} がありません`);
     if (m.by !== null) people(m.id, '発言者', [m.by]);
+    if (m.material !== null && !state.materials[m.material]) errors.push(`${m.id} の資料 ${m.material} がありません`);
     if (m.replyTo !== null) {
       const ask = state.messages[m.replyTo];
       if (!ask) errors.push(`${m.id} が答えた問い ${m.replyTo} がありません`);
@@ -318,6 +333,16 @@ export function checkProject(root: string, now: string): Result<{ readonly warni
       if (d.number > state.seq.requirement)
         errors.push(`${d.id} の要件の番号 ${d.number} が採番（seq ${state.seq.requirement}）より大きい`);
     }
+  }
+  const material = materialReader(root);
+  for (const m of Object.values(state.materials)) {
+    for (const id of m.issues) liveIssue(m.id, id);
+    if (m.from.path !== null && !fileExists(m.from.path))
+      warnings.push(`${m.id} の元の資料 ${m.from.path} がありません`);
+    const body = material(m.id);
+    if (body === null) warnings.push(`${m.id} の本文のファイル .ronten/materials/${m.id}.md がありません`);
+    else if (body.hash !== m.hash)
+      warnings.push(`${m.id} の本文がファイルで直されています（AI は読んで read_material）`);
   }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);

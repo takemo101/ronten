@@ -6,7 +6,8 @@ import type { PersonId } from '../../shared/ids';
 import { PERSON_SIDE_LABELS, PERSON_SIDES, type PersonSide, type View, type ViewPerson } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
 import { sourceText } from '../names';
-import { Dialog, Who } from './parts';
+import { Dialog } from './Dialog';
+import { Who } from './parts';
 
 export function PeoplePage({ view }: { readonly view: View }) {
   const can = useCanAct();

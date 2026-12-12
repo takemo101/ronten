@@ -1,5 +1,15 @@
 // 人と AI が読む文に使う、語彙の表示名と短い引用。ID の形は ids.ts、経路・立場・スレッドの状態の表示名は model/vocab.ts。
-import type { Channel, ConclusionState, DecisionState, Issue, Message, MessageKind, Person, Thread } from './model';
+import type {
+  Channel,
+  ConclusionState,
+  DecisionState,
+  Issue,
+  Material,
+  Message,
+  MessageKind,
+  Person,
+  Thread,
+} from './model';
 import { CHANNEL_LABELS } from './model';
 
 export const DECISION_STATE_LABELS: Readonly<Record<DecisionState, string>> = {
@@ -40,6 +50,14 @@ export const issueLabel = (issue: Pick<Issue, 'id' | 'title'>): string => `${iss
 /** 変更の文に引くスレッド（`S-003「予約の連絡手段」`） */
 export const threadLabel = (thread: Pick<Thread, 'id' | 'about'>): string =>
   `${thread.id}「${clip(thread.about, 30)}」`;
+
+/** 変更の文に引く資料（`A-001「見積の条件」`） */
+export const materialLabel = (material: Pick<Material, 'id' | 'title'>): string =>
+  `${material.id}「${clip(material.title, 30)}」`;
+
+/** 資料の元（`docs/見積.xlsx`・`山田さんからメールで受け取った PDF`。両方あれば「パス（説明）」） */
+export const materialFromLabel = (from: Material['from']): string =>
+  from.path !== null && from.note !== null ? `${from.path}（${from.note}）` : (from.path ?? from.note ?? '');
 
 /** 変更の文に引く人（`P-002「山田」`） */
 export const personLabel = (person: Pick<Person, 'id' | 'name'>): string => `${person.id}「${person.name}」`;

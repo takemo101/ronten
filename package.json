@@ -1,6 +1,6 @@
 {
   "name": "ronten",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "資料と相手との質疑から論点と確認事項を根拠つきで洗い出し、返事を取り込んで深掘りし、結論の案を人が確定してナレッジに育てるスキル",
   "keywords": ["pi-package"],

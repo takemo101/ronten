@@ -2,6 +2,7 @@
 //   無し：決定と返事待ちの数・「AI に結論の案を頼む」（ask_ai）／案：AI の文・合意・「結論にする」「直す」「違う」／
 //   確定：緑の枠・確定日・合意。確定のあとに決定が変わったら「見直し」と「AI に見直しを頼む」。「…」の「確定を取り消す」／
 //   却下：前の案と理由・「AI に結論の案を頼む」。
+// 結論の文は Markdown で詳しくなる：きょうのカード（context）は最初の数行で畳み「続きを読む」。論点の欄では全部。
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { View, ViewIssue } from '../../shared/model';
@@ -10,7 +11,7 @@ import { conclusionMark } from '../issues';
 import { allMessages } from '../names';
 import { formatDay } from '../when';
 import { ReasonForm } from './Decision';
-import { Agreed, AiText, Crumb, Menu } from './parts';
+import { Agreed, AiText, Crumb, FoldedText, Menu } from './parts';
 
 /** AI に頼む文（ask_ai の本文。AI が読む） */
 export const ASK_CONCLUSION = 'この論点の結論の案を、有効な決定から書いてください。';
@@ -35,9 +36,11 @@ export function ConclusionCard({
   const c = issue.conclusion;
   const mark = conclusionMark(issue);
   const asked = allMessages(view).some(
-    (m) => m.kind === 'ask' && !m.answered && !m.hidden && m.thread === null && m.issue === issue.id,
+    (m) =>
+      m.kind === 'ask' && !m.answered && !m.hidden && m.thread === null && m.material === null && m.issue === issue.id,
   );
-  const askAi = (text: string) => void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, text });
+  const askAi = (text: string) =>
+    void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, material: null, text });
   const confirm = (text?: string) =>
     store
       .getState()
@@ -103,7 +106,11 @@ export function ConclusionCard({
               </span>
             ) : null}
           </p>
-          <AiText view={view} text={c.text} className="concl-text" />
+          {context ? (
+            <FoldedText view={view} text={c.text} className="concl-text" />
+          ) : (
+            <AiText view={view} text={c.text} className="concl-text" />
+          )}
           <Agreed view={view} people={c.agreed} />
           {mark === 'review' ? (
             <>

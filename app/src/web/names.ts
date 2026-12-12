@@ -1,4 +1,4 @@
-// 画面の言い方：ID を名前・題に読み替える（人・論点・スレッド・決定・メッセージ）。ID は画面の文に出さず、title にだけ残す。
+// 画面の言い方：ID を名前・題に読み替える（人・論点・スレッド・決定・メッセージ・資料）。ID は画面の文に出さず、title にだけ残す。
 // 文の中の ID（AI の文・変更の文）は ID_IN_TEXT で見つけて、人が読む言い方に替える。
 import { clip } from '../shared';
 import { ID_IN_TEXT } from '../shared/ids';
@@ -22,6 +22,9 @@ export const issueOf = (view: View, id: string | null) =>
 
 export const decisionOf = (view: View, id: string | null) =>
   id === null ? null : (view.decisions.find((d) => d.id === id) ?? null);
+
+export const materialOf = (view: View, id: string | null) =>
+  id === null ? null : (view.materials.find((m) => m.id === id) ?? null);
 
 /** すべてのメッセージ（スレッドの中と外） */
 export const allMessages = (view: View) => [...view.threads.flatMap((t) => t.messages), ...view.asks];
@@ -65,6 +68,10 @@ export function idLabel(view: View, id: string): string | null {
       const m = allMessages(view).find((x) => x.id === id);
       return m ? `「${clip(m.text, 30)}」` : null;
     }
+    case 'A': {
+      const m = materialOf(view, id);
+      return m ? `資料「${m.title}」` : null;
+    }
     default:
       return null;
   }
@@ -74,6 +81,7 @@ export function idLabel(view: View, id: string): string | null {
 export type IdTarget =
   | { readonly kind: 'issue'; readonly issue: string }
   | { readonly kind: 'thread'; readonly thread: string }
+  | { readonly kind: 'material'; readonly material: string }
   | { readonly kind: 'people' };
 
 export function idTarget(view: View, id: string): IdTarget | null {
@@ -95,6 +103,8 @@ export function idTarget(view: View, id: string): IdTarget | null {
       if (m.thread !== null) return { kind: 'thread', thread: m.thread };
       return m.issue === null ? null : { kind: 'issue', issue: m.issue };
     }
+    case 'A':
+      return materialOf(view, id) ? { kind: 'material', material: id } : null;
     default:
       return null;
   }

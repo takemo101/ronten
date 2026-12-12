@@ -1,7 +1,16 @@
 // AI が読む要約（Markdown）。節の順は docs/design.md「digest」どおり（節ごとに 1 つの関数）。
 // 導くもの（スレッドの状態・置き換え済み・見直し・あなたの確認）は view から読む（導き方を 2 か所に書かない）。
 import { byId } from './ids';
-import { CONCLUSION_STATE_LABELS, clip, issueLabel, personTitle, sourceLabel, threadLabel } from './labels';
+import {
+  CONCLUSION_STATE_LABELS,
+  clip,
+  issueLabel,
+  materialFromLabel,
+  materialLabel,
+  personTitle,
+  sourceLabel,
+  threadLabel,
+} from './labels';
 import { plainOf } from './markdown';
 import {
   type Config,
@@ -11,17 +20,21 @@ import {
   type State,
   THREAD_STATE_LABELS,
   type View,
+  type ViewMaterial,
   type ViewMessage,
   type ViewPerson,
   type ViewThread,
 } from './model';
 import { DATA_NOTICE } from './notice';
+import type { MaterialReader } from './ops/context';
 import { buildView } from './view';
 
 export interface DigestOptions {
   readonly now: string;
   /** `pull` で受け取る、人の新しい往復 */
   readonly rounds?: readonly RoundRecord[];
+  /** 資料の本文のファイル（外での直し・無いファイルを見つける） */
+  readonly materials: MaterialReader;
 }
 
 /** digest の各節が読むもの */
@@ -36,8 +49,10 @@ interface DigestInput {
 
 const list = (lines: readonly string[]): string[] => (lines.length ? [...lines] : ['（なし）']);
 
-/** メッセージの場所（スレッド・論点・案件の全体） */
-function placeOf(input: DigestInput, m: Pick<ViewMessage, 'thread' | 'issue'>): string {
+/** メッセージの場所（資料についての問いと答え・スレッド・論点・案件の全体） */
+function placeOf(input: DigestInput, m: Pick<ViewMessage, 'thread' | 'issue' | 'material'>): string {
+  const material = m.material === null ? undefined : input.state.materials[m.material];
+  if (material) return `資料 ${materialLabel(material)}について`;
   const thread = m.thread === null ? undefined : input.threads.get(m.thread);
   if (thread) return threadLabel(thread);
   const issue = m.issue === null ? undefined : input.state.issues[m.issue];
@@ -102,11 +117,16 @@ function aiTurn(input: DigestInput): string[] {
     if (c?.review) return [`- ${issueLabel(i)}：確定のあとに決定が変わった（見直し）`];
     return [];
   });
+  const edited = view.materials
+    .filter((m) => m.edited && !m.hidden)
+    .map(
+      (m) => `- ${materialLabel(m)}${m.missing ? '（本文のファイルが無い）' : ''}：show ${m.id} で読んで read_material`,
+    );
   const rejected = view.decisions
     .filter((d) => d.state === 'rejected')
     .map(
       (d) =>
-        `- ${d.id}（${placeOf(input, { thread: null, issue: d.issue })}）「${clip(d.text, 60)}」${d.reason ? `：理由「${d.reason}」` : ''}`,
+        `- ${d.id}（${placeOf(input, { thread: null, issue: d.issue, material: null })}）「${clip(d.text, 60)}」${d.reason ? `：理由「${d.reason}」` : ''}`,
     );
   return [
     '## 3. AI の番',
@@ -126,6 +146,10 @@ function aiTurn(input: DigestInput): string[] {
     '### 結論の案が要る論点',
     '',
     ...list(conclusions),
+    '',
+    '### 人が直した資料（読んで read_material）',
+    '',
+    ...list(edited),
     '',
     '### 「決定ではない」とされた決定の案（同じ文を出し直さない）',
     '',
@@ -217,10 +241,36 @@ function sources(input: DigestInput): string[] {
   ];
 }
 
+function materialLine(input: DigestInput, m: ViewMaterial): string {
+  const issues = m.issues.map((id) => {
+    const issue = input.state.issues[id];
+    return issue ? issueLabel(issue) : id;
+  });
+  const marks = [
+    `論点：${issues.length ? issues.join('・') : 'なし'}`,
+    `元：${materialFromLabel(m.from)}`,
+    `${m.lines} 行`,
+    ...(m.edited ? ['人が直した'] : []),
+    ...(m.missing ? ['本文のファイルが無い'] : []),
+  ];
+  return `- ${materialLabel(m)}（${marks.join('・')}）`;
+}
+
+function materials(input: DigestInput): string[] {
+  const shown = input.view.materials.filter((m) => !m.hidden);
+  const hidden = input.view.materials.length - shown.length;
+  return [
+    '## 8. 資料（Markdown にした写し。考えの材料で、決定の根拠にはしない。本文は show A-…）',
+    '',
+    ...list(shown.map((m) => materialLine(input, m))),
+    ...(hidden ? [`- 隠した・取り下げた資料 ${hidden} 件`] : []),
+  ];
+}
+
 function notes(input: DigestInput): string[] {
   const { brief, overview } = input.view;
   return [
-    '## 8. きょうの報告・案件の概要',
+    '## 9. きょうの報告・案件の概要',
     '',
     `- きょうの報告：${brief ? `${brief.at}（そのあと ${brief.behind} 往復）` : 'まだ（brief で書く）'}`,
     `- 案件の概要：${overview ? overview.at : 'まだ（overview で書く）'}`,
@@ -228,7 +278,7 @@ function notes(input: DigestInput): string[] {
 }
 
 export function buildDigest(state: State, config: Config, opts: DigestOptions): string {
-  const view = buildView(state, config, { mode: 'static', now: opts.now });
+  const view = buildView(state, config, { mode: 'static', now: opts.now, materials: opts.materials });
   const input: DigestInput = {
     state,
     config,
@@ -237,7 +287,7 @@ export function buildDigest(state: State, config: Config, opts: DigestOptions): 
     threads: new Map(view.threads.map((t) => [t.id, t])),
     rounds: opts.rounds ?? [],
   };
-  return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, notes]
+  return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, materials, notes]
     .map((section) => section(input).join('\n'))
     .join('\n\n')
     .concat('\n');

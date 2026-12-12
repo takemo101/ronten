@@ -23,6 +23,7 @@ describe('live の同期', () => {
     const api: RontenApi = {
       state: vi.fn(() => poll.promise),
       op: vi.fn(async () => ({ ok: true as const, view: titled(base, 'op のあと') })),
+      material: vi.fn(),
     };
     const store = createRontenStore({ mode: 'live', view: base, api });
 
@@ -38,7 +39,7 @@ describe('live の同期', () => {
     const base = sampleView('live');
     const state = vi.fn<RontenApi['state']>().mockResolvedValueOnce({ ok: false, error: 'つながりません' });
     state.mockResolvedValue({ ok: true, view: base });
-    const api: RontenApi = { state, op: vi.fn(async () => ({ ok: false as const, error: 'だめ' })) };
+    const api: RontenApi = { state, op: vi.fn(async () => ({ ok: false as const, error: 'だめ' })), material: vi.fn() };
     const store = createRontenStore({ mode: 'live', view: base, api });
 
     await store.getState().refresh();
@@ -54,7 +55,7 @@ describe('live の同期', () => {
     vi.useFakeTimers();
     const base = sampleView('live');
     const state = vi.fn(async () => ({ ok: true as const, view: base }));
-    const store = createRontenStore({ mode: 'live', view: base, api: { state, op: vi.fn() } });
+    const store = createRontenStore({ mode: 'live', view: base, api: { state, op: vi.fn(), material: vi.fn() } });
     const stop = startPolling(store);
     await vi.advanceTimersByTimeAsync(9000);
     expect(state).toHaveBeenCalledTimes(3);
@@ -135,7 +136,11 @@ describe('前に開いた往復', () => {
       ...base,
       recent: [{ n: 4, by: 'ai', at: '2026-12-02T01:00:00.000Z', message: null, changes: [] }, ...base.recent],
     };
-    const api: RontenApi = { state: vi.fn(async () => ({ ok: true as const, view: newer })), op: vi.fn() };
+    const api: RontenApi = {
+      state: vi.fn(async () => ({ ok: true as const, view: newer })),
+      op: vi.fn(),
+      material: vi.fn(),
+    };
     const store = createRontenStore({ mode: 'live', view: base, api, seen });
     expect(store.getState().since).toBe(1);
     expect(seen.saved.get(base.project)).toBe(3);

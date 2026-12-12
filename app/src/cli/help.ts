@@ -43,7 +43,7 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   apply                                標準入力の {"ops": [...], "message"?: "..."} を検査して書く（1 つでも失敗したら何も書かない）
   pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI 待機中」）
   digest                               AI 向けの要約（Markdown）：人からの問い・AI の番・論点とスレッド・人の名簿・資料
-  show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）の中身を全部（Markdown）
+  show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の中身を全部（Markdown）
   report [--audience team|client|ai] [-o FILE]
                                        案件のまとめ（要件定義書の Markdown）。既定は ai（データの注意と ID つき）、
                                        team は社内向け、client は客先に出す版（客先と合意した決定だけ）

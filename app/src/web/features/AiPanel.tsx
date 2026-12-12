@@ -1,6 +1,7 @@
 // AI に聞く欄：論点の画面では右に常設（4 列の広い幅。畳める）。それより狭い幅とほかの画面（きょう・まとめ・人）では、
 // ヘッダの「AI に聞く」で右から出るシート（スマホの幅では下から）。どの幅で何になるかは CSS の 1 か所（app.css）。
-// 対象は「このスレッド｜この論点｜全体」（開いていないものは選べない。ほかの画面では全体だけ）。
+// 対象は「このスレッド｜この論点｜全体」（開いていないものは選べない。ほかの画面では全体だけ）。資料のタブで資料を読んでいるときは
+// 「この資料｜全体」（問いは ask_ai の material。論点は資料の最初の論点。会話はその資料の問いと答え。メモは無い）。
 // 問いと答えを会話のように古い順に積む（あなたの問いは右、AI の答えは左。答え待ちは「AI が作業中」か「AI の番」）。
 // 対象がスレッド・論点のときは、入力を「メモとして残す」（AI に送らない人の覚え書き。memo）こともでき、残したメモも会話に積む。
 // 欄は AI の色（地・左の境の線・頭の印）で、ほかの欄と分ける。空のときは真ん中に AI の印・何を聞けるか・定型の頼み。
@@ -8,7 +9,7 @@
 // （上の古いやり取りを読んでいる間は動かさず「新しい答え ↓」）。
 import { ArrowUp, Bot, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { View, ViewIssue, ViewMessage, ViewThread } from '../../shared/model';
+import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
 import { AI_DEFAULT, clampAi } from '../layout';
 import { allMessages } from '../names';
@@ -17,12 +18,18 @@ import { formatSaid } from '../when';
 import { Handle } from './Handle';
 import { AiText } from './parts';
 
-const SCOPE_LABELS: Readonly<Record<AiScope, string>> = { thread: 'このスレッド', issue: 'この論点', all: '全体' };
+const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
+  thread: 'このスレッド',
+  issue: 'この論点',
+  material: 'この資料',
+  all: '全体',
+};
 
 /** 定型の頼み（押すと入力に入る）。対象ごとに、同じ場所・同じ形で出す */
 export const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
   thread: ['この返事から決まったことは？', '相手に何を聞けばいい？'],
   issue: ['この論点の結論の案を書いて', '足りない合意は？'],
+  material: ['この資料の要点は？', 'この資料から論点に足すことは？'],
   all: ['まだ決まっていないことは？', '次にすることは？'],
 };
 
@@ -31,15 +38,26 @@ type Exchange =
   | { readonly kind: 'ask'; readonly ask: ViewMessage; readonly answers: readonly ViewMessage[] }
   | { readonly kind: 'memo'; readonly memo: ViewMessage };
 
+/** スレッドの外の問い・メモが、その対象のものか（資料の問いは資料だけ。論点・全体には入れない） */
+function inScope(m: ViewMessage, scope: AiScope, issue: ViewIssue | null, material: ViewMaterial | null): boolean {
+  if (scope === 'material') return m.material !== null && m.material === material?.id;
+  if (m.material !== null) return false;
+  return scope === 'issue' ? m.issue === issue?.id : m.issue === null;
+}
+
 /**
- * 対象の会話：スレッドはスレッドの中、論点・全体はスレッドの外の問いとメモ（古い順。隠したものは除く）。
+ * 対象の会話：スレッドはスレッドの中、論点・資料・全体はスレッドの外の問いとメモ（古い順。隠したものは除く）。
  * 答えは問いへの AI の文（隠したものは除く）
  */
-function exchanges(view: View, scope: AiScope, thread: ViewThread | null, issue: ViewIssue | null): Exchange[] {
+function exchanges(
+  view: View,
+  scope: AiScope,
+  thread: ViewThread | null,
+  issue: ViewIssue | null,
+  material: ViewMaterial | null,
+): Exchange[] {
   const source = (
-    scope === 'thread' && thread
-      ? thread.messages
-      : view.asks.filter((m) => (scope === 'issue' ? m.issue === issue?.id : m.issue === null))
+    scope === 'thread' && thread ? thread.messages : view.asks.filter((m) => inScope(m, scope, issue, material))
   ).filter((m) => (m.kind === 'ask' || m.kind === 'memo') && !m.hidden);
   const ids = new Set<string>(source.flatMap((m) => (m.kind === 'ask' ? [m.id] : [])));
   const answers = allMessages(view).filter(
@@ -63,12 +81,15 @@ export function AiPanel({
   view,
   thread,
   issue,
+  material = null,
   docked = false,
 }: {
   readonly view: View;
   /** 開いているスレッド・論点（論点の画面だけ。ほかの画面では null で、対象は全体だけ） */
   readonly thread: ViewThread | null;
   readonly issue: ViewIssue | null;
+  /** 資料のタブで読んでいる資料（対象に「この資料」） */
+  readonly material?: ViewMaterial | null;
   /** 論点の画面の列に置く（4 列の幅では常設。狭い幅ではシート） */
   readonly docked?: boolean;
 }) {
@@ -79,16 +100,34 @@ export function AiPanel({
   const focus = useRonten((s) => s.aiFocus);
   const saved = useRonten((s) => s.side.ai);
   const pending = useRonten((s) => s.pending > 0);
-  const scopes: AiScope[] = [...(thread ? (['thread'] as const) : []), ...(issue ? (['issue'] as const) : []), 'all'];
+  const scopes: AiScope[] = [
+    ...(thread ? (['thread'] as const) : []),
+    ...(issue ? (['issue'] as const) : []),
+    ...(material ? (['material'] as const) : []),
+    'all',
+  ];
   const scope: AiScope = scopes.includes(chosen) ? chosen : (scopes[0] ?? 'all');
   const target = scope === 'thread' ? thread : null;
   const about = scope === 'issue' ? issue : null;
-  const working = useAiWorking(scope === 'all' ? null : (target?.issue ?? about?.id ?? null));
-  const key = `ask:${scope === 'thread' ? (thread?.id ?? '') : scope === 'issue' ? (issue?.id ?? '') : 'all'}`;
+  const reading = scope === 'material' ? material : null;
+  /** 問い・メモの論点（スレッドの論点・開いている論点・資料の最初の論点） */
+  const issueOfAsk = target ? target.issue : (about?.id ?? reading?.issues[0] ?? null);
+  const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
+  const key = `ask:${
+    scope === 'thread'
+      ? (thread?.id ?? '')
+      : scope === 'issue'
+        ? (issue?.id ?? '')
+        : scope === 'material'
+          ? (material?.id ?? '')
+          : 'all'
+  }`;
+  /** メモを残せる対象（スレッド・論点だけ） */
+  const memoable = scope === 'thread' || scope === 'issue';
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
-  const list = exchanges(view, scope, thread, issue);
+  const list = exchanges(view, scope, thread, issue, material);
   const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
 
   // 対象が変わったら、その書きかけに替える
@@ -143,17 +182,16 @@ export function AiPanel({
     setTextState(next);
     store.getState().setDraft(key, next);
   };
-  /** 送る：AI に聞く（ask_ai）か、メモとして残す（memo。対象が全体のときは無い） */
-  const send = async (op: 'ask_ai' | 'memo') => {
+  /** 送る：AI に聞く（ask_ai）か、メモとして残す（memo。スレッド・論点のときだけ） */
+  const send = async (kind: 'ask_ai' | 'memo') => {
     const body = text.trim();
     if (!body || pending) return;
-    const ok = await store.getState().run({
-      op,
-      thread: target?.id ?? null,
-      issue: target ? target.issue : (about?.id ?? null),
-      text: body,
-    });
-    if (ok) setText('');
+    const thread = target?.id ?? null;
+    const op: HumanOp =
+      kind === 'memo'
+        ? { op: 'memo', thread, issue: issueOfAsk, text: body }
+        : { op: 'ask_ai', thread, issue: issueOfAsk, material: reading?.id ?? null, text: body };
+    if (await store.getState().run(op)) setText('');
   };
   const pick = (preset: string) => {
     setText(preset);
@@ -228,7 +266,13 @@ export function AiPanel({
           </fieldset>
         ) : null}
         <p className="ai-about small muted">
-          {target ? `「${target.about}」について` : about ? `「${about.title}」について` : '案件の全体について'}
+          {target
+            ? `「${target.about}」について`
+            : about
+              ? `「${about.title}」について`
+              : reading
+                ? `資料「${reading.title}」について`
+                : '案件の全体について'}
         </p>
       </div>
       <ol
@@ -249,7 +293,7 @@ export function AiPanel({
             <p className="ai-empty-title">{scope === 'all' ? '案件の全体' : SCOPE_LABELS[scope]}について AI に聞く</p>
             <p className="small muted">
               答えはここに出ます。
-              {scope === 'all' ? '' : '自分の覚え書きは、AI に送らず「メモ」で残せます。'}
+              {memoable ? '自分の覚え書きは、AI に送らず「メモ」で残せます。' : ''}
             </p>
             {chips}
           </li>
@@ -292,7 +336,7 @@ export function AiPanel({
               ref={area}
               rows={1}
               aria-label="AI に聞くこと"
-              placeholder={`${scope === 'all' ? '聞くこと' : '聞くこと・メモ'}を書く${sendKeyHint()}`}
+              placeholder={`${memoable ? '聞くこと・メモ' : '聞くこと'}を書く${sendKeyHint()}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -302,7 +346,7 @@ export function AiPanel({
                 }
               }}
             />
-            {scope === 'all' ? null : (
+            {memoable ? (
               <button
                 type="button"
                 className="ai-memo"
@@ -314,7 +358,7 @@ export function AiPanel({
                 <NotebookPen className="ic-s" aria-hidden="true" />
                 メモ
               </button>
-            )}
+            ) : null}
             <button
               type="submit"
               className="ai-send"

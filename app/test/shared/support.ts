@@ -1,10 +1,11 @@
 // shared のテスト用：資料を文字の配列で持ち、照合は本物の matchEvidence で行う ctx と、op を流す小さな道具。
-// 内容はすべて作り物。
+// 資料（A-001）の本文のファイルは ID → 本文の表で持つ。内容はすべて作り物。
 import {
   type AiApplyContext,
   applyAiOps,
   applyHumanOp,
   applyInputSchema,
+  bodyLines,
   type Config,
   configSchema,
   emptyState,
@@ -12,6 +13,7 @@ import {
   type HumanApplyContext,
   humanOpSchema,
   indexLines,
+  type MaterialReader,
   matchEvidence,
   type Result,
   type State,
@@ -24,20 +26,41 @@ export function testConfig(input: Record<string, unknown> = {}): Config {
   return configSchema.parse({ name: '見本図書館の予約システム', ...input });
 }
 
-/** 資料（パス → 行）を持つ ctx。ハッシュは `hash:<パス>` */
-export function memoryCtx(docs: Readonly<Record<string, readonly string[]>> = {}, now = NOW): AiApplyContext {
+/** 資料の本文のハッシュ（作り物：本文そのものを印にする） */
+export const textHash = (text: string): string => `text:${text}`;
+
+/** 資料の本文のファイル（ID → 本文）を読む。無い ID は、ファイルが無い */
+export const memoryMaterials =
+  (files: ReadonlyMap<string, string>): MaterialReader =>
+  (id) => {
+    const text = files.get(id);
+    return text === undefined ? null : { text, hash: textHash(text), lines: bodyLines(text) };
+  };
+
+/** 資料の本文のファイルを使わない digest・show */
+export const noMaterials: MaterialReader = memoryMaterials(new Map());
+
+/** 資料（パス → 行）と資料の本文のファイル（ID → 本文）を持つ ctx。資料のハッシュは `hash:<パス>` */
+export function memoryCtx(
+  docs: Readonly<Record<string, readonly string[]>> = {},
+  now = NOW,
+  files: ReadonlyMap<string, string> = new Map(),
+): AiApplyContext {
   return {
     now,
+    hash: textHash,
     resolveEvidence: (input) => {
       const lines = docs[input.path];
       if (!lines) return fail(`${input.path}：資料がありません`);
       return matchEvidence(input, indexLines(lines), `hash:${input.path}`);
     },
     currentHash: (path) => (docs[path] ? `hash:${path}` : null),
+    isFile: (path) => docs[path] !== undefined,
+    materialBody: memoryMaterials(files),
   };
 }
 
-export const humanCtx = (now = NOW): HumanApplyContext => ({ now });
+export const humanCtx = (now = NOW): HumanApplyContext => ({ now, hash: textHash });
 
 export function unwrap<T>(r: Result<T, string>): T {
   if (!r.ok) throw new Error(r.errors.join('\n'));

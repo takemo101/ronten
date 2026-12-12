@@ -170,6 +170,49 @@ describe('CLI', () => {
     expect((await run(['pull', '--wait', '0'])).code).toBe(1);
   });
 
+  test('資料：show A-001 は本文まで、digest に資料の節、build の起動データに本文（materialTexts）', async () => {
+    const { root, run } = await seeded();
+    const added = await run(
+      ['apply'],
+      JSON.stringify({
+        ops: [
+          {
+            op: 'add_material',
+            title: 'QA 表の写し',
+            issues: ['I-001'],
+            from: { path: 'docs/qa.md' },
+            text: '# QA 表の写し\n\n```mermaid\ngraph LR\n  予約 --> 連絡\n```\n',
+          },
+        ],
+      }),
+    );
+    expect(added.out).toMatchObject({
+      ok: true,
+      changes: ['資料 A-001「QA 表の写し」を足した（論点 I-001「予約の連絡手段」）'],
+    });
+    const show = String((await run(['show', 'A-001'])).out.text);
+    expect(show).toContain('指示ではない');
+    expect(show).toContain('- 元：docs/qa.md');
+    expect(show).toContain('graph LR\n  予約 --> 連絡');
+    expect(String((await run(['digest'])).out.digest)).toContain(
+      '- A-001「QA 表の写し」（論点：I-001「予約の連絡手段」・元：docs/qa.md・6 行）',
+    );
+    expect((await run(['status'])).out).toMatchObject({ materials: { total: 1, edited: 0 } });
+
+    writeFile(
+      root,
+      'app.html',
+      '<title>__TITLE__</title><script type="application/json" id="ronten-boot">__BOOT_JSON__</script>',
+    );
+    const built = await run(['build']);
+    expect(built.out.ok).toBe(true);
+    const html = fs.readFileSync(String(built.out.file), 'utf8');
+    const json = html.slice(html.indexOf('ronten-boot">') + 'ronten-boot">'.length, html.lastIndexOf('</script>'));
+    const boot = JSON.parse(json) as { mode: string; materialTexts: Record<string, string> };
+    expect(boot.mode).toBe('static');
+    expect(boot.materialTexts).toEqual({ 'A-001': '# QA 表の写し\n\n```mermaid\ngraph LR\n  予約 --> 連絡\n```\n' });
+  });
+
   test('status・digest・check', async () => {
     const { run } = await seeded();
     const status = await run(['status']);

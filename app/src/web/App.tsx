@@ -1,7 +1,7 @@
 // 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・色・ベル）と、開いている画面（きょう・論点・まとめ・人）、
 // 下に重ねて出すもの（押したあと 5 秒の「元に戻す」・AI が止まった知らせ・エラー）。
-// 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点の画面は列を自分で並べる（それぞれがスクロールする。
-// AI に聞く欄もその中）。ほかの画面では、AI に聞く欄は右から出るシート（対象は全体）。
+// 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点・資料の画面は列を自分で並べる（それぞれがスクロールする。
+// 論点の画面では AI に聞く欄もその中）。ほかの画面では、AI に聞く欄は右から出るシート（対象は全体。資料の画面では読んでいる資料も）。
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
@@ -11,20 +11,32 @@ import { AiPanel } from './features/AiPanel';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
+import { MaterialsPage } from './features/MaterialsPage';
 import { PeoplePage } from './features/PeoplePage';
 import { CopyButton } from './features/parts';
 import { ReportPage } from './features/ReportPage';
+import { materialOf } from './names';
 import type { Page } from './store';
 import { applyTheme } from './theme';
 
 const PAGES: Readonly<Record<Page, (props: { readonly view: View }) => ReactNode>> = {
   home: HomePage,
   issues: IssuesPage,
+  materials: MaterialsPage,
   report: ReportPage,
   people: PeoplePage,
 };
 
-const PAGE_NAMES: Readonly<Record<Page, string>> = { home: 'きょう', issues: '論点', report: 'まとめ', people: '人' };
+const PAGE_NAMES: Readonly<Record<Page, string>> = {
+  home: 'きょう',
+  issues: '論点',
+  materials: '資料',
+  report: 'まとめ',
+  people: '人',
+};
+
+/** 列を自分で並べる画面（ページの枠ではスクロールしない） */
+const COLUMN_PAGES: ReadonlySet<Page> = new Set(['issues', 'materials']);
 
 /** 「元に戻す」を出しておく時間 */
 const UNDO_MS = 5000;
@@ -34,6 +46,7 @@ export function App() {
   const page = useRonten((s) => s.page);
   const theme = useRonten((s) => s.theme);
   const aiOpen = useRonten((s) => s.aiOpen);
+  const reading = useRonten((s) => s.material);
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
   if (!view) {
     return (
@@ -50,7 +63,7 @@ export function App() {
     <div className="shell" data-page={page}>
       <Header view={view} />
       <div className="body">
-        {page === 'issues' ? (
+        {COLUMN_PAGES.has(page) ? (
           <main className="issues-main" aria-label={PAGE_NAMES[page]}>
             <Current view={view} />
           </main>
@@ -60,7 +73,14 @@ export function App() {
           </main>
         )}
       </div>
-      {page !== 'issues' && aiOpen ? <AiPanel view={view} thread={null} issue={null} /> : null}
+      {page !== 'issues' && aiOpen ? (
+        <AiPanel
+          view={view}
+          thread={null}
+          issue={null}
+          material={page === 'materials' ? materialOf(view, reading) : null}
+        />
+      ) : null}
       <div className="toasts">
         <UndoBar />
         <StoppedBar />

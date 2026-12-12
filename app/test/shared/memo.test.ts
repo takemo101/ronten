@@ -1,7 +1,7 @@
 // 人のメモ（memo）：スレッド・論点に残す人の覚え書き。AI の番にしない・AI は取り下げない・書き出しに入れない。
 import { describe, expect, test } from 'vitest';
 import { buildDigest, buildReport, buildView, type ReportAudience, sendInbox, showRecord } from '../../src/shared';
-import { ai, errorsOf, human, LATER, NOW, seeded, testConfig, tryAi, tryHuman, unwrap } from './support';
+import { ai, errorsOf, human, LATER, NOW, noMaterials, seeded, testConfig, tryAi, tryHuman, unwrap } from './support';
 
 const config = testConfig();
 const THREAD_MEMO = '山田さんは電話のほうが話が早い。';
@@ -59,7 +59,7 @@ describe('メモを残す（人の memo）', () => {
     const view = buildView(s, config, { mode: 'static', now: LATER });
     expect(view.threads[0]?.unread).toBe(false);
     const sent = unwrap(sendInbox(s, undefined, LATER));
-    const md = buildDigest(sent.state, config, { now: LATER, rounds: [sent.round] });
+    const md = buildDigest(sent.state, config, { now: LATER, rounds: [sent.round], materials: noMaterials });
     expect(md).toContain('  - S-001「予約の連絡はメールか」にメモを残した「山田さんは電話のほうが話が早い。」');
     expect(md).toMatch(/## 2\. 人からの問い[^\n]*\n\n（なし）/u);
     expect(md).toMatch(/### AI が読んでいないメッセージのあるスレッド\n\n（なし）/u);
@@ -78,9 +78,9 @@ describe('メモを残す（人の memo）', () => {
 
   test('show のスレッド・論点にメモが出る（メモ・あなた）。論点の問いと答えの節には入れない', () => {
     const s = withMemos();
-    const thread = unwrap(showRecord(s, config, 'S-001', LATER));
+    const thread = unwrap(showRecord(s, config, 'S-001', LATER, noMaterials));
     expect(thread).toContain(`- M-0002 メモ・私（社内）・${NOW}\n  ${THREAD_MEMO}`);
-    const issue = unwrap(showRecord(s, config, 'I-001', LATER));
+    const issue = unwrap(showRecord(s, config, 'I-001', LATER, noMaterials));
     expect(issue).toContain(`## メモ（人の覚え書き）\n\n- M-0003 メモ・私（社内）・${LATER}\n  ${ISSUE_MEMO}`);
     expect(issue).not.toContain('## AI との問いと答え');
   });
