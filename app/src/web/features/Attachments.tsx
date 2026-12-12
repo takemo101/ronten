@@ -3,13 +3,13 @@
 // （発言は 論点 › スレッドのパンくずと発言の頭・押すとスレッドのその発言へ）。ID は画面の文に出さず、title にだけ残す。
 import { FileText, MoreHorizontal, Paperclip } from 'lucide-react';
 import { useState } from 'react';
-import { clip } from '../../shared';
+import { clip } from '../../shared/labels';
 import type { MaterialKind, View, ViewMaterial, ViewMessage } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
 import { fromText, KIND_MARKS } from '../materials';
 import { issueOf, messagePlace, personOf, sourceText, threadOf } from '../names';
 import { Dialog } from './Dialog';
-import { Menu } from './parts';
+import { Menu } from './Menu';
 
 /** 資料の種類の印（写し・AI がまとめた） */
 export function KindMark({ kind }: { readonly kind: MaterialKind }) {

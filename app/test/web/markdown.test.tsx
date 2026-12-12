@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../../src/web/context';
-import { contain, fitTransform, openingTransform, overflows } from '../../src/web/features/DiagramZoom';
 import { DocTitleContext } from '../../src/web/features/Embeds';
 import { headingAnchor, RichText } from '../../src/web/features/RichText';
 import { highlight } from '../../src/web/markdown/highlight';
@@ -212,32 +211,6 @@ describe('図・数式（chunk を読める画面）', () => {
     // 2 度目は案内を出さない
     await user.click(screen.getByRole('button', { name: '図を拡大' }));
     expect(screen.queryByText('ドラッグ・ピンチで動かす／拡大')).toBeNull();
-  });
-
-  it('開いたときの見え方：どの幅も「全体」か「字が 14px になる倍率」の大きい方（縦は真ん中・はみ出すなら頭から）', () => {
-    const port = { width: 1400, height: 800 };
-    const wide = { width: 2100, height: 300 };
-    expect(fitTransform(port, wide).k).toBeCloseTo(1368 / 2100, 3);
-    const open = openingTransform(port, wide, 16);
-    expect(open.k).toBeCloseTo(14 / 16, 3);
-    expect(open.x).toBe(16);
-    expect(open.y).toBeCloseTo((800 - 300 * open.k) / 2, 3);
-    // 狭い枠も同じ決まり：字が読める倍率で、縦は真ん中・横は左から（はみ出す分は全体図と動かして見る）
-    const small = openingTransform({ width: 390, height: 700 }, wide, 16);
-    expect(small.k).toBeCloseTo(14 / 16, 3);
-    expect(small.x).toBe(16);
-    expect(small.y).toBeCloseTo((700 - 300 * small.k) / 2, 3);
-    // 全体も上下の空白を均等に
-    const whole = fitTransform({ width: 390, height: 700 }, wide);
-    expect(whole.y).toBeCloseTo((700 - 300 * whole.k) / 2, 3);
-    expect(overflows(port, wide, open)).toBe(true);
-    // 道具で倍率を変えたあと：収まる向きは枠の中、はみ出す向きは枠を埋める
-    const phone = { width: 390, height: 700 };
-    expect(contain(phone, wide, { k: 1, x: 100, y: -120 })).toEqual({ k: 1, x: 16, y: 16 });
-    expect(contain(phone, wide, { k: 1, x: -5000, y: 900 })).toEqual({ k: 1, x: 390 - 2100 - 16, y: 700 - 300 - 16 });
-    expect(overflows(port, { width: 400, height: 200 }, openingTransform(port, { width: 400, height: 200 }, 16))).toBe(
-      false,
-    );
   });
 });
 

@@ -19,7 +19,7 @@ const NO_REFS: ReadonlyMap<string, string> = new Map();
 const REF = /^@[\w-]+$/u;
 
 /** `@ref` を、この op の列で採番した ID にする（既存の ID はそのまま）。種類の違う ID はエラー */
-export function realId(id: string, refs: ReadonlyMap<string, string>, kind: IdKind): Result<string, string> {
+function realId(id: string, refs: ReadonlyMap<string, string>, kind: IdKind): Result<string, string> {
   const what = ID_KINDS[kind].label;
   if (id.startsWith('@')) {
     const real = refs.get(id.slice(1));

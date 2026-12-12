@@ -4,21 +4,20 @@
 // 頭：「一覧｜ボード」・文字で探す・章（一覧と同じ条件を共有する）。列は横に並べ（入りきらなければ横にスクロール）、列の中だけ縦にスクロール。
 // カード：題・章・（結論の案の列は）だれの番・（結論の案・確定の列は）結論の最初の数行（全部はカードを押して論点で読む）・
 // スレッドの数・確認待ち・返事待ち（遅れ）・最後に動いた日。
-import { Search } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import { plainOf } from '../../shared/markdown';
 import type { View, ViewIssue } from '../../shared/model';
 import { aiTurn, BOARD_LABELS, type BoardColumn, boardLanes } from '../board';
 import { useRonten, useRontenStore } from '../context';
-import { chapterLabel, chaptersOf, filterIssues } from '../issues';
+import { chapterLabel, filterIssues } from '../issues';
 import { formatDay } from '../when';
+import { IssueFind } from './IssueFind';
 import { IssuesViewSwitch } from './IssueList';
 
 export function IssueBoard({ view }: { readonly view: View }) {
   const store = useRontenStore();
   const query = useRonten((s) => s.query);
   const chapter = useRonten((s) => s.filter.chapter);
-  const chapters = chaptersOf(view);
   const lanes = boardLanes(view, filterIssues(view, query, { show: 'all', chapter }));
   const unsorted = view.threads.filter((t) => t.issue === null).length;
   const root = useRef<HTMLElement>(null);
@@ -38,32 +37,7 @@ export function IssueBoard({ view }: { readonly view: View }) {
           論点 <span className="num muted">{view.issues.length}</span>
         </h2>
         <IssuesViewSwitch />
-        <label className="search board-find">
-          <Search className="ic-s" aria-hidden="true" />
-          <span className="sr-only">論点を探す</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="探す（題・相手の名前）"
-            onChange={(e) => store.getState().setQuery(e.target.value)}
-          />
-        </label>
-        {chapters.length > 1 ? (
-          <label className="inline-field">
-            <span className="sr-only">章</span>
-            <select
-              value={chapter ?? '*'}
-              onChange={(e) => store.getState().setFilter({ chapter: e.target.value === '*' ? null : e.target.value })}
-            >
-              <option value="*">すべての章</option>
-              {chapters.map((c) => (
-                <option key={c} value={c}>
-                  {chapterLabel(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+        <IssueFind view={view} className="search board-find" />
         {unsorted > 0 ? (
           <button type="button" className="btn quiet compact" onClick={() => store.getState().openUnsorted()}>
             未分類のスレッド（{unsorted}）

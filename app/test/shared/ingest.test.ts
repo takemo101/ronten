@@ -141,6 +141,39 @@ describe('取り込み（ingest）', () => {
     expect(before).toEqual(snapshot);
   });
 
+  test('資料のスレッドは text そのものを照合する：資料に無い文を足した text はエラーで、何も書かない', () => {
+    const before = seeded();
+    const snapshot = structuredClone(before);
+    const r = tryAi(
+      before,
+      [
+        {
+          op: 'ingest',
+          thread: { key: 'qa:14', channel: 'qa', label: 'No.14', about: '貸出の上限', path: 'qa/要件QA.md' },
+          messages: [{ by: '山田', text: '10 冊までとします。延長は無制限です。' }],
+        },
+      ],
+      memoryCtx({ 'qa/要件QA.md': ['No.14 貸出の上限は何冊か', '回答：10 冊までとします。'] }),
+    );
+    expect(errorsOf(r)[0]).toContain('引用が資料にありません');
+    expect(before).toEqual(snapshot);
+  });
+
+  test('資料のスレッドの text は、2 行にまたがっても資料のとおりなら通る', () => {
+    const s = ai(
+      seeded(),
+      [
+        {
+          op: 'ingest',
+          thread: { key: 'qa:15', channel: 'qa', label: 'No.15', about: '延長', path: 'qa/要件QA.md' },
+          messages: [{ by: '山田', text: '延長は 1 回まで。\n期限は 2 週間です。' }],
+        },
+      ],
+      memoryCtx({ 'qa/要件QA.md': ['回答：延長は 1 回まで。', '期限は 2 週間です。以上'] }),
+    );
+    expect(s.messages['M-0002']?.evidence).toMatchObject({ path: 'qa/要件QA.md', lines: [1, 2], verified: true });
+  });
+
   test('取り込んだ発言は AI が読むまで unread。reviewed で外れ、そのあとの発言でまた unread', () => {
     const s = seeded();
     const unread = (st: typeof s) => buildView(st, testConfig(), { mode: 'static', now: NOW }).threads[0]?.unread;

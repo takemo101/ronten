@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Boot } from '../shared';
+import { Fault } from '../store/fault';
 
 export const TITLE_PLACEHOLDER = '__TITLE__';
 export const BOOT_PLACEHOLDER = '<script type="application/json" id="ronten-boot">__BOOT_JSON__</script>';
@@ -28,10 +29,10 @@ export function loadTemplate(publicDir: string): string {
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    throw new Error(`画面の雛形 ${file} を読めません：${e instanceof Error ? e.message : String(e)}`);
+    throw new Fault(`画面の雛形 ${file} を読めません：${e instanceof Error ? e.message : String(e)}`);
   }
   for (const p of [TITLE_PLACEHOLDER, BOOT_PLACEHOLDER])
-    if (!text.includes(p)) throw new Error(`画面の雛形 ${file} に ${p} がありません`);
+    if (!text.includes(p)) throw new Fault(`画面の雛形 ${file} に ${p} がありません`);
   return text;
 }
 

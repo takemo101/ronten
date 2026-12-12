@@ -4,6 +4,7 @@
 //   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者／
 //   論点の関連 2 つ（予約の連絡手段 → データ移行：前提、延滞の扱い → 予約の連絡手段：関連。相手の側には入る向きで）／
 //   資料 3 つ（図・表・数式・脚注・コードを含む打合せ資料、人が直した試算、隠した古い画面案。本文は SAMPLE_MATERIAL_TEXTS）。
+// 純粋なモジュールのテストは、作り物の最小の view（emptyView に message・thread・decision・material・issue で要るものだけ）を使う。
 import { decisionId, issueId, materialId, messageId, personId, threadId } from '../../src/shared/ids';
 import type {
   Channel,
@@ -167,7 +168,7 @@ function person(
   };
 }
 
-function message(
+export function message(
   n: number,
   thread: ViewThread['id'] | null,
   issue: ViewIssue['id'] | null,
@@ -199,7 +200,7 @@ function message(
   };
 }
 
-function thread(
+export function thread(
   n: number,
   issue: ViewIssue['id'] | null,
   channel: Channel,
@@ -236,7 +237,7 @@ function thread(
   };
 }
 
-function decision(
+export function decision(
   n: number,
   issue: ViewIssue['id'],
   text: string,
@@ -267,7 +268,7 @@ function decision(
   };
 }
 
-function material(
+export function material(
   n: number,
   title: string,
   issues: readonly ViewIssue['id'][],
@@ -298,6 +299,52 @@ function material(
 
 function counts(extra: Partial<ViewIssue['counts']> = {}): ViewIssue['counts'] {
   return { threads: 0, active: 0, pending: 0, waiting: 0, late: 0, unread: 0, ...extra };
+}
+
+/** 論点（純粋なモジュールのテストの、作り物の最小の view の部品） */
+export function issue(n: number, title: string, extra: Partial<ViewIssue> = {}): ViewIssue {
+  return {
+    id: issueId(n),
+    title,
+    chapter: null,
+    status: 'open',
+    mergedInto: null,
+    conclusion: null,
+    threads: [],
+    decisions: [],
+    links: [],
+    counts: counts(),
+    created: AT,
+    updated: AT,
+    activity: AT,
+    ...extra,
+  };
+}
+
+/** 中身の無い view（純粋なモジュールのテストは、これに要るものだけを足す） */
+export function emptyView(extra: Partial<View> = {}): View {
+  return {
+    mode: 'live',
+    project: SAMPLE_PROJECT,
+    generatedAt: AT,
+    me: null,
+    people: [],
+    unknownSpeakers: [],
+    issues: [],
+    threads: [],
+    decisions: [],
+    materials: [],
+    asks: [],
+    todo: [],
+    overview: null,
+    brief: null,
+    sources: { total: 0, unread: 0, changed: 0, missing: 0 },
+    ai: { live: false },
+    recent: [],
+    inbox: { count: 0, changes: [], issues: [] },
+    replyDays: 7,
+    ...extra,
+  };
 }
 
 /** 見本の view（毎回、新しい値） */

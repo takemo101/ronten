@@ -9,7 +9,6 @@ import {
   buildReport,
   buildView,
   countSources,
-  type ReportAudience,
   type Result,
   showRecord,
 } from '../shared';
@@ -28,7 +27,7 @@ import {
   readProject,
   scanProject,
 } from '../store/project';
-import { type Args, positiveInt } from './args';
+import type { Args } from './args';
 import type { CliContext } from './context';
 
 export type Output = { readonly ok: boolean } & Record<string, unknown>;
@@ -37,8 +36,8 @@ export const failure = (errors: readonly string[]): Output => ({ ok: false, erro
 const fromResult = <T extends object>(r: Result<T, string>): Output =>
   r.ok ? { ok: true, ...r.value } : failure(r.errors);
 
-export function init(root: string, ctx: CliContext): Output {
-  return fromResult(initProject(root, ctx.clock.now()));
+export async function init(root: string, ctx: CliContext): Promise<Output> {
+  return fromResult(await initProject(root, ctx.clock.now()));
 }
 
 /** 長い一覧は先頭だけを出し、総数を添える（数百件を AI の文脈に流さない） */
@@ -68,19 +67,12 @@ export async function scan(root: string, ctx: CliContext): Promise<Output> {
 }
 
 export function next(root: string, args: Args, ctx: CliContext): Output {
-  const limit = positiveInt('limit', args.flags.limit);
-  if (!limit.ok) return failure(limit.errors);
-  const from = positiveInt('from', args.flags.from);
-  if (!from.ok) return failure(from.errors);
-  if (from.value !== undefined && args.flags.path === undefined) return failure(['--from は --path と一緒に使います']);
+  const { limit, path: only, from } = args.flags;
+  if (from !== undefined && only === undefined) return failure(['--from は --path と一緒に使います']);
   const data = readProject(root, ctx.clock.now());
   if (!data.ok) return failure(data.errors);
   return fromResult(
-    nextSources(root, data.value.config, data.value.state, sourceReader(root), {
-      limit: limit.value,
-      path: args.flags.path,
-      from: from.value,
-    }),
+    nextSources(root, data.value.config, data.value.state, sourceReader(root), { limit, path: only, from }),
   );
 }
 
@@ -115,14 +107,13 @@ export function show(root: string, args: Args, ctx: CliContext): Output {
 const PULL_QUIET_MS = 2000;
 
 export async function pull(root: string, args: Args, ctx: CliContext): Promise<Output> {
-  const wait = positiveInt('wait', args.flags.wait);
-  if (!wait.ok) return failure(wait.errors);
-  if (wait.value === undefined) {
+  const { wait } = args.flags;
+  if (wait === undefined) {
     const r = await pullHumanRounds(root, ctx.clock);
     if (!r.ok) return failure(r.errors);
     return r.value ? { ok: true, status: 'new', ...r.value } : { ok: true, status: 'none' };
   }
-  const deadline = Date.now() + wait.value * 1000;
+  const deadline = Date.now() + wait * 1000;
   // 待っている間だけ、画面に「AI 待機中」と出す
   markAiWaiting(root, ctx.pid);
   try {
@@ -224,13 +215,9 @@ export function stop(root: string): Output {
   return { ok: true, stopped: stopServer(root) };
 }
 
-const AUDIENCES: readonly ReportAudience[] = ['team', 'client', 'ai'];
-const isAudience = (s: string): s is ReportAudience => (AUDIENCES as readonly string[]).includes(s);
-
 /** `report`：案件のまとめ（要件定義書の Markdown）。既定は AI が読む版。-o で書けばファイル、省けば text に入れて返す */
 export function report(root: string, args: Args, ctx: CliContext): Output {
   const audience = args.flags.audience ?? 'ai';
-  if (!isAudience(audience)) return failure([`--audience は team・client・ai のどれかです（"${audience}"）`]);
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);

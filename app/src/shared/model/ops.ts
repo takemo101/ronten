@@ -67,9 +67,8 @@ export const ingestMessageSchema = z.object({
   /** 発言の原文（要約しない） */
   text,
   url: urlSchema.optional(),
-  /** スレッドに path があるとき、原文が資料のどこにあるか（照合する）。quote を省くと text で照合する */
+  /** スレッドに path があるとき、原文（text）が資料のどこにあるか。text そのものを資料と照合する（根拠の無い文を作らない） */
   lines: z.union([linesSchema, z.number().int().min(1), z.string()]).optional(),
-  quote: z.string().min(1).optional(),
 });
 export type IngestMessage = z.infer<typeof ingestMessageSchema>;
 

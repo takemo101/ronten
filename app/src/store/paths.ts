@@ -17,6 +17,8 @@ export const portFile = (root: string): string => path.join(root, RONTEN_DIR, 'p
 /** エージェントが `pull --wait` で待っている間だけある（中身は pid） */
 export const aiWaitingFile = (root: string): string => path.join(root, RONTEN_DIR, 'ai-waiting');
 export const lockFile = (root: string): string => path.join(root, RONTEN_DIR, 'lock');
+/** 書き込みの途中の記録（rename する組の一覧）。コミットの間だけある（commit.ts） */
+export const commitFile = (root: string): string => path.join(root, RONTEN_DIR, 'commit.json');
 export const boardFile = (root: string): string => path.join(root, RONTEN_DIR, 'board.html');
 /** 資料（A-001）の本文：`.ronten/materials/<ID>.md` */
 export const materialFile = (root: string, id: string): string => path.join(root, RONTEN_DIR, 'materials', `${id}.md`);

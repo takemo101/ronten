@@ -2,6 +2,7 @@
 import type { IssueId } from '../shared/ids';
 import type { MaterialKind, View, ViewMaterial } from '../shared/model';
 import { issueOf } from './names';
+import { matchesWords } from './search';
 import type { MaterialFilter } from './store';
 
 /** 種類の印（一覧・カード・添付のカード） */
@@ -18,7 +19,11 @@ export function attachedByMessage(view: View): ReadonlyMap<string, readonly View
   const by = new Map<string, ViewMaterial[]>();
   for (const m of view.materials) {
     if (m.hidden) continue;
-    for (const id of m.attached) by.set(id, [...(by.get(id) ?? []), m]);
+    for (const id of m.attached) {
+      const list = by.get(id);
+      if (list) list.push(m);
+      else by.set(id, [m]);
+    }
   }
   return by;
 }
@@ -34,19 +39,15 @@ export function materialIssues(view: View): IssueId[] {
 
 /**
  * 絞り込んだ資料：見せるもの（新しく直した順）と、隠したもの（畳んで出す）。
- * 文字は題・元・関わる論点の題で探す（大文字・小文字を区別しない）
+ * 文字は題・元・関わる論点の題で探す（論点と同じそろえ方：全角・半角と大文字・小文字を区別しない。search.ts）
  */
 export function filterMaterials(
   view: View,
   filter: MaterialFilter,
 ): { readonly shown: ViewMaterial[]; readonly hidden: ViewMaterial[] } {
-  const words = filter.query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-  const hit = (m: ViewMaterial) => {
-    if (filter.issue !== null && !m.issues.includes(filter.issue)) return false;
-    if (words.length === 0) return true;
-    const hay = [m.title, fromText(m), ...m.issues.map((id) => issueOf(view, id)?.title ?? '')].join(' ').toLowerCase();
-    return words.every((w) => hay.includes(w));
-  };
+  const hit = (m: ViewMaterial) =>
+    (filter.issue === null || m.issues.includes(filter.issue)) &&
+    matchesWords([m.title, fromText(m), ...m.issues.map((id) => issueOf(view, id)?.title ?? '')], filter.query);
   const list = view.materials.filter(hit).sort((a, b) => b.updated.localeCompare(a.updated));
   return { shown: list.filter((m) => !m.hidden), hidden: list.filter((m) => m.hidden) };
 }

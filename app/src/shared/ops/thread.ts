@@ -91,7 +91,7 @@ function ingestMessage(run: AiRun, thread: Thread, m: IngestMessage): Result<boo
   if (alreadyIn(s, thread, m, speaker)) return ok(false);
   let evidence: Message['evidence'] = null;
   if (thread.path !== null) {
-    const r = ctx.resolveEvidence({ path: thread.path, lines: m.lines, quote: m.quote ?? m.text });
+    const r = ctx.resolveEvidence({ path: thread.path, lines: m.lines, quote: m.text });
     if (!r.ok) return r;
     evidence = r.value;
   }

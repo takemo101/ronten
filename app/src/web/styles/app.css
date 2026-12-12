@@ -84,6 +84,8 @@
   --control-h: 40px;
   /* 道具の行（ボード・一覧・まとめ・人・スレッド・AI の欄の頭）の操作部品の高さ：切り替え・入力・select・小さいボタンを同じ高さ・同じ縦の中心に */
   --control-h-s: 36px;
+  /* 小さい印のボタン（「…」・送る・図の拡大・倍率の − ＋）の大きさ */
+  --control-h-xs: 32px;
 
   --r-s: 6px;
   --r-m: 10px;
@@ -232,7 +234,7 @@
   .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   .inline-field { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; }
   .inline-field select, .inline-field input { height: var(--control-h-s); min-width: 0; max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
-  .small-icon { width: 32px; height: 32px; }
+  .small-icon { width: var(--control-h-xs); height: var(--control-h-xs); }
   /* 題と道具の 1 行（題が伸び、道具は右に寄る。入らなければ折り返す）。.page-head の grid より強くする */
   .row-head, .page-head.row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
   .row-head .page-title { flex: 1 1 auto; min-width: 0; }
@@ -284,7 +286,7 @@
   .concl-text { font-size: var(--fs-body); }
   .concl-text > p:first-child { font-size: var(--fs-sub); font-weight: 600; line-height: 1.6; }
   .dec-more { margin-left: auto; }
-  :is(.concl, .dec, .card, .msg) > .actions { margin-top: 0; }
+  :is(.concl, .dec, .card) > .actions { margin-top: 0; }
   :is(.concl, .dec) > .sub-form { margin-top: 0; }
   .dec { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4); border: 1.5px solid var(--ok); border-radius: var(--r-m); background: var(--ok-soft); }
   .dec[data-st="proposed"] { border-color: var(--accent); border-style: dashed; background: var(--surface); }
@@ -348,7 +350,7 @@
   .att-card { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; padding-right: 2px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
   .att-card:hover { border-color: var(--line-strong); }
   .att-card .small-icon { width: 28px; height: 28px; }
-  .att-open { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; min-height: 36px; padding: 0 var(--s-1) 0 var(--s-3); border: 0; background: none; color: var(--ink); font-size: var(--fs-note); text-align: left; }
+  .att-open { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; min-height: var(--control-h-s); padding: 0 var(--s-1) 0 var(--s-3); border: 0; background: none; color: var(--ink); font-size: var(--fs-note); text-align: left; }
   .att-ic { flex: none; color: var(--ink-3); }
   .att-title { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   /* 資料の種類の印：写しは線だけ、AI がまとめたものは AI の色 */
@@ -531,10 +533,10 @@
   .ai-box:focus-within { border-color: var(--ai); }
   .ai-box textarea { flex: 1 1 auto; min-width: 0; min-height: 2lh; max-height: 30dvh; padding: var(--s-1) 0; border: 0; outline: 0; background: none; font-size: var(--fs-note); line-height: 1.6; resize: none; field-sizing: content; }
   /* 送る：塗らない（AI の色の輪）。主ボタンは画面に 1 つのまま */
-  .ai-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1.5px solid var(--ai); border-radius: 50%; background: var(--ai-soft); color: var(--ai-ink); }
+  .ai-send { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--control-h-xs); height: var(--control-h-xs); padding: 0; border: 1.5px solid var(--ai); border-radius: 50%; background: var(--ai-soft); color: var(--ai-ink); }
   .ai-send:disabled { border-color: var(--line); background: none; color: var(--ink-3); opacity: 0.6; }
   /* 「メモとして残す」：塗らない 2 つ目の操作（送る丸ボタンの左） */
-  .ai-memo { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 32px; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); white-space: nowrap; }
+  .ai-memo { display: inline-flex; flex: none; align-items: center; gap: 2px; height: var(--control-h-xs); padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-cap); color: var(--ink-2); white-space: nowrap; }
   .ai-memo:hover:not(:disabled) { color: var(--ink); background: var(--hover); }
   .ai-memo:disabled { border-color: var(--line); color: var(--ink-3); opacity: 0.6; }
 
@@ -751,7 +753,7 @@
   .md .md-diagram-frame { width: 100%; }
   .md .md-diagram-svg { overflow-x: auto; overflow-y: hidden; }
   .md .md-diagram-svg svg { display: block; height: auto; margin: 0 auto; }
-  .md .md-diagram-zoom { position: absolute; z-index: 2; top: 0; right: 0; width: 32px; height: 32px; border: 1px solid var(--line); background: var(--surface); }
+  .md .md-diagram-zoom { position: absolute; z-index: 2; top: 0; right: 0; width: var(--control-h-xs); height: var(--control-h-xs); border: 1px solid var(--line); background: var(--surface); }
   .md .md-diagram[data-state="ok"] { padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
   .md .md-embed-error { margin: 0; font-size: var(--fs-note); color: var(--warn); }
   .md .md-diagram-note { margin: 0; }
@@ -827,7 +829,8 @@
   .med-title .small { flex: none; font-weight: 400; }
   .mat-mark[data-mark="dirty"] { color: var(--warn); background: var(--warn-soft); }
   .med-panes { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-  .med[data-layout="split"] > .med-panes { grid-template-columns: minmax(var(--ed-min, 280px), var(--ed-w, 1fr)) auto minmax(320px, 1fr); }
+  /* エディタの最小（--ed-min）とプレビューに残す幅（--pv-min）は、JS（web/layout.ts の EDITOR_MIN・PREVIEW_KEEP）が渡す */
+  .med[data-layout="split"] > .med-panes { grid-template-columns: minmax(var(--ed-min), var(--ed-w, 1fr)) auto minmax(var(--pv-min), 1fr); }
   .med-handle { margin: 0 -4px; }
   .med-editor { position: relative; min-width: 0; min-height: 0; overflow-y: auto; background: var(--surface); }
   .med[data-layout="split"] .med-editor { border-right: 1px solid var(--line); }
@@ -881,7 +884,7 @@
   .zoom-bar .icon-btn { width: var(--control-h-s); height: var(--control-h-s); }
   .zoom-bar .icon-btn[aria-pressed="true"] { color: var(--ink); background: var(--sunken); }
   .zoom-rate-group { display: inline-flex; align-items: center; height: var(--control-h-s); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); }
-  .zoom-rate-group .icon-btn { width: 32px; height: calc(var(--control-h-s) - 2px); border-radius: 0; }
+  .zoom-rate-group .icon-btn { width: var(--control-h-xs); height: calc(var(--control-h-s) - 2px); border-radius: 0; }
   .zoom-rate { min-width: 3.4em; font-size: var(--fs-note); text-align: center; color: var(--ink-2); }
   .zoom { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
   .zoom-port { --grid: 20px; --grid-x: 0px; --grid-y: 0px; position: relative; min-height: 0; overflow: hidden; background-color: var(--sunken); background-image: radial-gradient(circle at 1px 1px, var(--line) 0.9px, transparent 1.2px); background-size: var(--grid) var(--grid); background-position: var(--grid-x) var(--grid-y); touch-action: none; user-select: none; cursor: grab; }
@@ -903,7 +906,7 @@
     .dlg-sub { display: none; }
     .zoom-bar { gap: 2px; }
     .zoom-bar .btn.compact { padding: 0 var(--s-2); }
-    .zoom-bar .icon-btn, .dlg[data-variant="full"] > .dlg-head > .icon-btn { width: 32px; }
+    .zoom-bar .icon-btn, .dlg[data-variant="full"] > .dlg-head > .icon-btn { width: var(--control-h-xs); }
     .zoom-rate-group .icon-btn { width: 30px; }
     .zoom-mini { right: var(--s-2); bottom: var(--s-2); }
   }
@@ -945,6 +948,7 @@
      中くらい（1100〜1439px）：一覧｜論点｜スレッド。一覧は畳める。AI に聞くはヘッダの「AI に聞く」で右から出るシート。
      タブレット（761〜1099px）：論点｜スレッド。一覧は「一覧を出す」で左から出る引き出し。AI は右からのシート。
      スマホ（〜760px）：一覧・論点・スレッドを 1 つずつ（← で戻る。data-pane）。AI は下から出るシート。
+     760px・1099px の境は、JS で幅を見る所（資料を直す画面の並べ方）と同じ数：web/layout.ts の PHONE_MAX・TABLET_MAX（変えるときは両方）。
      畳む・出す・閉じるのボタンは両方置き、どれを見せるかもここで決める。 */
   .back, .side-close { display: none; }
   .side-show { display: none; }
@@ -979,7 +983,7 @@
     .three[data-pane="thread"] > :is(.side, .mid) { display: none; }
     .back { display: inline-flex; }
     .mid-body, .chat-body { padding-left: var(--s-3); padding-right: var(--s-3); }
-    .chat-head, .composer { padding-left: var(--s-3); padding-right: var(--s-3); }
+    .chat-head { padding-left: var(--s-3); padding-right: var(--s-3); }
     /* AI に聞く：下から出るシート（幅のつまみは無し） */
     .ai-panel, .ai-panel[data-docked][data-open] { inset: auto 0 0 0; width: 100vw; height: 82dvh; border-left: 0; border-top: 3px solid var(--ai); border-radius: var(--r-l) var(--r-l) 0 0; }
     .ai-panel > .ai-handle { display: none; }
@@ -1016,7 +1020,7 @@
   /* 〜360px：ヘッダの道具が 1 行に収まるよう、左右の余白を詰め、「伝える」の字を外す（数の札は残す） */
   @media (max-width: 360px) {
     .hd { padding-left: var(--s-2); padding-right: var(--s-2); }
-    .hd-tools .icon-btn { width: 36px; }
+    .hd-tools .icon-btn { width: var(--control-h-s); }
     .ai-count-label { display: none; }
   }
 }

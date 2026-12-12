@@ -264,6 +264,7 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
   ];
 }
 
+// 人の関わるスレッド：show は隠した記録も読む用途なので、隠した発言も数える（view の人の数え方は隠した発言を除く）
 function showPerson(input: ShowInput, p: ViewPerson): string[] {
   const threads = input.view.threads.filter(
     (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && m.by === p.id),

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { createApp } from '../../src/server/app';
+import { BODY_LIMIT, createApp } from '../../src/server/app';
 import { renderPage } from '../../src/server/html';
 import { applyInputSchema, type View } from '../../src/shared';
 import { clearAiWaiting, markAiWaiting } from '../../src/store/live';
@@ -92,6 +92,29 @@ describe('画面のサーバー', () => {
     expect((await req('/api/op', post({ op: 'memo', issue: 'I-001', text: 'x' }))).status).toBe(400);
     expect((await req('/api/op', post({ op: 'brief', text: 'AI の op' }))).status).toBe(400);
     expect((await req('/api/op', post({ op: 'confirm_decision', decision: 'D-0009' }))).status).toBe(400);
+    expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
+  });
+
+  test('POST /api/op の本文は上限まで読んで 413（長さの宣言が無く、終わらない本文でも）。何も書かない', async () => {
+    const { root, req } = await setup();
+    const before = fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8');
+    const chunk = new Uint8Array(64 * 1024).fill(0x20);
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const init = {
+      method: 'POST',
+      body: endless,
+      duplex: 'half',
+      headers: { cookie: COOKIE, 'content-type': 'application/json' },
+    };
+    const res = await req('/api/op', init);
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(BODY_LIMIT * 2);
     expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
   });
 

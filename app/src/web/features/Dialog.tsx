@@ -1,4 +1,4 @@
-// ダイアログ（ブラウザ標準の `<dialog>`）。図の拡大（DiagramZoom）が使うので、Markdown の部品（parts → RichText）とは別のファイルに置く（循環 import を作らない）。
+// ダイアログ（ブラウザ標準の `<dialog>`）。図の拡大（DiagramZoom）が使うので、Markdown の部品（AiText → RichText）とは別のファイルに置く（循環 import を作らない）。
 import { X } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';

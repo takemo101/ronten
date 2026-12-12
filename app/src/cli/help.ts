@@ -33,7 +33,8 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
 
 使い方: node ronten.js <command> [--root DIR] [オプション]
   --root を省くと、今のディレクトリから親へ .ronten/ を探し、無ければ今のディレクトリ。
-  出力は JSON 1 つ。失敗は {"ok": false, "errors": [...]} と終了コード 1。
+  出力は JSON 1 つ（help・version だけはプレーンテキスト）。失敗は {"ok": false, "errors": [...]} と終了コード 1。
+  ronten の不具合（内部エラー）は終了コード 2（スタックは stderr）。そのコマンドで使わないオプションはエラー。
 
 コマンド:
   init                                 .ronten/config.json の雛形と、空の状態（人の名簿に「私」だけ）を作る（あれば止まる）

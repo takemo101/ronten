@@ -10,13 +10,14 @@
 import { ArrowUp, Bot, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
+import { aiSubject, exchanges } from '../aiConversation';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
+import { enterKeyHint } from '../keyHint';
 import { AI_DEFAULT, clampAi } from '../layout';
-import { allMessages } from '../names';
 import type { AiScope } from '../store';
 import { formatSaid } from '../when';
+import { AiText } from './AiText';
 import { Handle } from './Handle';
-import { AiText, enterKeyHint } from './parts';
 
 const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
   thread: 'このスレッド',
@@ -29,50 +30,12 @@ const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
  * 定型の頼み（押すと入力に入る）。対象ごとに、同じ場所・同じ形で出す。
  * 「この論点の資料を作って」「図にして」「要点をまとめて」は、AI がまとめた資料（kind: summary）を作る頼み
  */
-export const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
+const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
   thread: ['この返事から決まったことは？', '相手に何を聞けばいい？'],
   issue: ['この論点の結論の案を書いて', '足りない合意は？', 'この論点の資料を作って', '図にして'],
   material: ['要点をまとめて', '図にして', 'この資料から論点に足すことは？'],
   all: ['まだ決まっていないことは？', '次にすることは？'],
 };
-
-/** 会話の 1 つ：問い 1 つとその答え（古い順）か、残したメモ */
-type Exchange =
-  | { readonly kind: 'ask'; readonly ask: ViewMessage; readonly answers: readonly ViewMessage[] }
-  | { readonly kind: 'memo'; readonly memo: ViewMessage };
-
-/** スレッドの外の問い・メモが、その対象のものか（資料の問いは資料だけ。論点・全体には入れない） */
-function inScope(m: ViewMessage, scope: AiScope, issue: ViewIssue | null, material: ViewMaterial | null): boolean {
-  if (scope === 'material') return m.material !== null && m.material === material?.id;
-  if (m.material !== null) return false;
-  return scope === 'issue' ? m.issue === issue?.id : m.issue === null;
-}
-
-/**
- * 対象の会話：スレッドはスレッドの中、論点・資料・全体はスレッドの外の問いとメモ（古い順。隠したものは除く）。
- * 答えは問いへの AI の文（隠したものは除く）
- */
-function exchanges(
-  view: View,
-  scope: AiScope,
-  thread: ViewThread | null,
-  issue: ViewIssue | null,
-  material: ViewMaterial | null,
-): Exchange[] {
-  const source = (
-    scope === 'thread' && thread ? thread.messages : view.asks.filter((m) => inScope(m, scope, issue, material))
-  ).filter((m) => (m.kind === 'ask' || m.kind === 'memo') && !m.hidden);
-  const ids = new Set<string>(source.flatMap((m) => (m.kind === 'ask' ? [m.id] : [])));
-  const answers = allMessages(view).filter(
-    (m) => m.kind === 'note' && !m.hidden && m.replyTo !== null && ids.has(m.replyTo),
-  );
-  return source.map(
-    (m): Exchange =>
-      m.kind === 'memo'
-        ? { kind: 'memo', memo: m }
-        : { kind: 'ask', ask: m, answers: answers.filter((a) => a.replyTo === m.id) },
-  );
-}
 
 export function AiPanel({
   view,
@@ -98,34 +61,22 @@ export function AiPanel({
   const saved = useRonten((s) => s.side.ai);
   const pending = useRonten((s) => s.pending > 0);
   const sendHint = enterKeyHint('送る');
-  const scopes: AiScope[] = [
-    ...(thread ? (['thread'] as const) : []),
-    ...(issue ? (['issue'] as const) : []),
-    ...(material ? (['material'] as const) : []),
-    'all',
-  ];
-  const scope: AiScope = scopes.includes(chosen) ? chosen : (scopes[0] ?? 'all');
-  const target = scope === 'thread' ? thread : null;
-  const about = scope === 'issue' ? issue : null;
-  const reading = scope === 'material' ? material : null;
-  /** 問い・メモの論点（スレッドの論点・開いている論点・資料の最初の論点） */
-  const issueOfAsk = target ? target.issue : (about?.id ?? reading?.issues[0] ?? null);
+  const subject = aiSubject(chosen, { thread, issue, material });
+  const {
+    scopes,
+    scope,
+    memoable,
+    issueOfAsk,
+    draftKey: key,
+    thread: target,
+    issue: about,
+    material: reading,
+  } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
-  const key = `ask:${
-    scope === 'thread'
-      ? (thread?.id ?? '')
-      : scope === 'issue'
-        ? (issue?.id ?? '')
-        : scope === 'material'
-          ? (material?.id ?? '')
-          : 'all'
-  }`;
-  /** メモを残せる対象（スレッド・論点だけ） */
-  const memoable = scope === 'thread' || scope === 'issue';
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
-  const list = exchanges(view, scope, thread, issue, material);
+  const list = exchanges(view, subject);
   const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
 
   // 対象が変わったら、その書きかけに替える

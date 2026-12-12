@@ -77,6 +77,21 @@ describe('アーキテクチャ', () => {
     expect(violations).toEqual([]);
   });
 
+  // web は shared の各ファイルを直接 import する（設計原則 8）。index を通すと、zod のスキーマ・marked の生成など
+  // 画面に要らない処理まで画面の HTML に入りうる
+  test('web は shared の index（まとめの口）を import しない', () => {
+    const violations: string[] = [];
+    for (const file of sources) {
+      if (layerOf(file) !== 'web') continue;
+      for (const spec of specifiersOf(file)) {
+        if (!spec.startsWith('.')) continue;
+        const target = resolveRelative(file, spec);
+        if (target !== undefined && rel(target) === 'shared/index.ts') violations.push(`${rel(file)} → ${spec}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   test('shared は node・react・DOM の API を使わない', () => {
     const violations: string[] = [];
     for (const file of sources.filter((f) => layerOf(f) === 'shared')) {

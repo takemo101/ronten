@@ -1,4 +1,4 @@
-// 状態（.ronten/state.json）の形と、往復の記録。版を上げたら移行は store/repository.ts の upgradeState に足す。
+// 状態（.ronten/state.json）の形と、往復の記録。版を上げたら移行は store/migrate/（入口は index.ts の upgradeState）に足す。
 // 形の芯：人・論点 → スレッド（経路・相手・出どころ）→ メッセージ（だれの発言か）→ 決定（だれと合意したか）→ 論点の結論。
 import { z } from 'zod';
 import { humanOpSchema, type PastOp } from './ops';
@@ -242,7 +242,7 @@ export type Note = z.infer<typeof noteSchema>;
 
 // ---------- 状態の全体 ----------
 
-/** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
+/** 状態の形の版。形を変えたら上げ、前の版からの移行を store/migrate/（入口は index.ts の upgradeState）に足す */
 export const STATE_VERSION = 14;
 
 export const stateSchema = z.object({

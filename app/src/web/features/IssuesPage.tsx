@@ -11,9 +11,10 @@ import { type CSSProperties, useState } from 'react';
 import type { IssueId } from '../../shared/ids';
 import type { LinkType, View, ViewIssue, ViewLink, ViewThread } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
+import { issueMemos, looseDecisions, primaryDecision, shownThread, threadsOf } from '../issuePage';
 import { chapterLabel } from '../issues';
 import { clampMid, clampSide, MID_DEFAULT, sideDefault } from '../layout';
-import { decisionOf, issueOf, threadOf } from '../names';
+import { issueOf } from '../names';
 import { AiPanel } from './AiPanel';
 import { ConclusionCard } from './Conclusion';
 import { DecisionCard } from './Decision';
@@ -21,15 +22,11 @@ import { Handle } from './Handle';
 import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
-import { IssueMaterials } from './MaterialsPage';
+import { IssueMaterials } from './IssueMaterials';
+import { Menu } from './Menu';
 import { HiddenMessage, MemoCard } from './Messages';
-import { Menu } from './parts';
 import { ThreadCard } from './ThreadCard';
 import { ThreadPane } from './ThreadPane';
-
-/** スレッドの選び方の並び：動いた順（新しいものが上） */
-const byActivity = (list: readonly ViewThread[]): ViewThread[] =>
-  [...list].sort((a, b) => b.activity.localeCompare(a.activity));
 
 export function IssuesPage({ view }: { readonly view: View }) {
   const store = useRontenStore();
@@ -50,18 +47,9 @@ export function IssuesPage({ view }: { readonly view: View }) {
     );
   }
   const issue = opened?.kind === 'issue' ? issueOf(view, opened.id) : null;
-  const threads: ViewThread[] = byActivity(
-    opened?.kind === 'unsorted'
-      ? view.threads.filter((t) => t.issue === null)
-      : issue
-        ? issue.threads.flatMap((id) => threadOf(view, id) ?? [])
-        : [],
-  );
-  const shown = threads.find((t) => t.id === selected) ?? threads[0] ?? null;
-  const primary =
-    issue?.conclusion?.state === 'proposed'
-      ? null
-      : (shown?.decisions.find((id) => decisionOf(view, id)?.state === 'proposed') ?? null);
+  const threads = threadsOf(view, opened, issue);
+  const shown = shownThread(threads, selected);
+  const primary = primaryDecision(view, issue, shown);
   const style = {
     '--side-w': side.width === null ? undefined : `${side.width}px`,
     '--mid-w': side.mid === null ? undefined : `${side.mid}px`,
@@ -226,13 +214,9 @@ function IssuePane({
 }) {
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
-  // スレッドの外の決定（資料・会議の記憶から）
-  const loose = issue.decisions.flatMap((id) => {
-    const d = decisionOf(view, id);
-    return d && d.thread === null ? [d] : [];
-  });
-  // この論点のメモ（新しい順。書くのは AI に聞く欄の「メモとして残す」）
-  const memos = view.asks.filter((m) => m.kind === 'memo' && m.issue === issue.id).reverse();
+  const loose = looseDecisions(view, issue);
+  // この論点のメモ（書くのは AI に聞く欄の「メモとして残す」）
+  const memos = issueMemos(view, issue.id);
   return (
     <>
       <MidHead title={issue.title} chapter={issue.chapter} {...(can ? { onEdit: () => setEditing(true) } : {})} />

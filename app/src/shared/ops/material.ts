@@ -259,12 +259,17 @@ export const materialAiSteps: Pick<
       }
       const m = found.value;
       if (read.includes(m.id)) continue;
-      const body = ctx.materialBody(m.id);
-      if (body === null) {
-        errors.push(`${m.id} の本文のファイル（.ronten/materials/${m.id}.md）がありません`);
-        continue;
+      // 同じ列で本文を書く予定なら、その本文を読んだことにする（ファイルはまだ古い本文）
+      const pending = run.writes.get(m.id);
+      if (typeof pending === 'string') m.hash = ctx.hash(pending);
+      else {
+        const body = ctx.materialBody(m.id);
+        if (body === null) {
+          errors.push(`${m.id} の本文のファイル（.ronten/materials/${m.id}.md）がありません`);
+          continue;
+        }
+        m.hash = body.hash;
       }
-      m.hash = body.hash;
       m.aiRead = ctx.now;
       read.push(m.id);
     }

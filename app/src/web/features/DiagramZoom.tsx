@@ -16,14 +16,28 @@ import {
   useState,
 } from 'react';
 import type { Point } from '../graphLayout';
-import type { Transform } from '../mapView';
-import { browserMemory } from '../memory';
+import { browserZoomHint } from '../seen';
+import {
+  clampScale,
+  contain,
+  type Frame,
+  fitTransform,
+  gridSpacing,
+  openingTransform,
+  overflows,
+  pinch,
+  type Size,
+  scaleAround,
+  type Transform,
+  viewBoxSize,
+  visibleCenter,
+  wheelFactor,
+  zoomAround,
+} from '../zoom';
 import { Dialog } from './Dialog';
 
-const ZOOM_MIN = 0.05;
-const ZOOM_MAX = 8;
-/** 全体を表示するときの周りの余白（px） */
-const FIT_MARGIN = 16;
+/** 枠：倍率の上下限と、全体を表示するときの周りの余白（px） */
+const FRAME: Frame = { range: { min: 0.05, max: 8 }, margin: 16 };
 /** 開いたときに読める字の大きさ（px） */
 const READ_PX = 14;
 /** これより狭い枠は「狭い画面」（% を省く・案内を指の言い方に・全体図を小さく） */
@@ -59,61 +73,10 @@ const KEYS: Readonly<Partial<Record<string, KeyAction>>> = {
 export type DiagramLang = 'mermaid' | 'drawio';
 
 /** 案内を見たか（このブラウザに覚える） */
-const hintMemory = browserMemory('ronten:zoom-hint-seen');
+const hintMemory = browserZoomHint();
 
 /** SVG の元の大きさ（viewBox の幅と高さ。無ければ null） */
-export function naturalSize(svg: SVGSVGElement): { readonly width: number; readonly height: number } | null {
-  const [, , width, height] = (svg.getAttribute('viewBox') ?? '')
-    .trim()
-    .split(/[\s,]+/u)
-    .map(Number);
-  return width && height && width > 0 && height > 0 ? { width, height } : null;
-}
-
-interface Size {
-  readonly width: number;
-  readonly height: number;
-}
-
-/** 図を枠に収める倍率と位置（幅と高さの小さい方に合わせ、上下・左右の空白を均等に） */
-export function fitTransform(port: Size, size: Size): Transform {
-  const k = Math.min(
-    ZOOM_MAX,
-    Math.max(
-      ZOOM_MIN,
-      Math.min((port.width - FIT_MARGIN * 2) / size.width, (port.height - FIT_MARGIN * 2) / size.height),
-    ),
-  );
-  return { k, x: (port.width - size.width * k) / 2, y: (port.height - size.height * k) / 2 };
-}
-
-/**
- * 開いたときの見え方（どの幅でも）：「全体」か「字が READ_PX になる倍率」の大きい方。
- * 枠より大きくなる向きは頭（左・上）から、収まる向きは真ん中に
- */
-export function openingTransform(port: Size, size: Size, fontPx: number): Transform {
-  const fit = fitTransform(port, size);
-  const k = Math.min(ZOOM_MAX, Math.max(fit.k, READ_PX / fontPx));
-  const along = (room: number, length: number) => (length * k > room ? FIT_MARGIN : (room - length * k) / 2);
-  return { k, x: along(port.width, size.width), y: along(port.height, size.height) };
-}
-
-/**
- * 道具・キーで倍率を変えたあと、図を枠に入れる：枠に収まる向きは枠の中（余白の内）、はみ出す向きは枠を図で埋める
- * （上に寄せた図を 100% にしたとき、図が枠の上へ出て見えなくならない）
- */
-export function contain(port: Size, size: Size, t: Transform): Transform {
-  const along = (pos: number, room: number, length: number) => {
-    const len = length * t.k;
-    if (len + FIT_MARGIN * 2 <= room) return Math.min(Math.max(pos, FIT_MARGIN), room - len - FIT_MARGIN);
-    return Math.min(Math.max(pos, room - len - FIT_MARGIN), FIT_MARGIN);
-  };
-  return { k: t.k, x: along(t.x, port.width, size.width), y: along(t.y, port.height, size.height) };
-}
-
-/** 枠に図が収まらないか（全体図を出すか） */
-export const overflows = (port: Size, size: Size, t: Transform): boolean =>
-  size.width * t.k > port.width + 1 || size.height * t.k > port.height + 1;
+export const naturalSize = (svg: SVGSVGElement): Size | null => viewBoxSize(svg.getAttribute('viewBox'));
 
 /** 図の字の大きさ（px。SVG の座標で。読めなければ 16） */
 function fontPxOf(svg: Element): number {
@@ -147,7 +110,7 @@ export function DiagramZoom({
   const size = naturalSize(svg) ?? { width: 800, height: 600 };
   const [t, setT] = useState<Transform>({ k: 1, x: 0, y: 0 });
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
-  const [hint, setHint] = useState(() => hintMemory.read() !== '1');
+  const [hint, setHint] = useState(() => !hintMemory.seen());
   const [source, setSource] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -158,42 +121,24 @@ export function DiagramZoom({
   const showWhole = () => {
     dismissHint();
     const p = portSize();
-    if (p.width > 0 && p.height > 0) setT(fitTransform(p, size));
+    if (p.width > 0 && p.height > 0) setT(fitTransform(p, size, FRAME));
   };
-  const zoomAt = (p: Point, factor: number) =>
-    setT((cur) => {
-      const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, cur.k * factor));
-      return { k, x: p.x - ((p.x - cur.x) * k) / cur.k, y: p.y - ((p.y - cur.y) * k) / cur.k };
-    });
-  /**
-   * 道具・キーで拡大するときの中心：枠に見えている図の部分の真ん中（上に寄せた図を 100% にしても、図が枠の外へ出ない）。
-   * 図が見えていなければ枠の真ん中
-   */
-  const center = (): Point => {
-    const p = portSize();
-    const left = Math.max(0, t.x);
-    const top = Math.max(0, t.y);
-    const right = Math.min(p.width, t.x + size.width * t.k);
-    const bottom = Math.min(p.height, t.y + size.height * t.k);
-    return right > left && bottom > top
-      ? { x: (left + right) / 2, y: (top + bottom) / 2 }
-      : { x: p.width / 2, y: p.height / 2 };
-  };
+  const zoomAt = (p: Point, factor: number) => setT((cur) => zoomAround(cur, p, factor, FRAME.range));
   /** 見えている図の真ん中を中心に、倍率を k に（道具・キー。図を枠に入れる） */
   const zoomTo = (k: number) => {
-    const c = center();
     const p = portSize();
+    const c = visibleCenter(p, size, t);
     dismissHint();
     setT((cur) => {
-      const next = { k, x: c.x - ((c.x - cur.x) * k) / cur.k, y: c.y - ((c.y - cur.y) * k) / cur.k };
-      return p.width > 0 ? contain(p, size, next) : next;
+      const next = scaleAround(cur, c, k);
+      return p.width > 0 ? contain(p, size, next, FRAME.margin) : next;
     });
   };
-  const clampK = (k: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
+  const clampK = (k: number) => clampScale(k, FRAME.range);
   const pan = (dx: number, dy: number) => setT((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
   const dismissHint = () => {
     if (!hint) return;
-    hintMemory.write('1');
+    hintMemory.markSeen();
     setHint(false);
   };
 
@@ -204,7 +149,7 @@ export function DiagramZoom({
     mini.current?.replaceChildren(svg.cloneNode(true));
     const p = portSize();
     setBox(p);
-    if (p.width > 0 && p.height > 0) setT(openingTransform(p, size, fontPxOf(svg)));
+    if (p.width > 0 && p.height > 0) setT(openingTransform(p, size, fontPxOf(svg), READ_PX, FRAME));
     const el = port.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setBox(portSize()));
@@ -225,10 +170,7 @@ export function DiagramZoom({
       e.preventDefault();
       const r = el.getBoundingClientRect();
       act.current.dismissHint();
-      act.current.zoomAt(
-        { x: e.clientX - r.left, y: e.clientY - r.top },
-        Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)),
-      );
+      act.current.zoomAt({ x: e.clientX - r.left, y: e.clientY - r.top }, wheelFactor(e.deltaY, e.ctrlKey));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -274,17 +216,10 @@ export function DiagramZoom({
     const other = [...pointers.current.entries()].find(([id]) => id !== e.pointerId)?.[1];
     if (other) {
       // 2 本指：前の真ん中を中心に拡大し、真ん中が動いた分だけ動かす
-      const before = Math.max(Math.hypot(prev.x - other.x, prev.y - other.y), 1);
-      const factor = Math.hypot(next.x - other.x, next.y - other.y) / before;
-      const from = { x: (prev.x + other.x) / 2, y: (prev.y + other.y) / 2 };
-      const to = { x: (next.x + other.x) / 2, y: (next.y + other.y) / 2 };
+      const { factor, from, to } = pinch(prev, next, other);
       setT((cur) => {
-        const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, cur.k * factor));
-        return {
-          k,
-          x: from.x - ((from.x - cur.x) * k) / cur.k + to.x - from.x,
-          y: from.y - ((from.y - cur.y) * k) / cur.k + to.y - from.y,
-        };
+        const z = zoomAround(cur, from, factor, FRAME.range);
+        return { k: z.k, x: z.x + to.x - from.x, y: z.y + to.y - from.y };
       });
     } else {
       pan(next.x - prev.x, next.y - prev.y);
@@ -321,10 +256,8 @@ export function DiagramZoom({
     setT((cur) => ({ ...cur, x: box.width / 2 - dx * cur.k, y: box.height / 2 - dy * cur.k }));
   };
 
-  // 地の点の格子：拡大に合わせて間隔を変え、細かくなりすぎたら半分の数に（いつも GRID の 1〜2 倍）
-  let grid = GRID * t.k;
-  while (grid < GRID) grid *= 2;
-  while (grid >= GRID * 2) grid /= 2;
+  // 地の点の格子：拡大に合わせて間隔を変える（いつも GRID の 1〜2 倍）
+  const grid = gridSpacing(t.k, GRID);
 
   const copy = async () => {
     try {

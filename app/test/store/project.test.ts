@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { applyInputSchema, humanOpSchema, STATE_VERSION, type State } from '../../src/shared';
+import { stageCommit } from '../../src/store/commit';
 import { withLock } from '../../src/store/lock';
-import { lockFile } from '../../src/store/paths';
+import { commitFile, lockFile } from '../../src/store/paths';
 import {
   applyAi,
   applyHuman,
@@ -13,6 +14,7 @@ import {
   readProject,
   scanProject,
 } from '../../src/store/project';
+import { roundWrite, stateWrite } from '../../src/store/repository';
 import { fixedClock, makeProject, readJson, tempDir, writeFile } from '../support/project';
 
 const NOW = '2026-04-01T09:00:00.000Z';
@@ -91,14 +93,14 @@ async function seeded() {
 }
 
 describe('init', () => {
-  test('設定の雛形と、空の状態（人の名簿に「私」だけ）を書く。設定があれば止まる', () => {
+  test('設定の雛形と、空の状態（人の名簿に「私」だけ）を書く。設定があれば止まる', async () => {
     const root = tempDir();
-    const r = initProject(root, NOW);
+    const r = await initProject(root, NOW);
     expect(r.ok).toBe(true);
     const s = readJson(root, '.ronten/state.json') as State;
     expect(s.version).toBe(STATE_VERSION);
     expect(Object.values(s.people)).toMatchObject([{ id: 'P-001', name: '私', side: 'me', created: NOW }]);
-    expect(initProject(root, NOW).ok).toBe(false);
+    expect((await initProject(root, NOW)).ok).toBe(false);
   });
 });
 
@@ -322,6 +324,46 @@ describe('check', () => {
         ],
       },
     });
+  });
+});
+
+describe('書き込みの束（コミット）', () => {
+  /** `.ronten/` の下に残った一時ファイル */
+  const tmpFiles = (root: string): string[] =>
+    fs
+      .readdirSync(path.join(root, '.ronten'), { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.tmp'));
+
+  test('rename の途中で落ちた（記録と一時ファイルが残った）形から、次の操作が rename を終えてから進む', async () => {
+    const { root, clock } = await seeded();
+    const s = stateOf(root);
+    const round = roundWrite(root, { n: 2, by: 'human', at: NOW, ops: [], message: null, changes: ['作り物の往復'] });
+    if (!round.ok) throw new Error(round.errors.join('\n'));
+    stageCommit(root, [round.value, stateWrite(root, { ...s, seq: { ...s.seq, round: 2 } })]);
+    // 往復の記録の rename だけが済んだところで落ちた
+    const record = readJson(root, '.ronten/commit.json') as { renames: { from: string; to: string }[] };
+    const first = record.renames[0];
+    if (!first) throw new Error('コミットの記録が空です');
+    fs.renameSync(path.join(root, '.ronten', first.from), path.join(root, '.ronten', first.to));
+    expect(stateOf(root).seq.round).toBe(1);
+
+    const r = await ok(applyAi(root, input([{ op: 'add_issue', title: '貸出の上限' }]), clock));
+    expect(r.round).toBe(3);
+    expect(stateOf(root).seq.round).toBe(3);
+    expect(fs.readdirSync(path.join(root, '.ronten/rounds'))).toEqual(['000001.json', '000002.json', '000003.json']);
+    expect(fs.existsSync(commitFile(root))).toBe(false);
+    expect(tmpFiles(root)).toEqual([]);
+  });
+
+  test('記録が .ronten/ の外を指していれば、rename せずに止まる', async () => {
+    const { root, clock } = await seeded();
+    writeFile(root, '.ronten/commit.json', JSON.stringify({ renames: [{ from: '../docs/qa.md', to: 'state.json' }] }));
+    const before = fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8');
+    await expect(applyAi(root, input([{ op: 'add_issue', title: '貸出の上限' }]), clock)).rejects.toThrow(
+      /外を指しています/,
+    );
+    expect(fs.readFileSync(path.join(root, 'docs/qa.md'), 'utf8')).toBe(QA);
+    expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
   });
 });
 

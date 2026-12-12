@@ -36,7 +36,8 @@ export default defineConfig({
     emptyOutDir: false,
     rolldownOptions: {
       input: path.join(root, 'app.html'),
-      // 画面は shared の型だけを使う。万一 import しても、zod のスキーマ（モジュールの実行）を引き込まない
+      // 画面は shared の型と純粋な関数を、モジュールを直に指して使う（バレルの index を通さない）。万一 zod のスキーマのモジュールを
+      // import しても、その実行を引き込まない
       treeshake: { moduleSideEffects: [{ test: /[\\/]src[\\/]shared[\\/]/, sideEffects: false }] },
     },
   },

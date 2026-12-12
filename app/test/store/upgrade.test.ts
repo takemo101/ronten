@@ -1,10 +1,11 @@
-// 前の版の状態（0.1・0.2.0・0.2.1・0.2.2 の実物の fixtures）を、今の版（13）で読む。
+// 前の版の状態（0.1・0.2.0〜0.2.4 の実物の fixtures）を、今の版（STATE_VERSION。今は 14）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { STATE_VERSION, type State } from '../../src/shared';
+import { upgradeState } from '../../src/store/migrate';
 import { checkProject, readProject } from '../../src/store/project';
-import { readRounds, upgradeState } from '../../src/store/repository';
+import { readRounds } from '../../src/store/repository';
 import { makeProject, writeFile } from '../support/project';
 
 const NOW = '2026-12-12T00:00:00.000Z';
@@ -301,5 +302,16 @@ describe('それより前の版（2〜8）', () => {
     const r = upgradeState({ version: 1 }, NOW);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toContain('作り直して');
+  });
+});
+
+describe('今より新しい版', () => {
+  test('読まず、ronten を新しくするよう促す（状態を消せとは言わない）', () => {
+    const r = upgradeState({ version: STATE_VERSION + 1 }, NOW);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors[0]).toContain('この ronten を新しくしてください');
+      expect(r.errors[0]).not.toContain('消して');
+    }
   });
 });

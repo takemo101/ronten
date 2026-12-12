@@ -1,5 +1,6 @@
-// 論点の一覧の絞り込み（文字で探す・確認待ち・返事待ち・結論なし・結論あり・章）と、結論の状態の言い方。
+// 論点の一覧の絞り込み（文字で探す（そろえ方は search.ts）・確認待ち・返事待ち・結論なし・結論あり・章）と、結論の状態の言い方。
 import type { View, ViewIssue } from '../shared/model';
+import { matchesWords } from './search';
 
 /** 何で絞るか：all＝すべて、pending＝あなたの確認待ちがある、waiting＝返事待ちのスレッドがある、none＝結論がまだ（案も無い・却下）、done＝結論あり（確定） */
 export type IssueShow = 'all' | 'pending' | 'waiting' | 'none' | 'done';
@@ -37,9 +38,6 @@ export const CONCLUSION_MARK_LABELS: Readonly<Record<ConclusionMark, string>> = 
   none: '結論なし',
 };
 
-/** 探す文の正規化（全角・半角と大文字・小文字をそろえる） */
-export const fold = (s: string): string => s.normalize('NFKC').toLowerCase();
-
 /** 探す文：論点の題・章・結論と、スレッドの出どころ・題・相手の名前 */
 function issueTexts(view: View, issue: ViewIssue): string[] {
   const threads = view.threads.filter((t) => t.issue === issue.id);
@@ -55,14 +53,6 @@ function issueTexts(view: View, issue: ViewIssue): string[] {
   ];
 }
 
-/** 空白で区切った語のすべてが、論点の文のどこかにある（空なら、どれも合う） */
-export function matchesQuery(view: View, issue: ViewIssue, query: string): boolean {
-  const q = fold(query.trim());
-  if (!q) return true;
-  const hay = fold(issueTexts(view, issue).join('\n'));
-  return q.split(/\s+/u).every((word) => hay.includes(word));
-}
-
 const SHOWS: Readonly<Record<IssueShow, (issue: ViewIssue) => boolean>> = {
   all: () => true,
   pending: (i) => i.counts.pending > 0,
@@ -76,7 +66,7 @@ export function filterIssues(view: View, query: string, filter: IssueFilter): Vi
     (i) =>
       SHOWS[filter.show](i) &&
       (filter.chapter === null || (i.chapter ?? '') === filter.chapter) &&
-      matchesQuery(view, i, query),
+      matchesWords(issueTexts(view, i), query),
   );
 }
 

@@ -1,5 +1,5 @@
 // AI が答えたときの知らせ（live だけ）：ヘッダのベルで開く「知らせ」のシートの中身（音・通知の切り替え・試しに鳴らす）と、
-// 「きょう」に一度だけ出す「知らせを受け取る」の案内（閉じたら二度と出さない）。知らせるかの判断と出し方は notify.ts。
+// 「きょう」に一度だけ出す「知らせを受け取る」の案内（閉じたら二度と出さない）。知らせるかの判断は aiNotice.ts、出し方は notify.ts。
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { useNotifier, useRonten, useRontenStore } from '../context';

@@ -3,19 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View, ViewMessage } from '../../src/shared/model';
-import {
-  createNotifier,
-  GATHER_MS,
-  LOST_BODY,
-  LOST_MS,
-  linkOf,
-  NO_LINK,
-  type Notifier,
-  type NotifySettings,
-  noticeOf,
-  STALL_BODY,
-  type ViewChange,
-} from '../../src/web/notify';
+import { LOST_BODY, LOST_MS, linkOf, NO_LINK, noticeOf, STALL_BODY, type ViewChange } from '../../src/web/aiNotice';
+import { createNotifier, GATHER_MS, type Notifier, type NotifySettings } from '../../src/web/notify';
 import { D_LATE_NEXT, I_LATE_FEE, I_MIGRATION, M_ASK, S_MAIL, S_SLACK, SAMPLE_PROJECT, sampleView } from './sample';
 
 const AT = '2026-12-01T00:00:00.000Z';

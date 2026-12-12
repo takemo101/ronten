@@ -1,12 +1,12 @@
 // スレッドのカード（論点の列のスレッドの選び方・きょうの一覧で同じ形）：経路の印と label・AI が読んでいない印・状態・最後に動いた日時、
 // 題、相手（名前と立場の色）、最後の発言の頭（だれ：文）、確認待ちの決定の数。選んでいるカードは藍の地と左の線。
 // compact はきょうの一覧（論点の題を頭に。右に添え書き）。押すとそのスレッドを開く。
-import { clip } from '../../shared';
+import { clip } from '../../shared/labels';
 import type { View, ViewThread } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { decisionOf, issueOf, personOf } from '../names';
 import { formatWhen } from '../when';
-import { ChannelMark, StateMark, Who } from './parts';
+import { ChannelMark, StateMark, Who } from './Marks';
 
 export function ThreadCard({
   view,

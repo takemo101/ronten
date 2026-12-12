@@ -7,12 +7,13 @@ import { useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import { daysSince, lateThreads, pendingDrafts, recentThreads } from '../today';
 import { formatWhen } from '../when';
+import { AiText } from './AiText';
 import { ConclusionCard } from './Conclusion';
+import { CopyButton } from './Copy';
 import { DecisionCard } from './Decision';
 import { DraftCard } from './Messages';
 import { NotifyHint } from './Notify';
 import { SpeakerActions } from './PeoplePage';
-import { AiText, CopyButton } from './parts';
 import { ThreadCard } from './ThreadCard';
 
 /** 何も取り込んでいないとき、エージェントに言うこと */

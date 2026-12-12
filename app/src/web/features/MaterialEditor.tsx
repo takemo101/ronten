@@ -1,5 +1,5 @@
 // 資料を直す画面：エディタ（Markdown）とプレビューを並べ、同期して見る。保存は edit_material（本文の全体）。
-// - 並べ方：広い幅（1100px〜）は左にエディタ・右にプレビューの 2 列（境は引いて変えられ、このブラウザに覚える）。
+// - 並べ方：広い幅（1100px〜。境の数は web/layout.ts）は左にエディタ・右にプレビューの 2 列（境は引いて変えられ、このブラウザに覚える）。
 //   中くらいの幅は「書く｜プレビュー｜並べる」、狭い幅（〜760px）は「書く｜プレビュー」の切り替え。
 // - 同期：打つとプレビューがすぐ変わる（重い図・数式は Embeds.tsx が打ち終わるのを待って描く）。スクロールは、エディタの行と
 //   プレビューの塊（marked の頭の段のトークンの元の行：markdown/sourceMap.ts）を対応の点にして、触っている側からもう片方へ写す
@@ -21,9 +21,10 @@ import {
 } from 'react';
 import type { MaterialId } from '../../shared/ids';
 import { useRonten, useRontenStore } from '../context';
+import { indent } from '../editor';
+import { clampEditor, EDITOR_MIN, editorWidthMemory, PHONE_MAX, PREVIEW_KEEP, TABLET_MAX, widerThan } from '../layout';
 import { lexRich } from '../markdown/lex';
 import { type Anchor, blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../markdown/sourceMap';
-import { browserMemory } from '../memory';
 import { DocTitleContext } from './Embeds';
 import { Handle } from './Handle';
 import { RichText } from './RichText';
@@ -33,17 +34,9 @@ export type EditorMode = 'write' | 'preview' | 'split';
 
 const MODE_LABELS: Readonly<Record<EditorMode, string>> = { write: '書く', preview: 'プレビュー', split: '並べる' };
 
-/** 2 列にする幅・「並べる」を選べる幅 */
-const WIDE = '(min-width: 1100px)';
-const MEDIUM = '(min-width: 761px)';
-
-/** エディタの列の幅（2 列のとき）：最小・プレビューに残す幅。このブラウザに覚える */
-const EDITOR_MIN = 280;
-const PREVIEW_KEEP = 320;
-const widthMemory = browserMemory('ronten:material-editor-width');
-
-/** 字下げの 1 段 */
-const INDENT = '  ';
+/** 2 列にする幅（タブレットより広い）・「並べる」を選べる幅（スマホより広い）。境は CSS と同じ数（web/layout.ts） */
+const WIDE = widerThan(TABLET_MAX);
+const MEDIUM = widerThan(PHONE_MAX);
 
 function useMedia(query: string): boolean {
   const subscribe = useCallback(
@@ -55,42 +48,6 @@ function useMedia(query: string): boolean {
     [query],
   );
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
-}
-
-/** Tab・Shift+Tab：選んだ行を字下げ・戻す（選んでいなければカーソルの所に字下げを入れる）。新しい本文と選び方を返す */
-export function indent(
-  text: string,
-  start: number,
-  end: number,
-  back: boolean,
-): { readonly text: string; readonly start: number; readonly end: number } {
-  if (!back && start === end) {
-    return {
-      text: text.slice(0, start) + INDENT + text.slice(end),
-      start: start + INDENT.length,
-      end: start + INDENT.length,
-    };
-  }
-  const from = offsetOfLine(text, lineOf(text, start));
-  const lines = text.slice(from, end).split('\n');
-  let first = 0;
-  let total = 0;
-  const next = lines.map((line, i) => {
-    if (!back) {
-      if (i === 0) first = INDENT.length;
-      total += INDENT.length;
-      return INDENT + line;
-    }
-    const cut = /^ {1,2}|^\t/u.exec(line)?.[0].length ?? 0;
-    if (i === 0) first = -cut;
-    total -= cut;
-    return line.slice(cut);
-  });
-  return {
-    text: text.slice(0, from) + next.join('\n') + text.slice(end),
-    start: Math.max(from, start + first),
-    end: end + total,
-  };
 }
 
 export function MaterialEditor({
@@ -113,10 +70,7 @@ export function MaterialEditor({
   const [text, setText] = useState(initial);
   const [mode, setMode] = useState<EditorMode>('write');
   const [caretLine, setCaretLine] = useState(0);
-  const [editorWidth, setEditorWidth] = useState<number | null>(() => {
-    const w = Number(widthMemory.read() ?? Number.NaN);
-    return Number.isFinite(w) && w > 0 ? w : null;
-  });
+  const [editorWidth, setEditorWidth] = useState<number | null>(() => editorWidthMemory.recall());
   const area = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<HTMLDivElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
@@ -129,7 +83,9 @@ export function MaterialEditor({
   const layout: EditorMode = wide ? 'split' : mode === 'split' && !medium ? 'write' : mode;
   const choices: readonly EditorMode[] = wide ? [] : medium ? ['write', 'preview', 'split'] : ['write', 'preview'];
   const shown = useDeferredValue(text);
-  const starts = useMemo(() => blockStarts(lexRich(shown)), [shown]);
+  // プレビューの本文は 1 度だけ字句解析し、描画とエディタの行の対応（塊の頭の行）の両方に使う
+  const tokens = useMemo(() => lexRich(shown), [shown]);
+  const starts = useMemo(() => blockStarts(tokens), [tokens]);
   const current = blockOfLine(starts, caretLine);
   const dirty = text !== initial;
   const empty = text.trim() === '';
@@ -222,6 +178,8 @@ export function MaterialEditor({
 
   const style = {
     '--gutter': `calc(${digits + 1}ch + 20px)`,
+    '--ed-min': `${EDITOR_MIN}px`,
+    '--pv-min': `${PREVIEW_KEEP}px`,
     ...(editorWidth === null ? {} : { '--ed-w': `${editorWidth}px` }),
   } as CSSProperties;
 
@@ -314,10 +272,9 @@ export function MaterialEditor({
             label="エディタの幅"
             width={() => editor.current?.offsetWidth ?? editorWidth ?? 480}
             set={(w) => {
-              const room = (editor.current?.parentElement?.clientWidth ?? window.innerWidth) - PREVIEW_KEEP;
-              const next =
-                w === null ? null : Math.round(Math.min(Math.max(w, EDITOR_MIN), Math.max(EDITOR_MIN, room)));
-              widthMemory.write(next === null ? null : String(next));
+              const room = editor.current?.parentElement?.clientWidth ?? window.innerWidth;
+              const next = w === null ? null : clampEditor(w, room);
+              editorWidthMemory.remember(next);
               setEditorWidth(next);
             }}
             className="med-handle"
@@ -341,10 +298,10 @@ export function MaterialEditor({
         >
           <DocTitleContext value={title}>
             <RichText
-              text={shown}
+              tokens={tokens}
               outline={`${outline}-preview`}
               className="mat-text"
-              source={{ current, onPick: pick }}
+              source={{ starts, current, onPick: pick }}
             />
           </DocTitleContext>
         </section>

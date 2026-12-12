@@ -5,7 +5,7 @@
 // live なら、頭に知らせ方（音・通知）の設定を畳んで置く。
 import { Bell as BellIcon, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { clip } from '../../shared';
+import { clip } from '../../shared/labels';
 import { plainOf } from '../../shared/markdown';
 import type { View } from '../../shared/model';
 import { aiItems, type BellItem, isNewItem, isNewRound } from '../bell';
@@ -13,9 +13,9 @@ import { useLive, useRonten, useRontenStore } from '../context';
 import { issueOf, threadOf, titledText } from '../names';
 import type { BellMark } from '../seen';
 import { byDay, formatClock, formatWhen } from '../when';
+import { AiText, PlainText } from './AiText';
 import { Dialog } from './Dialog';
 import { NotifySetup } from './Notify';
-import { AiText, PlainText } from './parts';
 
 /** 一度に見せる数。一覧の最後の「さらに n 件」で、次の分を足す */
 const STEP = 10;

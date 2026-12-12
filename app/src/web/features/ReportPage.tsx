@@ -2,14 +2,15 @@
 // requirementsDoc で組み、画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。要件・論点を押すと、
 // その論点・スレッドへ。図は論点と章のつながり（IssueMap）。見るだけの画面でも同じ（view から組むので、サーバーに聞かない）。
 import { Download } from 'lucide-react';
-import { renderReport, requirementsDoc } from '../../shared';
 import type { ReportOpen, ReportRequirement, View } from '../../shared/model';
+import { renderReport, requirementsDoc } from '../../shared/report';
 import { useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import type { Audience, ReportView } from '../store';
 import { formatSaid } from '../when';
+import { AiText } from './AiText';
+import { CopyButton } from './Copy';
 import { IssueMap } from './IssueMap';
-import { AiText, CopyButton } from './parts';
 
 const VIEWS: readonly { readonly value: ReportView; readonly label: string }[] = [
   { value: 'list', label: '一覧' },

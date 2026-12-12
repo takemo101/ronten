@@ -67,14 +67,27 @@ export function createApp(opts: AppOptions): Hono {
   const failure = (c: Context, errors: readonly string[], status: 400 | 401 | 403 | 404 | 413 = 400): Response =>
     c.json({ ok: false, errors }, status);
 
+  /** 本文を上限まで読む（ストリームで読み、超えたらそこで読むのをやめて 413。長さの宣言は信じない） */
   async function readBody(c: Context): Promise<{ ok: true; text: string } | { ok: false; res: Response }> {
+    const tooLarge = () => ({ ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) }) as const;
     const declared = Number(c.req.header('content-length'));
-    if (Number.isFinite(declared) && declared > BODY_LIMIT)
-      return { ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) };
-    const text = await c.req.text();
-    if (Buffer.byteLength(text) > BODY_LIMIT)
-      return { ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) };
-    return { ok: true, text };
+    if (Number.isFinite(declared) && declared > BODY_LIMIT) return tooLarge();
+    const stream = c.req.raw.body;
+    if (stream === null) return { ok: true, text: '' };
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > BODY_LIMIT) {
+        await reader.cancel();
+        return tooLarge();
+      }
+      chunks.push(value);
+    }
+    return { ok: true, text: Buffer.concat(chunks).toString('utf8') };
   }
 
   const app = new Hono();

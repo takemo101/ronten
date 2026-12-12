@@ -76,6 +76,10 @@ describe('資料のタブ', () => {
     await user.clear(within(list()).getByRole('searchbox', { name: '資料を探す' }));
     await user.type(within(list()).getByRole('searchbox', { name: '資料を探す' }), 'docs/打合せ');
     expect(cardTitles()).toEqual(['予約の知らせの流れ（打合せ資料）']);
+    // 論点と同じそろえ方：全角の英字・大文字でも合う（NFKC・小文字）
+    await user.clear(within(list()).getByRole('searchbox', { name: '資料を探す' }));
+    await user.type(within(list()).getByRole('searchbox', { name: '資料を探す' }), 'ＤＯＣＳ／打合せ');
+    expect(cardTitles()).toEqual(['予約の知らせの流れ（打合せ資料）']);
   });
 
   it('読む：頭に元・論点（押すと論点へ）・更新とだれが書いたか。本文はサーバーから読んで Markdown で描く（表・図・脚注・目次）', async () => {

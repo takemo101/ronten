@@ -6,6 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { publicDirFrom } from '../server/html';
 import { runServer, systemClock } from '../server/serve';
+import { Fault } from '../store/fault';
 import type { CliContext } from './context';
 import { runCli } from './run';
 
@@ -29,7 +30,7 @@ function openUrl(url: string): Promise<boolean> {
 
 /** 標準入力を最後まで読む（バイトで集めてから 1 度だけ UTF-8 にする） */
 async function readStdin(): Promise<string> {
-  if (process.stdin.isTTY) throw new Error('標準入力で渡してください（ヒアドキュメントかリダイレクトで）');
+  if (process.stdin.isTTY) throw new Fault('標準入力で渡してください（ヒアドキュメントかリダイレクトで）');
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
   return Buffer.concat(chunks).toString('utf8');

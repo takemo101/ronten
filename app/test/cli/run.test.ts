@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { CliContext } from '../../src/cli/context';
 import { runCli } from '../../src/cli/run';
 import { humanOpSchema } from '../../src/shared';
+import { Fault } from '../../src/store/fault';
 import { aiWaiting } from '../../src/store/live';
 import { applyHuman } from '../../src/store/project';
 import { fixedClock, tempDir, writeFile } from '../support/project';
@@ -225,6 +226,53 @@ describe('CLI', () => {
     });
     expect(String((await run(['digest'])).out.digest)).toContain('予約の連絡手段');
     expect((await run(['check'])).out).toEqual({ ok: true, warnings: [] });
+  });
+
+  test('オプションはコマンドごと：そのコマンドで使わないオプション・値の書き忘れはエラー', async () => {
+    const { run } = await seeded();
+    const unused = [
+      ['digest', '--limit', '3'],
+      ['status', '--no-open'],
+      ['build', '--audience', 'team'],
+      ['check', '--wait', '5'],
+    ];
+    for (const args of unused) {
+      const r = await run(args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(String((r.out.errors as string[])[0])).toContain('では使えません');
+    }
+    for (const args of [
+      ['report', '-o', '--audience', 'team'],
+      ['next', '--path', '--limit', '3'],
+    ]) {
+      const r = await run(args);
+      expect(r.code, args.join(' ')).toBe(1);
+      expect(String((r.out.errors as string[])[0])).toContain('には値が要ります');
+    }
+    expect((await run(['next', '--limit', '1'])).code).toBe(0);
+  });
+
+  test('想定外の例外は内部エラー（終了コード 2・スタックは stderr）。想定する失敗（Fault）は {ok:false} と終了コード 1', async () => {
+    const root = tempDir();
+    const { ctx } = contextOf(root);
+    const defect = await runCli(['serve', '--root', root], {
+      ...ctx,
+      serve: async () => {
+        throw new TypeError('作り物の不具合');
+      },
+    });
+    expect(defect.code).toBe(2);
+    expect(JSON.parse(defect.stdout)).toMatchObject({ ok: false });
+    expect(defect.stdout).toContain('内部エラー：作り物の不具合');
+    expect(defect.stderr).toContain('TypeError: 作り物の不具合');
+    const fault = await runCli(['serve', '--root', root], {
+      ...ctx,
+      serve: async () => {
+        throw new Fault('ポートが使えません');
+      },
+    });
+    expect(fault).toMatchObject({ code: 1, stderr: '' });
+    expect(JSON.parse(fault.stdout)).toEqual({ ok: false, errors: ['ポートが使えません'] });
   });
 
   test('消したコマンドは、代わりの道つきのエラー。--help・help・--version・version', async () => {

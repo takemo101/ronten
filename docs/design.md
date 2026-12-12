@@ -9,7 +9,7 @@
 | 場所 | 中身 | 依存してよい先 |
 |---|---|---|
 | `app/src/shared/` | ドメイン（形・op の適用・導くもの・view・digest・show・要件定義書・根拠の照合の純粋な部分）。DOM も node も使わない | なし |
-| `app/src/store/` | `.ronten/` の読み書き（排他・原子的な書き込み・往復の記録・前の版からの移行）、資料の描画（テキスト・Excel・Word・PowerPoint・draw.io・PDF）、scan・next、資料のファイルとの照合 | shared |
+| `app/src/store/` | `.ronten/` の読み書き（排他・書き込みの束（[コミット](#書き込みコミット)）・往復の記録・資料の本文のファイル）、前の版からの移行（`store/migrate/`）、元の資料の描画（テキスト・Excel・Word・PowerPoint・draw.io・PDF）、scan・next、元の資料のファイルとの照合 | shared |
 | `app/src/server/` | 画面のサーバー（Hono、127.0.0.1 と合言葉） | shared・store |
 | `app/src/cli/` | コマンド（入口は `main.ts`。ビルドして `skills/ronten/ronten.js`） | shared・store・server |
 | `app/src/web/` | 画面（React・Zustand・Tailwind。ビルドして `skills/ronten/public/app.html`） | shared（型と純粋な関数だけ） |
@@ -28,20 +28,35 @@
 | `.ronten/server.json` | 画面のサーバーが動いている間だけ（pid・port・token） |
 | `.ronten/port` | 前回のサーバーのポート。次も同じポートを先に試す（画面の出どころが変わらず、ブラウザに覚えた知らせの設定・通知の許可・外観が続く） |
 | `.ronten/lock` | 書き込みの排他 |
+| `.ronten/commit.json` | 書き込みの途中だけ：`{renames: [{from, to}]}`（rename する組。パスは `.ronten/` からの相対）（[書き込み](#書き込みコミット)）。残っていれば、次に排他を取ったときに続きを終える |
 | `.ronten/ai-waiting` | エージェントが `pull --wait` で待っている間だけ（pid） |
-| `.ronten/.gitignore` | `server.json`・`lock`・`snap/`・`port`・`ai-waiting` |
+| `.ronten/.gitignore` | `server.json`・`lock`・`snap/`・`port`・`ai-waiting`・`commit.json`・`*.tmp`（`.ronten/` を作るときに、無ければ書く） |
 
-`state.json` は、読むときに `store/repository.ts` の `upgradeState` で今の版（14）にしてから parse する（前の版 2〜13 は 1 版ずつ上げる。12 → 13（`upgradeFrom12`）は `seq.material: 0`・`materials: {}`・メッセージに `material: null` を足す（実物の例は `app/test/fixtures/state-v12.json`）。13 → 14（`upgradeFrom13`）は資料に `kind: copy`・`basis: {messages: [], decisions: [], materials: []}`・`attached: []` を足す（実物の例は `app/test/fixtures/state-v13.json`）。移行は版ごとの表 `UPGRADES`）。版 1 は読まずに作り直しを促す。9 → 10 は [0.1 からの移行](#01-からの移行版-9--10)。10 → 11（`upgradeFrom10`）は、論点に `links: []` を足すだけ（実物の例は `app/test/fixtures/state-v10.json`）。11 → 12（`upgradeFrom11`）は、メッセージの種類に人のメモ（`memo`）が増えただけで、形を変えない（実物の例は `app/test/fixtures/state-v11.json`）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
+### 状態の版と移行
+
+`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（14）にしてから parse する。前の版 2〜13 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
+
+| 置き場 | 版 | 中身 |
+|---|---|---|
+| `store/migrate/legacy.ts` | 2 → 9 | 0.1 の間の移行（実物の例は `state-v2.json`〜`state-v8.json`） |
+| `store/migrate/to02.ts` | 9 → 10 | [0.1 からの移行](#01-からの移行版-9--10)（`state-v9.json`） |
+| `store/migrate/current.ts` | 10 → 11 | 論点に `links: []`（`state-v10.json`） |
+| 〃 | 11 → 12 | メッセージの種類に人のメモ（`memo`）が増えただけで、形を変えない（`state-v11.json`） |
+| 〃 | 12 → 13 | `seq.material: 0`・`materials: {}`・メッセージに `material: null`（`state-v12.json`） |
+| 〃 | 13 → 14 | 資料に `kind: copy`・`basis: {messages: [], decisions: [], materials: []}`・`attached: []`（`state-v13.json`） |
+
+実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 14 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
 
 設定の前の版の欄（`parties`・`internalParty`・`staleDays`・`tables`・`factKinds`）は、読むときに捨てる（人は状態の名簿に、区分は決まった 4 つに）。
 
 ## 用語と ID
 
-ID は採番（`ids.ts`）と境界の zod の parse だけで作る。採番したら再利用しない（まとめても番号は残す）。
+ID は採番（`ids.ts`。6 種類：人 `P-`・論点 `I-`・スレッド `S-`・メッセージ `M-`・決定 `D-`・資料 `A-`）と境界の zod の parse だけで作る。採番したら再利用しない（まとめても番号は残す）。
 
 | 用語 | 形 | ID | 意味 |
 |---|---|---|---|
-| 資料 | `sources[path]` | パス | 読む対象のファイル。`material`（読んで取り込む）か `settled`（決まったことの根拠。`next` で先に読む） |
+| 元の資料 | `sources[path]`（`SourceEntry`） | パス | 読む対象のファイル。`material`（読んで取り込む）か `settled`（決まったことの根拠。`next` で先に読む） |
+| 資料 | `Material` | `A-001` | 元の資料・人からもらった資料を AI が Markdown にしたもの（写し・AI がまとめた資料）。[資料](#資料markdown-にした写し) |
 | 人 | `Person` | `P-001` | 名前・所属（`org`）・役割（`role`）・立場（`side`：`me`＝あなた／`us`＝社内／`client`＝客先）・決裁者（`decider`）・別名（`aliases`。取り込みで発言者を引く）。`me` は 1 人（初めに `P-001`「私」） |
 | 論点 | `Issue` | `I-001` | 決めることのまとまり。題・章（`chapter`。要件定義書の章。`null` は「その他」）・結論（`conclusion`）・関連（`links`）。`closed` はほかの論点にまとめた（`mergedInto`） |
 | 関連 | `Link`（`Issue.links`） | | この論点から別の論点（`to`）への関わり。種類（`type`：`relates` 関連／`premise` 前提＝`to` が先に決まっている必要がある／`supersedes` 置き換え＝この論点が `to` の決め方を置き換える）・なぜ（`note`）・付けた時刻（`at`）。付けるのは AI（`link`）、外すのは AI（`unlink`。理由つき）と人（`unlink`） |
@@ -76,7 +91,7 @@ ID は採番（`ids.ts`）と境界の zod の parse だけで作る。採番し
 論点に関わる資料・人からもらった資料を、AI が Markdown にしたもの（`A-001`）。種類は 2 つ：`copy`（元の資料の写し）と `summary`（人に頼まれて、AI が案件の発言・決定・資料からまとめた資料。整理・比較表・図）。人も画面で読み、本文を直せる。**どちらも決定の根拠にはしない**（AI が整形・まとめたもの。[判断 26](decisions.md#26-ai-がまとめた資料と添付--もとにしたものを辿れ根拠にはしない)。根拠は今どおり発言と、元の資料の照合だけ。[判断 25](decisions.md#25-資料を-markdown-の写しにする--根拠にせず図と数式は別ファイル)）。
 
 - **状態**（`materialSchema`。`State.materials`・`seq.material`）：`id`・`kind`（`copy`・`summary`。`MATERIAL_KINDS`・`MATERIAL_KIND_LABELS`）・`title`・`issues`・`basis`（もとにしたもの：`messages`・`decisions`・`materials`。`summary` は 1 つ以上。`copy` は空でよい）・`attached`（添付されたメッセージ。発言 `said` の ID）・`from`（`path`：root からの相対パス／`note`：どこから来たか。どちらかは要る）・`by`（本文を最後に書いたのが `ai` か `human`）・`hash`（ronten が最後に書いた本文、または AI が読み直した本文の sha256）・`aiRead`（AI が本文を最後に読んだ時刻）・`hidden`・`reason`（取り下げの理由）・`created`・`updated`。本文は状態に入れない。
-- **ファイル**：`.ronten/materials/<ID>.md`。頭の front matter（`id`・`kind`・`title`・`from`・`issues`）は store が状態の値から書く。人がファイルの front matter を直しても読まない（本文は front matter の後ろ）。書くのは排他の中で、op の検査がすべて通ったあと（一時ファイル → rename。状態は最後）。失敗した列はファイルも書かない。
+- **ファイル**：`.ronten/materials/<ID>.md`。頭の front matter（`id`・`kind`・`title`・`from`・`issues`）は store が状態の値から書く。人がファイルの front matter を直しても読まない（本文は front matter の後ろ）。書くのは排他の中で、op の検査がすべて通ったあと（状態・往復の記録と 1 つの[コミット](#書き込みコミット)で。状態は最後）。失敗した列はファイルも書かない。**本文の正本はファイル、front matter の正本は状態**：人はファイルの本文をエディタで直してよい（外での直しとして見つける）が、front matter を直しても読まない。
 - **外での直し**：本文のハッシュが `hash` と違えば、エディタなどで直された。
 - **view**（`ViewMaterial`）：`Material` ＋ `edited`（`by` が `human` で `aiRead` が `updated` より前、またはファイルのハッシュが `hash` と違う）・`missing`（ファイルが無い）・`lines`。`View.materials` は ID の順（隠したものも）。本文は view に入れない（live は `GET /api/material/:id`、`build` は起動データの `materialTexts`）。ファイルの読み直しは更新時刻で控える。
 - **digest**：AI の番の「人が直した資料（読んで read_material）」と「8. 資料」の節（種類（写し／まとめ）と添付先。[digest](#digestai-が読む要約)）。資料についての問いは「（資料 A-001「題」について）」。
@@ -89,18 +104,18 @@ ID は採番（`ids.ts`）と境界の zod の parse だけで作る。採番し
 
 2 か所で照合する。どちらも、通らなければ op はエラー（列ごと書かない）。
 
-- **資料から取り込んだメッセージ**（`ingest` の `thread.path` がある）：メッセージごとに `{path, lines?, quote}`（`quote` を省くと `text`）を、store の `resolveEvidence` で資料のファイルと照合し、`evidence` に入れる。照合は shared の `matchEvidence`・`locateQuote`：引用と資料の行を、どちらも NFKC にそろえて空白をすべて除いてから比べる。`lines` を書いた → その範囲に引用があれば合格。範囲に無くても資料のどこかにあれば、近い位置に直して合格。`lines` を省いた → 資料の中を探す。正規化して 4 文字未満の引用はエラー。読めない資料は `verified: false` で受け付ける。
+- **資料から取り込んだメッセージ**（`ingest` の `thread.path` がある）：メッセージごとに `{path: thread.path, lines?, quote: text}` を、store の `resolveEvidence` で元の資料のファイルと照合し、`evidence` に入れる。**照合するのは `text` そのもの**（取り込みに `quote` は無い。一部だけを照合すると、資料に無い文を `text` の残りに混ぜて、照合済みの発言として決定の根拠にできてしまうため）。`text` が資料の何行かにまたがってもよい（行をつないで照合する）。照合は shared の `matchEvidence`・`locateQuote`：引用と資料の行を、どちらも NFKC にそろえて空白をすべて除いてから比べる。`lines` を書いた → その範囲に引用があれば合格。範囲に無くても資料のどこかにあれば、近い位置に直して合格。`lines` を省いた → 資料の中を探す。正規化して 4 文字未満の引用はエラー。読めない資料は `verified: false` で受け付ける。
 - **決定の `quote`**：根拠の発言（`message`）の本文に含まれること（`normalizeForMatch` で正規化して部分一致）。
 
 `scan` で資料が変わったら、メッセージの根拠の引用を今の版で探し直す。見つかれば行とハッシュを直し、無ければ `outdated: true`。
 
 ## 操作（op）
 
-形は `aiOpSchema`・`humanOpSchema`（`model/ops.ts`）。境界（`apply` の標準入力・HTTP の本文）で一度だけ parse する。1 回の op の列は、すべて検査に通ったときだけ書き込む（状態を丸ごと、一時ファイル → rename）。失敗はすべて文で返し、状態は返さない。
+形は `aiOpSchema`・`humanOpSchema`（`model/ops.ts`）。境界（`apply` の標準入力・HTTP の本文）で一度だけ parse する。1 回の op の列は、すべて検査に通ったときだけ書き込む（状態・資料の本文・往復の記録を 1 つの[コミット](#書き込みコミット)で）。失敗はすべて文で返し、状態は返さない。
 
 **人の参照**（`personRef`）：`P-…`・同じ列の `@ref`・名前か別名（NFKC・前後の空白・大文字小文字をそろえ、名前と別名の両方を見る。2 人に当たればエラー）。知らない人はエラー（`ingest` の発言者だけは名前のまま残す）。**`@ref`**：`add_person`・`add_issue`・`ingest` の `thread`・`note`・`draft`・`propose_decision`・`add_material` に `ref` を付けると、同じ列の後ろの op で `@ref` と書いて指せる。
 
-**変更の文**（`changes`）：op を適用するたびに、人と AI が読める短い日本語を作る（ID と題。例：`S-003「予約の連絡手段」に 2 件取り込んだ`）。往復の記録・digest・画面に出る。人の op の文は `describeHumanOp` が、適用した直後の状態で作って受信箱に一緒に積む（あとで状態が変わっても文は変わらない）。
+**変更の文**（`changes`）：op を適用するたびに、人と AI が読める短い日本語を作る（ID と題。例：`S-003「予約の連絡手段」に 2 件取り込んだ`）。往復の記録・digest・画面に出る。人の op の文は `applyHumanOp` が（op の種類ごとの表の `describe` で）、適用した直後の状態で作って受信箱に一緒に積む（あとで状態が変わっても文は変わらない）。
 
 ### AI の op（`apply`）
 
@@ -114,8 +129,8 @@ ID は採番（`ids.ts`）と境界の zod の parse だけで作る。採番し
 | `merge_issues` | `from`（`I-…`）のスレッド・決定・スレッドの外のメッセージを `into` へ移す。`from` は `closed`・`mergedInto`。`into` に結論が無ければ `from` の結論を移す。`from` の関連は `into` へ移し（`into` 自身への関連は捨てる）、ほかの論点から `from` への関連は `into` へ付け替える（重なりは 1 つ）。資料の `issues` の `from` も `into` に付け替える（本文のファイルの front matter を書き直す） |
 | `link` | `issue` から `to` への関連（`type`・`note`）。どちらも開いている論点（閉じた論点・自分自身はエラー）。同じ相手・同じ種類があれば `note` を書き直す |
 | `unlink` | `issue` から `to` への関連をすべて外す。理由（`reason`）は必須で、変更の文に残す。その組の関連が無ければエラー |
-| `ingest` | `thread.key` でスレッドを探す。無ければ作る（`issue` を省けば未分類）。あれば `label`・`about`・`with`・`url`・`path`・`issue` のうち書いたものだけ直す。`messages`：`key`（無ければ `by`・`at`・`text` の組）が同じスレッドに既にあれば飛ばす。`by` を名簿で引き、無ければ `by: null`・`name` にその名前。スレッドに `path` があれば照合して `evidence` に入れる（[根拠の照合](#根拠の照合)）。`kind: said`・`author: ai`。スレッドの `updated` を進める。足したメッセージは `reviewedAt` より新しい＝AI が読んでいない。変更の文は「新しいスレッド」か「n 件取り込んだ（m 件は取り込み済みで飛ばした）」 |
-| `update_thread` | 書いた欄だけ直す。`issue: null` で未分類へ。`settled` で決着の印 |
+| `ingest` | `thread.key` でスレッドを探す。無ければ作る（`issue` を省けば未分類）。あれば `label`・`about`・`with`・`url`・`path`・`issue` のうち書いたものだけ直す。`messages`：`key`（無ければ `by`・`at`・`text` の組）が同じスレッドに既にあれば飛ばす。`by` を名簿で引き、無ければ `by: null`・`name` にその名前。スレッドに `path` があれば `text` を照合して `evidence` に入れる（[根拠の照合](#根拠の照合)）。`kind: said`・`author: ai`。スレッドの `updated` を進める。足したメッセージは `reviewedAt` より新しい＝AI が読んでいない。変更の文は「新しいスレッド」か「n 件取り込んだ（m 件は取り込み済みで飛ばした）」 |
+| `update_thread` | 書いた欄だけ直す：`issue`（`null` で未分類へ）・`label`・`about`・`with`・`url`・`settled`（決着の印）。経路（`channel`）・出どころの印（`key`）・`path` は直せない（経路が違うなら別のスレッドとして取り込む。`path` は `ingest` で書く） |
 | `reviewed` | スレッドの `reviewedAt` を今に（AI が今のメッセージまで読んだ） |
 | `note` | AI の解説・答え。`replyTo` は `ask` だけ（ほかはエラー）で、置き場（`thread`・`issue`）は問いに合わせる。`thread` を書けば `issue` はスレッドの論点。どちらも無ければ案件の全体 |
 | `draft` | スレッドに、相手に送る文の下書きを置く |
@@ -125,10 +140,10 @@ ID は採番（`ids.ts`）と境界の zod の parse だけで作る。採番し
 | `propose_conclusion` | 結論の案。`decisions` は論点の決定（`active` か `proposed`。同じ列の `@ref` も）。`agreed` は名簿の人。結論が `approved` の論点にも出せる（見直し。結論は 1 つで、`state` が `proposed` に戻る＝確定のときに新しい文になる） |
 | `overview` / `brief` | 案件の概要・きょうの報告を書き直す（`at` は今、`round` はこの往復の番号） |
 | `mark_read` | `sources[path]` の `readHash` を `hash` に、`status: read`（`hash` が今の版と違えばエラー） |
-| `add_material` | 資料を足す（`kind`（既定 `copy`。`summary` は `basis` が 1 つ以上要る）・`basis`（`messages`・`decisions`・`materials`。ID か `@ref`。在るもの。自分自身の資料は不可）・`attach`（既定 `[]`。在る発言 `said` だけ）・`title`・`issues`（開いている論点。`@ref` も）・`from`（`path` は root の中の在るファイルで `.ronten/` の中は不可。`note` だけも可）・`text`（本文の Markdown））。`ref` を付ければ同じ列で `@ref`。`by: ai`・`hash`・`aiRead` は今 |
+| `add_material` | 資料を足す（`kind`（既定 `copy`。`summary` は `basis` が 1 つ以上要る）・`basis`（`messages`・`decisions`・`materials`。ID か `@ref`。在るもの。自分自身の資料は不可）・`attach`（既定 `[]`。在る発言 `said` だけ）・`title`・`issues`（開いている論点。`@ref` も）・`from`（`path` は、実パス（シンボリックリンクをたどった先）が root の中・`.ronten/` の外の通常のファイル。外を指すシンボリックリンクは不可。`note` だけも可）・`text`（本文の Markdown））。`ref` を付ければ同じ列で `@ref`。`by: ai`・`hash`・`aiRead` は今 |
 | `update_material` | 書いたものだけ置き換える（`material` は `A-…` か `@ref`。`basis`・`attach` も置き換え）。本文を直せば `by: ai`・`hash`・`aiRead` |
 | `withdraw_material` | 隠す（`hidden`・`reason`。ファイルは残す） |
-| `read_material` | `aiRead` を今に。ファイルの今の本文のハッシュを `hash` に取り込む（外での直しを読んだ印） |
+| `read_material` | `aiRead` を今に。本文の今のハッシュを `hash` に取り込む（外での直しを読んだ印）。同じ列で先に本文を書いた（`add_material`・`update_material`）資料は、その書き込み予定の本文を見る（ファイルの古い本文ではなく） |
 
 AI の op に、確定・却下・取り消し（決定・結論）は無い（型で守る。[設計原則 B](design-principles.md#ronten-の土台製品の原則)）。
 
@@ -166,7 +181,7 @@ AI の op に、確定・却下・取り消し（決定・結論）は無い（�
 
 view・digest・要件定義書が同じ関数を使う。
 
-- **スレッドの状態**（`ThreadState`）：`settled` なら決着。そうでなければ、隠していない `said` の最後の発言者の立場が `me`・`us` なら返事待ち（`waiting`。`waitingSince` はその発言の `at ?? created`）、ほか（客先・だれか分からない・発言なし）はやり取り中（`open`）。**遅れ**（`late`）：返事待ちで、`waitingSince` から `replyDays` 日を過ぎた。**AI が読んでいない**（`unread`）：人が入れた `said`・`ask`（`author: human`）か、`reviewedAt` より後に `created` の `said` がある。
+- **スレッドの状態**（`ThreadState`）：`settled` なら決着。そうでなければ、隠していない `said` の最後の発言者の立場が `me`・`us` なら返事待ち（`waiting`。`waitingSince` はその発言の `at ?? created`）、ほか（客先・だれか分からない・発言なし）はやり取り中（`open`）。**遅れ**（`late`）：返事待ちで、`waitingSince` から `replyDays` 日を過ぎた。**AI が読んでいない**（`unread`）：`reviewedAt` より後に入った（`created`）、隠していない `said`・`ask` がある（`reviewedAt` が無ければ、隠していない `said`・`ask` があれば）。規則は `isUnread`（`shared/view.ts`）の 1 か所で、view と digest が使う。
 - **メッセージの並び**：`at` があれば `at`、無ければ `created`（文字列の比較。同じなら ID の順）。**送った**（`ViewMessage.done`）：`draft` のあとに、同じスレッドで隠していない `said` で立場が `me`・`us` の発言がある。**答えた**（`answered`）：`ask` に `replyTo` で答えた `note` がある。
 - **決定の状態**（`DecisionState`）：保存した `status`。`active` で、ほかの `active` の `replaces` に入っていれば置き換え済み（`superseded`。`supersededBy`）。`label` は `number` があれば `R-001`、無ければ `null`。
 - **結論の見直し**（`review`）：`approved` で、`decidedAt` より後に、論点の決定が有効になった・取り消された・置き換えられた（決定の `updated`・`decidedAt` で見る）。
@@ -180,17 +195,17 @@ view・digest・要件定義書が同じ関数を使う。
 
 | 関数 | 中身 |
 |---|---|
-| `applyAiOps(state, ops, ctx: AiApplyContext)`・`applyAiInput(state, input, ctx)` | AI の op の列。`Result<{state, changes}>`。`ctx` は `now`・`resolveEvidence`（資料のファイルと照合。store）・`currentHash` |
-| `applyHumanOp(state, op, ctx: HumanApplyContext)` | 人の op 1 つ（`ctx` は `now`） |
-| `describeHumanOp(state, op, at)` | 人の op の変更の文 |
+| `applyAiOps(state, ops, ctx: AiApplyContext)`・`applyAiInput(state, input, ctx)` | AI の op の列。`Result<Applied>`：`{state, changes, materialWrites}`（`materialWrites` は書く資料の本文。ID → 本文、`null` は front matter だけ書き直す。store がコミットで書く）。`ctx` は `now`・`hash`（本文の sha256）・`resolveEvidence`（元の資料のファイルと照合。store）・`currentHash`（元の資料の今の版）・`isFile`（資料の `from.path` が在る通常のファイルか）・`materialBody`（資料の本文のファイルを読む） |
+| `applyHumanOp(state, op, ctx: HumanApplyContext)` | 人の op 1 つ。`Result<Applied>`（`ctx` は `now`・`hash`） |
 | `inboxChanges(state)`・`inboxIssues(state)` | 受信箱の変更の文・触った論点 |
 | `sendInbox(state, message, now)` | 受信箱を 1 つの往復にする（`pull` が呼ぶ）。`{state, round}` |
-| `buildView(state, config, {mode, now, rounds?, aiLive?})` | 画面の形。`rounds` は最近の往復（新しい順に `RECENT_ROUNDS`＝30 まで）。`aiLive` はエージェントが `pull --wait` で待っているか |
-| `buildDigest(state, config, {now, rounds?})` | AI が読む要約（Markdown） |
-| `showRecord(state, config, id, now)` | `show` の中身（`I-`・`S-`・`P-`・`D-` の 1 件を Markdown で） |
+| `buildView(state, config, {mode, now, rounds?, aiLive?, materials?})` | 画面の形。`rounds` は最近の往復（新しい順に `RECENT_ROUNDS`＝30 まで）。`aiLive` はエージェントが `pull --wait` で待っているか。`materials`（`MaterialReader`）は資料の本文のファイルの読み手（外での直し・無いファイル・行数。省くとファイルを見ない） |
+| `buildDigest(state, config, {now, rounds?, materials})` | AI が読む要約（Markdown）。`materials` は資料の本文の読み手 |
+| `showRecord(state, config, id, now, materials)` | `show` の中身（`I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で。`Result<string>`）。`materials` は資料の本文の読み手 |
 | `requirementsDoc(view, audience)`・`renderReport(doc)`・`buildReport(state, config, {now, audience})` | 要件定義書の形（純粋。画面も使う）・Markdown にする・状態から組んで Markdown にする |
 | `countSources(state)`・`DATA_NOTICE`・`clip(s, max)`・`plainOf(markdown)` | 資料の件数・データの注意の文・文を切る・Markdown を平文に |
-| `normalizeForMatch`・`indexLines`・`parseLineHint`・`locateQuote`・`matchEvidence`（`evidence.ts`） | 照合の純粋な部分 |
+| `normalizeForMatch`・`indexLines`・`locateQuote`・`matchEvidence`（`evidence.ts`） | 照合の純粋な部分 |
+| `isUnread(message, reviewedAt)` | AI が読んでいないメッセージか（[導くもの](#導くもの保存しない)） |
 
 ## view（画面に渡す形）
 
@@ -202,7 +217,8 @@ view・digest・要件定義書が同じ関数を使う。
 - `issues`：開いている論点（ID の順。まとめた論点は入れない）。結論（`review` つき）・スレッドと決定の ID・`counts`・`activity`・`links`（`ViewLink`：`type`・`dir`（`out`＝この論点から／`in`＝相手から）・相手の `issue`・`title`・`note`。出る向きは保存したもの、入る向きはほかの開いた論点の `links` から。閉じた論点はまとめた先に読み替え、自分自身への読み替えは捨てる。重なりは 1 つ。相手の ID の順）
 - `threads`：すべてのスレッド（ID の順。`issue: null` は未分類）。`state`・`waitingSince`・`late`・`unread`・`messages`（発言の順。隠したものも `hidden` の印で入る）・`decisions`・`last`（最後の発言）・`activity`
 - `decisions`：すべての決定（ID の順）。`state`・`supersededBy`・`label`
-- `overview`・`brief`（`behind` つき）・`sources`（件数：全体・未読・変更・消えた）
+- `materials`：資料（`ViewMaterial`。ID の順。隠したものも）。[資料](#資料markdown-にした写し)
+- `overview`・`brief`（`behind` つき）・`sources`（元の資料の件数：全体・未読・変更・消えた）
 - `ai.live`：`.ronten/ai-waiting` の pid が生きている
 - `recent`：最近の往復（新しい順）。`inbox`：まだ AI に渡していない人の操作の数・変更の文・触った論点
 
@@ -217,7 +233,7 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 5. **論点の一覧**：`I-…`・題・章・結論の状態と文の頭・関連（`関連：I-003「…」（前提）`）・スレッド `S-…`（経路・`label`・相手・状態）
 6. **人の名簿**：`P-…`・名前・所属・役割・立場・決裁者・別名
 7. **資料**（元のファイル）：未読・変更
-8. **資料（Markdown にした写し）**：考えの材料で、決定の根拠にはしない。本文は `show A-…`。`- A-001「題」（論点：…・元：…・N 行・人が直した・本文のファイルが無い）`。隠したものは件数だけ
+8. **資料（写しと AI がまとめた資料）**：考えの材料で、決定の根拠にはしない。本文は `show A-…`。1 行ずつ `- A-001「題」（種類（写し／AI がまとめた資料）・添付先：M-0004（そのスレッド）・論点：…・元：…・N 行・人が直した・本文のファイルが無い）`（添付先・人が直した・本文のファイルが無いは、あるときだけ）。隠したものは件数だけ
 9. **きょうの報告・案件の概要**：最後に書いた時刻
 
 設定の `notes`（案件の注意）も載せる（客先に出す版には入れない）。
@@ -227,7 +243,8 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 `showRecord(state, config, id, now)`。先頭に `DATA_NOTICE`、ID つきの Markdown。
 
 - `S-…`：スレッドの頭（経路・`label`・`about`・相手・`url`・`path`・状態・論点）と、全メッセージ（`M-…`・種類・発言者（名前・所属・役割）・日時・本文。隠したものは印）、このスレッドの決定（`D-…`・状態・番号・文・`quote`・合意）。
-- `I-…`・`P-…`・`D-…`：その欄と、関わるもの（論点ならスレッドと決定と関連と、スレッドの外の AI との問いと答え・論点のメモ（「メモ（人の覚え書き）」の節）、人なら関わるスレッドと合意した決定、決定なら根拠の発言）。スレッドのメモは、スレッドのメッセージに `メモ・〈あなた〉` で出る。
+- `I-…`・`P-…`・`D-…`：その欄と、関わるもの（論点ならスレッドと決定と関連と資料と、スレッドの外の AI との問いと答え・論点のメモ（「メモ（人の覚え書き）」の節）、人なら関わるスレッドと合意した決定、決定なら根拠の発言）。スレッドのメモは、スレッドのメッセージに `メモ・〈あなた〉` で出る。人の関わるスレッドは、隠した発言しか無いスレッドも数える（show は隠した記録も読む用途。画面の名簿の `threads` は隠していない発言だけ）。
+- `A-…`：データの注意・メタデータ（種類・題・元・論点・もとにしたもの・添付されたメッセージ・だれが書いたか・人が直した・隠した）と本文（[資料](#資料markdown-にした写し)）。`S-…` のメッセージの下に、添付の資料。
 
 ## 案件のまとめ（要件定義書）
 
@@ -236,10 +253,10 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 | audience | 読み手 | 違い |
 |---|---|---|
 | `team` | 社内 | すべての有効な決定・すべての出どころ |
-| `client` | 客先に出す版 | 関係者は客先とあなたの人だけ（社内の人は入れない）。`agreed` に客先が 1 人もいない決定は出さない。出どころは相手が客先のスレッドのものだけ（ほかは空）。未決事項の返事待ちは、相手が客先のスレッドだけ |
+| `client` | 客先に出す版 | 関係者は客先とあなたの人だけ（社内の人は入れない）。`agreed` に客先が 1 人もいない決定は出さない。要件の行の「合意」も、関係者の表と同じ規則（客先とあなただけ。社内の人の名前は出さない）。結論の文は、その論点の有効な決定（置き換えられていないもの。区分を問わない）がすべて客先に出せる（客先の合意がある）ときだけ載せる（社内だけの決定を含む結論は、文の中に社内の決定が混ざりうるので出さない。要件は出せるものだけ載る）。出どころは相手が客先のスレッドのものだけ（ほかは空）。未決事項の返事待ちは、相手が客先のスレッドだけ |
 | `ai` | AI | `team` に、先頭の `DATA_NOTICE` と、見出しと行の ID（`I-…`・`D-…`）を足す |
 
-どの `audience` にも、メッセージ（人のメモ・AI との問いと答え・AI の解説）は入れない（照合していない文。原則 F）。
+どの `audience` にも、メッセージ（人のメモ・AI との問いと答え・AI の解説）・資料（写し・AI がまとめた資料）・設定の `notes` は入れない（照合していない文・社内の注意。原則 F）。
 
 中身：
 
@@ -266,11 +283,11 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 結論・AI の文・メモ・資料は、どれも同じ部品で描く。表記は GitHub と同じ：見出し・段落・強調・取り消し線・リンク・自動リンク・リスト・タスクリスト・表・引用・注意書き（`[!NOTE]` など）・コード（色分け）・インラインコード・区切り線・脚注・数式（`$…$`・`$$…$$`・```math）・Mermaid（```mermaid）・draw.io（```drawio）。
 
 - React の要素で描く（文字は文字として）。文中の HTML は文字のまま出す。外の画像は読み込まない（alt とリンクの文字だけ）。
-- **例外は KaTeX と Mermaid の出力だけ**（ライブラリが作る SVG・HTML）：DOMPurify（svg・mathml のプロファイル。script・style・`foreignObject` の中の HTML など危ないものを落とす）を通し、ref で差し込む（`dangerouslySetInnerHTML` は使わない）。Mermaid は `securityLevel: 'strict'`、ライト・ダークで配色、描けなければコードと「図を描けませんでした」。
+- **例外は 3 つ**（どれも ref で差し込む）：KaTeX と Mermaid の出力（下）・draw.io の描画（下の **draw.io**）・図の拡大（描いた SVG の写し `cloneNode` を、拡大のダイアログとミニマップに差し込む）。KaTeX と Mermaid の出力（ライブラリが作る SVG・HTML）は、DOMPurify（svg・mathml のプロファイル。script・style・`foreignObject` の中の HTML など危ないものを落とす）を通し、ref で差し込む（`dangerouslySetInnerHTML` は使わない）。Mermaid は `securityLevel: 'strict'`、ライト・ダークで配色、描けなければコードと「図を描けませんでした」。
 - **draw.io**：```drawio（draw.io の XML。`<mxfile>`・`<mxGraphModel>`・圧縮された `<diagram>` は DecompressionStream で戻す）を、依存なしで XML から SVG の要素を DOM で作って描く（文字は文字。ref で差し込む。rikai の描画を移したもの）。Mermaid と同じ扱い：元の大きさ・図を拡大・ソースを見る・ライト/ダーク。大きすぎる・描けなければソースと「図を描けませんでした（draw.io）」。
 - **chunk**：Mermaid・KaTeX（とフォント）・draw.io の描画は動的 import の別ファイルにし、`skills/ronten/public/assets/` に出す。図・数式があるときだけ読む。本体の `app.html` は 1 ファイルのまま。
 - **図の大きさと拡大**：図は元の大きさ（viewBox の幅）より縮めず、欄より広ければ箱の中だけ横に動く（続きの影）。「図を拡大」は全画面のダイアログ：題は図の直前の見出しと資料の題、頭の 1 列の道具（− ％ ＋・全体を表示・100%・Mermaid のソース・閉じる）、点の地。開いたときは「全体」と「字が 14px になる倍率」の大きい方で、図は縦の真ん中。はみ出すときは右下にミニマップ（押すとそこへ）。キーは + − 0 F 矢印 Esc、ダブルクリック（タップ）でその場所を拡大、ピンチ。最初の 1 回だけ操作の案内（ブラウザに覚える）。
-- **資料を直す**：エディタ（等幅・行番号・Tab で字下げ・折り返し）とプレビューを分ける。1100px 以上は左右の 2 列（境はドラッグ・ブラウザに覚える）、761〜1099px は「書く｜プレビュー｜並べる」、760px 以下は「書く｜プレビュー」。打つとプレビューがすぐ変わる（図・数式は打ち終わって 350ms 後に描く）。スクロールは、動かしている側に、もう一方が塊（marked の上の段のトークンの元の行）の頭を合わせて追う。カーソルのある塊をプレビューで薄く示し、プレビューの塊を押すとエディタのその行へ。編集の間は資料の一覧を畳む。頭に ←・題・未保存の印・やめる（直していれば確かめる）・保存（主ボタン。⌘/Ctrl+S。`edit_material`）。
+- **資料を直す**：エディタ（等幅・行番号・Tab で字下げ・折り返し）とプレビューを分ける。1100px 以上は左右の 2 列（境はドラッグ・ブラウザに覚える）、761〜1099px は「書く｜プレビュー｜並べる」、760px 以下は「書く｜プレビュー」（幅の境は `web/layout.ts` の `PHONE_MAX`・`TABLET_MAX` と、`styles/app.css` の `@media` の同じ数）。打つとプレビューがすぐ変わる（図・数式は打ち終わって 350ms 後に描く）。スクロールは、動かしている側に、もう一方が塊（marked の上の段のトークンの元の行）の頭を合わせて追う。カーソルのある塊をプレビューで薄く示し、プレビューの塊を押すとエディタのその行へ。編集の間は資料の一覧を畳む。頭に ←・題・未保存の印・やめる（直していれば確かめる）・保存（主ボタン。⌘/Ctrl+S。`edit_material`）。
 
 アイコン（`web/icon.ts` の 1 か所）：ファビコンはビルドで head に data: URL の `<link rel="icon">` として入れ、OS の通知の `icon` には、初めて通知を出すときに 1 度だけ canvas で描いた PNG を渡す。外のファイルは読まない。
 
@@ -282,12 +299,38 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 | 画面 | 中身 |
 |---|---|
-| ヘッダ | 案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・まとめ・人）・AI の状態の印（下）・ベル（下）・「AI に聞く」（きょう・まとめ・人の画面で、右から出るシート。対象は全体）・使い方（シート）・色のモード（ライト・ダーク・OS に合わせる）・知らせの設定（音・通知） |
+| ヘッダ | 案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・AI の状態の印（下）・ベル（下）・「AI に聞く」（AI に聞く欄を開く。論点の画面では今の対象、ほかの画面では右から出るシートで、対象は全体）・使い方（シート）・色のモード（ライト・ダーク・OS に合わせる）・知らせの設定（音・通知） |
 | きょう（ホーム） | 上から：AI から（`brief`。`behind` が 1 以上なら添え書き）→ あなたの確認（`todo` のカード：結論の案は論点名・文・合意と「結論にする」／決定の案は 論点 › スレッドのパンくず・決定の文・根拠の発言（発言者の名前・所属・役割と本文）・合意と「決定にする」「直す」「決定ではない」／だれか分からない発言者は名前・件数と「人に結ぶ」）→ 送る文の下書き（`done` でない `draft`：パンくず・宛先・本文・「コピー」）→ 返事が遅れているスレッド → 最近動いたスレッド。空のときは、エージェントに言うこと（『QA表と Slack から取り込んで』など）をコピーできる。塗るのは先頭のカードの主ボタン 1 つだけ |
-| 論点 | 「一覧｜ボード」（ブラウザに覚える）。**一覧**：広い幅は 4 列（一覧｜論点｜スレッド｜AI に聞く）。狭くなったら一覧を畳み、AI の欄は右から出るシート。スマホ幅は 一覧 → 論点 → スレッド を切り替え（← で戻る）、AI の欄は下から開くシート。一覧＝論点の一覧（文字で探す・絞り込み：確認待ち・返事待ち・結論なし・結論あり・章。行は題・結論の状態・スレッドの数・返事待ち・確認待ちの数。先頭に「未分類のスレッド（n）」）。論点＝頭（題・章・直す）・結論のカード（確定／案「結論にする」「直す」「違う」／無し「AI に結論の案を頼む」（`ask_ai`）／見直し）・関係する論点（種類・向き・相手の題・なぜ。押すとその論点へ。「外す」で `unlink`）・スレッドのカード（経路の印と `label`・題・相手・状態・最後の発言の頭・日時・AI が読んでいない印。動いた順。選んだカードははっきり分かる）。スレッド＝頭（経路・`label`・`about`・だれとのやり取り（名前・所属・役割・決裁者）・原文を開く（`url`）・決着の切り替え・論点を移す）・チャット（日付の区切り。あなた・社内は右寄せ、客先は左寄せの吹き出し。続けて同じ人の発言は頭を 1 回。頭に名前と所属・役割（決裁者の札）と「…」の操作。AI の解説は点線。発言の下に決定のカード（確定は緑・案は青い点線とボタン）。開いたら最新へ送る）・下書き（コピー）・人のメモ（付箋のカード：淡い黄の地・実線・左の太い線・「メモ」の札・時刻・「…」で隠す。AI の解説の点線のカードとも、発言の吹き出しとも違う）・添付の資料のカード（題・種類の印・押すと読む画面）・ログの最後に控えめな「＋ 発言を記録」（記録のカードの形のフォーム。常設の入力は置かない）。論点の欄には、論点のメモの「メモ」の節（新しい順。隠したものは畳んで「戻す」）を、関係する論点・スレッドの外の決定の下、スレッドのカードの上に置く（メモが無ければ出さない）。AI に聞く＝下の **AI に聞く欄**。**ボード**：下の **ボード**。ボードから開いた論点の画面は一覧を出さない（論点｜スレッド｜AI に聞く。頭に「← ボード」） |
+| 論点 | 「一覧｜ボード」（ブラウザに覚える）。一覧は 4 列（一覧｜論点｜スレッド｜AI に聞く）。中身は下の **論点の画面**、ボードは下の **ボード** |
 | まとめ | 「一覧｜図」。一覧＝「社内向け｜客先に出す版」・コピー（`renderReport` の Markdown）・保存（.md）。`requirementsDoc` を画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。表の行を押すと論点・スレッドへ。図＝下の **図** |
 | 人 | 名簿の表（名前・所属・役割・立場・決裁者・別名・スレッド数・合意した決定）・人を足す・直す（シート）・だれか分からない発言者（「人に結ぶ」で既存の人に・「名簿に足す」で新しい人に） |
-| 資料 | 一覧（題・種類の印「写し」「AI がまとめた」・元・論点・更新・人が直した印）と読む画面（種類の注記：写し「AI が元の資料を写したもの」／まとめ「AI が案件の発言・決定・資料からまとめたもの」。どちらも決定の根拠にしない）。まとめには「もとにしたもの」（発言は 論点 › スレッドのパンくずと発言の頭・押すとその発言へ／決定は文と R 番号・押すと論点へ／資料は題・押すと読む画面）。添付があれば「添付されたメッセージ」（押すとスレッドのその発言へ・外す） |
+| 資料 | 一覧（題・種類の印「写し」「AI がまとめた」・元・論点・更新・人が直した印。隠したものは畳む。論点と言葉で絞る：言葉は論点の一覧と同じく NFKC・小文字にそろえて部分一致）と読む画面（頭に題・元・論点・更新とだれが書いたか、長ければ見出しの目次、「直す」（エディタ。[Markdown の描き方](#markdown-の描き方)）・「隠す」「戻す」。種類の注記：写し「AI が元の資料を写したもの」／まとめ「AI が案件の発言・決定・資料からまとめたもの」。どちらも決定の根拠にしない）。まとめには「もとにしたもの」（発言は 論点 › スレッドのパンくずと発言の頭・押すとその発言へ／決定は文と R 番号・押すと論点へ／資料は題・押すと読む画面）。添付があれば「添付されたメッセージ」（押すとスレッドのその発言へ・外す） |
+
+### 論点の画面
+
+**並び**：広い幅は 4 列（一覧｜論点｜スレッド｜AI に聞く）。狭くなったら一覧を畳み、AI の欄は右から出るシート。スマホ幅は 一覧 → 論点 → スレッド を切り替え（← で戻る）、AI の欄は下から開くシート。ボードから開いた論点の画面は一覧を出さない（論点｜スレッド｜AI に聞く。頭に「← ボード」。下の **ボード**）。
+
+**一覧**：論点の一覧。文字で探す（NFKC・小文字にそろえて部分一致）・絞り込み（確認待ち・返事待ち・結論なし・結論あり・章）。行は題・結論の状態・スレッドの数・返事待ち・確認待ちの数。先頭に「未分類のスレッド（n）」。探す・章の欄は、ボードと同じ部品。
+
+**論点の欄**：上から
+- 頭（題・章・「直す」）
+- 結論のカード（確定／案「結論にする」「直す」「違う」／無し「AI に結論の案を頼む」（`ask_ai`）／見直し）
+- 関係する論点（種類・向き・相手の題・なぜ。押すとその論点へ。「外す」で `unlink`）
+- 「資料」の節（その論点の資料。押すと読む画面）
+- スレッドの外の決定
+- 「メモ」の節（論点のメモ。新しい順。隠したものは畳んで「戻す」。メモが無ければ出さない）
+- スレッドのカード（経路の印と `label`・題・相手・状態・最後の発言の頭・日時・AI が読んでいない印。動いた順。選んだカードははっきり分かる）
+
+**スレッド**：
+- 頭（経路・`label`・`about`・だれとのやり取り（名前・所属・役割・決裁者）・原文を開く（`url`）・決着の切り替え・論点を移す）
+- チャット：日付の区切り。あなた・社内は右寄せ、客先は左寄せの吹き出し。続けて同じ人の発言は頭を 1 回。頭に名前と所属・役割（決裁者の札）と「…」の操作。AI の解説は点線。発言の下に決定のカード（確定は緑・案は青い点線とボタン）と添付の資料のカード（題・種類の印・押すと読む画面）。開いたら最新へ送る
+- 下書き（コピー）
+- 人のメモ：付箋のカード（淡い黄の地・実線・左の太い線・「メモ」の札・時刻・「…」で隠す。AI の解説の点線のカードとも、発言の吹き出しとも違う）
+- ログの最後に控えめな「＋ 発言を記録」（記録のカードの形のフォーム。常設の入力は置かない）
+
+**AI に聞く**：下の **AI に聞く欄**。
+
+### 押す操作・AI の状態・知らせ・ほかの部品
 
 **元に戻す**（押した直後の 5 秒。画面の下の帯）：決定にする → `unconfirm_decision`、結論にする → `unconfirm_conclusion`、決着 → 戻す、移す → 戻す、隠す → `unhide_message`。新しい op を送ったら前の帯は消す。画面の下の帯（元に戻す・AI が止まった知らせ・エラー）は 1 つの積み。
 
@@ -319,7 +362,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | AI 待機中 | エージェントが `pull --wait` で待っている（`ai.live`）。押すと、すぐ AI が続ける |
 | AI 未接続 | 待っていない。AI に伝えることがあれば件数と『続けて』のコピー |
 
-**AI が答えたときの知らせ**（live だけ。`web/notify.ts` の `noticeOf`。[判断 22](decisions.md#22-ai-が答えたら知らせる--開いている画面からの通知と音)）：開いている画面から、ブラウザの通知（OS の通知）と、その場で合成する 2 音（Web Audio）で知らせる。外へは何も送らない。新しい AI の往復で、人に向いたもの（新しい `todo`・答えた `ask`・新しい `draft`）が生まれたとき。待っていて「応答なし」になったとき・一度つながっていた AI が「AI 未接続」のまま 60 秒続いたときも 1 回（どちらも画面の下に帯も出す。知らせの設定がオフでも）。続けて届いた往復は 1 回にまとめ、自分の操作の返り・開いた直後は知らせない。見ていないときは通知と音とタブの題の未読の印、見ているときは小さな音だけ。既定はどちらもオフ（ブラウザに覚える）。
+**AI が答えたときの知らせ**（live だけ。知らせるかと文は `web/aiNotice.ts` の `noticeOf`・`stallOf`・`linkOf`、出し方は `web/notify.ts`。[判断 22](decisions.md#22-ai-が答えたら知らせる--開いている画面からの通知と音)）：開いている画面から、ブラウザの通知（OS の通知）と、その場で合成する 2 音（Web Audio）で知らせる。外へは何も送らない。新しい AI の往復で、人に向いたもの（新しい `todo`・答えた `ask`・新しい `draft`）が生まれたとき。待っていて「応答なし」になったとき・一度つながっていた AI が「AI 未接続」のまま 60 秒続いたときも 1 回（どちらも画面の下に帯も出す。知らせの設定がオフでも）。続けて届いた往復は 1 回にまとめ、自分の操作の返り・開いた直後は知らせない。見ていないときは通知と音とタブの題の未読の印、見ているときは小さな音だけ。既定はどちらもオフ（ブラウザに覚える）。
 
 **ベル**（ヘッダ）：2 つの切り替え。「AI から」＝AI の解説（`note`）・問いへの答え・きょうの報告（押すとその論点・スレッドへ）。「最近の変化」＝往復ごとの変更の文（前に見たときより新しいものに印）。開くと既読。既読はブラウザに覚える（`web/seen.ts`。状態には書かない）。
 
@@ -330,7 +373,20 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 **図**（まとめの画面）：点は論点と章、線は関連（種類で線の形を変える）と章の所属。拡大・移動・全体を表示。点を押すと小窓 →「論点を見る」。点の形で結論の進み具合（まだ・案・確定・見直し）。
 
-**ブラウザに覚えるもの**（人ごと・端末ごと。状態には書かない）：色のモード・一覧の幅・AI に聞く欄の幅・「一覧｜ボード」・ベルの既読・案件ごとの最後の画面と開いていた論点・スレッド・知らせ方。開き直すと、最後に開いていた所へ戻る（無くなったものなら一覧）。
+**ブラウザに覚えるもの**（人ごと・端末ごと。状態には書かない）：色のモード・一覧の幅・AI に聞く欄の幅・資料のエディタの 2 列の境・図の拡大の初めの案内を見たか・「一覧｜ボード」・ベルの既読・案件ごとの最後の画面と開いていた論点・スレッド・知らせ方。開き直すと、最後に開いていた所へ戻る（無くなったものなら一覧）。
+
+## 書き込み（コミット）
+
+状態の書き手は store の 1 か所（`store/project.ts` が、排他の中で読んで適用し、書くものの束を作る。書くのは `store/commit.ts` の `commitWrites`）。1 回の書き込み（`init`・`scan`・AI の `apply`・人の op・`pull` の受け取り）が書くもの（読み終えた版の本文のスナップショット → 資料の本文 → 往復の記録 → 状態）は、1 つのコミットで書く：
+
+1. `.ronten/lock` を取る（`store/lock.ts`）。`.ronten/commit.json` が残っていれば、先に 5〜6 を続けて終える（ロールフォワード。`finishCommit`。済んだ組は一時ファイルが無いので飛ばす）。
+2. 状態を読み、op を適用する。検査で失敗した列は、ここで止まる（何も書かない）。
+3. 書くものをすべて、それぞれの置き場の横の一時ファイル（`*.tmp`）に書く（`stageCommit`）。
+4. コミットの記録 `.ronten/commit.json`（`{renames: [{from, to}]}`。`.ronten/` からの相対パス）を書く（これも一時ファイル → rename）。
+5. 組を順に rename する（状態は最後）。
+6. 記録を消す。
+
+途中で止まっても（落ちた・電源が切れた）、記録より前なら一時ファイルが残るだけで前の状態のまま、記録より後なら次の書き込みで続きが終わる。記録が読めない・`.ronten/` の外を指す組があれば、続けずに Fault（中身を確かめて消すよう促す）。往復の記録の番号と状態の `seq.round` が食い違う（往復は書けたが状態が書けなかった）ことも起きない。楽観ロックは無い（書き手は排他で直列）。
 
 ## 画面のサーバー
 
@@ -339,16 +395,21 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 - `Host` が `127.0.0.1:<port>` か `localhost:<port>` でなければ 403。POST は `Origin` が付いていて自分でなければ 403。
 - `GET /` → 画面（`mode: "live"`）
 - `GET /api/state` → `View`
-- `POST /api/op` 本文 `HumanOp` → 適用して `{ok: true, view}`、失敗は 400 `{ok: false, errors}`
+- `POST /api/op` 本文 `HumanOp` → 適用して `{ok: true, view}`、失敗は 400 `{ok: false, errors}`。本文は上限（1MB）まで流れで読み、超えたらそこで読むのをやめて 413 `{ok: false, errors}`（宣言された `Content-Length` が上限を超えていれば読まずに 413。宣言が無い・違っていても、読んだ量で止める）。想定していない例外は 500 `{ok: false, errors: ["サーバーの内部エラー：…"]}`
 - `GET /api/ping` → CLI からの確認用
 - `GET /api/material/:id` → `{ok: true, text}`（資料の本文。合言葉が要る。無い ID は 404）
 - `GET /assets/:file` → `skills/ronten/public/assets/` の中のファイルだけ（名前は `[\w.-]+`、拡張子は js・css・woff2・woff・ttf・svg。ほかは 404。Host の検査は今どおり。合言葉なしで可：コードとフォントで、案件のデータではない）
 - 画面は 3 秒ごとに `GET /api/state` を読み直す。まとめ（要件定義書）は、画面が view から `requirementsDoc` で組む（サーバーに別の入口は無い）。
-- 状態の書き手は、CLI の `apply`・`pull` とサーバーの 2 つ。どちらも `.ronten/lock` を取ってから、読んで・適用して・書く。
+- 状態の書き手は、CLI（`init`・`scan`・`apply`・`pull`）とサーバー。どれも store の同じ道（`.ronten/lock` を取る → 残ったコミットを終える → 読む → 適用する → [1 つのコミット](#書き込みコミット)で書く）を通る。
 
 ## CLI
 
-`node skills/ronten/ronten.js <command> [--root DIR]`。`--root` を省くと、今のディレクトリから親へ `.ronten/` を探し、無ければ今のディレクトリ。出力は JSON 1 つ。失敗は `{ok: false, errors: [...]}` と終了コード 1。
+`node skills/ronten/ronten.js <command> [--root DIR] [オプション]`。`--root` を省くと、今のディレクトリから親へ `.ronten/` を探し、無ければ今のディレクトリ。出力は JSON 1 つ（例外：`help`・`version` はプレーンテキスト）。
+
+- **引数**：コマンドごとに受けるオプションの表（下の表のとおり。`--root` はどのコマンドも）で、境界で一度だけ parse する。知らないオプション・そのコマンドで使わないオプション（`status --wait` など）・値の要るオプションの値が無い（次が `--…`）ものはエラー。値は `--名前 値` か `--名前=値`。短い形は `-h`・`-v`・`-o`。
+- **受けるオプション**：`next`（`--limit`・`--path`・`--from`）・`pull`（`--wait`）・`report`（`--audience`・`-o`/`--out`）・`build`（`-o`/`--out`）・`open`（`--no-open`）。ほかのコマンドは `--root` だけ。`-h`/`--help`・`-v`/`--version` はどこにでも書ける。位置の引数は `show` の `<ID>` だけ。
+- **失敗**：想定内の失敗（Error と、書けない・排他が取れない・ポートが使えないなどの Fault。Fault は `store/fault.ts`）は `{ok: false, errors: [...]}` と終了コード 1。想定していない例外（Defect）は `{ok: false, errors: ["内部エラー：…（ronten の不具合です。stderr のスタックを添えて知らせてください）"]}` と終了コード 2、スタックは stderr。
+- **状態の版**：今の版より新しい `state.json` は「この ronten を新しくしてください」のエラー（[状態の版と移行](#状態の版と移行)）。
 
 | コマンド | 内容 |
 |---|---|
@@ -361,16 +422,16 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | `show <ID>` | `I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で（`{ok, text}`。`A-` は本文まで） |
 | `report [--audience team\|client\|ai] [-o FILE]` | 案件のまとめ（要件定義書）。既定 `ai`。`-o` を省くと `{ok, text}`、書けば `{ok, file}`。書くのは利用者が指定した場所だけ |
 | `status` | 件数（資料・人・論点・スレッド・決定・あなたの確認・受信箱・Markdown にした資料 `materials: {total, edited}` など）と、動いているサーバー |
-| `check` | 整合の検査：参照の実在（スレッドの論点・メッセージのスレッドと発言者・決定の論点とスレッドとメッセージ・結論の決定・`agreed` の人）・ID と採番・要件の番号の重複・根拠の資料の実在。Markdown にした資料：エラーは資料の論点が無い・閉じている・メッセージの資料が無い、注意は元のファイルが無い・本文のファイルが無い・本文がファイルで直された |
+| `check` | 整合の検査（`{ok, warnings}`）。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドとメッセージと合意と置き換え・結論の決定と合意・関連の相手）・ID と採番（6 種類）・要件の番号の重複・根拠の元の資料の実在・往復の記録の番号。資料（`A-…`）：エラーは論点が無い・閉じている・メッセージの資料が無い・もとにしたもの（`basis`）の発言・決定・資料が無い（自分自身も）・添付先（`attached`）が無い・発言でない。注意は AI がまとめた資料にもとにしたものが無い・元のファイルが無い・本文のファイルが無い・本文がファイルで直された |
 | `build [-o FILE]` | 見るだけの単体 HTML（既定 `.ronten/board.html`） |
 | `open [--no-open]` | 画面のサーバーを裏で起動し、URL を返す |
 | `stop` | サーバーを止める |
 | `serve` | サーバーを前で動かす（`open` が使う） |
-| `version` / `help` | 版・使い方（`-v`・`-h` でも） |
+| `version` / `help` | 版・使い方（`-v`・`-h` でも）。プレーンテキスト（JSON ではない） |
 
 ## 0.1 からの移行（版 9 → 10）
 
-`store/repository.ts` の `upgradeFrom9`。実物の例は `app/test/fixtures/state-v9.json`。
+`store/migrate/to02.ts`（`upgradeState` の版の表から呼ぶ）。実物の例は `app/test/fixtures/state-v9.json`。
 
 | 0.1 | 0.2 |
 |---|---|

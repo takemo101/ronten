@@ -68,8 +68,7 @@ export const applyAiInput = (state: State, input: ApplyInput, ctx: AiApplyContex
 // ---------- 人の op ----------
 
 /** 人の op の変更の文。`at` は適用した時刻（適用した直後の状態で作る） */
-export const describeHumanOp = (state: State, op: HumanOp, at: string): string =>
-  humanStepOf(op).describe(state, op, at);
+const describeHumanOp = (state: State, op: HumanOp, at: string): string => humanStepOf(op).describe(state, op, at);
 
 /**
  * 人の op を 1 つ適用する。すぐ状態に反映し、受信箱（inbox）にも積む。変更の文は適用した直後に作って一緒に積む

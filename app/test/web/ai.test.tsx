@@ -6,7 +6,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
-import { AI_PRESETS } from '../../src/web/features/AiPanel';
 import { A_FLOW, I_NOTICE, ME, S_BACKLOG, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, memoryLayout, renderApp } from './support';
 
@@ -43,14 +42,14 @@ describe('AI に聞く（論点の画面）', () => {
     const { user, server } = await openNotice();
     expect(scope('このスレッド')).toHaveAttribute('aria-pressed', 'true');
     expect(within(panel()).getByText('「予約の連絡手段」について')).toBeInTheDocument();
-    const presets = within(within(panel()).getByRole('group', { name: '定型の頼み' })).getAllByRole('button');
-    expect(presets.map((b) => b.textContent)).toEqual([...AI_PRESETS.thread]);
-    await user.click(within(panel()).getByRole('button', { name: AI_PRESETS.thread[0] }));
-    expect(box()).toHaveValue(AI_PRESETS.thread[0]);
+    await user.click(within(panel()).getByRole('button', { name: '相手に何を聞けばいい？' }));
+    expect(box()).toHaveValue('相手に何を聞けばいい？');
     expect(box()).toHaveFocus();
+    // 書きかけがあれば、定型の頼みは引っ込む
+    expect(within(panel()).queryByRole('group', { name: '定型の頼み' })).toBeNull();
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, material: null, text: AI_PRESETS.thread[0] },
+      { op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, material: null, text: '相手に何を聞けばいい？' },
     ]);
     expect(box()).toHaveValue('');
   });
@@ -87,7 +86,7 @@ describe('AI に聞く（論点の画面）', () => {
   it('この論点・全体に切り替えると、定型の頼みと送る先が替わる。Cmd/Ctrl+Enter で送る', async () => {
     const { user, server } = await openNotice();
     await user.click(scope('この論点'));
-    expect(within(panel()).getByRole('button', { name: AI_PRESETS.issue[0] })).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: '相手に何を聞けばいい？' })).toBeNull();
     await user.type(box(), 'SMS の費用は？');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(server.ops).toEqual([
@@ -96,7 +95,6 @@ describe('AI に聞く（論点の画面）', () => {
 
     await user.click(scope('全体'));
     expect(within(panel()).getByText('案件の全体について')).toBeInTheDocument();
-    expect(within(panel()).getByRole('button', { name: AI_PRESETS.all[1] })).toBeInTheDocument();
     // 全体の問いと答え（答えの Markdown は描く）
     expect(within(panel()).getByRole('article', { name: 'あなたの問い' })).toHaveTextContent(
       'まだ決まっていない大きなことは？',
@@ -104,7 +102,9 @@ describe('AI に聞く（論点の画面）', () => {
     expect(within(panel()).getByRole('article', { name: 'AI の答え' })).toHaveTextContent(
       'データ移行の範囲がまだ決まっていません。',
     );
-    await user.type(box(), '次にすることは？{Meta>}{Enter}{/Meta}');
+    // 全体の定型の頼みを押すと入力に入り、⌘Enter で全体への問いとして送る
+    await user.click(within(panel()).getByRole('button', { name: '次にすることは？' }));
+    await user.keyboard('{Meta>}{Enter}{/Meta}');
     expect(server.ops.at(-1)).toEqual({
       op: 'ask_ai',
       thread: null,

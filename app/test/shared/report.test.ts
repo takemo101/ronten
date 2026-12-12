@@ -10,7 +10,7 @@ import {
   type State,
   showRecord,
 } from '../../src/shared';
-import { ai, errorsOf, human, LATER, NOW, noMaterials, seeded, testConfig, unwrap } from './support';
+import { ai, errorsOf, human, LATER, memoryCtx, NOW, noMaterials, seeded, testConfig, unwrap } from './support';
 
 const config = testConfig();
 
@@ -179,6 +179,48 @@ describe('要件定義書（requirementsDoc）', () => {
     expect(d.chapters[0]?.issues[0]?.requirements[0]?.source).toBe('Slack #lib-dev');
     expect(d.open.find((o) => o.issue === 'I-003')?.waiting).toEqual([]);
     expect(d.open.find((o) => o.issue === 'I-002')?.waiting).toHaveLength(1);
+  });
+
+  test('客先に出す版：要件の合意に社内の人を出さない（構造と Markdown）', () => {
+    const d = doc('client');
+    expect(d.chapters[0]?.issues[0]?.requirements[0]?.agreed).toEqual(['山田さん（発注元・生涯学習課・課長・決裁者）']);
+    expect(renderReport(d)).not.toContain('佐藤');
+    expect(doc('team').chapters[0]?.issues[0]?.requirements[0]?.agreed).toHaveLength(2);
+  });
+
+  test('客先に出す版：社内だけの決定を含む論点の結論は出さない（社内向けには出す）', () => {
+    let s = ai(project(), [
+      { op: 'propose_decision', thread: 'S-001', message: 'M-0001', text: '送信は夜間にまとめる', agreed: ['佐藤'] },
+    ]);
+    s = human(s, { op: 'confirm_decision', decision: 'D-0006' }, LATER);
+    const view = buildView(s, config, { mode: 'static', now: LATER });
+    const team = requirementsDoc(view, 'team');
+    expect(team.chapters[0]?.issues[0]?.conclusion).toBe('予約の連絡は**メールだけ**で送る。');
+    const client = requirementsDoc(view, 'client');
+    expect(client.chapters[0]?.issues[0]).toMatchObject({ issue: 'I-001', conclusion: null });
+    const md = renderReport(client);
+    expect(md).not.toContain('メールだけ**で送る');
+    expect(md).not.toContain('送信は夜間にまとめる');
+  });
+
+  test('客先に出す版：資料・関連の note・設定の notes を出さない', () => {
+    const s = ai(
+      project(),
+      [
+        {
+          op: 'add_material',
+          title: '社内の見積メモ',
+          issues: ['I-001'],
+          from: { path: 'docs/見積.md' },
+          text: '# 社内の見積メモ\n\n- 原価は秘密\n',
+        },
+        { op: 'link', issue: 'I-001', to: 'I-002', type: 'relates', note: '社内の事情でつながる' },
+      ],
+      memoryCtx({ 'docs/見積.md': ['# 社内の見積メモ'] }),
+    );
+    const md = buildReport(s, { ...config, notes: '社内だけの注意' }, { now: LATER, audience: 'client' });
+    for (const secret of ['社内の見積メモ', '原価は秘密', '社内の事情でつながる', '社内だけの注意'])
+      expect(md).not.toContain(secret);
   });
 
   test('見直しの論点は未決事項に review で出る', () => {

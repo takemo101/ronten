@@ -1,7 +1,8 @@
 // 画面の言い方：ID を名前・題に読み替える（人・論点・スレッド・決定・メッセージ・資料）。ID は画面の文に出さず、title にだけ残す。
 // 文の中の ID（AI の文・変更の文）は ID_IN_TEXT で見つけて、人が読む言い方に替える。
-import { clip } from '../shared';
+
 import { ID_IN_TEXT } from '../shared/ids';
+import { clip } from '../shared/labels';
 import {
   CHANNEL_LABELS,
   PERSON_SIDE_LABELS,
