@@ -9,6 +9,7 @@ import {
   issueIdSchema,
   LINK_TYPES,
   linesSchema,
+  materialIdSchema,
   messageIdSchema,
   PERSON_SIDES,
   personIdSchema,
@@ -27,6 +28,13 @@ const issueRef = z.string().regex(refPattern('issue'));
 const threadRef = z.string().regex(refPattern('thread'));
 const messageRef = z.string().regex(refPattern('message'));
 const decisionRef = z.string().regex(refPattern('decision'));
+const materialRef = z.string().regex(refPattern('material'));
+/** 資料の本文（Markdown。前後の空白は残す。空は不可） */
+const markdown = z.string().refine((s) => s.trim() !== '', '本文が空です');
+/** 資料の元：案件の中のファイル（root からの相対パス。あるか確かめる）か、どこから来たかの説明。どちらかは要る */
+const materialFromSchema = z
+  .object({ path: z.string().trim().min(1).optional(), note: z.string().trim().min(1).optional() })
+  .refine((f) => f.path !== undefined || f.note !== undefined, '元の資料の path か note のどちらかが要ります');
 /** 人：P-… か @ref か、名前・別名（名簿と照らす。知らない名前はエラー。取り込みの発言者だけは、知らない名前を名前のまま残す） */
 const personRef = z.string().trim().min(1);
 const text = z.string().trim().min(1);
@@ -175,6 +183,29 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('brief'), text }),
   /** 資料を読み終えた（scan の未読・変更から外す） */
   z.object({ op: z.literal('mark_read'), path: z.string().min(1), hash: z.string().min(1) }),
+  // ---------- 資料（Markdown にした写し） ----------
+  /** 資料を Markdown にして残す（本文は .ronten/materials/<ID>.md）。考えの材料・参考で、決定の根拠にはしない */
+  z.object({
+    op: z.literal('add_material'),
+    ref: ref.optional(),
+    title: text,
+    issues: z.array(issueRef).default([]),
+    from: materialFromSchema,
+    text: markdown,
+  }),
+  /** 資料を直す（書いたものだけ置き換える。text は本文の全体） */
+  z.object({
+    op: z.literal('update_material'),
+    material: materialRef,
+    title: text.optional(),
+    issues: z.array(issueRef).optional(),
+    from: materialFromSchema.optional(),
+    text: markdown.optional(),
+  }),
+  /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
+  z.object({ op: z.literal('withdraw_material'), material: materialIdSchema, reason: text }),
+  /** 資料の本文を読んだ（人が直したあとの読み直し。digest の「人が直した資料」から外す） */
+  z.object({ op: z.literal('read_material'), materials: z.array(materialIdSchema).min(1) }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
 
@@ -208,13 +239,25 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('reject_conclusion'), issue: issueIdSchema, reason: nullableText }),
   // ---------- メッセージ ----------
   /** AI に聞く（スレッド・論点・案件の全体） */
-  z.object({ op: z.literal('ask_ai'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
+  z.object({
+    op: z.literal('ask_ai'),
+    thread: threadIdSchema.nullable(),
+    issue: issueIdSchema.nullable(),
+    /** 資料について聞く（AI に聞く欄の対象が「この資料」。issue は資料の最初の論点か null） */
+    material: materialIdSchema.nullable().default(null),
+    text,
+  }),
   /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
   z.object({ op: z.literal('memo'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
   z.object({ op: z.literal('say'), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
   z.object({ op: z.literal('hide_message'), message: messageIdSchema }),
   z.object({ op: z.literal('unhide_message'), message: messageIdSchema }),
+  // ---------- 資料 ----------
+  /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
+  z.object({ op: z.literal('edit_material'), material: materialIdSchema, text: markdown }),
+  z.object({ op: z.literal('hide_material'), material: materialIdSchema }),
+  z.object({ op: z.literal('unhide_material'), material: materialIdSchema }),
   // ---------- 人 ----------
   z.object({
     op: z.literal('add_person'),

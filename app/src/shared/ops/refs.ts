@@ -1,4 +1,4 @@
-// op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（人・論点・スレッド・メッセージ・決定で 1 つの名前空間）。
+// op が書いた参照の引き方：既存の ID と、同じ op の列の `@ref`（人・論点・スレッド・メッセージ・決定・資料で 1 つの名前空間）。
 // 人の参照（personRef）は、P-…・@ref・名前か別名（名簿との照らし合わせは people.ts）。
 import {
   type DecisionId,
@@ -6,11 +6,12 @@ import {
   type IdKind,
   type IssueId,
   idPattern,
+  type MaterialId,
   type MessageId,
   type PersonId,
   type ThreadId,
 } from '../ids';
-import type { Decision, Issue, Message, Person, State, Thread } from '../model';
+import type { Decision, Issue, Material, Message, Person, State, Thread } from '../model';
 import { personByName } from '../people';
 import { fail, invariant, ok, type Result } from '../result';
 
@@ -74,6 +75,17 @@ export function findDecision(
   if (!real.ok) return real;
   const decision = s.decisions[real.value];
   return decision ? ok(decision) : fail(`決定 ${real.value} がありません`);
+}
+
+export function findMaterial(
+  s: State,
+  id: string,
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<Material, string> {
+  const real = realId(id, refs, 'material');
+  if (!real.ok) return real;
+  const material = s.materials[real.value];
+  return material ? ok(material) : fail(`資料 ${real.value} がありません`);
 }
 
 export function findPerson(s: State, id: string): Result<Person, string> {
@@ -146,6 +158,12 @@ export function mustDecision(s: State, id: DecisionId | string): Decision {
   const decision = s.decisions[id];
   invariant(decision, `決定 ${id} がありません（状態の参照が壊れています）`);
   return decision;
+}
+
+export function mustMaterial(s: State, id: MaterialId | string): Material {
+  const material = s.materials[id];
+  invariant(material, `資料 ${id} がありません（状態の参照が壊れています）`);
+  return material;
 }
 
 export function mustPerson(s: State, id: PersonId | string): Person {

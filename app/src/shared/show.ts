@@ -1,11 +1,13 @@
-// CLI の `show <ID>`：論点・スレッド・人・決定の 1 件を、全部 Markdown で（AI が読む。ID つき・先頭にデータの注意）。
+// CLI の `show <ID>`：論点・スレッド・人・決定・資料の 1 件を、全部 Markdown で（AI が読む。ID つき・先頭にデータの注意）。
 // 導くもの（状態・置き換え済み・見直し）は view から読む。
-import { DECISION_ID, ISSUE_ID, PERSON_ID, THREAD_ID } from './ids';
+import { DECISION_ID, ISSUE_ID, MATERIAL_ID, PERSON_ID, THREAD_ID } from './ids';
 import {
   CONCLUSION_STATE_LABELS,
   DECISION_STATE_LABELS,
   issueLabel,
   MESSAGE_KIND_LABELS,
+  materialFromLabel,
+  materialLabel,
   personTitle,
   sourceLabel,
   speakerTitle,
@@ -20,17 +22,20 @@ import {
   THREAD_STATE_LABELS,
   type View,
   type ViewDecision,
+  type ViewMaterial,
   type ViewMessage,
   type ViewPerson,
   type ViewThread,
 } from './model';
 import { DATA_NOTICE } from './notice';
+import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
 import { buildView } from './view';
 
 interface ShowInput {
   readonly state: State;
   readonly view: View;
+  readonly materials: MaterialReader;
   readonly people: ReadonlyMap<string, ViewPerson>;
   readonly threads: ReadonlyMap<string, ViewThread>;
   readonly decisions: ReadonlyMap<string, ViewDecision>;
@@ -54,6 +59,7 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
     ...(m.kind === 'ask' ? [m.answered ? '答えた' : 'まだ答えていない'] : []),
     ...(m.kind === 'draft' && m.done ? ['送ったとみなす'] : []),
     ...(m.replyTo ? [`${m.replyTo} への答え`] : []),
+    ...(m.material ? [`資料 ${m.material} について`] : []),
     ...(m.evidence ? [`資料 ${m.evidence.path}${m.evidence.outdated ? '（資料が変わった）' : ''}`] : []),
   ];
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}`;
@@ -175,8 +181,53 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
             `- ${issueLabel({ id: l.issue, title: l.title })}（${LINK_LABELS[l.type]}・${l.dir === 'out' ? 'この論点から' : '相手から'}）：${l.note}`,
         )
       : ['（なし）']),
+    '',
+    '## 資料（Markdown にした写し。本文は show A-…）',
+    '',
+    ...list(
+      input.view.materials
+        .filter((m) => m.issues.includes(id))
+        .map((m) => `- ${materialLabel(m)}（${materialMarks(m).join('・')}）`),
+    ),
     ...(asks.length ? ['', '## AI との問いと答え', '', ...asks.map((m) => messageLine(input, m))] : []),
     ...(memos.length ? ['', '## メモ（人の覚え書き）', '', ...memos.map((m) => messageLine(input, m))] : []),
+  ];
+}
+
+const list = (lines: readonly string[]): string[] => (lines.length ? [...lines] : ['（なし）']);
+
+/** 資料の印（元・行数・だれが書いたか・人が直した・無い・隠した） */
+function materialMarks(m: ViewMaterial): string[] {
+  return [
+    `元：${materialFromLabel(m.from)}`,
+    `${m.lines} 行`,
+    `最後に書いた：${m.by === 'ai' ? 'AI' : '人'}`,
+    ...(m.edited ? ['人が直した（AI はまだ読んでいない）'] : []),
+    ...(m.missing ? ['本文のファイルが無い'] : []),
+    ...(m.hidden ? [`隠した${m.reason ? `：${m.reason}` : ''}`] : []),
+  ];
+}
+
+function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
+  const body = input.materials(m.id);
+  const issues = m.issues.map((id) => {
+    const issue = input.state.issues[id];
+    return issue ? issueLabel(issue) : id;
+  });
+  return [
+    `# 資料 ${materialLabel(m)}`,
+    '',
+    '- 資料は Markdown にした写し（考えの材料）。決定の根拠にはしない（根拠は発言と、元の資料の照合）',
+    `- 論点：${issues.length ? issues.join('・') : 'なし'}`,
+    `- 元：${materialFromLabel(m.from)}`,
+    `- 最後に書いた：${m.by === 'ai' ? 'AI' : '人'}・更新：${m.updated}・AI が読んだ：${m.aiRead ?? 'まだ'}`,
+    ...(m.edited ? ['- 人が直した：読んだら read_material'] : []),
+    ...(m.hidden ? [`- 隠した${m.reason ? `（理由：${m.reason}）` : ''}`] : []),
+    `- ファイル：.ronten/materials/${m.id}.md`,
+    '',
+    '## 本文',
+    '',
+    body === null ? '（本文のファイルがありません）' : body.text,
   ];
 }
 
@@ -219,19 +270,30 @@ function recordLines(input: ShowInput, id: string): string[] | undefined {
     const p = input.people.get(id);
     return p ? showPerson(input, p) : undefined;
   }
+  if (MATERIAL_ID.test(id)) {
+    const m = input.view.materials.find((x) => x.id === id);
+    return m ? showMaterial(input, m) : undefined;
+  }
   const d = input.decisions.get(id);
   return d ? showDecision(input, d) : undefined;
 }
 
-/** 1 件を Markdown で。知らない ID・形の違う ID はエラー */
-export function showRecord(state: State, config: Config, id: string, now: string): Result<string, string> {
-  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID].some((p) => p.test(id)))
-    return fail(`「${id}」は論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）の ID ではありません`);
-  const view = buildView(state, config, { mode: 'static', now });
+/** 1 件を Markdown で。知らない ID・形の違う ID はエラー。materials は資料の本文のファイル */
+export function showRecord(
+  state: State,
+  config: Config,
+  id: string,
+  now: string,
+  materials: MaterialReader,
+): Result<string, string> {
+  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID, MATERIAL_ID].some((p) => p.test(id)))
+    return fail(`「${id}」は論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の ID ではありません`);
+  const view = buildView(state, config, { mode: 'static', now, materials });
   const lines = recordLines(
     {
       state,
       view,
+      materials,
       people: new Map(view.people.map((p) => [p.id, p])),
       threads: new Map(view.threads.map((t) => [t.id, t])),
       decisions: new Map(view.decisions.map((d) => [d.id, d])),

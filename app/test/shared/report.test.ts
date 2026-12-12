@@ -10,7 +10,7 @@ import {
   type State,
   showRecord,
 } from '../../src/shared';
-import { ai, errorsOf, human, LATER, NOW, seeded, testConfig, unwrap } from './support';
+import { ai, errorsOf, human, LATER, NOW, noMaterials, seeded, testConfig, unwrap } from './support';
 
 const config = testConfig();
 
@@ -218,7 +218,7 @@ describe('renderReport・buildReport', () => {
 
 describe('showRecord', () => {
   test('スレッドは全メッセージを M-ID・発言者・日時・本文で、決定も', () => {
-    const md = unwrap(showRecord(project(), config, 'S-001', LATER));
+    const md = unwrap(showRecord(project(), config, 'S-001', LATER, noMaterials));
     expect(md.startsWith(`> ${DATA_NOTICE}`)).toBe(true);
     expect(md).toContain('# スレッド S-001「予約の連絡はメールか」');
     expect(md).toContain('- M-0001 発言・山田さん（発注元・生涯学習課・課長・決裁者）・2026-03-30T10:00');
@@ -227,11 +227,11 @@ describe('showRecord', () => {
 
   test('論点・人・決定も出せる。知らない ID はエラー', () => {
     const s = project();
-    expect(unwrap(showRecord(s, config, 'I-001', LATER))).toContain('- 状態：確定');
-    expect(unwrap(showRecord(s, config, 'P-002', LATER))).toContain('- D-0004 R-004（確定・今回対応）');
-    expect(unwrap(showRecord(s, config, 'D-0004', LATER))).toContain('- 置き換えた決定：D-0001');
-    expect(errorsOf(showRecord(s, config, 'D-0099', LATER))).toEqual(['D-0099 はありません']);
-    expect(errorsOf(showRecord(s, config, 'K-0001', LATER))[0]).toContain('ID ではありません');
+    expect(unwrap(showRecord(s, config, 'I-001', LATER, noMaterials))).toContain('- 状態：確定');
+    expect(unwrap(showRecord(s, config, 'P-002', LATER, noMaterials))).toContain('- D-0004 R-004（確定・今回対応）');
+    expect(unwrap(showRecord(s, config, 'D-0004', LATER, noMaterials))).toContain('- 置き換えた決定：D-0001');
+    expect(errorsOf(showRecord(s, config, 'D-0099', LATER, noMaterials))).toEqual(['D-0099 はありません']);
+    expect(errorsOf(showRecord(s, config, 'K-0001', LATER, noMaterials))[0]).toContain('ID ではありません');
   });
 });
 
@@ -257,7 +257,11 @@ describe('digest', () => {
         changes: ['D-0006「貸出の上限は 10 冊」を「決定ではない」とした'],
       },
     ];
-    const md = buildDigest(s, testConfig({ notes: '客先には敬語で書く' }), { now: LATER, rounds });
+    const md = buildDigest(s, testConfig({ notes: '客先には敬語で書く' }), {
+      now: LATER,
+      rounds,
+      materials: noMaterials,
+    });
     expect(md.startsWith('# ronten の要約（digest）\n\n> ')).toBe(true);
     expect(md).toContain(DATA_NOTICE);
     expect(md).toContain('客先には敬語で書く');
@@ -274,7 +278,9 @@ describe('digest', () => {
     );
     expect(md).toContain('- P-002 山田（客先・発注元・生涯学習課・課長・決裁者・別名：yamada）');
     expect(md).toContain('- きょうの報告：まだ（brief で書く）');
-    const order = ['## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.', '## 7.', '## 8.'].map((h) => md.indexOf(h));
+    const order = ['## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.', '## 7.', '## 8.', '## 9.'].map((h) =>
+      md.indexOf(h),
+    );
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((i) => i > 0)).toBe(true);
   });
@@ -290,7 +296,7 @@ describe('digest', () => {
       readHash: null,
       firstSeen: NOW,
     };
-    expect(buildDigest(s, config, { now: LATER })).toContain(
+    expect(buildDigest(s, config, { now: LATER, materials: noMaterials })).toContain(
       '- 全 1 件・未読 1・変更 0・無い 0\n  - docs/要件.xlsx（未読）',
     );
   });

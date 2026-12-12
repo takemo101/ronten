@@ -1,4 +1,4 @@
-// 前の版の状態（0.1・0.2.0・0.2.1 の実物の fixtures）を、今の版（12）で読む。
+// 前の版の状態（0.1・0.2.0・0.2.1・0.2.2 の実物の fixtures）を、今の版（13）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -64,7 +64,16 @@ describe('0.1（版 9）からの移行', () => {
     // 取り込み（intake:）の根拠は資料ではないので持ち込まない
     expect(s.messages['M-0002']).toMatchObject({ key: 'A-0001', evidence: null });
     expect(s.inbox).toEqual([]);
-    expect(s.seq).toEqual({ person: 3, issue: 3, thread: 2, message: 5, decision: 1, requirement: 1, round: 4 });
+    expect(s.seq).toEqual({
+      person: 3,
+      issue: 3,
+      thread: 2,
+      message: 5,
+      decision: 1,
+      material: 0,
+      requirement: 1,
+      round: 4,
+    });
     expect(s.cursor).toEqual({ aiSeenRound: 2 });
   });
 
@@ -194,15 +203,49 @@ describe('0.2.0（版 10）からの移行', () => {
   });
 });
 
+/** 版 13 で足した欄（資料の採番・一覧・メッセージの資料）を外す */
+function withoutMaterials(s: State): Record<string, unknown> {
+  const { materials: _materials, seq, messages, ...rest } = s;
+  const { material: _seq, ...oldSeq } = seq;
+  return {
+    ...rest,
+    seq: oldSeq,
+    messages: Object.fromEntries(Object.entries(messages).map(([id, { material: _m, ...m }]) => [id, m] as const)),
+  };
+}
+
 describe('0.2.1（版 11）からの移行', () => {
-  test('形は変えずに版だけを上げ、参照がそろう', () => {
+  test('形は変えずに版だけを上げ（版 13 の資料のほか）、参照がそろう', () => {
     const raw = fixture('state-v11.json');
     expect(raw.version).toBe(11);
     const s = upgraded(structuredClone(raw));
     expect(s.version).toBe(STATE_VERSION);
-    expect({ ...s, version: raw.version }).toEqual(raw);
+    expect({ ...withoutMaterials(s), version: raw.version }).toEqual(raw);
     const root = makeProject({});
     writeFile(root, '.ronten/state.json', JSON.stringify(raw));
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('0.2.2（版 12）からの移行', () => {
+  test('資料の採番 0・一覧は空・メッセージの資料は null を足す。ほかは変えない', () => {
+    const raw = fixture('state-v12.json');
+    expect(raw.version).toBe(12);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    expect(s.seq.material).toBe(0);
+    expect(s.materials).toEqual({});
+    expect(Object.values(s.messages).every((m) => m.material === null)).toBe(true);
+    expect({ ...withoutMaterials(s), version: raw.version }).toEqual(raw);
+  });
+
+  test('state.json の版 12 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v12.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
     const check = checkProject(root, NOW);
     if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
   });

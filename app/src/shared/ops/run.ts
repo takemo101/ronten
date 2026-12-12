@@ -1,6 +1,7 @@
 // op の適用の 1 回分（AI の op の列・人の op 1 つ）の形。
 // 領域ごとの適用は、op の種類 → 適用の表（AiSteps・HumanSteps）にし、型で網羅させる（apply.ts が組む）。
 // 参照の引き方は refs.ts、変更の文の部品は changes.ts。
+import type { MaterialId } from '../ids';
 import type { AiOp, HumanOp, State } from '../model';
 import type { Result } from '../result';
 import type { AiApplyContext, HumanApplyContext } from './context';
@@ -13,13 +14,16 @@ export interface AiRun {
   readonly ctx: AiApplyContext;
   /** この適用の往復の番号 */
   readonly round: number;
-  /** `@ref` → 採番した ID（人・論点・スレッド・メッセージ・決定で 1 つの名前空間） */
+  /** `@ref` → 採番した ID（人・論点・スレッド・メッセージ・決定・資料で 1 つの名前空間） */
   readonly refs: Map<string, string>;
+  /** 書く資料の本文（null は front matter だけ。`Applied.materialWrites`） */
+  readonly writes: Map<MaterialId, string | null>;
 }
 
 export interface HumanRun {
   readonly s: State;
   readonly ctx: HumanApplyContext;
+  readonly writes: Map<MaterialId, string | null>;
 }
 
 export type AiSteps = {

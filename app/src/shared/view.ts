@@ -16,11 +16,13 @@ import {
   type ViewDecision,
   type ViewIssue,
   type ViewLink,
+  type ViewMaterial,
   type ViewMessage,
   type ViewPerson,
   type ViewThread,
   type ViewTodo,
 } from './model';
+import type { MaterialReader } from './ops/context';
 import { meOf, nameKey } from './people';
 import { countSources } from './sources';
 
@@ -32,6 +34,11 @@ export interface ViewOptions {
   readonly rounds?: readonly RoundRecord[];
   /** エージェントが `pull --wait` で待っているか（store が `.ronten/ai-waiting` から決める） */
   readonly aiLive?: boolean;
+  /**
+   * 資料の本文のファイル（store が読む）。外での直し（edited）・無い（missing）・行数（lines）に使う。
+   * 省くとファイルを見ない（まとめは資料を使わない）：edited は人の直しだけ・missing は false・lines は 0
+   */
+  readonly materials?: MaterialReader;
 }
 
 /** 画面の「最近の変化」に出す往復の数 */
@@ -233,6 +240,25 @@ function unknownSpeakers(messages: readonly Message[]): View['unknownSpeakers'] 
     .map((g) => ({ name: g.name, count: g.count, threads: [...g.threads].sort((a, b) => byId({ id: a }, { id: b })) }));
 }
 
+/**
+ * 資料（ID の順。隠したものも）。edited：人が直したあと AI が読んでいない（by が human で aiRead が updated より前）か、
+ * ファイルの本文のハッシュが hash と違う（外で直した）
+ */
+function viewMaterials(state: State, read: MaterialReader | undefined): ViewMaterial[] {
+  return Object.values(state.materials)
+    .sort(byId)
+    .map((m) => {
+      const body = read?.(m.id);
+      const unread = m.by === 'human' && (m.aiRead === null || m.aiRead < m.updated);
+      return {
+        ...m,
+        edited: unread || (body != null && body.hash !== m.hash),
+        missing: body === null,
+        lines: body?.lines ?? 0,
+      };
+    });
+}
+
 function viewPeople(state: State, threads: readonly ViewThread[], decisions: readonly ViewDecision[]): ViewPerson[] {
   return Object.values(state.people)
     .sort(byId)
@@ -308,6 +334,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     issues,
     threads,
     decisions,
+    materials: viewMaterials(state, opts.materials),
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
     todo,
     overview: state.overview,

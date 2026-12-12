@@ -5,6 +5,7 @@ import { createApp } from '../../src/server/app';
 import { renderPage } from '../../src/server/html';
 import { applyInputSchema, type View } from '../../src/shared';
 import { clearAiWaiting, markAiWaiting } from '../../src/store/live';
+import { bodyOf } from '../../src/store/materials';
 import { applyAi, scanProject } from '../../src/store/project';
 import { fixedClock, makeProject, tempDir, writeFile } from '../support/project';
 
@@ -40,7 +41,7 @@ async function setup() {
   const app = createApp({ root, token: TOKEN, port: PORT, publicDir, clock });
   const req = (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
     app.request(`http://${HOST}${path}`, { ...init, headers: { host: HOST, ...init.headers } });
-  return { root, req };
+  return { root, req, publicDir, clock };
 }
 
 const post = (body: unknown, headers: Record<string, string> = {}) => ({
@@ -109,6 +110,69 @@ describe('画面のサーバー', () => {
     expect((await state()).ai.live).toBe(true);
     clearAiWaiting(root, process.pid);
     expect((await state()).ai.live).toBe(false);
+  });
+});
+
+describe('資料の本文と、画面の重い部品', () => {
+  async function withMaterial() {
+    const s = await setup();
+    const r = await applyAi(
+      s.root,
+      applyInputSchema.parse({
+        ops: [
+          { op: 'add_material', title: '連絡の手段', issues: ['I-001'], from: { path: 'qa.md' }, text: '# 連絡\n' },
+        ],
+      }),
+      s.clock,
+    );
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    return s;
+  }
+
+  test('GET /api/material/:id：合言葉が要る。本文を返す。無い ID・形の違う ID・ファイルが無いは 404', async () => {
+    const { root, req } = await withMaterial();
+    expect((await req('/api/material/A-001')).status).toBe(401);
+    const res = await req('/api/material/A-001', { headers: { cookie: COOKIE } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, text: '# 連絡\n' });
+    expect((await req('/api/material/A-009', { headers: { cookie: COOKIE } })).status).toBe(404);
+    expect((await req('/api/material/__proto__', { headers: { cookie: COOKIE } })).status).toBe(404);
+    fs.rmSync(path.join(root, '.ronten', 'materials', 'A-001.md'));
+    expect((await req('/api/material/A-001', { headers: { cookie: COOKIE } })).status).toBe(404);
+  });
+
+  test('POST /api/op の edit_material は本文のファイルを書き、view に人が直した印', async () => {
+    const { root, req, clock } = await withMaterial();
+    clock.set('2026-04-01T10:00:00.000Z');
+    const res = await req('/api/op', post({ op: 'edit_material', material: 'A-001', text: '# 連絡\n\n電話も\n' }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { view: View };
+    expect(body.view.materials[0]).toMatchObject({ id: 'A-001', by: 'human', edited: true, lines: 3 });
+    expect(bodyOf(fs.readFileSync(path.join(root, '.ronten', 'materials', 'A-001.md'), 'utf8'))).toBe(
+      '# 連絡\n\n電話も\n',
+    );
+  });
+
+  test('GET /assets/:file：public/assets の中の決まった拡張子だけ（合言葉なしで可。Host の検査は今どおり）', async () => {
+    const { req, publicDir } = await setup();
+    writeFile(publicDir, 'assets/mermaid-abc123.js', 'export const x = 1;\n');
+    writeFile(publicDir, 'assets/KaTeX_Main-Regular.woff2', 'font');
+    writeFile(publicDir, 'assets/notes.txt', 'text');
+    const js = await req('/assets/mermaid-abc123.js');
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(await js.text()).toBe('export const x = 1;\n');
+    expect((await req('/assets/KaTeX_Main-Regular.woff2')).headers.get('content-type')).toBe('font/woff2');
+    for (const p of [
+      '/assets/notes.txt',
+      '/assets/missing.js',
+      '/assets/..%2Fapp.html',
+      '/assets/../app.html',
+      '/assets/sub/x.js',
+      '/assets/',
+    ])
+      expect((await req(p)).status, p).toBe(404);
+    expect((await req('/assets/mermaid-abc123.js', { headers: { host: 'evil.example:80' } })).status).toBe(403);
   });
 });
 

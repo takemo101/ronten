@@ -546,6 +546,15 @@ function upgradeFrom11(s: JsonObject): JsonObject {
   return s;
 }
 
+/** 版 12 → 13：資料（Markdown にした写し）を足す。採番・一覧は空、メッセージは資料についてのものではない */
+function upgradeFrom12(s: JsonObject): JsonObject {
+  if (isObject(s.seq)) fill(s.seq, { material: 0 });
+  fill(s, { materials: {} });
+  for (const m of objectsIn(s.messages)) fill(m, { material: null });
+  s.version = 13;
+  return s;
+}
+
 /** 版 n → n+1 の移行（キーは前の版）。版を上げたら、ここに足す。now は移行の時刻 */
 const UPGRADES: Readonly<Record<number, (s: JsonObject, now: string) => JsonObject>> = {
   2: upgradeFrom2,
@@ -558,6 +567,7 @@ const UPGRADES: Readonly<Record<number, (s: JsonObject, now: string) => JsonObje
   9: upgradeFrom9,
   10: upgradeFrom10,
   11: upgradeFrom11,
+  12: upgradeFrom12,
 };
 
 /**

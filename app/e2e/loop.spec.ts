@@ -5,6 +5,8 @@
 //   → ベル（AI から）・ボード（カードから論点へ）・まとめの図 → まとめに要件（R-001）と結論が出る
 //   → AI：pull で受け取る（受信箱が 1 つの往復になり、digest に人の確定が入る）
 //   → 狭い幅（390・320px）でも広い幅（1440・2560px）でも、ページはスクロールせず、中身が右へはみ出さない
+// もう 1 つ：AI が資料（Markdown の写し）を足す → 論点の欄の「資料」から開く → 図（Mermaid）が SVG に・数式が KaTeX に
+//   （chunk はサーバーの /assets/ から読む）→ 直す（プレビュー → 保存）→ AI の digest に「人が直した資料」
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -233,10 +235,97 @@ test('きょうで決定にする（元に戻してもう一度）→ 論点で�
   // 狭い幅・広い幅：ページはスクロールせず、はみ出さない
   for (const width of [390, 320, 1440, 2560]) {
     await page.setViewportSize({ width, height: width > 1000 ? 1000 : 760 });
-    for (const name of ['きょう', '論点', 'まとめ', '人']) {
+    for (const name of ['きょう', '論点', '資料', 'まとめ', '人']) {
       await nav.getByRole('button', { name, exact: false }).first().click();
       await pageDoesNotScroll(page);
       await nothingCutOff(page);
     }
   }
+});
+
+test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数式が KaTeX になる。直すと AI が読み直す番になる', async ({
+  page,
+}) => {
+  ronten(
+    root,
+    ['apply'],
+    JSON.stringify({
+      ops: [
+        { op: 'add_issue', ref: 'notice', title: '予約の連絡手段', chapter: '予約' },
+        {
+          op: 'add_material',
+          ref: 'flow',
+          title: '予約の知らせの流れ',
+          issues: ['@notice'],
+          from: { path: 'docs/打合せ.md' },
+          text: [
+            '# 予約の知らせの流れ',
+            '',
+            '```mermaid',
+            'flowchart LR',
+            '  A[予約] --> B{在庫}',
+            '  B -- あり --> C[確保の知らせ]',
+            '  B -- なし --> D[順番待ち]',
+            '```',
+            '',
+            '| 手段 | 今回 |',
+            '|--|--|',
+            '| メール | 対応 |',
+            '',
+            '費用は $c = 3n$ 円。',
+            '',
+          ].join('\n'),
+        },
+      ],
+      message: '資料を足した',
+    }),
+  );
+  const { url } = ronten<{ url: string }>(root, ['open', '--no-open']);
+  await page.goto(url);
+  await page.getByRole('navigation', { name: '画面' }).getByRole('button', { name: '論点' }).click();
+  await page
+    .getByRole('navigation', { name: '論点の一覧' })
+    .getByRole('button', { name: /予約の連絡手段/ })
+    .click();
+  const issue = page.getByRole('region', { name: '論点', exact: true });
+  await issue
+    .getByRole('region', { name: '資料' })
+    .getByRole('button', { name: /予約の知らせの流れ/ })
+    .click();
+
+  const reader = page.getByRole('region', { name: '資料を読む' });
+  await expect(reader.getByRole('heading', { level: 2 })).toHaveText('予約の知らせの流れ');
+  await expect(reader.getByRole('table')).toContainText('メール');
+  const figure = reader.getByRole('figure', { name: '図' });
+  await expect(figure).toHaveAttribute('data-state', 'ok');
+  await expect(figure.locator('.md-diagram-svg svg')).toBeVisible();
+  await expect(figure).toContainText('確保の知らせ');
+  // 拡大：全画面のダイアログに図の写し。Esc で閉じる
+  await figure.getByRole('button', { name: '図を拡大' }).click();
+  const zoom = page.getByRole('dialog', { name: '図' });
+  await expect(zoom.locator('.zoom-stage svg')).toBeVisible();
+  await zoom.getByRole('button', { name: '拡大', exact: true }).click();
+  await expect(zoom).toContainText('%');
+  await page.keyboard.press('Escape');
+  await expect(zoom).toHaveCount(0);
+  await expect(reader.locator('.md-math[data-state="ok"] .katex')).toBeVisible();
+  await pageDoesNotScroll(page);
+  await nothingCutOff(page);
+
+  // 直す：プレビューで確かめて保存 → AI の digest に「人が直した資料」
+  await reader.getByRole('button', { name: '直す' }).click();
+  const form = reader.getByRole('form', { name: '資料を直す' });
+  await form.getByRole('textbox').fill('# 予約の知らせの流れ\n\n- 確保したらメールで知らせる\n');
+  await form.getByRole('button', { name: 'プレビュー' }).click();
+  await expect(form.getByRole('listitem')).toHaveText('確保したらメールで知らせる');
+  await form.getByRole('button', { name: '保存' }).click();
+  await expect(reader.getByRole('listitem')).toHaveText('確保したらメールで知らせる');
+  await expect(reader).toContainText('あなたが直した');
+
+  // ← 論点で戻る
+  await reader.getByRole('button', { name: '論点', exact: true }).click();
+  await expect(issue.getByRole('heading', { level: 2 })).toHaveText('予約の連絡手段');
+
+  const pulled = ronten<{ digest: string }>(root, ['pull']);
+  expect(pulled.digest).toContain('予約の知らせの流れ');
 });

@@ -97,7 +97,13 @@ describe('論点とスレッド', () => {
 
     await user.click(within(list()).getByRole('button', { name: /データ移行/u }));
     await user.click(within(mid()).getByRole('button', { name: 'AI に結論の案を頼む' }));
-    expect(server.ops.at(-1)).toEqual({ op: 'ask_ai', thread: null, issue: I_MIGRATION, text: ASK_CONCLUSION });
+    expect(server.ops.at(-1)).toEqual({
+      op: 'ask_ai',
+      thread: null,
+      issue: I_MIGRATION,
+      material: null,
+      text: ASK_CONCLUSION,
+    });
   });
 
   it('スレッドの入力は「発言を足す」だけ：既定は あなた・今日。上の小さな行で だれの発言・日付 を選ぶ（Cmd/Ctrl+Enter でも足せる）', async () => {

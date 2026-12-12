@@ -14,6 +14,7 @@ import {
   LINK_TYPES,
   linesSchema,
   MESSAGE_KINDS,
+  materialIdSchema,
   messageIdSchema,
   PERSON_SIDES,
   personIdSchema,
@@ -147,6 +148,8 @@ export const messageSchema = z.object({
   evidence: evidenceSchema.nullable(),
   /** AI の答え（note）が答えた問い（ask） */
   replyTo: messageIdSchema.nullable(),
+  /** 資料についての問い・答え（AI に聞く欄の対象が「この資料」）。ほかは null */
+  material: materialIdSchema.nullable(),
   /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: z.enum(['ai', 'human']),
   /** 人が隠した・AI が取り下げた（消さずに残す） */
@@ -196,6 +199,32 @@ export const sourceEntrySchema = z.object({
 });
 export type SourceEntry = z.infer<typeof sourceEntrySchema>;
 
+/**
+ * 資料（A-001）：論点・人からもらった資料を AI が Markdown にした写し（考えの材料・参考。決定の根拠にはしない）。
+ * 本文は `.ronten/materials/<ID>.md`（置き場は ID から導く。頭の front matter は store がこの値から書く。本文は front matter の後ろ）。
+ * hash は ronten が最後に書いた本文のハッシュ（ファイルを外で直したら、読んだときに違いで分かる）。
+ * aiRead は AI が最後に本文を読んだ・書いた時刻（人が直したあとなら、AI は読み直す）
+ */
+export const materialSchema = z.object({
+  id: materialIdSchema,
+  title: z.string().min(1),
+  /** 関わる論点（無くてもよい） */
+  issues: z.array(issueIdSchema),
+  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」） */
+  from: z.object({ path: z.string().nullable(), note: z.string().nullable() }),
+  /** 本文を最後に書いたのはだれか（AI の op か、人の画面の「直す」） */
+  by: z.enum(['ai', 'human']),
+  hash: z.string(),
+  aiRead: z.string().nullable(),
+  /** 人が隠した・AI が取り下げた（ファイルは消さずに残す） */
+  hidden: z.boolean(),
+  /** AI が取り下げた理由 */
+  reason: z.string().nullable(),
+  created: z.string(),
+  updated: z.string(),
+});
+export type Material = z.infer<typeof materialSchema>;
+
 /** AI が書き直す文（案件の概要・きょうの報告）：本文・書いた時刻・往復 */
 export const noteSchema = z.object({ text: z.string().min(1), at: z.string(), round: z.number().int() });
 export type Note = z.infer<typeof noteSchema>;
@@ -203,7 +232,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/repository.ts の upgradeState に足す */
-export const STATE_VERSION = 12;
+export const STATE_VERSION = 13;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
@@ -213,6 +242,7 @@ export const stateSchema = z.object({
     thread: z.number().int().min(0),
     message: z.number().int().min(0),
     decision: z.number().int().min(0),
+    material: z.number().int().min(0),
     /** 要件の番号（R-001） */
     requirement: z.number().int().min(0),
     round: z.number().int().min(0),
@@ -227,6 +257,7 @@ export const stateSchema = z.object({
   threads: z.record(z.string(), threadSchema),
   messages: z.record(z.string(), messageSchema),
   decisions: z.record(z.string(), decisionSchema),
+  materials: z.record(z.string(), materialSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string() })),
   cursor: z.object({ aiSeenRound: z.number().int().min(0) }),
@@ -241,7 +272,7 @@ export function emptyState(now: string): State {
   const me = personIdSchema.parse(ME);
   return {
     version: STATE_VERSION,
-    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, requirement: 0, round: 0 },
+    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, material: 0, requirement: 0, round: 0 },
     overview: null,
     brief: null,
     sources: {},
@@ -262,6 +293,7 @@ export function emptyState(now: string): State {
     threads: {},
     messages: {},
     decisions: {},
+    materials: {},
     inbox: [],
     cursor: { aiSeenRound: 0 },
   };

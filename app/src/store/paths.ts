@@ -18,6 +18,8 @@ export const portFile = (root: string): string => path.join(root, RONTEN_DIR, 'p
 export const aiWaitingFile = (root: string): string => path.join(root, RONTEN_DIR, 'ai-waiting');
 export const lockFile = (root: string): string => path.join(root, RONTEN_DIR, 'lock');
 export const boardFile = (root: string): string => path.join(root, RONTEN_DIR, 'board.html');
+/** 資料（A-001）の本文：`.ronten/materials/<ID>.md` */
+export const materialFile = (root: string, id: string): string => path.join(root, RONTEN_DIR, 'materials', `${id}.md`);
 
 /** `--root` を省いたとき：今のディレクトリから親へ `.ronten/` を探し、無ければ今のディレクトリ */
 export function findRoot(cwd: string): string {

@@ -4,13 +4,18 @@
 //   GET  /             画面（mode: "live"）
 //   GET  /api/state    View（案件のまとめは、画面が view から組む）
 //   POST /api/op       HumanOp → {ok, view}（受信箱に積む。エージェントの次の `pull` が受け取る）
+//   GET  /api/material/:id  資料の本文 → {ok, text}（無い ID・本文のファイルが無いは 404）
 //   GET  /api/ping     CLI の疎通の確認
+//   GET  /assets/:file 画面の重い部品（図・数式の chunk とフォント）。`<publicDir>/assets/` の中だけ。合言葉は要らない
 //
 // 守り：Host が 127.0.0.1:<port> / localhost:<port> 以外は 403。POST の Origin が付いていて自分でなければ 403。
-// 合言葉は Cookie か、CLI 用のヘッダ `x-ronten-token`。
+// 合言葉は Cookie か、CLI 用のヘッダ `x-ronten-token`（/assets は案件のデータではなく、コードとフォントなので要らない）。
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { type Context, Hono } from 'hono';
-import { type Clock, humanOpSchema } from '../shared';
+import { type Clock, humanOpSchema, MATERIAL_ID } from '../shared';
+import { materialReader } from '../store/materials';
 import { parseJsonWith } from '../store/parse';
 import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
 import { loadTemplate, renderPage } from './html';
@@ -29,6 +34,17 @@ export interface AppOptions {
 }
 
 const sha256 = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
+
+/** 配る部品の名前（区切りの無い 1 つの名前）と、拡張子 → Content-Type */
+const ASSET_NAME = /^[\w.-]+\.(js|css|woff2|woff|ttf|svg)$/u;
+const ASSET_TYPES: Readonly<Record<string, string>> = {
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  woff2: 'font/woff2',
+  woff: 'font/woff',
+  ttf: 'font/ttf',
+  svg: 'image/svg+xml',
+};
 
 export function createApp(opts: AppOptions): Hono {
   const { root, token, port, publicDir, clock } = opts;
@@ -78,6 +94,17 @@ export function createApp(opts: AppOptions): Hono {
 
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
+  app.get('/assets/:file', (c) => {
+    const name = c.req.param('file');
+    const ext = ASSET_NAME.exec(name)?.[1];
+    const type = ext === undefined ? undefined : ASSET_TYPES[ext];
+    if (type === undefined) return c.text('見つかりません\n', 404);
+    const file = path.join(publicDir, 'assets', name);
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return c.text('見つかりません\n', 404);
+    c.header('content-type', type);
+    return c.body(fs.readFileSync(file));
+  });
+
   app.get('/', (c) => {
     const t = c.req.query('t');
     if (t !== undefined && sameToken(t)) {
@@ -103,6 +130,17 @@ export function createApp(opts: AppOptions): Hono {
   });
 
   app.get('/api/ping', (c) => c.json({ ok: true, pid: process.pid }));
+
+  app.get('/api/material/:id', (c) => {
+    const id = c.req.param('id');
+    const data = readProject(root, clock.now());
+    if (!data.ok) return failure(c, data.errors);
+    const material = MATERIAL_ID.test(id) ? data.value.state.materials[id] : undefined;
+    if (!material) return failure(c, [`資料 ${id} はありません`], 404);
+    const body = materialReader(root)(material.id);
+    if (body === null) return failure(c, [`資料 ${id} の本文のファイルがありません`], 404);
+    return c.json({ ok: true, text: body.text });
+  });
 
   app.get('/api/state', (c) => {
     const data = readProject(root, clock.now());

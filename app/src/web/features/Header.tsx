@@ -1,4 +1,4 @@
-// ヘッダ：案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・まとめ・人）・「AI に聞く」（AI に聞く欄を開く。論点の画面では
+// ヘッダ：案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・「AI に聞く」（AI に聞く欄を開く。論点の画面では
 // 今の対象、ほかの画面では全体）・AI の状態の印・使い方・色のモード・ベル（お知らせ。AI から｜最近の変化と知らせ方）。
 // 1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
 import { Bot, CircleQuestionMark, Eye, SunMoon } from 'lucide-react';
@@ -16,6 +16,7 @@ import { Menu } from './parts';
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'きょう' },
   { page: 'issues', label: '論点' },
+  { page: 'materials', label: '資料' },
   { page: 'report', label: 'まとめ' },
   { page: 'people', label: '人' },
 ];

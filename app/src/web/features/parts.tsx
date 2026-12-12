@@ -1,12 +1,11 @@
-// 画面のあちこちで使う小さな部品：コピー・ダイアログ・小さなメニュー・AI の文（ID を名前・題に読み替える）・
+// 画面のあちこちで使う小さな部品：コピー・小さなメニュー・AI の文（ID を名前・題に読み替える）・
 // 人の札（立場の色）・経路の印・スレッドの状態・合意した人・パンくず。
-import { Check, Copy, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Check, Copy } from 'lucide-react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { PersonId } from '../../shared/ids';
 import { CHANNEL_LABELS, type Channel, THREAD_STATE_LABELS, type ThreadState, type View } from '../../shared/model';
 import { useRontenStore } from '../context';
-import { idParts, idTarget, issueOf, personDetail, personOf, SIDE_TEXT, sideOf, withText } from '../names';
+import { idParts, idTarget, issueOf, materialOf, personDetail, personOf, SIDE_TEXT, sideOf, withText } from '../names';
 import { RichText } from './RichText';
 
 type CopyState = 'idle' | 'done' | 'manual';
@@ -70,67 +69,6 @@ export function CopyButton({
       </button>
       {manual}
     </>
-  );
-}
-
-/**
- * ブラウザ標準の `<dialog>`（Esc・フォーカスの閉じ込め・背面の無効化は、標準に任せる）。body の直下に描く。
- * `variant="sheet"` は右から出るシート（狭い幅では全画面）。`dismissOutside` は外側（背面）を押しても閉じる（書く欄の無い、見るだけのもの）
- */
-export function Dialog({
-  title,
-  onClose,
-  children,
-  variant = 'center',
-  dismissOutside = false,
-}: {
-  readonly title: string;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-  readonly variant?: 'center' | 'sheet';
-  readonly dismissOutside?: boolean;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  // 中の欄が自分でフォーカスする（子の useEffect）より先に開く：開いたあとでないとフォーカスできない
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-  return createPortal(
-    // biome-ignore lint/a11y/useKeyWithClickEvents: キーボードでは Esc（dialog の標準）と × で閉じる。ここは背面を押したときだけ
-    <dialog
-      ref={ref}
-      className="dlg"
-      data-variant={variant}
-      aria-label={title}
-      onClose={onClose}
-      onClick={
-        dismissOutside
-          ? (e) => {
-              // 背面を押すと、dialog 自身に、その枠の外の位置で届く（中の余白は枠の内なので閉じない）
-              const box = e.currentTarget.getBoundingClientRect();
-              const outside =
-                e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
-              if (e.target === e.currentTarget && outside) e.currentTarget.close();
-            }
-          : undefined
-      }
-    >
-      <div className="dlg-head">
-        <h2>{title}</h2>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="閉じる"
-          title="閉じる"
-          onClick={() => ref.current?.close()}
-        >
-          <X className="ic" aria-hidden="true" />
-        </button>
-      </div>
-      <div className="dlg-body">{children}</div>
-    </dialog>,
-    document.body,
   );
 }
 
@@ -266,6 +204,9 @@ export function IdLinks({ view, text }: { readonly view: View; readonly text: st
               } else if (target.kind === 'thread') {
                 const thread = view.threads.find((t) => t.id === target.thread);
                 if (thread) s.openThread(thread.id);
+              } else if (target.kind === 'material') {
+                const material = materialOf(view, target.material);
+                if (material) s.openMaterial(material.id);
               } else s.go('people');
             }}
           >
@@ -288,6 +229,47 @@ export function AiText({
   readonly className?: string;
 }) {
   return <RichText text={text} className={className} leaf={(s, key) => <IdLinks key={key} view={view} text={s} />} />;
+}
+
+/** 畳む目安：これより長い文（行・字）は、最初の数行で畳む */
+const FOLD_LINES = 6;
+const FOLD_CHARS = 360;
+
+/** 長い文か（Markdown の行の数か字の数で見る。見た目の高さは測らない：狭い幅でも同じ文は同じに畳む） */
+export function isLongText(text: string): boolean {
+  return text.trim().split('\n').length > FOLD_LINES || text.length > FOLD_CHARS;
+}
+
+/** AI の文を、長ければ最初の数行で畳み「続きを読む」で全部を出す（きょうのカードの結論） */
+export function FoldedText({
+  view,
+  text,
+  className,
+}: {
+  readonly view: View;
+  readonly text: string;
+  readonly className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const long = isLongText(text);
+  const folded = long && !open;
+  return (
+    <div className="foldable" data-folded={folded ? '' : undefined}>
+      <div className="foldable-body">
+        <AiText view={view} text={text} className={className} />
+      </div>
+      {long ? (
+        <button
+          type="button"
+          className="btn quiet compact fold-more"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? '畳む' : '続きを読む'}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 /** 記録の文（変更の文）：ID を人が読む言い方に読み替えて見せる（押せない。ID は title に） */

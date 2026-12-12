@@ -49,7 +49,9 @@ describe('AI に聞く（論点の画面）', () => {
     expect(box()).toHaveValue(AI_PRESETS.thread[0]);
     expect(box()).toHaveFocus();
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
-    expect(server.ops).toEqual([{ op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, text: AI_PRESETS.thread[0] }]);
+    expect(server.ops).toEqual([
+      { op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, material: null, text: AI_PRESETS.thread[0] },
+    ]);
     expect(box()).toHaveValue('');
   });
 
@@ -59,7 +61,9 @@ describe('AI に聞く（論点の画面）', () => {
     expect(within(panel()).getByRole('button', { name: AI_PRESETS.issue[0] })).toBeInTheDocument();
     await user.type(box(), 'SMS の費用は？');
     await user.keyboard('{Control>}{Enter}{/Control}');
-    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: I_NOTICE, text: 'SMS の費用は？' }]);
+    expect(server.ops).toEqual([
+      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, text: 'SMS の費用は？' },
+    ]);
 
     await user.click(scope('全体'));
     expect(within(panel()).getByText('案件の全体について')).toBeInTheDocument();
@@ -72,7 +76,13 @@ describe('AI に聞く（論点の画面）', () => {
       'データ移行の範囲がまだ決まっていません。',
     );
     await user.type(box(), '次にすることは？{Meta>}{Enter}{/Meta}');
-    expect(server.ops.at(-1)).toEqual({ op: 'ask_ai', thread: null, issue: null, text: '次にすることは？' });
+    expect(server.ops.at(-1)).toEqual({
+      op: 'ask_ai',
+      thread: null,
+      issue: null,
+      material: null,
+      text: '次にすることは？',
+    });
   });
 
   it('答え待ちは「AI の番」。答えが届くと問いの下に出る', async () => {
@@ -132,7 +142,9 @@ describe('AI に聞く（ほかの画面）', () => {
     expect(box()).toHaveFocus();
     await user.type(box(), 'まだ決まっていないことは？');
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
-    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, text: 'まだ決まっていないことは？' }]);
+    expect(server.ops).toEqual([
+      { op: 'ask_ai', thread: null, issue: null, material: null, text: 'まだ決まっていないことは？' },
+    ]);
     await user.click(within(panel()).getByRole('button', { name: 'AI に聞く欄を閉じる' }));
     expect(screen.queryByRole('complementary', { name: 'AI に聞く' })).toBeNull();
   });

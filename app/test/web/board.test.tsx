@@ -63,9 +63,9 @@ describe('ボードの画面', () => {
       .map((h) => h.textContent);
     expect(lanes).toEqual(['あなたの確認0', 'AI の番1', '返事待ち1', '結論の案1', '確定0']);
     const proposed = within(board).getByRole('region', { name: /^結論の案/u });
-    // 結論の案の列のカード：だれの番・章・スレッドの数・確認待ち
+    // 結論の案の列のカード：だれの番・章・結論の最初の数行（記号を外した平文）・スレッドの数・確認待ち
     expect(within(proposed).getByRole('button')).toHaveTextContent(
-      '予約の連絡手段予約あなたの確認スレッド 2確認待ち 2',
+      '予約の連絡手段予約あなたの確認予約の知らせはメールで送る。SMS は次期に回す。スレッド 2確認待ち 2',
     );
 
     await user.click(within(proposed).getByRole('button'));

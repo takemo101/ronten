@@ -1,13 +1,14 @@
 // op の適用（純粋）：状態の写しを直して返す。資料の照合・今の版・時刻は ctx から受ける。
 // 1 つでも失敗したら、状態は返さない（呼び出し元は何も書かない）。
 // 領域ごとの適用は ops/*.ts。ここは op の種類 → 適用の表を組み、列と受信箱を回す。
-import { byId, type IssueId } from './ids';
+import { byId, type IssueId, type MaterialId } from './ids';
 import type { AiOp, ApplyInput, HumanOp, RoundRecord, State } from './model';
 import { conclusionAiSteps, conclusionHumanSteps } from './ops/conclusion';
 import type { AiApplyContext, Applied, HumanApplyContext } from './ops/context';
 import { decisionAiSteps, decisionHumanSteps } from './ops/decision';
 import { issueAiSteps, issueHumanSteps } from './ops/issue';
 import { linkAiSteps, linkHumanSteps } from './ops/link';
+import { materialAiSteps, materialHumanSteps } from './ops/material';
 import { messageAiSteps, messageHumanSteps } from './ops/message';
 import { personAiSteps, personHumanSteps } from './ops/person';
 import { projectAiSteps } from './ops/project';
@@ -25,6 +26,7 @@ const aiSteps: AiSteps = {
   ...decisionAiSteps,
   ...conclusionAiSteps,
   ...projectAiSteps,
+  ...materialAiSteps,
 };
 
 const humanSteps: HumanSteps = {
@@ -35,6 +37,7 @@ const humanSteps: HumanSteps = {
   ...issueHumanSteps,
   ...linkHumanSteps,
   ...threadHumanSteps,
+  ...materialHumanSteps,
 };
 
 // 表は種類ごとに型を絞っているので、引くときだけ op の和で受ける
@@ -47,7 +50,7 @@ const humanStepOf = (op: HumanOp) => humanSteps[op.op] as HumanStep<HumanOp>;
 export function applyAiOps(state: State, ops: readonly AiOp[], ctx: AiApplyContext): Result<Applied, string> {
   const s = structuredClone(state);
   s.seq.round += 1;
-  const run: AiRun = { s, ctx, round: s.seq.round, refs: new Map() };
+  const run: AiRun = { s, ctx, round: s.seq.round, refs: new Map(), writes: new Map() };
   const errors: string[] = [];
   const changes: string[] = [];
   ops.forEach((op, i) => {
@@ -55,7 +58,7 @@ export function applyAiOps(state: State, ops: readonly AiOp[], ctx: AiApplyConte
     if (r.ok) changes.push(...r.value);
     else errors.push(...r.errors.map((e) => `ops[${i}]（${op.op}）：${e}`));
   });
-  return errors.length ? fail(...errors) : ok({ state: s, changes });
+  return errors.length ? fail(...errors) : ok({ state: s, changes, materialWrites: run.writes });
 }
 
 /** `apply` の標準入力。往復に添える一言は、往復の記録に書く（store） */
@@ -74,11 +77,12 @@ export const describeHumanOp = (state: State, op: HumanOp, at: string): string =
  */
 export function applyHumanOp(state: State, op: HumanOp, ctx: HumanApplyContext): Result<Applied, string> {
   const s = structuredClone(state);
-  const r = humanStepOf(op).apply({ s, ctx }, op);
+  const writes = new Map<MaterialId, string | null>();
+  const r = humanStepOf(op).apply({ s, ctx, writes }, op);
   if (!r.ok) return r;
   const change = describeHumanOp(s, op, ctx.now);
   s.inbox.push({ at: ctx.now, op, change });
-  return ok({ state: s, changes: [change] });
+  return ok({ state: s, changes: [change], materialWrites: writes });
 }
 
 /** 受信箱の変更の文 */

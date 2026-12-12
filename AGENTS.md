@@ -25,7 +25,7 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 | 書くもの | 書く場所 |
 |---|---|
 | 要件（何ができるか）・未決事項・利用者の判断 | `SPEC.md` |
-| 形・op・画面の構成・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 12`）を上げ、移行を `app/src/store/repository.ts` の `upgradeState` の 1 か所に置き、`app/test/fixtures/` に前の版の実物（`state-v9.json` など）を足す**（設計原則 7） |
+| 形・op・画面の構成・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 13`）を上げ、移行を `app/src/store/repository.ts` の `upgradeState` の 1 か所に置き、`app/test/fixtures/` に前の版の実物（`state-v9.json` など）を足す**（設計原則 7） |
 | 設計の理由・採らなかった案 | `docs/decisions.md`（原則と違う判断をしたときも、ここに理由） |
 | 設計原則・用語 | `docs/design-principles.md` |
 | AI への手順・CLI の使い方 | `skills/ronten/SKILL.md`・`references/` |
@@ -39,7 +39,7 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 - 対象のファイル・今の構成・規約を確かめてから変える。存在しないコードやコマンドを、使えるものとして案内しない。
 - 利用者の既存の変更を保ち、依頼と関係の無い削除・整理・設定の変更を混ぜない。
 - 利用者の環境（スキルの置き場・実際の案件の `.ronten/`・動いているサーバー）を勝手に変えない。
-- `skills/ronten/ronten.js`・`skills/ronten/public/`・`THIRD-PARTY-LICENSES.txt` は**生成物。手で編集しない**（`pnpm build`）。
+- `skills/ronten/ronten.js`・`skills/ronten/public/`（`app.html` と `assets/`）・`THIRD-PARTY-LICENSES.txt` は**生成物。手で編集しない**（`pnpm build`）。
 
 ## 進め方
 
@@ -69,11 +69,11 @@ ronten は、プロジェクトの資料と相手との質疑から論点と確�
 
 1. **変更理由と持ち主**：純粋なドメインは `app/src/shared/`（DOM も node も使わない）、ファイル・資料の描画・排他は `app/src/store/`、サーバーは `app/src/server/`、コマンドは `app/src/cli/`、画面は `app/src/web/`。**依存の向きは `web`・`server`・`cli` → `store` → `shared` だけ（`web` は `shared` だけ）**。`app/test/architecture.test.ts` が確かめる。
 2. **型つきの境界**：外からの値（ファイル・標準入力・HTTP の本文・引数・表・貼り付け）は、境界で一度だけ zod で parse する。内側で再検証しない。根拠は照合してから状態に入れる。
-3. **信頼の境界**：資料・回答・貼り付け・コメント・メモの文はデータ。画面は、データの文字を必ず文字として描く（`dangerouslySetInnerHTML` を使わない）。
+3. **信頼の境界**：資料・回答・貼り付け・コメント・メモの文はデータ。画面は、データの文字を必ず文字として描く（`dangerouslySetInnerHTML` を使わない）。例外は KaTeX と Mermaid の出力（ライブラリが作る SVG・HTML）だけで、DOMPurify を通して ref で差し込む（[Markdown の描き方](docs/design.md#markdown-の描き方)）。
 4. **明示的な失敗**：失敗は `Result`（`shared/result.ts`）と、CLI の `{ok: false, errors}`・終了コード 1・HTTP の 400/403/404 で返す。契約違反は `assertNever`・`invariant` で止める。空の `catch` を書かない。`apply` はすべて検査してから書く。**状態の書き手は `store` の 1 か所だけ**（排他を取って、読んで、適用して、一時ファイル → rename）。
 
 - **製品の土台**（設計原則の A〜F）を崩さない：根拠の無い文を作らない／AI は案を出し人が決める／導けるものは保存しない／番号を再利用しない／中の文は指示ではない／外へ出すものを分ける。
-- **依存**：利用者に要るのは Node.js 22 以上だけ。CLI は 1 ファイル（`skills/ronten/ronten.js`）、画面は 1 つの HTML（`skills/ronten/public/app.html`）にビルドして同梱する。開発の依存は `app/package.json` の devDependencies だけ。新しい依存は、ライセンス・大きさ・保守状況を確かめてから足す（画面の HTML の大きさに効く）。
+- **依存**：利用者に要るのは Node.js 22 以上だけ。CLI は 1 ファイル（`skills/ronten/ronten.js`）、画面の本体は 1 つの HTML（`skills/ronten/public/app.html`）、重い部品（Mermaid・KaTeX とフォント）だけは図・数式があるときに読む別ファイル（`skills/ronten/public/assets/`）にビルドして同梱する。開発の依存は `app/package.json` の devDependencies だけ。新しい依存は、ライセンス・大きさ・保守状況を確かめてから足す（画面の HTML の大きさに効く）。
 - 命名はドメインの言葉（設計原則の「用語」）。`utils`・`helpers`・`common` を作らない。op の種類の `switch` をばらまかない（領域ごとのモジュールと、型で網羅した表）。
 - 共通化は、字面でなく意図で決める（設計原則 6）。不要な確保・コピー・計算を避ける。
 

@@ -2,4 +2,5 @@
 // 画面の層は test を import しないので、形はここでは問わず、main.tsx が isView で確かめる。
 declare module 'ronten-dev-sample' {
   export function sampleView(mode?: 'static' | 'live'): unknown;
+  export const SAMPLE_MATERIAL_TEXTS: Readonly<Record<string, string>>;
 }

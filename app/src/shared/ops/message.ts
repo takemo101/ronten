@@ -4,12 +4,12 @@ import { type IssueId, messageId, type ThreadId } from '../ids';
 import type { Message, State } from '../model';
 import { meOf } from '../people';
 import { fail, ok, type Result } from '../result';
-import { issueText, personText, quoted, quotedPlain, threadText } from './changes';
-import { defineRef, findIssue, findMessage, findPerson, findThread, mustMessage } from './refs';
+import { issueText, materialText, personText, quoted, quotedPlain, threadText } from './changes';
+import { defineRef, findIssue, findMaterial, findMessage, findPerson, findThread, mustMessage } from './refs';
 import type { AiSteps, HumanSteps, Step } from './run';
 
 type NewMessage = Pick<Message, 'thread' | 'issue' | 'kind' | 'by' | 'text' | 'author'> &
-  Partial<Pick<Message, 'replyTo' | 'at'>>;
+  Partial<Pick<Message, 'replyTo' | 'at' | 'material'>>;
 
 function addMessage(s: State, m: NewMessage, now: string): Message {
   s.seq.message += 1;
@@ -21,6 +21,7 @@ function addMessage(s: State, m: NewMessage, now: string): Message {
     url: null,
     evidence: null,
     replyTo: null,
+    material: null,
     hidden: false,
     reason: null,
     created: now,
@@ -73,7 +74,16 @@ export const messageAiSteps: Pick<AiSteps, 'note' | 'draft' | 'withdraw_message'
     if (!place.ok) return place;
     const m = addMessage(
       s,
-      { ...place.value, kind: 'note', by: null, text: op.text, author: 'ai', replyTo: replyTo?.id ?? null },
+      {
+        ...place.value,
+        kind: 'note',
+        by: null,
+        text: op.text,
+        author: 'ai',
+        replyTo: replyTo?.id ?? null,
+        // 資料についての問いへの答えは、同じ資料についての答え
+        material: replyTo?.material ?? null,
+      },
       run.ctx.now,
     );
     const ref = defineRef(run.refs, op.ref, m.id);
@@ -121,20 +131,33 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hi
   ask_ai: {
     apply: (run, op) => {
       const place = placeOf(run.s, op.thread, op.issue);
-      if (!place.ok) return place;
+      const material = op.material === null ? ok(null) : findMaterial(run.s, op.material);
+      if (!place.ok || !material.ok)
+        return fail(...(place.ok ? [] : place.errors), ...(material.ok ? [] : material.errors));
       const me = meOf(run.s);
       addMessage(
         run.s,
-        { ...place.value, kind: 'ask', by: me?.id ?? null, text: op.text, author: 'human' },
+        {
+          ...place.value,
+          kind: 'ask',
+          by: me?.id ?? null,
+          text: op.text,
+          author: 'human',
+          material: material.value?.id ?? null,
+        },
         run.ctx.now,
       );
       return ok(null);
     },
     describe: (s, op) => {
+      if (op.material !== null) return `${materialText(s, op.material)}について AI に聞いた${quoted(op.text)}`;
       const place = placeOf(s, op.thread, op.issue);
       return `${place.ok ? placeText(s, place.value) : '案件の全体'}について AI に聞いた${quoted(op.text)}`;
     },
-    issues: (s, op) => [op.thread === null ? op.issue : (s.threads[op.thread]?.issue ?? null)],
+    issues: (s, op) => [
+      op.thread === null ? op.issue : (s.threads[op.thread]?.issue ?? null),
+      ...(op.material === null ? [] : (s.materials[op.material]?.issues ?? [])),
+    ],
   },
   memo: {
     apply: (run, op) => {

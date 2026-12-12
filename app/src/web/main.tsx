@@ -19,7 +19,9 @@ async function loadBoot(): Promise<BootRead> {
   if (read.kind === 'placeholder' && import.meta.env.DEV) {
     const sample = await import('ronten-dev-sample');
     const view = sample.sampleView('static');
-    return isView(view) ? { kind: 'ok', boot: { mode: 'static', view } } : read;
+    return isView(view)
+      ? { kind: 'ok', boot: { mode: 'static', view, materialTexts: sample.SAMPLE_MATERIAL_TEXTS } }
+      : read;
   }
   return read;
 }
@@ -38,7 +40,7 @@ async function boot(): Promise<void> {
     );
     return;
   }
-  const { mode, view } = read.boot;
+  const { mode, view, materialTexts } = read.boot;
   const api = mode === 'live' ? createHttpApi() : null;
   // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。AI が答えた通知を押したら、そのスレッド・論点か きょう を開く。
   // AI が止まった（応答なし・接続が切れた）ことは、画面の下の帯でも知らせる（開いている画面はそのまま）
@@ -61,6 +63,7 @@ async function boot(): Promise<void> {
     mode,
     view,
     api,
+    ...(materialTexts ? { materialTexts } : {}),
     seen: browserSeenRounds(),
     bellSeen: browserBellSeen(),
     themeMemory: browserThemeMemory(),
@@ -77,8 +80,9 @@ async function boot(): Promise<void> {
       return sound || popup;
     });
   }
+  // 図・数式の chunk（assets/）は、サーバーが配る live の画面（と開発）だけで読む。build の単体 HTML は、図はコード・数式は文字のまま
   root.render(
-    <StoreProvider store={store} notifier={notifier}>
+    <StoreProvider store={store} notifier={notifier} chunks={mode === 'live' || import.meta.env.DEV}>
       <App />
     </StoreProvider>,
   );

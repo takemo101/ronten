@@ -1,6 +1,9 @@
-// 画面（React）のビルドと、開発サーバー。
+// 画面（React）の本体のビルドと、開発サーバー。
 // - root は src/web。出力は skills/ronten/public/app.html（JS・CSS を、すべて 1 つの HTML に埋め込んだ「雛形」）。
 //   CLI の build もサーバーも、この 1 ファイルの `__TITLE__`・`__BOOT_JSON__` を置き換えて使う。
+// - 重い部品（図の Mermaid・数式の KaTeX）は本体に入れない：別のビルド（vite.assets.config.ts）で skills/ronten/public/assets/ に出し、
+//   画面は図・数式が出たときだけ、その URL を動的 import で読む（web/features/Embeds.tsx。開発では src を直に読む）。
+//   2 つのビルドを続けて流し、ライセンスを書くのは scripts/build-web.ts。
 // - ファビコン（web/icon.ts）は、head に data: URL の `<link rel="icon">` として入れる（外のファイルを読まない）。
 // - `pnpm dev`：置換されていない雛形は、見本の view（test/web/sample.ts。alias `ronten-dev-sample`）を見るだけの画面で開く
 //   （main.tsx。本番には入らない）。

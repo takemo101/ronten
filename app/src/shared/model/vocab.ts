@@ -105,6 +105,7 @@ export const issueIdSchema = z.string().regex(idPattern('issue')).brand<'issue'>
 export const threadIdSchema = z.string().regex(idPattern('thread')).brand<'thread'>();
 export const messageIdSchema = z.string().regex(idPattern('message')).brand<'message'>();
 export const decisionIdSchema = z.string().regex(idPattern('decision')).brand<'decision'>();
+export const materialIdSchema = z.string().regex(idPattern('material')).brand<'material'>();
 
 /** 資料を行に描いたときの行の範囲（1 始まり） */
 export const linesSchema = z.tuple([z.number().int().min(1), z.number().int().min(1)]);

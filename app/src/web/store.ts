@@ -2,9 +2,9 @@
 // 公開するのは意図を表す操作（開く・絞る・色を選ぶ・op を送る・元に戻す）。AI へ渡すのはエージェントの pull（画面は受信箱に積むだけ）。
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { clip } from '../shared';
-import type { IssueId, ThreadId } from '../shared/ids';
+import type { IssueId, MaterialId, ThreadId } from '../shared/ids';
 import type { HumanOp, ReportAudience, View } from '../shared/model';
-import type { Reply, RontenApi } from './api';
+import type { Reply, RontenApi, TextReply } from './api';
 import { bellMarkOf } from './bell';
 import { type IssueFilter, NO_FILTER } from './issues';
 import { DEFAULT_LAYOUT, type IssuesView, type Layout, type LayoutMemory } from './layout';
@@ -13,8 +13,8 @@ import type { ResumeMemory } from './resume';
 import type { BellMark, BellSeen, FirstVisit, SeenRounds } from './seen';
 import type { Theme, ThemeMemory } from './theme';
 
-export type Page = 'home' | 'issues' | 'report' | 'people';
-const PAGES: readonly Page[] = ['home', 'issues', 'report', 'people'];
+export type Page = 'home' | 'issues' | 'materials' | 'report' | 'people';
+const PAGES: readonly Page[] = ['home', 'issues', 'materials', 'report', 'people'];
 
 /** 論点の画面で開いているもの：論点か、未分類のスレッド */
 export type Opened = { readonly kind: 'issue'; readonly id: IssueId } | { readonly kind: 'unsorted' };
@@ -22,8 +22,14 @@ export type Opened = { readonly kind: 'issue'; readonly id: IssueId } | { readon
 /** 狭い幅で見せる列：論点の一覧・論点・スレッド（広い幅では並べるので、どれを見せるかにだけ使う） */
 export type Pane = 'list' | 'issue' | 'thread';
 
-/** AI に聞く対象：開いているスレッド・開いている論点・案件の全体 */
-export type AiScope = 'thread' | 'issue' | 'all';
+/** AI に聞く対象：開いているスレッド・開いている論点・資料のタブで読んでいる資料・案件の全体 */
+export type AiScope = 'thread' | 'issue' | 'material' | 'all';
+
+/** 資料の一覧の絞り込み：文字で探す・関わる論点（null はすべて） */
+export interface MaterialFilter {
+  readonly query: string;
+  readonly issue: IssueId | null;
+}
 
 /** まとめの見せ方：要件定義書（一覧）か、論点のつながりの図 */
 export type ReportView = 'list' | 'map';
@@ -66,6 +72,11 @@ export interface RontenState {
   /** 論点の一覧を文字で探す */
   readonly query: string;
   readonly filter: IssueFilter;
+  /** 資料のタブで読んでいる資料（null は一覧だけ） */
+  readonly material: MaterialId | null;
+  /** 論点の欄から資料を開いた：その論点（読む画面の頭に「← 論点」）。タブから開いたら null */
+  readonly materialFrom: IssueId | null;
+  readonly materialFilter: MaterialFilter;
   /** まとめの版 */
   readonly audience: Audience;
   readonly reportView: ReportView;
@@ -113,6 +124,13 @@ export interface RontenState {
   back(): void;
   setQuery(query: string): void;
   setFilter(patch: Partial<IssueFilter>): void;
+  /** 資料のタブで資料を読む（from は開いた論点。「← 論点」で戻る） */
+  openMaterial(id: MaterialId, from?: IssueId | null): void;
+  /** 資料の読む画面を閉じて一覧へ */
+  closeMaterial(): void;
+  setMaterialFilter(patch: Partial<MaterialFilter>): void;
+  /** 資料の本文を読む（live はサーバーに聞く。static は起動データの materialTexts） */
+  loadMaterial(id: MaterialId): Promise<TextReply>;
   setAudience(audience: Audience): void;
   setReportView(view: ReportView): void;
   /** AI に聞く欄を開く（シート。4 列では畳んだ欄を出す）・入力へフォーカス。scope を渡すと対象も替える */
@@ -179,6 +197,8 @@ export function createRontenStore(options: {
   readonly mode: 'static' | 'live';
   readonly view: View | null;
   readonly api: RontenApi | null;
+  /** 資料の本文（static の起動データ。資料 ID → 本文）。live は api で読む */
+  readonly materialTexts?: Readonly<Record<string, string>>;
   /** 前に開いた往復を覚える先（省くと覚えない・印を出さない） */
   readonly seen?: SeenRounds;
   /** ベルの既読を覚える先（省くと覚えない。開くまで、どれも新しい） */
@@ -278,6 +298,9 @@ export function createRontenStore(options: {
       thread: null,
       query: '',
       filter: NO_FILTER,
+      material: null,
+      materialFrom: null,
+      materialFilter: { query: '', issue: null },
       audience: 'team',
       reportView: 'list',
       aiOpen: false,
@@ -306,6 +329,7 @@ export function createRontenStore(options: {
           pane: 'list',
           aiOpen: false,
           listOpen: false,
+          materialFrom: null,
           board: page === 'issues' ? s.side.view === 'board' : s.board,
         })),
       openIssue: (id, thread = null) =>
@@ -328,6 +352,15 @@ export function createRontenStore(options: {
         ),
       setQuery: (query) => set({ query }),
       setFilter: (patch) => set((s) => ({ filter: { ...s.filter, ...patch } })),
+      openMaterial: (id, from = null) =>
+        set({ page: 'materials', material: id, materialFrom: from, aiOpen: false, listOpen: false }),
+      closeMaterial: () => set({ material: null, materialFrom: null }),
+      setMaterialFilter: (patch) => set((s) => ({ materialFilter: { ...s.materialFilter, ...patch } })),
+      loadMaterial: async (id) => {
+        if (api) return api.material(id);
+        const text = options.materialTexts?.[id];
+        return text === undefined ? { ok: false, error: 'この画面には資料の本文が入っていません' } : { ok: true, text };
+      },
       setAudience: (audience) => set({ audience }),
       setReportView: (reportView) => set({ reportView }),
       openAi: (scope) => {

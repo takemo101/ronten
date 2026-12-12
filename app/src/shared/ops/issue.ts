@@ -1,10 +1,11 @@
 // 論点の op：足す・直す（AI と人）、まとめる（AI）。
-// まとめると、まとめた論点のスレッド・決定・スレッドの外のメッセージは先の論点へ移り、まとめた論点は閉じる（消さない）。
-import { issueId } from '../ids';
+// まとめると、まとめた論点のスレッド・決定・スレッドの外のメッセージ・資料の論点は先の論点へ移り、まとめた論点は閉じる（消さない）。
+import { issueId, type MaterialId } from '../ids';
 import type { Issue, State } from '../model';
 import { fail, ok, type Result } from '../result';
 import { issueText } from './changes';
 import { moveLinks } from './link';
+import { moveMaterials } from './material';
 import { defineRef, findIssue } from './refs';
 import type { AiSteps, HumanSteps, Step } from './run';
 import { moveThread } from './thread';
@@ -36,11 +37,15 @@ function updateIssue(issue: Issue, patch: { title?: string; chapter?: string | n
 const chapterText = (chapter: string | null | undefined): string =>
   chapter === undefined ? '' : chapter === null ? '（章を外した）' : `（章「${chapter}」）`;
 
-/** from の中身（関連も）を into へ移し、from を閉じる。into に結論が無ければ from の結論を移す */
-function mergeInto(s: State, from: Issue, into: Issue, now: string): void {
+/**
+ * from の中身（関連・資料の論点も）を into へ移し、from を閉じる。into に結論が無ければ from の結論を移す。
+ * 論点が変わった資料は、front matter を書き直す（writes）
+ */
+function mergeInto(s: State, from: Issue, into: Issue, now: string, writes: Map<MaterialId, string | null>): void {
   for (const t of Object.values(s.threads)) if (t.issue === from.id) moveThread(s, t, into.id, now);
   for (const m of Object.values(s.messages)) if (m.thread === null && m.issue === from.id) m.issue = into.id;
   for (const d of Object.values(s.decisions)) if (d.issue === from.id) d.issue = into.id;
+  for (const id of moveMaterials(s, from, into)) if (!writes.has(id)) writes.set(id, null);
   if (into.conclusion === null && from.conclusion !== null) {
     into.conclusion = from.conclusion;
     from.conclusion = null;
@@ -75,7 +80,7 @@ export const issueAiSteps: Pick<AiSteps, 'add_issue' | 'update_issue' | 'merge_i
     const changes: string[] = [];
     for (const r of froms) {
       if (!r.ok) continue;
-      mergeInto(run.s, r.value, into.value, run.ctx.now);
+      mergeInto(run.s, r.value, into.value, run.ctx.now, run.writes);
       changes.push(`${issueText(run.s, r.value.id)}を ${issueText(run.s, into.value.id)}にまとめた`);
     }
     return ok(changes);

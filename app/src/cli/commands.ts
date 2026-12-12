@@ -15,6 +15,7 @@ import {
 } from '../shared';
 import { sourceReader } from '../store/evidence';
 import { clearAiWaiting, markAiWaiting } from '../store/live';
+import { materialReader } from '../store/materials';
 import { nextSources } from '../store/next';
 import { parseJsonWith } from '../store/parse';
 import { boardFile } from '../store/paths';
@@ -93,17 +94,20 @@ export function digest(root: string, ctx: CliContext): Output {
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now }) };
+  return {
+    ok: true,
+    digest: buildDigest(data.value.state, data.value.config, { now, materials: materialReader(root) }),
+  };
 }
 
-/** `show <ID>`：論点・スレッド・人・決定の 1 件を、AI が読む Markdown で */
+/** `show <ID>`：論点・スレッド・人・決定・資料の 1 件を、AI が読む Markdown で */
 export function show(root: string, args: Args, ctx: CliContext): Output {
   const id = args.pos[0];
   if (id === undefined) return failure(['show には ID を書いてください（例：show S-001）']);
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  const text = showRecord(data.value.state, data.value.config, id, now);
+  const text = showRecord(data.value.state, data.value.config, id, now, materialReader(root));
   return text.ok ? { ok: true, text: text.value } : failure(text.errors);
 }
 
@@ -143,7 +147,7 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
   const { config, state } = data.value;
-  const view = buildView(state, config, { mode: 'static', now });
+  const view = buildView(state, config, { mode: 'static', now, materials: materialReader(root) });
   const server = await runningServer(root);
   return {
     ok: true,
@@ -169,6 +173,10 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
       active: view.decisions.filter((d) => d.state === 'active').length,
       proposed: view.decisions.filter((d) => d.state === 'proposed').length,
     },
+    materials: {
+      total: view.materials.filter((m) => !m.hidden).length,
+      edited: view.materials.filter((m) => !m.hidden && m.edited).length,
+    },
     todo: view.todo.length,
     asks: view.asks.filter((m) => m.kind === 'ask' && !m.answered && !m.hidden).length,
     brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
@@ -185,7 +193,18 @@ export function build(root: string, args: Args, ctx: CliContext): Output {
   const view = projectView(root, data.value, 'static', now);
   if (!view.ok) return failure(view.errors);
   const { config } = data.value;
-  const html = renderPage(loadTemplate(ctx.publicDir), config.name || 'ronten', { mode: 'static', view: view.value });
+  // 単体 HTML はサーバーが無いので、資料の本文を起動データに入れる（本文のファイルが無い資料は入れない）
+  const read = materialReader(root);
+  const materialTexts: Record<string, string> = {};
+  for (const m of view.value.materials) {
+    const body = read(m.id);
+    if (body !== null) materialTexts[m.id] = body.text;
+  }
+  const html = renderPage(loadTemplate(ctx.publicDir), config.name || 'ronten', {
+    mode: 'static',
+    view: view.value,
+    materialTexts,
+  });
   const file = args.flags.out ? path.resolve(ctx.cwd, args.flags.out) : boardFile(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, html);

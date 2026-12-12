@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { HumanOp, View } from '../../src/shared/model';
 import { App } from '../../src/web/App';
-import type { Reply, RontenApi } from '../../src/web/api';
+import type { Reply, RontenApi, TextReply } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
 import { DEFAULT_LAYOUT, type Layout, type LayoutMemory } from '../../src/web/layout';
 import type { Notifier, NotifyMemory, ViewChange } from '../../src/web/notify';
@@ -11,6 +11,7 @@ import type { Place, ResumeMemory } from '../../src/web/resume';
 import type { BellMark, BellSeen, FirstVisit, SeenRounds } from '../../src/web/seen';
 import { createRontenStore, type RontenStore } from '../../src/web/store';
 import type { ThemeMemory } from '../../src/web/theme';
+import { SAMPLE_MATERIAL_TEXTS } from './sample';
 
 /** jsdom に無い、ブラウザの機能を補う（ダイアログ・スクロール・OS の色の設定・指の捕まえ）。クリップボードは user-event の setup が用意する */
 export function installBrowserFakes(): void {
@@ -46,6 +47,8 @@ export interface FakeServer {
   view: View;
   /** 次の op を失敗させる */
   failNext: string | null;
+  /** 資料の本文（GET /api/material/:id が返す。無い ID は 404 の失敗） */
+  materialTexts: Record<string, string>;
 }
 
 /** op を受けると、受信箱に積む（中身は変えない。画面がどの op を送ったかを確かめる） */
@@ -54,6 +57,7 @@ export function fakeServer(initial: View): FakeServer {
     ops: [],
     view: initial,
     failNext: null,
+    materialTexts: { ...SAMPLE_MATERIAL_TEXTS },
     api: {
       state: vi.fn(async (): Promise<Reply> => ({ ok: true, view: server.view })),
       op: vi.fn(async (op: HumanOp): Promise<Reply> => {
@@ -69,6 +73,10 @@ export function fakeServer(initial: View): FakeServer {
           inbox: { count: inbox.count + 1, changes: [...inbox.changes, `${op.op} を受けた`], issues: inbox.issues },
         };
         return { ok: true, view: server.view };
+      }),
+      material: vi.fn(async (id): Promise<TextReply> => {
+        const text = server.materialTexts[id];
+        return text === undefined ? { ok: false, error: '資料が見つかりません（404）' } : { ok: true, text };
       }),
     },
   };
@@ -145,6 +153,10 @@ export function renderApp(options: {
   notifier?: Notifier;
   notifyMemory?: NotifyMemory;
   onView?: (change: ViewChange) => void;
+  /** static の起動データの資料の本文 */
+  materialTexts?: Readonly<Record<string, string>>;
+  /** 図・数式の chunk を読むか（既定は読まない：図はコード・数式は文字のまま） */
+  chunks?: boolean;
 }): { store: RontenStore; unmount: () => void } {
   const store = createRontenStore({
     mode: options.view.mode,
@@ -158,9 +170,10 @@ export function renderApp(options: {
     ...(options.resume ? { resume: options.resume } : {}),
     ...(options.notifyMemory ? { notifyMemory: options.notifyMemory } : {}),
     ...(options.onView ? { onView: options.onView } : {}),
+    ...(options.materialTexts ? { materialTexts: options.materialTexts } : {}),
   });
   const { unmount } = render(
-    <StoreProvider store={store} notifier={options.notifier ?? null}>
+    <StoreProvider store={store} notifier={options.notifier ?? null} chunks={options.chunks ?? false}>
       <App />
     </StoreProvider>,
   );

@@ -2,8 +2,9 @@
 // 形は View の型で確かめる。中身は画面で確かめたいものを 1 つずつ含む：
 //   人 4 人（あなた・社内・客先 2 人（決裁者 1 人））／論点 3 つ（結論の案・確定・無し）／スレッド 5 つ（未分類 1 つ・返事が遅れている 1 つ）／
 //   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者／
-//   論点の関連 2 つ（予約の連絡手段 → データ移行：前提、延滞の扱い → 予約の連絡手段：関連。相手の側には入る向きで）。
-import { decisionId, issueId, messageId, personId, threadId } from '../../src/shared/ids';
+//   論点の関連 2 つ（予約の連絡手段 → データ移行：前提、延滞の扱い → 予約の連絡手段：関連。相手の側には入る向きで）／
+//   資料 3 つ（図・表・数式・脚注・コードを含む打合せ資料、人が直した試算、隠した古い画面案。本文は SAMPLE_MATERIAL_TEXTS）。
+import { decisionId, issueId, materialId, messageId, personId, threadId } from '../../src/shared/ids';
 import type {
   Channel,
   DecisionKind,
@@ -12,6 +13,7 @@ import type {
   View,
   ViewDecision,
   ViewIssue,
+  ViewMaterial,
   ViewMessage,
   ViewPerson,
   ViewThread,
@@ -48,6 +50,67 @@ const NOTE_CONTACTS = '知らせを送るには、利用者の連絡先を旧シ
 export const M_DRAFT = messageId(4);
 export const M_ASK = messageId(10);
 export const M_ANSWER = messageId(11);
+
+/** 資料：打合せ資料（図・表・数式・脚注・コード）・人が直した試算・隠した古い画面案 */
+export const A_FLOW = materialId(1);
+export const A_FEE = materialId(2);
+export const A_OLD = materialId(3);
+
+/** 資料の本文（live はサーバーの GET /api/material/:id・static は起動データの materialTexts が返すもの） */
+export const SAMPLE_MATERIAL_TEXTS: Readonly<Record<string, string>> = {
+  [A_FLOW]: [
+    '# 予約の知らせの流れ',
+    '',
+    '打合せ資料（11/28）を Markdown にした写し。**元の資料に忠実**に写した[^1]。',
+    '',
+    '## 流れ',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A[予約を受ける] --> B{在庫あり}',
+    '  B -- はい --> C[確保の知らせ]',
+    '  B -- いいえ --> D[順番待ち]',
+    '```',
+    '',
+    '## 知らせの手段',
+    '',
+    '| 手段 | 今回 | 費用（月） |',
+    '|:--|:--:|--:|',
+    '| メール | 対応 | 0 円 |',
+    '| SMS | 次期 | 約 3 万円 |',
+    '',
+    '> [!NOTE]',
+    '> SMS の費用は、送る通数 $n$ に比例する：$$c = 3n$$',
+    '',
+    '## まだ確かめること',
+    '',
+    '- [x] メールの文面の案',
+    '- [ ] 迷惑メールに入らないか',
+    '',
+    '```ts',
+    "const notice = { kind: 'mail', retry: 3 }; // 再送は 3 回",
+    '```',
+    '',
+    '[^1]: 読めなかった手書きの欄は「（読めない）」と書いた。',
+    '',
+  ].join('\n'),
+  [A_FEE]: [
+    '# 延滞料の試算',
+    '',
+    '山田さんのメールの表。',
+    '',
+    '| 日数 | 金額 |',
+    '|--:|--:|',
+    '| 1〜7 日 | 0 円 |',
+    '| 8 日〜 | 10 円／日 |',
+    '',
+    '$$',
+    'fee = 10 \\times (d - 7)',
+    '$$',
+    '',
+  ].join('\n'),
+  [A_OLD]: '# 古い画面案\n\n予約の画面の古い案。\n',
+};
 
 function person(
   n: number,
@@ -92,6 +155,7 @@ function message(
     url: null,
     evidence: null,
     replyTo: null,
+    material: null,
     author: 'ai',
     hidden: false,
     reason: null,
@@ -166,6 +230,32 @@ function decision(
     state: 'active',
     supersededBy: null,
     label: null,
+    ...extra,
+  };
+}
+
+function material(
+  n: number,
+  title: string,
+  issues: readonly ViewIssue['id'][],
+  extra: Partial<ViewMaterial> = {},
+): ViewMaterial {
+  const text = SAMPLE_MATERIAL_TEXTS[materialId(n)] ?? '';
+  return {
+    id: materialId(n),
+    title,
+    issues: [...issues],
+    from: { path: null, note: null },
+    by: 'ai',
+    hash: `sample-${n}`,
+    aiRead: AT,
+    hidden: false,
+    reason: null,
+    created: AT,
+    updated: AT,
+    edited: false,
+    missing: false,
+    lines: text.split('\n').length,
     ...extra,
   };
 }
@@ -409,6 +499,23 @@ export function sampleView(mode: View['mode'] = 'live'): View {
     issues,
     threads: [backlog, qa, slack, mail, unsorted],
     decisions,
+    materials: [
+      material(1, '予約の知らせの流れ（打合せ資料）', [I_NOTICE], {
+        from: { path: 'docs/打合せ資料.pdf', note: null },
+        updated: '2026-11-29T09:00:00.000Z',
+      }),
+      material(2, '延滞料の試算', [I_LATE_FEE, I_NOTICE], {
+        from: { path: null, note: '山田さんからメールで受け取った表' },
+        by: 'human',
+        edited: true,
+        updated: '2026-11-30T09:00:00.000Z',
+      }),
+      material(3, '古い画面案', [], {
+        from: { path: 'docs/画面案.pptx', note: null },
+        hidden: true,
+        reason: '新しい版に置き換えた',
+      }),
+    ],
     asks: [
       message(10, null, null, 'ask', 'まだ決まっていない大きなことは？', {
         by: ME,

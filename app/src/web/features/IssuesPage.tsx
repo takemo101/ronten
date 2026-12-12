@@ -21,6 +21,7 @@ import { Handle } from './Handle';
 import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
+import { IssueMaterials } from './MaterialsPage';
 import { HiddenMessage, MemoCard } from './Messages';
 import { Menu } from './parts';
 import { ThreadCard } from './ThreadCard';
@@ -238,6 +239,7 @@ function IssuePane({
       <div className="mid-body">
         <ConclusionCard view={view} issue={issue} primary={issue.conclusion?.state === 'proposed'} />
         <RelatedIssues issue={issue} />
+        <IssueMaterials view={view} issue={issue.id} />
         {loose.length > 0 ? (
           <section className="part" aria-label="スレッドの外の決定">
             <p className="part-h">スレッドの外の決定</p>

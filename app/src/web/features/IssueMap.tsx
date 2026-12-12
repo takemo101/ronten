@@ -19,7 +19,8 @@ import {
   type Transform,
   toScreen,
 } from '../mapView';
-import { AiText, Dialog } from './parts';
+import { Dialog } from './Dialog';
+import { AiText } from './parts';
 
 /** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、1 単位を画面の 1 px にする） */
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;

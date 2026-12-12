@@ -29,8 +29,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // src/cli/main.ts
 var import_node_child_process3 = __toESM(require("node:child_process"), 1);
-var import_node_fs12 = __toESM(require("node:fs"), 1);
-var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_fs14 = __toESM(require("node:fs"), 1);
+var import_node_path10 = __toESM(require("node:path"), 1);
 var import_promises3 = require("node:timers/promises");
 
 // src/server/html.ts
@@ -67,7 +67,7 @@ function renderPage(template, title, boot) {
 
 // src/server/serve.ts
 var import_node_crypto4 = __toESM(require("node:crypto"), 1);
-var import_node_fs10 = __toESM(require("node:fs"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
 
 // node_modules/.pnpm/@hono+node-server@2.1.11_hono@4.13.23/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -733,8 +733,8 @@ var Response$1 = class Response$12 {
     return Function.prototype[Symbol.hasInstance].call(this, instance);
   }
   [getResponseCache]() {
-    const cache = this[cacheKey];
-    const liveHeaders = cache && cache[2] instanceof Headers ? cache[2] : void 0;
+    const cache2 = this[cacheKey];
+    const liveHeaders = cache2 && cache2[2] instanceof Headers ? cache2[2] : void 0;
     delete this[cacheKey];
     return this[responseCache] ||= new GlobalResponse(this.#body, liveHeaders ? {
       status: this.#init?.status,
@@ -762,10 +762,10 @@ var Response$1 = class Response$12 {
     ];
   }
   get headers() {
-    const cache = this[cacheKey];
-    if (cache) {
-      if (!(cache[2] instanceof Headers)) cache[2] = new Headers(cache[2] || (cache[1] === null ? void 0 : { "content-type": defaultContentType }));
-      return cache[2];
+    const cache2 = this[cacheKey];
+    if (cache2) {
+      if (!(cache2[2] instanceof Headers)) cache2[2] = new Headers(cache2[2] || (cache2[1] === null ? void 0 : { "content-type": defaultContentType }));
+      return cache2[2];
     }
     return this[getResponseCache]().headers;
   }
@@ -2143,10 +2143,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path10) {
-  if (!path10)
+function getElementAtPath(obj, path11) {
+  if (!path11)
     return obj;
-  return path10.reduce((acc, key) => acc?.[key], obj);
+  return path11.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -2486,11 +2486,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path10, issues2) {
+function prefixIssues(path11, issues2) {
   return issues2.map((iss) => {
     var _a4;
     (_a4 = iss).path ?? (_a4.path = []);
-    iss.path.unshift(path10);
+    iss.path.unshift(path11);
     return iss;
   });
 }
@@ -2952,16 +2952,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path11 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path11, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path11, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -3000,17 +3000,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path11 = []) => {
     var _a4;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues2) => processError({ issues: issues2 }, [...path11, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path11, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -3049,8 +3049,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path10) {
+  const path11 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path11) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -17531,8 +17531,8 @@ var contributors = {
 function aggregateChecks(schema) {
   const agg = {};
   const def = schema._zod.def;
-  const list2 = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
-  for (const ch of list2)
+  const list3 = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
+  for (const ch of list3)
     contributors[ch._zod.def.check]?.(agg, ch._zod.def);
   const bag = schema._zod.bag;
   if (bag.minimum !== void 0)
@@ -20188,13 +20188,13 @@ function resolveRef(ref2, ctx) {
   if (!ref2.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path10 = ref2.slice(1).split("/").filter(Boolean);
-  if (path10.length === 0) {
+  const path11 = ref2.slice(1).split("/").filter(Boolean);
+  if (path11.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path10[0] === defsKey) {
-    const key = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
+  if (path11[0] === defsKey) {
+    const key = path11[1] === void 0 ? void 0 : decodeJSONPointerSegment(path11[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref2}`);
     }
@@ -20828,21 +20828,21 @@ function visit(schema, fnOrHandlers) {
     const h2 = fnOrHandlers[node2._zod.def.type];
     return h2 ? h2(node2, rewritten) : node2;
   };
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   function run(s) {
-    const cached2 = cache.get(s);
+    const cached2 = cache2.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
         type: "lazy",
-        getter: () => cache.get(s)
+        getter: () => cache2.get(s)
       });
     }
     if (cached2 !== void 0)
       return cached2;
-    cache.set(s, RESOLVING);
+    cache2.set(s, RESOLVING);
     const inner = mapInner(s);
     const mapped = fn(inner, inner !== s);
-    cache.set(s, mapped);
+    cache2.set(s, mapped);
     return mapped;
   }
   function mapInner(s) {
@@ -21049,7 +21049,8 @@ var ID_KINDS = {
   issue: { prefix: "I", digits: 3, label: "\u8AD6\u70B9" },
   thread: { prefix: "S", digits: 3, label: "\u30B9\u30EC\u30C3\u30C9" },
   message: { prefix: "M", digits: 4, label: "\u30E1\u30C3\u30BB\u30FC\u30B8" },
-  decision: { prefix: "D", digits: 4, label: "\u6C7A\u5B9A" }
+  decision: { prefix: "D", digits: 4, label: "\u6C7A\u5B9A" },
+  material: { prefix: "A", digits: 3, label: "\u8CC7\u6599" }
 };
 var idSource = (kind) => `${ID_KINDS[kind].prefix}-\\d{${ID_KINDS[kind].digits},}`;
 var idPattern = (kind) => new RegExp(`^${idSource(kind)}$`);
@@ -21060,8 +21061,9 @@ var ISSUE_ID = idPattern("issue");
 var THREAD_ID = idPattern("thread");
 var MESSAGE_ID = idPattern("message");
 var DECISION_ID = idPattern("decision");
+var MATERIAL_ID = idPattern("material");
 var ID_IN_TEXT = new RegExp(
-  `\\b(${["issue", "thread", "decision", "message", "person"].map(idSource).join("|")})\\b`,
+  `\\b(${["issue", "thread", "decision", "message", "person", "material"].map(idSource).join("|")})\\b`,
   "gu"
 );
 var ISSUE_IN_PARENS = new RegExp(`[\uFF08(](${idSource("issue")})[\uFF09)]`, "gu");
@@ -21070,6 +21072,7 @@ var issueId = nth("issue");
 var threadId = nth("thread");
 var messageId = nth("message");
 var decisionId = nth("decision");
+var materialId = nth("material");
 var idNumber = (id) => Number(id.slice(id.indexOf("-") + 1));
 var byId = (a, b3) => idNumber(a.id) - idNumber(b3.id);
 var requirementLabel = (n) => `R-${String(n).padStart(3, "0")}`;
@@ -21126,6 +21129,7 @@ var issueIdSchema = external_exports.string().regex(idPattern("issue")).brand();
 var threadIdSchema = external_exports.string().regex(idPattern("thread")).brand();
 var messageIdSchema = external_exports.string().regex(idPattern("message")).brand();
 var decisionIdSchema = external_exports.string().regex(idPattern("decision")).brand();
+var materialIdSchema = external_exports.string().regex(idPattern("material")).brand();
 var linesSchema = external_exports.tuple([external_exports.number().int().min(1), external_exports.number().int().min(1)]);
 
 // src/shared/model/config.ts
@@ -21156,6 +21160,9 @@ var issueRef = external_exports.string().regex(refPattern("issue"));
 var threadRef = external_exports.string().regex(refPattern("thread"));
 var messageRef = external_exports.string().regex(refPattern("message"));
 var decisionRef = external_exports.string().regex(refPattern("decision"));
+var materialRef = external_exports.string().regex(refPattern("material"));
+var markdown = external_exports.string().refine((s) => s.trim() !== "", "\u672C\u6587\u304C\u7A7A\u3067\u3059");
+var materialFromSchema = external_exports.object({ path: external_exports.string().trim().min(1).optional(), note: external_exports.string().trim().min(1).optional() }).refine((f) => f.path !== void 0 || f.note !== void 0, "\u5143\u306E\u8CC7\u6599\u306E path \u304B note \u306E\u3069\u3061\u3089\u304B\u304C\u8981\u308A\u307E\u3059");
 var personRef = external_exports.string().trim().min(1);
 var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
@@ -21294,7 +21301,30 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   /** きょうの報告（ホームの「AI から」）。往復のたびに書き直す */
   external_exports.object({ op: external_exports.literal("brief"), text }),
   /** 資料を読み終えた（scan の未読・変更から外す） */
-  external_exports.object({ op: external_exports.literal("mark_read"), path: external_exports.string().min(1), hash: external_exports.string().min(1) })
+  external_exports.object({ op: external_exports.literal("mark_read"), path: external_exports.string().min(1), hash: external_exports.string().min(1) }),
+  // ---------- 資料（Markdown にした写し） ----------
+  /** 資料を Markdown にして残す（本文は .ronten/materials/<ID>.md）。考えの材料・参考で、決定の根拠にはしない */
+  external_exports.object({
+    op: external_exports.literal("add_material"),
+    ref: ref.optional(),
+    title: text,
+    issues: external_exports.array(issueRef).default([]),
+    from: materialFromSchema,
+    text: markdown
+  }),
+  /** 資料を直す（書いたものだけ置き換える。text は本文の全体） */
+  external_exports.object({
+    op: external_exports.literal("update_material"),
+    material: materialRef,
+    title: text.optional(),
+    issues: external_exports.array(issueRef).optional(),
+    from: materialFromSchema.optional(),
+    text: markdown.optional()
+  }),
+  /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
+  external_exports.object({ op: external_exports.literal("withdraw_material"), material: materialIdSchema, reason: text }),
+  /** 資料の本文を読んだ（人が直したあとの読み直し。digest の「人が直した資料」から外す） */
+  external_exports.object({ op: external_exports.literal("read_material"), materials: external_exports.array(materialIdSchema).min(1) })
 ]);
 var humanOpSchema = external_exports.discriminatedUnion("op", [
   // ---------- 決定と結論 ----------
@@ -21326,13 +21356,25 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("reject_conclusion"), issue: issueIdSchema, reason: nullableText }),
   // ---------- メッセージ ----------
   /** AI に聞く（スレッド・論点・案件の全体） */
-  external_exports.object({ op: external_exports.literal("ask_ai"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
+  external_exports.object({
+    op: external_exports.literal("ask_ai"),
+    thread: threadIdSchema.nullable(),
+    issue: issueIdSchema.nullable(),
+    /** 資料について聞く（AI に聞く欄の対象が「この資料」。issue は資料の最初の論点か null） */
+    material: materialIdSchema.nullable().default(null),
+    text
+  }),
   /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
   external_exports.object({ op: external_exports.literal("memo"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
   external_exports.object({ op: external_exports.literal("say"), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
   external_exports.object({ op: external_exports.literal("hide_message"), message: messageIdSchema }),
   external_exports.object({ op: external_exports.literal("unhide_message"), message: messageIdSchema }),
+  // ---------- 資料 ----------
+  /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
+  external_exports.object({ op: external_exports.literal("edit_material"), material: materialIdSchema, text: markdown }),
+  external_exports.object({ op: external_exports.literal("hide_material"), material: materialIdSchema }),
+  external_exports.object({ op: external_exports.literal("unhide_material"), material: materialIdSchema }),
   // ---------- 人 ----------
   external_exports.object({
     op: external_exports.literal("add_person"),
@@ -21466,6 +21508,8 @@ var messageSchema = external_exports.object({
   evidence: evidenceSchema.nullable(),
   /** AI の答え（note）が答えた問い（ask） */
   replyTo: messageIdSchema.nullable(),
+  /** 資料についての問い・答え（AI に聞く欄の対象が「この資料」）。ほかは null */
+  material: materialIdSchema.nullable(),
   /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: external_exports.enum(["ai", "human"]),
   /** 人が隠した・AI が取り下げた（消さずに残す） */
@@ -21504,8 +21548,26 @@ var sourceEntrySchema = external_exports.object({
   readHash: external_exports.string().nullable(),
   firstSeen: external_exports.string()
 });
+var materialSchema = external_exports.object({
+  id: materialIdSchema,
+  title: external_exports.string().min(1),
+  /** 関わる論点（無くてもよい） */
+  issues: external_exports.array(issueIdSchema),
+  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」） */
+  from: external_exports.object({ path: external_exports.string().nullable(), note: external_exports.string().nullable() }),
+  /** 本文を最後に書いたのはだれか（AI の op か、人の画面の「直す」） */
+  by: external_exports.enum(["ai", "human"]),
+  hash: external_exports.string(),
+  aiRead: external_exports.string().nullable(),
+  /** 人が隠した・AI が取り下げた（ファイルは消さずに残す） */
+  hidden: external_exports.boolean(),
+  /** AI が取り下げた理由 */
+  reason: external_exports.string().nullable(),
+  created: external_exports.string(),
+  updated: external_exports.string()
+});
 var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
-var STATE_VERSION = 12;
+var STATE_VERSION = 13;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -21514,6 +21576,7 @@ var stateSchema = external_exports.object({
     thread: external_exports.number().int().min(0),
     message: external_exports.number().int().min(0),
     decision: external_exports.number().int().min(0),
+    material: external_exports.number().int().min(0),
     /** 要件の番号（R-001） */
     requirement: external_exports.number().int().min(0),
     round: external_exports.number().int().min(0)
@@ -21528,6 +21591,7 @@ var stateSchema = external_exports.object({
   threads: external_exports.record(external_exports.string(), threadSchema),
   messages: external_exports.record(external_exports.string(), messageSchema),
   decisions: external_exports.record(external_exports.string(), decisionSchema),
+  materials: external_exports.record(external_exports.string(), materialSchema),
   /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
   inbox: external_exports.array(external_exports.object({ at: external_exports.string(), op: humanOpSchema, change: external_exports.string() })),
   cursor: external_exports.object({ aiSeenRound: external_exports.number().int().min(0) })
@@ -21537,7 +21601,7 @@ function emptyState(now) {
   const me2 = personIdSchema.parse(ME);
   return {
     version: STATE_VERSION,
-    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, requirement: 0, round: 0 },
+    seq: { person: 1, issue: 0, thread: 0, message: 0, decision: 0, material: 0, requirement: 0, round: 0 },
     overview: null,
     brief: null,
     sources: {},
@@ -21558,6 +21622,7 @@ function emptyState(now) {
     threads: {},
     messages: {},
     decisions: {},
+    materials: {},
     inbox: [],
     cursor: { aiSeenRound: 0 }
   };
@@ -21590,6 +21655,8 @@ var clip = (s, max2 = 40) => {
 };
 var issueLabel = (issue2) => `${issue2.id}\u300C${clip(issue2.title, 30)}\u300D`;
 var threadLabel = (thread) => `${thread.id}\u300C${clip(thread.about, 30)}\u300D`;
+var materialLabel = (material) => `${material.id}\u300C${clip(material.title, 30)}\u300D`;
+var materialFromLabel = (from) => from.path !== null && from.note !== null ? `${from.path}\uFF08${from.note}\uFF09` : from.path ?? from.note ?? "";
 var personLabel = (person) => `${person.id}\u300C${person.name}\u300D`;
 var sourceLabel = (thread) => `${CHANNEL_LABELS[thread.channel]} ${thread.label}`;
 function personTitle(person) {
@@ -23239,10 +23306,10 @@ function plainParts(tokens) {
     return [t.raw];
   });
 }
-var plainOf = (markdown) => plainParts(lexMarkdown(markdown)).join("").replace(/\s+/gu, " ").trim();
-function nestHeadings(markdown, depth) {
+var plainOf = (markdown2) => plainParts(lexMarkdown(markdown2)).join("").replace(/\s+/gu, " ").trim();
+function nestHeadings(markdown2, depth) {
   let fenced = false;
-  return markdown.split("\n").map((line) => {
+  return markdown2.split("\n").map((line) => {
     if (/^\s*(```|~~~)/u.test(line)) fenced = !fenced;
     const m = fenced ? null : /^(#{1,6})(\s)/u.exec(line);
     return m?.[1] ? `${"#".repeat(Math.min(6, m[1].length + depth))}${line.slice(m[1].length)}` : line;
@@ -23306,6 +23373,12 @@ function findDecision(s, id, refs = NO_REFS) {
   const decision = s.decisions[real.value];
   return decision ? ok(decision) : fail(`\u6C7A\u5B9A ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
 }
+function findMaterial(s, id, refs = NO_REFS) {
+  const real = realId(id, refs, "material");
+  if (!real.ok) return real;
+  const material = s.materials[real.value];
+  return material ? ok(material) : fail(`\u8CC7\u6599 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+}
 function findPerson(s, id) {
   const person = s.people[id];
   return person ? ok(person) : fail(`\u4EBA ${id} \u304C\u540D\u7C3F\u306B\u3042\u308A\u307E\u305B\u3093`);
@@ -23323,10 +23396,10 @@ function personOf(s, ref2, refs = NO_REFS) {
   if (!r.ok) return r;
   return r.value ? ok(r.value) : fail(`\u300C${ref2}\u300D\u306F\u540D\u7C3F\u306B\u3044\u307E\u305B\u3093\uFF08\u5148\u306B add_person \u3067\u8DB3\u3059\uFF09`);
 }
-function peopleOf(s, list2, refs = NO_REFS) {
+function peopleOf(s, list3, refs = NO_REFS) {
   const out = [];
   const errors = [];
-  for (const ref2 of list2) {
+  for (const ref2 of list3) {
     const r = personOf(s, ref2, refs);
     if (!r.ok) errors.push(...r.errors);
     else if (!out.includes(r.value.id)) out.push(r.value.id);
@@ -23353,6 +23426,11 @@ function mustDecision(s, id) {
   invariant(decision, `\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
   return decision;
 }
+function mustMaterial(s, id) {
+  const material = s.materials[id];
+  invariant(material, `\u8CC7\u6599 ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
+  return material;
+}
 function mustPerson(s, id) {
   const person = s.people[id];
   invariant(person, `\u4EBA ${id} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u72B6\u614B\u306E\u53C2\u7167\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09`);
@@ -23363,6 +23441,7 @@ function mustPerson(s, id) {
 var issueText = (s, id) => id === null ? "\u672A\u5206\u985E" : issueLabel(mustIssue(s, id));
 var threadText = (s, id) => threadLabel(mustThread(s, id));
 var personText = (s, id) => personLabel(mustPerson(s, id));
+var materialText = (s, id) => `\u8CC7\u6599 ${materialLabel(mustMaterial(s, id))}`;
 var quoted = (text2, max2 = 40) => `\u300C${clip(text2, max2)}\u300D`;
 var quotedPlain = (text2, max2 = 40) => quoted(plainOf(text2), max2);
 var movedText = (s, thread, issue2) => `${threadText(s, thread)}\u3092${issue2 === null ? "\u672A\u5206\u985E\u306B\u623B\u3057\u305F" : ` ${issueText(s, issue2)}\u306B\u79FB\u3057\u305F`}`;
@@ -23813,6 +23892,179 @@ var linkHumanSteps = {
   }
 };
 
+// src/shared/ops/material.ts
+var RONTEN_DIR = ".ronten";
+function fromPathError(p) {
+  if (p.includes("\\") || p.startsWith("/") || /^[A-Za-z]:/u.test(p))
+    return `\u5143\u306E\u8CC7\u6599\u306E\u30D1\u30B9 ${p} \u306F\u3001root \u304B\u3089\u306E\u76F8\u5BFE\u30D1\u30B9\uFF08/ \u533A\u5207\u308A\uFF09\u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044`;
+  const parts = p.split("/");
+  if (parts.some((x2) => x2 === "" || x2 === "." || x2 === ".."))
+    return `\u5143\u306E\u8CC7\u6599\u306E\u30D1\u30B9 ${p} \u306B\u7A7A\u30FB.\u30FB.. \u306E\u533A\u5207\u308A\u304C\u3042\u308A\u307E\u3059\uFF08root \u306E\u4E2D\u306E\u76F8\u5BFE\u30D1\u30B9\u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF09`;
+  if (parts[0] === RONTEN_DIR)
+    return `\u5143\u306E\u8CC7\u6599\u306E\u30D1\u30B9 ${p} \u306F ${RONTEN_DIR}/ \u306E\u4E2D\u3067\u3059\uFF08ronten \u306E\u7F6E\u304D\u5834\u306F\u5143\u306E\u8CC7\u6599\u306B\u3057\u307E\u305B\u3093\uFF09`;
+  return null;
+}
+function fromOf(ctx, from) {
+  if (from.path !== void 0) {
+    const e = fromPathError(from.path);
+    if (e !== null) return fail(e);
+    if (!ctx.isFile(from.path))
+      return fail(`\u5143\u306E\u8CC7\u6599 ${from.path} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08root \u306E\u4E2D\u306E\u5728\u308B\u30D5\u30A1\u30A4\u30EB\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF09`);
+  }
+  return ok({ path: from.path ?? null, note: from.note ?? null });
+}
+function issuesOf(s, list3, refs) {
+  const out = [];
+  const errors = [];
+  for (const id of list3) {
+    const r = findIssue(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.includes(r.value.id)) out.push(r.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+var errorsOf = (...rs) => rs.flatMap((r) => r.ok ? [] : r.errors);
+var issuesSuffix = (s, ids) => ids.length ? `\uFF08\u8AD6\u70B9 ${ids.map((id) => issueText(s, id)).join("\u30FB")}\uFF09` : "";
+function moveMaterials(s, from, into) {
+  const moved = [];
+  for (const m of Object.values(s.materials)) {
+    if (!m.issues.includes(from.id)) continue;
+    m.issues = m.issues.includes(into.id) ? m.issues.filter((id) => id !== from.id) : m.issues.map((id) => id === from.id ? into.id : id);
+    moved.push(m.id);
+  }
+  return moved;
+}
+function setHidden(s, id, hidden) {
+  const m = findMaterial(s, id);
+  if (!m.ok) return m;
+  if (m.value.hidden === hidden) return fail(`${m.value.id} \u306F${hidden ? "\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059" : "\u96A0\u308C\u3066\u3044\u307E\u305B\u3093"}`);
+  m.value.hidden = hidden;
+  if (!hidden) m.value.reason = null;
+  return ok(null);
+}
+var materialAiSteps = {
+  add_material(run, op) {
+    const { s, ctx } = run;
+    const issues2 = issuesOf(s, op.issues, run.refs);
+    const from = fromOf(ctx, op.from);
+    if (!issues2.ok || !from.ok) return fail(...errorsOf(issues2, from));
+    s.seq.material += 1;
+    const m = {
+      id: materialId(s.seq.material),
+      title: op.title,
+      issues: issues2.value,
+      from: from.value,
+      by: "ai",
+      hash: ctx.hash(op.text),
+      aiRead: ctx.now,
+      hidden: false,
+      reason: null,
+      created: ctx.now,
+      updated: ctx.now
+    };
+    s.materials[m.id] = m;
+    run.writes.set(m.id, op.text);
+    const ref2 = defineRef(run.refs, op.ref, m.id);
+    return ref2.ok ? ok([`${materialText(s, m.id)}\u3092\u8DB3\u3057\u305F${issuesSuffix(s, m.issues)}`]) : ref2;
+  },
+  update_material(run, op) {
+    const { s, ctx } = run;
+    const found = findMaterial(s, op.material, run.refs);
+    if (!found.ok) return found;
+    const m = found.value;
+    if (op.title === void 0 && op.issues === void 0 && op.from === void 0 && op.text === void 0)
+      return fail(`${m.id} \u306E\u76F4\u3059\u3082\u306E\uFF08title\u30FBissues\u30FBfrom\u30FBtext\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
+    const issues2 = op.issues === void 0 ? ok(void 0) : issuesOf(s, op.issues, run.refs);
+    const from = op.from === void 0 ? ok(void 0) : fromOf(ctx, op.from);
+    if (!issues2.ok || !from.ok) return fail(...errorsOf(issues2, from));
+    const upToDate = m.aiRead !== null && m.aiRead >= m.updated;
+    const parts = [];
+    if (op.title !== void 0) {
+      m.title = op.title;
+      parts.push("\u984C");
+    }
+    if (issues2.value !== void 0) {
+      m.issues = issues2.value;
+      parts.push("\u8AD6\u70B9");
+    }
+    if (from.value !== void 0) {
+      m.from = from.value;
+      parts.push("\u5143");
+    }
+    m.updated = ctx.now;
+    if (op.text !== void 0) {
+      m.by = "ai";
+      m.hash = ctx.hash(op.text);
+      m.aiRead = ctx.now;
+      run.writes.set(m.id, op.text);
+      parts.push("\u672C\u6587");
+    } else {
+      if (upToDate) m.aiRead = ctx.now;
+      if (!run.writes.has(m.id)) run.writes.set(m.id, null);
+    }
+    return ok([`${materialText(s, m.id)}\u3092\u76F4\u3057\u305F\uFF08${parts.join("\u30FB")}\uFF09`]);
+  },
+  withdraw_material(run, op) {
+    const found = findMaterial(run.s, op.material);
+    if (!found.ok) return found;
+    const m = found.value;
+    if (m.hidden) return fail(`${m.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
+    m.hidden = true;
+    m.reason = op.reason;
+    return ok([`${materialText(run.s, m.id)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09`]);
+  },
+  read_material(run, op) {
+    const { s, ctx } = run;
+    const read = [];
+    const errors = [];
+    for (const id of op.materials) {
+      const found = findMaterial(s, id);
+      if (!found.ok) {
+        errors.push(...found.errors);
+        continue;
+      }
+      const m = found.value;
+      if (read.includes(m.id)) continue;
+      const body = ctx.materialBody(m.id);
+      if (body === null) {
+        errors.push(`${m.id} \u306E\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\uFF08.ronten/materials/${m.id}.md\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
+        continue;
+      }
+      m.hash = body.hash;
+      m.aiRead = ctx.now;
+      read.push(m.id);
+    }
+    if (errors.length) return fail(...errors);
+    return ok([`${read.map((id) => materialText(s, id)).join("\u30FB")}\u3092\u8AAD\u3093\u3060`]);
+  }
+};
+var materialHumanSteps = {
+  edit_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      m.by = "human";
+      m.hash = run.ctx.hash(op.text);
+      m.updated = run.ctx.now;
+      run.writes.set(m.id, op.text);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u306E\u672C\u6587\u3092\u76F4\u3057\u305F${quotedPlain(op.text)}`,
+    issues: (s, op) => mustMaterial(s, op.material).issues
+  },
+  hide_material: {
+    apply: (run, op) => setHidden(run.s, op.material, true),
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u96A0\u3057\u305F`,
+    issues: (s, op) => mustMaterial(s, op.material).issues
+  },
+  unhide_material: {
+    apply: (run, op) => setHidden(run.s, op.material, false),
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u623B\u3057\u305F`,
+    issues: (s, op) => mustMaterial(s, op.material).issues
+  }
+};
+
 // src/shared/ops/thread.ts
 function moveThread(s, thread, issue2, now) {
   for (const id of [thread.issue, issue2]) {
@@ -23900,6 +24152,7 @@ function ingestMessage(run, thread, m) {
     url: m.url ?? null,
     evidence,
     replyTo: null,
+    material: null,
     author: "ai",
     hidden: false,
     reason: null,
@@ -24029,10 +24282,11 @@ function updateIssue(issue2, patch, now) {
   issue2.updated = now;
 }
 var chapterText = (chapter) => chapter === void 0 ? "" : chapter === null ? "\uFF08\u7AE0\u3092\u5916\u3057\u305F\uFF09" : `\uFF08\u7AE0\u300C${chapter}\u300D\uFF09`;
-function mergeInto(s, from, into, now) {
+function mergeInto(s, from, into, now, writes) {
   for (const t of Object.values(s.threads)) if (t.issue === from.id) moveThread(s, t, into.id, now);
   for (const m of Object.values(s.messages)) if (m.thread === null && m.issue === from.id) m.issue = into.id;
   for (const d of Object.values(s.decisions)) if (d.issue === from.id) d.issue = into.id;
+  for (const id of moveMaterials(s, from, into)) if (!writes.has(id)) writes.set(id, null);
   if (into.conclusion === null && from.conclusion !== null) {
     into.conclusion = from.conclusion;
     from.conclusion = null;
@@ -24066,7 +24320,7 @@ var issueAiSteps = {
     const changes = [];
     for (const r of froms) {
       if (!r.ok) continue;
-      mergeInto(run.s, r.value, into.value, run.ctx.now);
+      mergeInto(run.s, r.value, into.value, run.ctx.now, run.writes);
       changes.push(`${issueText(run.s, r.value.id)}\u3092 ${issueText(run.s, into.value.id)}\u306B\u307E\u3068\u3081\u305F`);
     }
     return ok(changes);
@@ -24106,6 +24360,7 @@ function addMessage(s, m, now) {
     url: null,
     evidence: null,
     replyTo: null,
+    material: null,
     hidden: false,
     reason: null,
     created: now,
@@ -24146,7 +24401,16 @@ var messageAiSteps = {
     if (!place.ok) return place;
     const m = addMessage(
       s,
-      { ...place.value, kind: "note", by: null, text: op.text, author: "ai", replyTo: replyTo?.id ?? null },
+      {
+        ...place.value,
+        kind: "note",
+        by: null,
+        text: op.text,
+        author: "ai",
+        replyTo: replyTo?.id ?? null,
+        // 資料についての問いへの答えは、同じ資料についての答え
+        material: replyTo?.material ?? null
+      },
       run.ctx.now
     );
     const ref2 = defineRef(run.refs, op.ref, m.id);
@@ -24189,20 +24453,33 @@ var messageHumanSteps = {
   ask_ai: {
     apply: (run, op) => {
       const place = placeOf2(run.s, op.thread, op.issue);
-      if (!place.ok) return place;
+      const material = op.material === null ? ok(null) : findMaterial(run.s, op.material);
+      if (!place.ok || !material.ok)
+        return fail(...place.ok ? [] : place.errors, ...material.ok ? [] : material.errors);
       const me2 = meOf(run.s);
       addMessage(
         run.s,
-        { ...place.value, kind: "ask", by: me2?.id ?? null, text: op.text, author: "human" },
+        {
+          ...place.value,
+          kind: "ask",
+          by: me2?.id ?? null,
+          text: op.text,
+          author: "human",
+          material: material.value?.id ?? null
+        },
         run.ctx.now
       );
       return ok(null);
     },
     describe: (s, op) => {
+      if (op.material !== null) return `${materialText(s, op.material)}\u306B\u3064\u3044\u3066 AI \u306B\u805E\u3044\u305F${quoted(op.text)}`;
       const place = placeOf2(s, op.thread, op.issue);
       return `${place.ok ? placeText(s, place.value) : "\u6848\u4EF6\u306E\u5168\u4F53"}\u306B\u3064\u3044\u3066 AI \u306B\u805E\u3044\u305F${quoted(op.text)}`;
     },
-    issues: (s, op) => [op.thread === null ? op.issue : s.threads[op.thread]?.issue ?? null]
+    issues: (s, op) => [
+      op.thread === null ? op.issue : s.threads[op.thread]?.issue ?? null,
+      ...op.material === null ? [] : s.materials[op.material]?.issues ?? []
+    ]
   },
   memo: {
     apply: (run, op) => {
@@ -24424,7 +24701,8 @@ var aiSteps = {
   ...messageAiSteps,
   ...decisionAiSteps,
   ...conclusionAiSteps,
-  ...projectAiSteps
+  ...projectAiSteps,
+  ...materialAiSteps
 };
 var humanSteps = {
   ...decisionHumanSteps,
@@ -24433,14 +24711,15 @@ var humanSteps = {
   ...personHumanSteps,
   ...issueHumanSteps,
   ...linkHumanSteps,
-  ...threadHumanSteps
+  ...threadHumanSteps,
+  ...materialHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
 var humanStepOf = (op) => humanSteps[op.op];
 function applyAiOps(state, ops, ctx) {
   const s = structuredClone(state);
   s.seq.round += 1;
-  const run = { s, ctx, round: s.seq.round, refs: /* @__PURE__ */ new Map() };
+  const run = { s, ctx, round: s.seq.round, refs: /* @__PURE__ */ new Map(), writes: /* @__PURE__ */ new Map() };
   const errors = [];
   const changes = [];
   ops.forEach((op, i2) => {
@@ -24448,17 +24727,18 @@ function applyAiOps(state, ops, ctx) {
     if (r.ok) changes.push(...r.value);
     else errors.push(...r.errors.map((e) => `ops[${i2}]\uFF08${op.op}\uFF09\uFF1A${e}`));
   });
-  return errors.length ? fail(...errors) : ok({ state: s, changes });
+  return errors.length ? fail(...errors) : ok({ state: s, changes, materialWrites: run.writes });
 }
 var applyAiInput = (state, input2, ctx) => applyAiOps(state, input2.ops, ctx);
 var describeHumanOp = (state, op, at2) => humanStepOf(op).describe(state, op, at2);
 function applyHumanOp(state, op, ctx) {
   const s = structuredClone(state);
-  const r = humanStepOf(op).apply({ s, ctx }, op);
+  const writes = /* @__PURE__ */ new Map();
+  const r = humanStepOf(op).apply({ s, ctx, writes }, op);
   if (!r.ok) return r;
   const change = describeHumanOp(s, op, ctx.now);
   s.inbox.push({ at: ctx.now, op, change });
-  return ok({ state: s, changes: [change] });
+  return ok({ state: s, changes: [change], materialWrites: writes });
 }
 var inboxChanges = (state) => state.inbox.map((e) => e.change);
 function inboxIssues(state) {
@@ -24576,9 +24856,9 @@ function viewLinks(state) {
   };
   const out = /* @__PURE__ */ new Map();
   const add = (at2, link) => {
-    const list2 = out.get(at2.id) ?? [];
-    if (!list2.some((l3) => l3.issue === link.issue && l3.dir === link.dir && l3.type === link.type)) list2.push(link);
-    out.set(at2.id, list2);
+    const list3 = out.get(at2.id) ?? [];
+    if (!list3.some((l3) => l3.issue === link.issue && l3.dir === link.dir && l3.type === link.type)) list3.push(link);
+    out.set(at2.id, list3);
   };
   for (const from of Object.values(state.issues)) {
     if (from.status !== "open") continue;
@@ -24589,8 +24869,8 @@ function viewLinks(state) {
       add(to, { type: l3.type, dir: "in", issue: from.id, title: from.title, note: l3.note });
     }
   }
-  for (const list2 of out.values())
-    list2.sort(
+  for (const list3 of out.values())
+    list3.sort(
       (a, b3) => idNumber(a.issue) - idNumber(b3.issue) || (a.dir === b3.dir ? 0 : a.dir === "out" ? -1 : 1) || LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b3.type)
     );
   return out;
@@ -24631,6 +24911,18 @@ function unknownSpeakers(messages) {
     groups.set(key, g);
   }
   return [...groups.values()].sort((a, b3) => b3.count - a.count || a.name.localeCompare(b3.name, "ja")).map((g) => ({ name: g.name, count: g.count, threads: [...g.threads].sort((a, b3) => byId({ id: a }, { id: b3 })) }));
+}
+function viewMaterials(state, read) {
+  return Object.values(state.materials).sort(byId).map((m) => {
+    const body = read?.(m.id);
+    const unread = m.by === "human" && (m.aiRead === null || m.aiRead < m.updated);
+    return {
+      ...m,
+      edited: unread || body != null && body.hash !== m.hash,
+      missing: body === null,
+      lines: body?.lines ?? 0
+    };
+  });
 }
 function viewPeople(state, threads, decisions) {
   return Object.values(state.people).sort(byId).map((p) => ({
@@ -24695,6 +24987,7 @@ function buildView(state, config2, opts) {
     issues: issues2,
     threads,
     decisions,
+    materials: viewMaterials(state, opts.materials),
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
     todo,
     overview: state.overview,
@@ -24710,6 +25003,8 @@ function buildView(state, config2, opts) {
 // src/shared/digest.ts
 var list = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
 function placeOf3(input2, m) {
+  const material = m.material === null ? void 0 : input2.state.materials[m.material];
+  if (material) return `\u8CC7\u6599 ${materialLabel(material)}\u306B\u3064\u3044\u3066`;
   const thread = m.thread === null ? void 0 : input2.threads.get(m.thread);
   if (thread) return threadLabel(thread);
   const issue2 = m.issue === null ? void 0 : input2.state.issues[m.issue];
@@ -24764,8 +25059,11 @@ function aiTurn(input2) {
     if (c?.review) return [`- ${issueLabel(i2)}\uFF1A\u78BA\u5B9A\u306E\u3042\u3068\u306B\u6C7A\u5B9A\u304C\u5909\u308F\u3063\u305F\uFF08\u898B\u76F4\u3057\uFF09`];
     return [];
   });
+  const edited = view.materials.filter((m) => m.edited && !m.hidden).map(
+    (m) => `- ${materialLabel(m)}${m.missing ? "\uFF08\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044\uFF09" : ""}\uFF1Ashow ${m.id} \u3067\u8AAD\u3093\u3067 read_material`
+  );
   const rejected = view.decisions.filter((d) => d.state === "rejected").map(
-    (d) => `- ${d.id}\uFF08${placeOf3(input2, { thread: null, issue: d.issue })}\uFF09\u300C${clip(d.text, 60)}\u300D${d.reason ? `\uFF1A\u7406\u7531\u300C${d.reason}\u300D` : ""}`
+    (d) => `- ${d.id}\uFF08${placeOf3(input2, { thread: null, issue: d.issue, material: null })}\uFF09\u300C${clip(d.text, 60)}\u300D${d.reason ? `\uFF1A\u7406\u7531\u300C${d.reason}\u300D` : ""}`
   );
   return [
     "## 3. AI \u306E\u756A",
@@ -24785,6 +25083,10 @@ function aiTurn(input2) {
     "### \u7D50\u8AD6\u306E\u6848\u304C\u8981\u308B\u8AD6\u70B9",
     "",
     ...list(conclusions),
+    "",
+    "### \u4EBA\u304C\u76F4\u3057\u305F\u8CC7\u6599\uFF08\u8AAD\u3093\u3067 read_material\uFF09",
+    "",
+    ...list(edited),
     "",
     "### \u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u3068\u3055\u308C\u305F\u6C7A\u5B9A\u306E\u6848\uFF08\u540C\u3058\u6587\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09",
     "",
@@ -24859,20 +25161,44 @@ function sources(input2) {
     "## 7. \u8CC7\u6599",
     "",
     `- \u5168 ${total} \u4EF6\u30FB\u672A\u8AAD ${unread}\u30FB\u5909\u66F4 ${changed}\u30FB\u7121\u3044 ${missing}`,
-    ...pending.map(([path10, e]) => `  - ${path10}\uFF08${e.status === "unread" ? "\u672A\u8AAD" : "\u5909\u66F4"}\uFF09`)
+    ...pending.map(([path11, e]) => `  - ${path11}\uFF08${e.status === "unread" ? "\u672A\u8AAD" : "\u5909\u66F4"}\uFF09`)
+  ];
+}
+function materialLine(input2, m) {
+  const issues2 = m.issues.map((id) => {
+    const issue2 = input2.state.issues[id];
+    return issue2 ? issueLabel(issue2) : id;
+  });
+  const marks = [
+    `\u8AD6\u70B9\uFF1A${issues2.length ? issues2.join("\u30FB") : "\u306A\u3057"}`,
+    `\u5143\uFF1A${materialFromLabel(m.from)}`,
+    `${m.lines} \u884C`,
+    ...m.edited ? ["\u4EBA\u304C\u76F4\u3057\u305F"] : [],
+    ...m.missing ? ["\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044"] : []
+  ];
+  return `- ${materialLabel(m)}\uFF08${marks.join("\u30FB")}\uFF09`;
+}
+function materials(input2) {
+  const shown = input2.view.materials.filter((m) => !m.hidden);
+  const hidden = input2.view.materials.length - shown.length;
+  return [
+    "## 8. \u8CC7\u6599\uFF08Markdown \u306B\u3057\u305F\u5199\u3057\u3002\u8003\u3048\u306E\u6750\u6599\u3067\u3001\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
+    "",
+    ...list(shown.map((m) => materialLine(input2, m))),
+    ...hidden ? [`- \u96A0\u3057\u305F\u30FB\u53D6\u308A\u4E0B\u3052\u305F\u8CC7\u6599 ${hidden} \u4EF6`] : []
   ];
 }
 function notes(input2) {
   const { brief, overview } = input2.view;
   return [
-    "## 8. \u304D\u3087\u3046\u306E\u5831\u544A\u30FB\u6848\u4EF6\u306E\u6982\u8981",
+    "## 9. \u304D\u3087\u3046\u306E\u5831\u544A\u30FB\u6848\u4EF6\u306E\u6982\u8981",
     "",
     `- \u304D\u3087\u3046\u306E\u5831\u544A\uFF1A${brief ? `${brief.at}\uFF08\u305D\u306E\u3042\u3068 ${brief.behind} \u5F80\u5FA9\uFF09` : "\u307E\u3060\uFF08brief \u3067\u66F8\u304F\uFF09"}`,
     `- \u6848\u4EF6\u306E\u6982\u8981\uFF1A${overview ? overview.at : "\u307E\u3060\uFF08overview \u3067\u66F8\u304F\uFF09"}`
   ];
 }
 function buildDigest(state, config2, opts) {
-  const view = buildView(state, config2, { mode: "static", now: opts.now });
+  const view = buildView(state, config2, { mode: "static", now: opts.now, materials: opts.materials });
   const input2 = {
     state,
     config: config2,
@@ -24881,8 +25207,11 @@ function buildDigest(state, config2, opts) {
     threads: new Map(view.threads.map((t) => [t.id, t])),
     rounds: opts.rounds ?? []
   };
-  return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, notes].map((section) => section(input2).join("\n")).join("\n\n").concat("\n");
+  return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, materials, notes].map((section) => section(input2).join("\n")).join("\n\n").concat("\n");
 }
+
+// src/shared/ops/context.ts
+var bodyLines = (text2) => text2 === "" ? 0 : text2.split("\n").length - (text2.endsWith("\n") ? 1 : 0);
 
 // src/shared/report.ts
 var OTHER_CHAPTER = "\u305D\u306E\u4ED6";
@@ -24921,9 +25250,9 @@ function requirementsDoc(view, audience) {
     const conclusion = issue2.conclusion?.state === "approved" ? issue2.conclusion.text : null;
     const requirements = effective.filter((d) => d.issue === issue2.id && IN_SCOPE.has(d.kind)).map(requirement);
     if (conclusion === null && requirements.length === 0) continue;
-    const list2 = chapters.get(issue2.chapter) ?? [];
-    list2.push({ issue: issue2.id, title: issue2.title, conclusion, requirements });
-    chapters.set(issue2.chapter, list2);
+    const list3 = chapters.get(issue2.chapter) ?? [];
+    list3.push({ issue: issue2.id, title: issue2.title, conclusion, requirements });
+    chapters.set(issue2.chapter, list3);
   }
   const names2 = [...chapters.keys()].flatMap((k) => k === null ? [] : [k]).sort((a, b3) => a.localeCompare(b3, "ja"));
   const other = chapters.get(null);
@@ -25064,6 +25393,7 @@ function messageLine(input2, m) {
     ...m.kind === "ask" ? [m.answered ? "\u7B54\u3048\u305F" : "\u307E\u3060\u7B54\u3048\u3066\u3044\u306A\u3044"] : [],
     ...m.kind === "draft" && m.done ? ["\u9001\u3063\u305F\u3068\u307F\u306A\u3059"] : [],
     ...m.replyTo ? [`${m.replyTo} \u3078\u306E\u7B54\u3048`] : [],
+    ...m.material ? [`\u8CC7\u6599 ${m.material} \u306B\u3064\u3044\u3066`] : [],
     ...m.evidence ? [`\u8CC7\u6599 ${m.evidence.path}${m.evidence.outdated ? "\uFF08\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\uFF09" : ""}`] : []
   ];
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}`;
@@ -25169,8 +25499,47 @@ function showIssue(input2, issue2) {
     ...vi.links.length ? vi.links.map(
       (l3) => `- ${issueLabel({ id: l3.issue, title: l3.title })}\uFF08${LINK_LABELS[l3.type]}\u30FB${l3.dir === "out" ? "\u3053\u306E\u8AD6\u70B9\u304B\u3089" : "\u76F8\u624B\u304B\u3089"}\uFF09\uFF1A${l3.note}`
     ) : ["\uFF08\u306A\u3057\uFF09"],
+    "",
+    "## \u8CC7\u6599\uFF08Markdown \u306B\u3057\u305F\u5199\u3057\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
+    "",
+    ...list2(
+      input2.view.materials.filter((m) => m.issues.includes(id)).map((m) => `- ${materialLabel(m)}\uFF08${materialMarks(m).join("\u30FB")}\uFF09`)
+    ),
     ...asks2.length ? ["", "## AI \u3068\u306E\u554F\u3044\u3068\u7B54\u3048", "", ...asks2.map((m) => messageLine(input2, m))] : [],
     ...memos.length ? ["", "## \u30E1\u30E2\uFF08\u4EBA\u306E\u899A\u3048\u66F8\u304D\uFF09", "", ...memos.map((m) => messageLine(input2, m))] : []
+  ];
+}
+var list2 = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
+function materialMarks(m) {
+  return [
+    `\u5143\uFF1A${materialFromLabel(m.from)}`,
+    `${m.lines} \u884C`,
+    `\u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}`,
+    ...m.edited ? ["\u4EBA\u304C\u76F4\u3057\u305F\uFF08AI \u306F\u307E\u3060\u8AAD\u3093\u3067\u3044\u306A\u3044\uFF09"] : [],
+    ...m.missing ? ["\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044"] : [],
+    ...m.hidden ? [`\u96A0\u3057\u305F${m.reason ? `\uFF1A${m.reason}` : ""}`] : []
+  ];
+}
+function showMaterial(input2, m) {
+  const body = input2.materials(m.id);
+  const issues2 = m.issues.map((id) => {
+    const issue2 = input2.state.issues[id];
+    return issue2 ? issueLabel(issue2) : id;
+  });
+  return [
+    `# \u8CC7\u6599 ${materialLabel(m)}`,
+    "",
+    "- \u8CC7\u6599\u306F Markdown \u306B\u3057\u305F\u5199\u3057\uFF08\u8003\u3048\u306E\u6750\u6599\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09",
+    `- \u8AD6\u70B9\uFF1A${issues2.length ? issues2.join("\u30FB") : "\u306A\u3057"}`,
+    `- \u5143\uFF1A${materialFromLabel(m.from)}`,
+    `- \u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}\u30FB\u66F4\u65B0\uFF1A${m.updated}\u30FBAI \u304C\u8AAD\u3093\u3060\uFF1A${m.aiRead ?? "\u307E\u3060"}`,
+    ...m.edited ? ["- \u4EBA\u304C\u76F4\u3057\u305F\uFF1A\u8AAD\u3093\u3060\u3089 read_material"] : [],
+    ...m.hidden ? [`- \u96A0\u3057\u305F${m.reason ? `\uFF08\u7406\u7531\uFF1A${m.reason}\uFF09` : ""}`] : [],
+    `- \u30D5\u30A1\u30A4\u30EB\uFF1A.ronten/materials/${m.id}.md`,
+    "",
+    "## \u672C\u6587",
+    "",
+    body === null ? "\uFF08\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093\uFF09" : body.text
   ];
 }
 function showPerson(input2, p) {
@@ -25208,17 +25577,22 @@ function recordLines(input2, id) {
     const p = input2.people.get(id);
     return p ? showPerson(input2, p) : void 0;
   }
+  if (MATERIAL_ID.test(id)) {
+    const m = input2.view.materials.find((x2) => x2.id === id);
+    return m ? showMaterial(input2, m) : void 0;
+  }
   const d = input2.decisions.get(id);
   return d ? showDecision(input2, d) : void 0;
 }
-function showRecord(state, config2, id, now) {
-  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID].some((p) => p.test(id)))
-    return fail(`\u300C${id}\u300D\u306F\u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u306E ID \u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-  const view = buildView(state, config2, { mode: "static", now });
+function showRecord(state, config2, id, now, materials2) {
+  if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID, MATERIAL_ID].some((p) => p.test(id)))
+    return fail(`\u300C${id}\u300D\u306F\u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u30FB\u8CC7\u6599\uFF08A-\u2026\uFF09\u306E ID \u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+  const view = buildView(state, config2, { mode: "static", now, materials: materials2 });
   const lines = recordLines(
     {
       state,
       view,
+      materials: materials2,
       people: new Map(view.people.map((p) => [p.id, p])),
       threads: new Map(view.threads.map((t) => [t.id, t])),
       decisions: new Map(view.decisions.map((d) => [d.id, d]))
@@ -25255,21 +25629,22 @@ function parseJsonWith(schema, text2, label) {
 // src/store/paths.ts
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
-var RONTEN_DIR = ".ronten";
-var rontenDir = (root) => import_node_path3.default.join(root, RONTEN_DIR);
-var configFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "config.json");
-var stateFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "state.json");
-var roundsDir = (root) => import_node_path3.default.join(root, RONTEN_DIR, "rounds");
+var RONTEN_DIR2 = ".ronten";
+var rontenDir = (root) => import_node_path3.default.join(root, RONTEN_DIR2);
+var configFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "config.json");
+var stateFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "state.json");
+var roundsDir = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "rounds");
 var roundFile = (root, n) => import_node_path3.default.join(roundsDir(root), `${String(n).padStart(6, "0")}.json`);
-var snapFile = (root, hash2) => import_node_path3.default.join(root, RONTEN_DIR, "snap", `${hash2}.txt`);
-var serverFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "server.json");
-var portFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "port");
-var aiWaitingFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "ai-waiting");
-var lockFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "lock");
-var boardFile = (root) => import_node_path3.default.join(root, RONTEN_DIR, "board.html");
+var snapFile = (root, hash2) => import_node_path3.default.join(root, RONTEN_DIR2, "snap", `${hash2}.txt`);
+var serverFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "server.json");
+var portFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "port");
+var aiWaitingFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "ai-waiting");
+var lockFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "lock");
+var boardFile = (root) => import_node_path3.default.join(root, RONTEN_DIR2, "board.html");
+var materialFile = (root, id) => import_node_path3.default.join(root, RONTEN_DIR2, "materials", `${id}.md`);
 function findRoot(cwd) {
   for (let dir = import_node_path3.default.resolve(cwd); ; dir = import_node_path3.default.dirname(dir)) {
-    if (import_node_fs3.default.existsSync(import_node_path3.default.join(dir, RONTEN_DIR))) return dir;
+    if (import_node_fs3.default.existsSync(import_node_path3.default.join(dir, RONTEN_DIR2))) return dir;
     if (import_node_path3.default.dirname(dir) === dir) return import_node_path3.default.resolve(cwd);
   }
 }
@@ -25293,8 +25668,8 @@ function fill(o, values) {
   for (const [key, value] of Object.entries(values)) if (o[key] === void 0) o[key] = value;
 }
 function upgradeFrom2(s) {
-  const evidenceIn = (list2) => {
-    for (const e of objectsIn(list2)) fill(e, { outdated: false });
+  const evidenceIn = (list3) => {
+    for (const e of objectsIn(list3)) fill(e, { outdated: false });
   };
   if (isObject2(s.seq)) fill(s.seq, { letter: 0 });
   fill(s, { letters: {} });
@@ -25410,7 +25785,7 @@ var LINK_NOTE_9 = "0.1 \u304B\u3089\u5F15\u304D\u7D99\u3044\u3060\u95A2\u9023";
 var isVirtualPath9 = (p) => /^[a-z]+:/.test(p);
 var textOf = (v2) => typeof v2 === "string" && v2.trim() !== "" ? v2 : null;
 var countOf = (v2) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= 0 ? v2 : 0;
-var byNumber = (list2) => list2.sort((a, b3) => idNumber(String(a.id)) - idNumber(String(b3.id)));
+var byNumber = (list3) => list3.sort((a, b3) => idNumber(String(a.id)) - idNumber(String(b3.id)));
 var ABOUT_CHARS = 60;
 function upgradeFrom9(s, now) {
   const seq = isObject2(s.seq) ? s.seq : {};
@@ -25704,6 +26079,13 @@ function upgradeFrom11(s) {
   s.version = 12;
   return s;
 }
+function upgradeFrom12(s) {
+  if (isObject2(s.seq)) fill(s.seq, { material: 0 });
+  fill(s, { materials: {} });
+  for (const m of objectsIn(s.messages)) fill(m, { material: null });
+  s.version = 13;
+  return s;
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
@@ -25714,7 +26096,8 @@ var UPGRADES = {
   8: upgradeFrom8,
   9: upgradeFrom9,
   10: upgradeFrom10,
-  11: upgradeFrom11
+  11: upgradeFrom11,
+  12: upgradeFrom12
 };
 function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -25817,6 +26200,8 @@ function writeLastPort(root, port) {
 
 // src/server/app.ts
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 
 // node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/http-exception.js
 var HTTPException = class extends Error {
@@ -25919,26 +26304,26 @@ var throwNestingLimitExceeded = () => {
 };
 
 // node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
-var splitPath = (path10) => {
-  const paths = path10.split("/");
+var splitPath = (path11) => {
+  const paths = path11.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path10 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path10);
+  const { groups, path: path11 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path11);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path10) => {
+var extractGroupsFromPath = (path11) => {
   const groups = [];
-  path10 = path10.replace(/\{[^}]+\}/g, (match2, index) => {
+  path11 = path11.replace(/\{[^}]+\}/g, (match2, index) => {
     const mark = `@${index}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path10
+    path: path11
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -26001,12 +26386,12 @@ var getPath = (request) => {
       const queryIndex = url2.indexOf("?", i2);
       const hashIndex = url2.indexOf("#", i2);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path10 = url2.slice(start, end);
-      const decoded = tryDecode(path10, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path10)) {
+      const path11 = url2.slice(start, end);
+      const decoded = tryDecode(path11, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path11)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path10.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path11.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -26021,9 +26406,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path10) => {
-  if (path10.charCodeAt(path10.length - 1) !== 63 || !path10.includes(":")) return null;
-  const segments = path10.split("/");
+var checkOptionalParameter = (path11) => {
+  if (path11.charCodeAt(path11.length - 1) !== 63 || !path11.includes(":")) return null;
+  const segments = path11.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -26134,9 +26519,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request, path10 = "/", matchResult = [[]]) {
+  constructor(request, path11 = "/", matchResult = [[]]) {
     this.raw = request;
-    this.path = path10;
+    this.path = path11;
     this.#matchResult = matchResult;
   }
   param(key) {
@@ -26831,14 +27216,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path10) => {
-  let index = path10.length;
-  while (index > 0 && path10.charCodeAt(index - 1) === 47) index--;
-  return path10.length - index;
+var countTrailingSlashes = (path11) => {
+  let index = path11.length;
+  while (index > 0 && path11.charCodeAt(index - 1) === 47) index--;
+  return path11.length - index;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path10 = c.req.path;
+  const path11 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -26854,8 +27239,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path10.indexOf("/", length + 1);
-      length = end === -1 ? path10.length : end;
+      const end = path11.indexOf("/", length + 1);
+      length = end === -1 ? path11.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -26863,23 +27248,23 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path10 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path10[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path10)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path11 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path11[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path11)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path10.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path10.includes("%")) {
+  url2.pathname = path11.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path11.includes("%")) {
     let decoded;
     try {
-      decoded = decodeURI(path10);
+      decoded = decodeURI(path11);
     } catch {
     }
     if (decoded === void 0) {
-      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path10) throw new HTTPException(400, { message: "Invalid mounted path" });
+      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path11) throw new HTTPException(400, { message: "Invalid mounted path" });
     }
   }
   return new Request(url2, c.req.raw);
@@ -26925,8 +27310,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path10, ...handlers) => {
-      for (const p of [path10].flat()) {
+    this.on = (method, path11, ...handlers) => {
+      for (const p of [path11].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -26980,8 +27365,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path10, app) {
-    const subApp = this.basePath(path10);
+  route(path11, app) {
+    const subApp = this.basePath(path11);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -27006,9 +27391,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path10) {
+  basePath(path11) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path10);
+    subApp._basePath = mergePath(this._basePath, path11);
     return subApp;
   }
   /**
@@ -27086,7 +27471,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path10, applicationHandler, options) {
+  mount(path11, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -27117,18 +27502,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next2();
     };
-    this.#addRoute("ALL", mergePath(path10, "*"), handler);
+    this.#addRoute("ALL", mergePath(path11, "*"), handler);
     return this;
   }
-  #addRoute(method, path10, handler, baseRoutePath) {
-    path10 = mergePath(this._basePath, path10);
+  #addRoute(method, path11, handler, baseRoutePath) {
+    path11 = mergePath(this._basePath, path11);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path10,
+      path: path11,
       method,
       handler
     };
-    this.router.add(method, path10, [handler, r]);
+    this.router.add(method, path11, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err2, c) {
@@ -27137,10 +27522,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env, "GET")))();
-    const path10 = this.getPath(request, { env });
-    const matchResult = this.router.match(method, path10);
+    const path11 = this.getPath(request, { env });
+    const matchResult = this.router.match(method, path11);
     const c = new Context(request, {
-      path: path10,
+      path: path11,
       matchResult,
       env,
       executionCtx,
@@ -27228,19 +27613,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path10) {
+function match(method, path11) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path11) => {
+  const match2 = ((method2, path12) => {
     const matcher2 = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher2[2][path11];
+    const staticMatch = matcher2[2][path12];
     if (staticMatch) return staticMatch;
-    const match3 = path11.match(matcher2[0]);
+    const match3 = path12.match(matcher2[0]);
     if (!match3) return [[], emptyParam];
     const index = match3.indexOf("", 1);
     return [matcher2[1][index], match3];
   });
   this.match = match2;
-  return match2(method, path10);
+  return match2(method, path11);
 }
 
 // node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -27333,11 +27718,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path10, isStatic) {
+  insert(path11, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path10.split(""), -1, [], this.#context, keys);
-      this.paths[path10] = [
+      this.#root.insert(path11.split(""), -1, [], this.#context, keys);
+      this.paths[path11] = [
         -1,
         [],
         keys
@@ -27346,7 +27731,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path10;
+    let markedPath = path11;
     for (let i2 = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -27367,7 +27752,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path10] = [
+    this.paths[path11] = [
       this.#index++,
       paramAssoc,
       keys
@@ -27420,14 +27805,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path10) {
+  #insertPath(method, path11) {
     try {
-      this.#tries[method].insert(path10, !/\*|\/:/.test(path10));
+      this.#tries[method].insert(path11, !/\*|\/:/.test(path11));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path10) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path11) : e;
     }
   }
-  add(method, path10, handler) {
+  add(method, path11, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -27436,12 +27821,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path10 === "/*") path10 = "*";
+    if (path11 === "/*") path11 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path10) || [path10];
-    for (const path11 of paths) for (const m of methods) {
-      if (!tries[m].paths[path11]) this.#insertPath(m, path11);
-      handlers[m].push([handler, path11]);
+    const paths = checkOptionalParameter(path11) || [path11];
+    for (const path12 of paths) for (const m of methods) {
+      if (!tries[m].paths[path12]) this.#insertPath(m, path12);
+      handlers[m].push([handler, path12]);
     }
   }
   match = match;
@@ -27466,14 +27851,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path10 in trie.paths) {
-      const [index, , keys] = trie.paths[path10];
-      const indexes = [...own2[path10]];
-      for (const p of wildcards) if (p !== path10 && covers(trie.paths[p][2], keys)) indexes.push(...own2[p]);
+    for (const path11 in trie.paths) {
+      const [index, , keys] = trie.paths[path11];
+      const indexes = [...own2[path11]];
+      for (const p of wildcards) if (p !== path11 && covers(trie.paths[p][2], keys)) indexes.push(...own2[p]);
       const data = indexes.sort((a, b3) => a - b3).map((i2) => entries[i2]);
       if (index === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path10] = [data, last === -1 ? emptyParam : path10.match(regexp).slice(0, last + 1)];
+        staticMap[path11] = [data, last === -1 ? emptyParam : path11.match(regexp).slice(0, last + 1)];
       } else handlerData[index] = data;
     }
     return [
@@ -27492,15 +27877,15 @@ var SmartRouter = class {
   constructor(init2) {
     this.#routers = init2.routers;
   }
-  add(method, path10, handler) {
+  add(method, path11, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path10,
+      path11,
       handler
     ]);
   }
-  match(method, path10) {
+  match(method, path11) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -27511,7 +27896,7 @@ var SmartRouter = class {
       const router = routers[i2];
       try {
         for (let i3 = 0, len2 = routes.length; i3 < len2; i3++) router.add(...routes[i3]);
-        res = router.match(method, path10);
+        res = router.match(method, path11);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -27540,9 +27925,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path10, handler) {
+  insert(method, path11, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path10);
+    const parts = splitRoutingPath(path11);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i2 = 0;
     for (const p of parts) {
@@ -27580,11 +27965,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path10) {
+  search(method, path11) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path10);
+    const parts = splitPath(path11);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -27620,13 +28005,13 @@ var Node3 = class Node4 {
           if (matcher2 !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path10[0] === "/" ? 1 : 0;
+              let offset = path11[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path10.slice(partOffsets[i2]);
+            const restPathString = path11.slice(partOffsets[i2]);
             const m = matcher2.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -27667,11 +28052,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path10, handler) {
-    for (const result of checkOptionalParameter(path10) || [path10]) this.#node.insert(method, result, handler);
+  add(method, path11, handler) {
+    for (const result of checkOptionalParameter(path11) || [path11]) this.#node.insert(method, result, handler);
   }
-  match(method, path10) {
-    return this.#node.search(method, path10);
+  match(method, path11) {
+    return this.#node.search(method, path11);
   }
 };
 
@@ -27688,13 +28073,74 @@ var Hono3 = class extends Hono {
   }
 };
 
+// src/store/materials.ts
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+function frontMatter(m) {
+  const str = (v2) => v2 === null ? "null" : JSON.stringify(v2);
+  return [
+    "---",
+    `id: ${m.id}`,
+    `title: ${str(m.title)}`,
+    "from:",
+    `  path: ${str(m.from.path)}`,
+    `  note: ${str(m.from.note)}`,
+    `issues: ${JSON.stringify(m.issues)}`,
+    "---",
+    "",
+    ""
+  ].join("\n");
+}
+var FRONT_MATTER = /^---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)(?:\r?\n)?/u;
+var bodyOf = (file2) => file2.replace(FRONT_MATTER, "");
+var materialHash = (text2) => sha256(text2);
+function bodyFrom(raw2) {
+  const text2 = bodyOf(raw2.toString("utf8"));
+  return { text: text2, hash: materialHash(text2), lines: bodyLines(text2) };
+}
+var cache = /* @__PURE__ */ new Map();
+function materialReader(root) {
+  return (id) => {
+    const file2 = materialFile(root, id);
+    const st2 = import_node_fs5.default.statSync(file2, { throwIfNoEntry: false });
+    if (!st2?.isFile()) {
+      cache.delete(file2);
+      return null;
+    }
+    const hit = cache.get(file2);
+    if (hit && hit.ino === st2.ino && hit.mtimeMs === st2.mtimeMs && hit.size === st2.size) return hit.body;
+    const raw2 = readIfExists(file2);
+    if (raw2 === void 0) {
+      cache.delete(file2);
+      return null;
+    }
+    const body = bodyFrom(raw2);
+    cache.set(file2, { ino: st2.ino, mtimeMs: st2.mtimeMs, size: st2.size, body });
+    return body;
+  };
+}
+function writeMaterials(root, state, writes) {
+  for (const [id, text2] of writes) {
+    const m = state.materials[id];
+    invariant(m, `\u66F8\u304F\u8CC7\u6599 ${id} \u304C\u72B6\u614B\u306B\u3042\u308A\u307E\u305B\u3093`);
+    const file2 = materialFile(root, id);
+    let body = text2;
+    if (body === null) {
+      const raw2 = readIfExists(file2);
+      if (raw2 === void 0) continue;
+      body = bodyOf(raw2.toString("utf8"));
+    }
+    writeFileAtomic(file2, frontMatter(m) + body);
+  }
+}
+var projectFileExists = (root) => (rel) => import_node_fs5.default.statSync(sourcePath(root, rel), { throwIfNoEntry: false })?.isFile() ?? false;
+
 // src/store/project.ts
-var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 var import_node_path6 = __toESM(require("node:path"), 1);
 
 // src/store/render.ts
 var import_node_child_process = __toESM(require("node:child_process"), 1);
-var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
 
 // node_modules/.pnpm/fflate@0.8.3/node_modules/fflate/esm/index.mjs
@@ -28398,7 +28844,7 @@ function renderPdf(file2) {
 function renderFile(file2, kind, data) {
   if (kind === "binary") return { readable: false, reason: "\u3053\u306E\u7A2E\u985E\u306E\u30D5\u30A1\u30A4\u30EB\u306F\u8AAD\u3081\u307E\u305B\u3093" };
   if (kind === "pdf") return renderPdf(file2);
-  const bytes = data ?? import_node_fs5.default.readFileSync(file2);
+  const bytes = data ?? import_node_fs6.default.readFileSync(file2);
   try {
     switch (kind) {
       case "text":
@@ -28419,9 +28865,9 @@ function renderFile(file2, kind, data) {
 
 // src/store/evidence.ts
 function sourceReader(root) {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   return (rel, kind) => {
-    if (cache.has(rel)) return cache.get(rel);
+    if (cache2.has(rel)) return cache2.get(rel);
     const file2 = sourcePath(root, rel);
     const bytes = readIfExists(file2);
     let doc;
@@ -28442,7 +28888,7 @@ function sourceReader(root) {
         }
       };
     }
-    cache.set(rel, doc);
+    cache2.set(rel, doc);
     return doc;
   };
 }
@@ -28492,10 +28938,10 @@ function relocateEvidence(state, read) {
 }
 
 // src/store/live.ts
-var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
 
 // src/store/lock.ts
-var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
 var import_promises = require("node:timers/promises");
 var LOCK_WAIT_MS = 1e4;
 var RETRY_MS = 50;
@@ -28511,7 +28957,7 @@ function isAlive(pid) {
 }
 function tryTake(file2) {
   try {
-    import_node_fs6.default.writeFileSync(file2, String(process.pid), { flag: "wx" });
+    import_node_fs7.default.writeFileSync(file2, String(process.pid), { flag: "wx" });
     return true;
   } catch (e) {
     if (errnoOf(e) === "EEXIST") return false;
@@ -28523,7 +28969,7 @@ function isAbandoned(file2) {
   if (raw2 === void 0) return true;
   const text2 = raw2.toString("utf8").trim();
   if (text2 === "") {
-    const st2 = import_node_fs6.default.statSync(file2, { throwIfNoEntry: false });
+    const st2 = import_node_fs7.default.statSync(file2, { throwIfNoEntry: false });
     return st2 === void 0 || Date.now() - st2.mtimeMs > EMPTY_LOCK_STALE_MS;
   }
   return !isAlive(Number(text2));
@@ -28534,7 +28980,7 @@ async function withLock(root, fn, waitMs = LOCK_WAIT_MS) {
   const deadline = Date.now() + waitMs;
   while (!tryTake(file2)) {
     if (isAbandoned(file2)) {
-      import_node_fs6.default.rmSync(file2, { force: true });
+      import_node_fs7.default.rmSync(file2, { force: true });
       continue;
     }
     if (Date.now() > deadline)
@@ -28544,7 +28990,7 @@ async function withLock(root, fn, waitMs = LOCK_WAIT_MS) {
   try {
     return await fn();
   } finally {
-    import_node_fs6.default.rmSync(file2, { force: true });
+    import_node_fs7.default.rmSync(file2, { force: true });
   }
 }
 
@@ -28559,11 +29005,11 @@ function markAiWaiting(root, pid) {
 }
 function clearAiWaiting(root, pid) {
   const file2 = aiWaitingFile(root);
-  if (Number(readIfExists(file2)?.toString("utf8").trim()) === pid) import_node_fs7.default.rmSync(file2, { force: true });
+  if (Number(readIfExists(file2)?.toString("utf8").trim()) === pid) import_node_fs8.default.rmSync(file2, { force: true });
 }
 
 // src/store/scan.ts
-var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_fs9 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
 
 // src/store/glob.ts
@@ -28609,9 +29055,9 @@ function walkProject(root, config2) {
   const excluded = matcher(config2.exclude);
   const out = [];
   const visit2 = (dir, rel) => {
-    for (const ent of import_node_fs8.default.readdirSync(dir, { withFileTypes: true }).sort((a, b3) => a.name.localeCompare(b3.name))) {
+    for (const ent of import_node_fs9.default.readdirSync(dir, { withFileTypes: true }).sort((a, b3) => a.name.localeCompare(b3.name))) {
       const name = ent.name;
-      if (name === RONTEN_DIR || isOfficeTemp(name)) continue;
+      if (name === RONTEN_DIR2 || isOfficeTemp(name)) continue;
       if (name.startsWith(".") && !config2.includeHidden) continue;
       const childRel = rel ? `${rel}/${name}` : name;
       if (excluded(childRel)) continue;
@@ -28691,17 +29137,23 @@ function projectView(root, data, mode, now) {
   const rounds = recentRounds(root, data.state);
   if (!rounds.ok) return rounds;
   return ok(
-    buildView(data.state, data.config, { mode, now, rounds: rounds.value, aiLive: mode === "live" && aiWaiting(root) })
+    buildView(data.state, data.config, {
+      mode,
+      now,
+      rounds: rounds.value,
+      aiLive: mode === "live" && aiWaiting(root),
+      materials: materialReader(root)
+    })
   );
 }
 function initProject(root, now) {
   const file2 = configFile(root);
-  if (import_node_fs9.default.existsSync(file2)) return fail(`${file2} \u306F\u65E2\u306B\u3042\u308A\u307E\u3059`);
+  if (import_node_fs10.default.existsSync(file2)) return fail(`${file2} \u306F\u65E2\u306B\u3042\u308A\u307E\u3059`);
   ensureRontenDir(root);
   const config2 = configSchema.parse({ name: import_node_path6.default.basename(import_node_path6.default.resolve(root)) });
-  import_node_fs9.default.writeFileSync(file2, `${JSON.stringify(config2, null, 2)}
+  import_node_fs10.default.writeFileSync(file2, `${JSON.stringify(config2, null, 2)}
 `, { flag: "wx" });
-  if (!import_node_fs9.default.existsSync(stateFile(root))) saveState(root, emptyState(now));
+  if (!import_node_fs10.default.existsSync(stateFile(root))) saveState(root, emptyState(now));
   return ok({ file: file2, config: config2 });
 }
 function scanProject(root, clock) {
@@ -28724,8 +29176,11 @@ function applyAi(root, input2, clock) {
     const read = sourceReader(root);
     const ctx = {
       now,
+      hash: materialHash,
       resolveEvidence: evidenceResolver(state, read),
-      currentHash: currentHashOf(state, read)
+      currentHash: currentHashOf(state, read),
+      isFile: projectFileExists(root),
+      materialBody: materialReader(root)
     };
     const applied = applyAiInput(state, input2, ctx);
     if (!applied.ok) return applied;
@@ -28737,6 +29192,7 @@ function applyAi(root, input2, clock) {
       const rendered = read(op.path, next2.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
       if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
     }
+    writeMaterials(root, next2, applied.value.materialWrites);
     const written = writeRound(root, {
       n,
       by: "ai",
@@ -28756,8 +29212,9 @@ function applyHuman(root, op, clock) {
     const data = readProject(root, now);
     if (!data.ok) return data;
     const { config: config2, state } = data.value;
-    const r = applyHumanOp(state, op, { now });
+    const r = applyHumanOp(state, op, { now, hash: materialHash });
     if (!r.ok) return r;
+    writeMaterials(root, r.value.state, r.value.materialWrites);
     saveState(root, r.value.state);
     return ok({ ...r.value, config: config2 });
   });
@@ -28783,7 +29240,7 @@ function pullHumanRounds(root, clock, opts = {}) {
     if (!rounds.ok) return rounds;
     const human = rounds.value.filter((r) => r.by === "human");
     if (human.length === 0) return ok(null);
-    const digest2 = buildDigest(state, config2, { now, rounds: human });
+    const digest2 = buildDigest(state, config2, { now, rounds: human, materials: materialReader(root) });
     const seen = Math.max(...rounds.value.map((r) => r.n));
     saveState(root, { ...state, cursor: { aiSeenRound: seen } });
     return ok({ rounds: human.map((r) => r.n), digest: digest2 });
@@ -28800,7 +29257,8 @@ function checkProject(root, now) {
     ["issue", state.issues],
     ["thread", state.threads],
     ["message", state.messages],
-    ["decision", state.decisions]
+    ["decision", state.decisions],
+    ["material", state.materials]
   ];
   for (const [kind, table] of tables) {
     const seq = state.seq[kind];
@@ -28848,7 +29306,7 @@ function checkProject(root, now) {
   const fileExists = (rel) => {
     let v2 = exists.get(rel);
     if (v2 === void 0) {
-      v2 = import_node_fs9.default.existsSync(sourcePath(root, rel));
+      v2 = import_node_fs10.default.existsSync(sourcePath(root, rel));
       exists.set(rel, v2);
     }
     return v2;
@@ -28859,6 +29317,7 @@ function checkProject(root, now) {
       if (!t) errors.push(`${m.id} \u306E\u30B9\u30EC\u30C3\u30C9 ${m.thread} \u304C\u3042\u308A\u307E\u305B\u3093`);
     } else if (m.issue !== null && !state.issues[m.issue]) errors.push(`${m.id} \u306E\u8AD6\u70B9 ${m.issue} \u304C\u3042\u308A\u307E\u305B\u3093`);
     if (m.by !== null) people2(m.id, "\u767A\u8A00\u8005", [m.by]);
+    if (m.material !== null && !state.materials[m.material]) errors.push(`${m.id} \u306E\u8CC7\u6599 ${m.material} \u304C\u3042\u308A\u307E\u305B\u3093`);
     if (m.replyTo !== null) {
       const ask = state.messages[m.replyTo];
       if (!ask) errors.push(`${m.id} \u304C\u7B54\u3048\u305F\u554F\u3044 ${m.replyTo} \u304C\u3042\u308A\u307E\u305B\u3093`);
@@ -28894,6 +29353,16 @@ function checkProject(root, now) {
         errors.push(`${d.id} \u306E\u8981\u4EF6\u306E\u756A\u53F7 ${d.number} \u304C\u63A1\u756A\uFF08seq ${state.seq.requirement}\uFF09\u3088\u308A\u5927\u304D\u3044`);
     }
   }
+  const material = materialReader(root);
+  for (const m of Object.values(state.materials)) {
+    for (const id of m.issues) liveIssue(m.id, id);
+    if (m.from.path !== null && !fileExists(m.from.path))
+      warnings.push(`${m.id} \u306E\u5143\u306E\u8CC7\u6599 ${m.from.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    const body = material(m.id);
+    if (body === null) warnings.push(`${m.id} \u306E\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB .ronten/materials/${m.id}.md \u304C\u3042\u308A\u307E\u305B\u3093`);
+    else if (body.hash !== m.hash)
+      warnings.push(`${m.id} \u306E\u672C\u6587\u304C\u30D5\u30A1\u30A4\u30EB\u3067\u76F4\u3055\u308C\u3066\u3044\u307E\u3059\uFF08AI \u306F\u8AAD\u3093\u3067 read_material\uFF09`);
+  }
   const rounds = readRounds(root, 0);
   if (!rounds.ok) errors.push(...rounds.errors);
   else {
@@ -28908,6 +29377,15 @@ function checkProject(root, now) {
 // src/server/app.ts
 var BODY_LIMIT = 1024 * 1024;
 var sha2563 = (s) => import_node_crypto2.default.createHash("sha256").update(s).digest();
+var ASSET_NAME = /^[\w.-]+\.(js|css|woff2|woff|ttf|svg)$/u;
+var ASSET_TYPES = {
+  js: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  svg: "image/svg+xml"
+};
 function createApp(opts) {
   const { root, token, port, publicDir: publicDir2, clock } = opts;
   const cookieName = `ronten_t_${port}`;
@@ -28947,6 +29425,16 @@ function createApp(opts) {
   });
   app.onError((err2, c) => c.json({ ok: false, errors: [`\u30B5\u30FC\u30D0\u30FC\u306E\u5185\u90E8\u30A8\u30E9\u30FC\uFF1A${err2.message}`] }, 500));
   app.get("/favicon.ico", (c) => c.body(null, 204));
+  app.get("/assets/:file", (c) => {
+    const name = c.req.param("file");
+    const ext = ASSET_NAME.exec(name)?.[1];
+    const type = ext === void 0 ? void 0 : ASSET_TYPES[ext];
+    if (type === void 0) return c.text("\u898B\u3064\u304B\u308A\u307E\u305B\u3093\n", 404);
+    const file2 = import_node_path7.default.join(publicDir2, "assets", name);
+    if (!import_node_fs11.default.statSync(file2, { throwIfNoEntry: false })?.isFile()) return c.text("\u898B\u3064\u304B\u308A\u307E\u305B\u3093\n", 404);
+    c.header("content-type", type);
+    return c.body(import_node_fs11.default.readFileSync(file2));
+  });
   app.get("/", (c) => {
     const t = c.req.query("t");
     if (t !== void 0 && sameToken(t)) {
@@ -28972,6 +29460,16 @@ function createApp(opts) {
     await next2();
   });
   app.get("/api/ping", (c) => c.json({ ok: true, pid: process.pid }));
+  app.get("/api/material/:id", (c) => {
+    const id = c.req.param("id");
+    const data = readProject(root, clock.now());
+    if (!data.ok) return failure3(c, data.errors);
+    const material = MATERIAL_ID.test(id) ? data.value.state.materials[id] : void 0;
+    if (!material) return failure3(c, [`\u8CC7\u6599 ${id} \u306F\u3042\u308A\u307E\u305B\u3093`], 404);
+    const body = materialReader(root)(material.id);
+    if (body === null) return failure3(c, [`\u8CC7\u6599 ${id} \u306E\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093`], 404);
+    return c.json({ ok: true, text: body.text });
+  });
   app.get("/api/state", (c) => {
     const data = readProject(root, clock.now());
     if (!data.ok) return failure3(c, data.errors);
@@ -29062,7 +29560,7 @@ async function startServer(opts) {
 async function runServer(opts) {
   const last = readLastPort(opts.root);
   const ports = opts.ports ?? [
-    .../* @__PURE__ */ new Set([...last === void 0 ? [] : [last], ...portCandidates(import_node_fs10.default.realpathSync(opts.root))])
+    .../* @__PURE__ */ new Set([...last === void 0 ? [] : [last], ...portCandidates(import_node_fs12.default.realpathSync(opts.root))])
   ];
   const running = await startServer({ ...opts, ports });
   writeLastPort(opts.root, running.port);
@@ -29082,7 +29580,7 @@ async function runServer(opts) {
 }
 
 // src/cli/run.ts
-var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
 
 // src/cli/args.ts
 var BOOLEAN_FLAGS = {
@@ -29138,8 +29636,8 @@ function positiveInt(name, v2) {
 }
 
 // src/cli/commands.ts
-var import_node_fs11 = __toESM(require("node:fs"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_fs13 = __toESM(require("node:fs"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 
 // src/server/serverctl.ts
 var import_node_child_process2 = __toESM(require("node:child_process"), 1);
@@ -29309,10 +29807,10 @@ function fullPiece(head, lines, from, budget) {
   };
 }
 var READ_GUIDE = "\u8AAD\u307F\u7D42\u3048\u305F\u3089\u3001apply \u306B mark_read\uFF08path \u3068 hash\uFF09\u3092\u5165\u308C\u3066\u304F\u3060\u3055\u3044\u3002\u8CC7\u6599\u306E\u4E2D\u306E\u3084\u308A\u53D6\u308A\uFF08QA\u8868\u306E\u884C\u30FB\u8B70\u4E8B\u9332\u306E\u767A\u8A00\uFF09\u306F ingest\uFF08thread.path \u306B\u3053\u306E\u30D1\u30B9\uFF09\u3067\u53D6\u308A\u8FBC\u3080";
-function pieceFor(root, path10, entry, read, from, budget) {
-  const doc = read(path10, entry.kind);
+function pieceFor(root, path11, entry, read, from, budget) {
+  const doc = read(path11, entry.kind);
   if (doc === void 0) return void 0;
-  const head = { path: path10, role: entry.role, kind: entry.kind, status: entry.status, hash: doc.hash };
+  const head = { path: path11, role: entry.role, kind: entry.kind, status: entry.status, hash: doc.hash };
   const rendered = doc.rendered();
   if (!rendered.readable) {
     return {
@@ -29346,7 +29844,7 @@ function pieceFor(root, path10, entry, read, from, budget) {
           lines: { from: 1, to: lines.length, total: lines.length },
           text: text2,
           continue_from: null,
-          guide: `\u8AAD\u307F\u7D42\u3048\u305F\u7248\u304B\u3089\u306E\u5DEE\u5206\uFF08+ \u8DB3\u3057\u305F\u884C\u30FB- \u6D88\u3057\u305F\u884C\u3002\u884C\u756A\u53F7\u306F\u4ECA\u306E\u7248\uFF09\u3002\u5168\u6587\u306F next --path "${path10}"\u3002\u8AAD\u307F\u7D42\u3048\u305F\u3089 mark_read\uFF08path \u3068 hash\uFF09`
+          guide: `\u8AAD\u307F\u7D42\u3048\u305F\u7248\u304B\u3089\u306E\u5DEE\u5206\uFF08+ \u8DB3\u3057\u305F\u884C\u30FB- \u6D88\u3057\u305F\u884C\u3002\u884C\u756A\u53F7\u306F\u4ECA\u306E\u7248\uFF09\u3002\u5168\u6587\u306F next --path "${path11}"\u3002\u8AAD\u307F\u7D42\u3048\u305F\u3089 mark_read\uFF08path \u3068 hash\uFF09`
         }
       };
     }
@@ -29358,10 +29856,10 @@ function nextSources(root, config2, state, read, opts) {
   const pieces = [];
   const sources2 = Object.entries(state.sources).filter(([, e]) => e.status === "unread" || e.status === "changed").sort(
     ([pa, a], [pb, b3]) => ROLE_ORDER[a.role] - ROLE_ORDER[b3.role] || STATUS_ORDER[a.status] - STATUS_ORDER[b3.status] || pa.localeCompare(pb)
-  ).map(([path10]) => path10);
-  const pieceOf = (path10, from, left) => {
-    const entry = state.sources[path10];
-    return entry ? pieceFor(root, path10, entry, read, from, left) : void 0;
+  ).map(([path11]) => path11);
+  const pieceOf = (path11, from, left) => {
+    const entry = state.sources[path11];
+    return entry ? pieceFor(root, path11, entry, read, from, left) : void 0;
   };
   if (opts.path !== void 0) {
     if (!state.sources[opts.path]) return fail(`\u8CC7\u6599 ${opts.path} \u306F\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093\uFF08scan \u3092\u5148\u306B\uFF09`);
@@ -29371,9 +29869,9 @@ function nextSources(root, config2, state, read, opts) {
   } else {
     const limit = Math.max(1, opts.limit ?? 1);
     let left = budget;
-    for (const path10 of sources2) {
+    for (const path11 of sources2) {
       if (pieces.length >= limit || left <= 0) break;
-      const piece = pieceOf(path10, void 0, left);
+      const piece = pieceOf(path11, void 0, left);
       if (!piece) continue;
       pieces.push(piece);
       left -= piece.used;
@@ -29384,7 +29882,7 @@ function nextSources(root, config2, state, read, opts) {
   return ok({
     notice: DATA_NOTICE,
     sources: pieces.map((p) => p.source),
-    remaining: sources2.filter((path10) => !done.has(path10)).length,
+    remaining: sources2.filter((path11) => !done.has(path11)).length,
     context: buildContext(state, config2)
   });
 }
@@ -29399,10 +29897,10 @@ var LIST_LIMIT = 30;
 function capLists(value, keys) {
   const out = Object.fromEntries(Object.entries(value));
   for (const key of keys) {
-    const list2 = value[key];
-    if (Array.isArray(list2) && list2.length > LIST_LIMIT) {
-      out[key] = list2.slice(0, LIST_LIMIT);
-      out[`${key}Total`] = list2.length;
+    const list3 = value[key];
+    if (Array.isArray(list3) && list3.length > LIST_LIMIT) {
+      out[key] = list3.slice(0, LIST_LIMIT);
+      out[`${key}Total`] = list3.length;
     }
   }
   return out;
@@ -29443,7 +29941,10 @@ function digest(root, ctx) {
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  return { ok: true, digest: buildDigest(data.value.state, data.value.config, { now }) };
+  return {
+    ok: true,
+    digest: buildDigest(data.value.state, data.value.config, { now, materials: materialReader(root) })
+  };
 }
 function show(root, args, ctx) {
   const id = args.pos[0];
@@ -29451,7 +29952,7 @@ function show(root, args, ctx) {
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
-  const text2 = showRecord(data.value.state, data.value.config, id, now);
+  const text2 = showRecord(data.value.state, data.value.config, id, now, materialReader(root));
   return text2.ok ? { ok: true, text: text2.value } : failure2(text2.errors);
 }
 var PULL_QUIET_MS = 2e3;
@@ -29485,7 +29986,7 @@ async function status(root, ctx) {
   const data = readProject(root, now);
   if (!data.ok) return failure2(data.errors);
   const { config: config2, state } = data.value;
-  const view = buildView(state, config2, { mode: "static", now });
+  const view = buildView(state, config2, { mode: "static", now, materials: materialReader(root) });
   const server = await runningServer(root);
   return {
     ok: true,
@@ -29511,6 +30012,10 @@ async function status(root, ctx) {
       active: view.decisions.filter((d) => d.state === "active").length,
       proposed: view.decisions.filter((d) => d.state === "proposed").length
     },
+    materials: {
+      total: view.materials.filter((m) => !m.hidden).length,
+      edited: view.materials.filter((m) => !m.hidden && m.edited).length
+    },
     todo: view.todo.length,
     asks: view.asks.filter((m) => m.kind === "ask" && !m.answered && !m.hidden).length,
     brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
@@ -29526,10 +30031,20 @@ function build(root, args, ctx) {
   const view = projectView(root, data.value, "static", now);
   if (!view.ok) return failure2(view.errors);
   const { config: config2 } = data.value;
-  const html = renderPage(loadTemplate(ctx.publicDir), config2.name || "ronten", { mode: "static", view: view.value });
-  const file2 = args.flags.out ? import_node_path7.default.resolve(ctx.cwd, args.flags.out) : boardFile(root);
-  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs11.default.writeFileSync(file2, html);
+  const read = materialReader(root);
+  const materialTexts = {};
+  for (const m of view.value.materials) {
+    const body = read(m.id);
+    if (body !== null) materialTexts[m.id] = body.text;
+  }
+  const html = renderPage(loadTemplate(ctx.publicDir), config2.name || "ronten", {
+    mode: "static",
+    view: view.value,
+    materialTexts
+  });
+  const file2 = args.flags.out ? import_node_path8.default.resolve(ctx.cwd, args.flags.out) : boardFile(root);
+  import_node_fs13.default.mkdirSync(import_node_path8.default.dirname(file2), { recursive: true });
+  import_node_fs13.default.writeFileSync(file2, html);
   return { ok: true, file: file2 };
 }
 async function open2(root, args, ctx) {
@@ -29553,9 +30068,9 @@ function report(root, args, ctx) {
   if (!data.ok) return failure2(data.errors);
   const text2 = buildReport(data.value.state, data.value.config, { now, audience });
   if (!args.flags.out) return { ok: true, audience, text: text2 };
-  const file2 = import_node_path7.default.resolve(ctx.cwd, args.flags.out);
-  import_node_fs11.default.mkdirSync(import_node_path7.default.dirname(file2), { recursive: true });
-  import_node_fs11.default.writeFileSync(file2, text2);
+  const file2 = import_node_path8.default.resolve(ctx.cwd, args.flags.out);
+  import_node_fs13.default.mkdirSync(import_node_path8.default.dirname(file2), { recursive: true });
+  import_node_fs13.default.writeFileSync(file2, text2);
   return { ok: true, audience, file: file2 };
 }
 
@@ -29599,7 +30114,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
   apply                                \u6A19\u6E96\u5165\u529B\u306E {"ops": [...], "message"?: "..."} \u3092\u691C\u67FB\u3057\u3066\u66F8\u304F\uFF081 \u3064\u3067\u3082\u5931\u6557\u3057\u305F\u3089\u4F55\u3082\u66F8\u304B\u306A\u3044\uFF09
   pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
   digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u4EBA\u304B\u3089\u306E\u554F\u3044\u30FBAI \u306E\u756A\u30FB\u8AD6\u70B9\u3068\u30B9\u30EC\u30C3\u30C9\u30FB\u4EBA\u306E\u540D\u7C3F\u30FB\u8CC7\u6599
-  show <ID>                            \u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u306E\u4E2D\u8EAB\u3092\u5168\u90E8\uFF08Markdown\uFF09
+  show <ID>                            \u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u30FB\u8CC7\u6599\uFF08A-\u2026\uFF09\u306E\u4E2D\u8EAB\u3092\u5168\u90E8\uFF08Markdown\uFF09
   report [--audience team|client|ai] [-o FILE]
                                        \u6848\u4EF6\u306E\u307E\u3068\u3081\uFF08\u8981\u4EF6\u5B9A\u7FA9\u66F8\u306E Markdown\uFF09\u3002\u65E2\u5B9A\u306F ai\uFF08\u30C7\u30FC\u30BF\u306E\u6CE8\u610F\u3068 ID \u3064\u304D\uFF09\u3001
                                        team \u306F\u793E\u5185\u5411\u3051\u3001client \u306F\u5BA2\u5148\u306B\u51FA\u3059\u7248\uFF08\u5BA2\u5148\u3068\u5408\u610F\u3057\u305F\u6C7A\u5B9A\u3060\u3051\uFF09
@@ -29614,7 +30129,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.2" : "0.0.0-dev";
+var VERSION = true ? "0.2.3" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({
@@ -29672,7 +30187,7 @@ async function runCli(argv, ctx) {
   if (!isCommandName(name)) return json3(failure2([`\u77E5\u3089\u306A\u3044\u30B3\u30DE\u30F3\u30C9\u3067\u3059\uFF1A${name}\uFF08--help \u3067\u4E00\u89A7\uFF09`]));
   const extra = pos.slice(TAKES_ONE.has(name) ? 2 : 1);
   if (extra.length) return json3(failure2([`\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\uFF1A${extra.join(" ")}`]));
-  const root = flags.root ? import_node_path8.default.resolve(ctx.cwd, flags.root) : findRoot(ctx.cwd);
+  const root = flags.root ? import_node_path9.default.resolve(ctx.cwd, flags.root) : findRoot(ctx.cwd);
   try {
     return await dispatch(name, root, { pos: pos.slice(1), flags }, ctx);
   } catch (e) {
@@ -29681,7 +30196,7 @@ async function runCli(argv, ctx) {
 }
 
 // src/cli/main.ts
-var publicDir = publicDirFrom(import_node_path9.default.join(__dirname, "public"));
+var publicDir = publicDirFrom(import_node_path10.default.join(__dirname, "public"));
 function openUrl(url2) {
   const [command, ...args] = process.platform === "darwin" ? ["open", url2] : process.platform === "win32" ? ["cmd", "/c", "start", "", url2] : ["xdg-open", url2];
   const { promise: promise2, resolve } = Promise.withResolvers();
@@ -29701,7 +30216,7 @@ async function main() {
     clock: systemClock,
     publicDir,
     // サーバーは、このファイル（ronten.js）を `serve` で別のプロセスとして起こす
-    launcher: { command: process.execPath, args: [import_node_fs12.default.realpathSync(process.argv[1] ?? __filename)] },
+    launcher: { command: process.execPath, args: [import_node_fs14.default.realpathSync(process.argv[1] ?? __filename)] },
     openUrl,
     serve: async (root) => {
       await runServer({ root, publicDir });

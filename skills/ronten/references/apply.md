@@ -7,7 +7,7 @@ JSON
 ```
 
 - op は順に適用する。**1 つでも失敗したら、どれも書かない**（`errors` を読んで直し、列ごと出し直す）。
-- `ref` を付けた op（`add_person`・`add_issue`・`ingest` の `thread`・`note`・`draft`・`propose_decision`）は、同じ列の後ろの op で `@ref` と書いて指せる。取り込んだメッセージには `ref` が無い：決定の根拠にするメッセージは、取り込んだあとに `ronten show S-…` で `M-…` を引く。
+- `ref` を付けた op（`add_person`・`add_issue`・`ingest` の `thread`・`note`・`draft`・`propose_decision`・`add_material`）は、同じ列の後ろの op で `@ref` と書いて指せる。取り込んだメッセージには `ref` が無い：決定の根拠にするメッセージは、取り込んだあとに `ronten show S-…` で `M-…` を引く。
 - 人は `P-…`・`@ref`・名前か別名で指せる（名簿と照らす。知らない名前はエラー。`ingest` の発言者だけは、知らない名前を名前のまま残す）。
 - 返り値の `changes` は、人と AI が読む変更の文（往復の記録・画面にも残る）。
 - 下の例は、`config.md` の名簿（`P-001` 佐藤＝あなた・`P-002` 山田＝客先の課長・`P-003` 鈴木＝社内）の案件で、上から順に流した形（ID はその順で振られたもの）。
@@ -166,6 +166,31 @@ JSON
 
 - `replaces`：有効な決定を置き換える案。人が確定すると、古い決定は置き換え済みになる（要件定義書の「変更の記録」に出る）。
 - `withdraw_decision`：AI の案（人が確定していない、AI が出したもの）だけ。理由は必須。
+
+## 資料
+
+本文は Markdown（`text` は本文の全体）。書き方は `materials.md`。
+
+```json
+{"ops": [
+  {"op": "add_material", "ref": "yoyaku", "title": "予約の運用ルール（窓口の手引き）", "issues": ["I-001"], "from": {"note": "2026-12-10 の定例で山田さんから受け取った手引き"}, "text": "# 予約の運用ルール\n\n- 予約は 1 人 10 冊まで\n- 延滞中は予約できない\n\n| 場合 | 扱い |\n|---|---|\n| 取り置き中 | 冊数に数える |\n"},
+  {"op": "update_material", "material": "@yoyaku", "issues": ["I-001", "I-002"]}
+], "message": "予約の手引きを資料にした"}
+```
+
+```json
+{"ops": [
+  {"op": "read_material", "materials": ["A-001"]},
+  {"op": "update_material", "material": "A-001", "title": "予約の運用ルール（窓口の手引き 第2版）"},
+  {"op": "withdraw_material", "material": "A-001", "reason": "第2版の手引きを別の資料として足し直すため"}
+], "message": "人が直した資料を読み、取り下げた"}
+```
+
+- `add_material`：`title`・`from`・`text` は必須。`from` は `path`（root からの相対パス。在るファイル。`.ronten/` の中は不可）か `note` の少なくとも 1 つ。`issues` は開いている論点（`@ref` も）。
+- `update_material`：`material` は `A-…` か `@ref`。書いた欄だけ置き換える（`issues` も置き換え）。
+- `withdraw_material`：隠す（`reason` 必須。ファイルは残る）。`material` は `A-…`。
+- `read_material`：人が直した資料を読み直した印（digest の「人が直した資料」から外れる）。
+- 資料は決定の根拠にしない（`propose_decision` の `message` は発言だけ）。
 
 ## 案件
 

@@ -2,9 +2,11 @@
 // カードを押すとその論点を開く（論点の頭の「← ボード」でボードへ戻り、開いていた論点のカードが見える位置へ送る）。
 // カードを動かして列を変えることはしない（決める操作は論点の画面のカードで）。
 // 頭：「一覧｜ボード」・文字で探す・章（一覧と同じ条件を共有する）。列は横に並べ（入りきらなければ横にスクロール）、列の中だけ縦にスクロール。
-// カード：題・章・（結論の案の列は）だれの番・スレッドの数・確認待ち・返事待ち（遅れ）・最後に動いた日。
+// カード：題・章・（結論の案の列は）だれの番・（結論の案・確定の列は）結論の最初の数行（全部はカードを押して論点で読む）・
+// スレッドの数・確認待ち・返事待ち（遅れ）・最後に動いた日。
 import { Search } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { plainOf } from '../../shared/markdown';
 import type { View, ViewIssue } from '../../shared/model';
 import { aiTurn, BOARD_LABELS, type BoardColumn, boardLanes } from '../board';
 import { useRonten, useRontenStore } from '../context';
@@ -119,6 +121,9 @@ function BoardCard({
         <span className="turn-mark" data-turn={aiTurn(view, issue) ? 'ai' : 'you'}>
           {aiTurn(view, issue) ? 'AI の番' : 'あなたの確認'}
         </span>
+      ) : null}
+      {(column === 'proposed' || column === 'settled') && issue.conclusion ? (
+        <span className="board-concl small">{plainOf(issue.conclusion.text)}</span>
       ) : null}
       <span className="board-counts small">
         <span>スレッド {c.threads}</span>

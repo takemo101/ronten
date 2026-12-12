@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { View, ViewIssue } from '../../shared/model';
 import { useRontenStore } from '../context';
 import { chaptersOf } from '../issues';
-import { Dialog } from './parts';
+import { Dialog } from './Dialog';
 
 export function IssueDialog({
   view,

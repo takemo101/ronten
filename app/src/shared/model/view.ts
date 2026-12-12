@@ -1,6 +1,6 @@
 // 画面へ渡す形（view）と、案件のまとめ（要件定義書）の形。保存しない（状態から毎回作る）。
 import type { DecisionId, IssueId, PersonId, ThreadId } from '../ids';
-import type { Conclusion, Decision, Issue, Message, Note, Person, Thread } from './state';
+import type { Conclusion, Decision, Issue, Material, Message, Note, Person, Thread } from './state';
 import type { Actor, DecisionKind, DecisionState, LinkType, ThreadState } from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
@@ -57,6 +57,17 @@ export interface ViewLink {
   readonly issue: IssueId;
   readonly title: string;
   readonly note: string;
+}
+
+/**
+ * 資料（一覧に出す形。本文は入れない：`GET /api/material/:id` で読む）。
+ * edited：人が画面で直した・ファイルを外で直したあと、AI がまだ読んでいない。missing：本文のファイルが無い。
+ * lines：本文の行数（一覧の目安）
+ */
+export interface ViewMaterial extends Material {
+  readonly edited: boolean;
+  readonly missing: boolean;
+  readonly lines: number;
 }
 
 /** 結論：確定したあとに、論点の決定が変わった（確定・取り消し・置き換え）なら review */
@@ -125,6 +136,8 @@ export interface View {
   readonly threads: readonly ViewThread[];
   /** すべての決定（ID の順） */
   readonly decisions: readonly ViewDecision[];
+  /** 資料（ID の順。隠したものも入れる：画面で畳んで出す） */
+  readonly materials: readonly ViewMaterial[];
   /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順） */
   readonly asks: readonly ViewMessage[];
   readonly todo: readonly ViewTodo[];
@@ -150,6 +163,8 @@ export interface View {
 export interface Boot {
   readonly mode: 'static' | 'live';
   readonly view: View | null;
+  /** 資料の本文（資料 ID → 本文）。build の単体 HTML（static）だけ。live は省く（GET /api/material/:id で読む） */
+  readonly materialTexts?: Readonly<Record<string, string>>;
 }
 
 // ---------- 案件のまとめ（要件定義書） ----------
