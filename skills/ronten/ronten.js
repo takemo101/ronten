@@ -25383,6 +25383,192 @@ function buildDigest(state, config2, opts) {
   return [header, newRounds, asks, aiTurn, humanTurn, issues, people, sources, materials, notes].map((section) => section(input2).join("\n")).join("\n\n").concat("\n");
 }
 
+// src/shared/search.ts
+var foldForSearch = (s) => s.normalize("NFKC").toLowerCase();
+function searchWords(query) {
+  const q2 = foldForSearch(query.trim());
+  return q2 ? q2.split(/\s+/u) : [];
+}
+function hasAllWords(texts, words) {
+  if (words.length === 0) return true;
+  const hay = foldForSearch(texts.join("\n"));
+  return words.every((word) => hay.includes(word));
+}
+
+// src/shared/find.ts
+var FIND_LIMIT = 20;
+var GROUP = { title: 0, decision: 1, record: 2, message: 3, body: 4 };
+var SNIPPET_BEFORE = 20;
+var SNIPPET_AFTER = 60;
+function foldedWithOrigin(text2) {
+  let folded = "";
+  const origin = [];
+  let at2 = 0;
+  for (const ch of text2) {
+    const f = foldForSearch(ch);
+    folded += f;
+    for (let i2 = 0; i2 < f.length; i2++) origin.push(at2);
+    at2 += ch.length;
+  }
+  return { folded, origin };
+}
+function snippetOf(text2, words) {
+  if (text2.length <= SNIPPET_BEFORE + SNIPPET_AFTER) return text2.replace(/\s+/gu, " ").trim();
+  const { folded, origin } = foldedWithOrigin(text2);
+  let pos = -1;
+  let len = 0;
+  for (const word of words) {
+    const i2 = folded.indexOf(word);
+    if (i2 >= 0 && (pos < 0 || i2 < pos)) {
+      pos = i2;
+      len = word.length;
+    }
+  }
+  const start = pos < 0 ? 0 : origin[pos] ?? 0;
+  const end = pos < 0 ? 0 : (origin[pos + len - 1] ?? start) + 1;
+  const from = Math.max(0, start - SNIPPET_BEFORE);
+  const to = Math.min(text2.length, Math.max(end, start) + SNIPPET_AFTER);
+  const cut = text2.slice(from, to).replace(/\s+/gu, " ").trim();
+  return `${from > 0 ? "\u2026" : ""}${cut}${to < text2.length ? "\u2026" : ""}`;
+}
+function bestText(texts, words) {
+  let best = texts[0] ?? "";
+  let most = -1;
+  for (const text2 of texts) {
+    const hay = foldForSearch(text2);
+    const n = words.filter((w) => hay.includes(w)).length;
+    if (n > most) {
+      best = text2;
+      most = n;
+    }
+  }
+  return best;
+}
+function candidates(state, opts) {
+  const issueRef2 = (id) => {
+    const issue2 = id === null ? void 0 : state.issues[id];
+    return issue2 ? { id: issue2.id, title: issue2.title } : null;
+  };
+  const threadRef2 = (id) => {
+    const t = id === null ? void 0 : state.threads[id];
+    return t ? { id: t.id, title: t.about, source: sourceLabel(t) } : null;
+  };
+  const nameOf = (id) => state.people[id]?.name ?? id;
+  const hiddenMark = (hidden) => hidden ? { hidden: true } : {};
+  const out = [];
+  for (const issue2 of Object.values(state.issues)) {
+    const hidden = issue2.status === "closed";
+    if (hidden && !opts.hidden) continue;
+    out.push({
+      hit: {
+        id: issue2.id,
+        kind: "issue",
+        where: { issue: null, thread: null },
+        by: null,
+        at: issue2.updated,
+        ...hiddenMark(hidden)
+      },
+      title: issue2.title,
+      texts: [...issue2.chapter ? [`\u7AE0\uFF1A${issue2.chapter}`] : [], ...issue2.conclusion ? [issue2.conclusion.text] : []],
+      extra: [],
+      group: GROUP.record
+    });
+  }
+  for (const t of Object.values(state.threads)) {
+    out.push({
+      hit: { id: t.id, kind: "thread", where: { issue: issueRef2(t.issue), thread: null }, by: null, at: t.updated },
+      title: `${sourceLabel(t)} ${t.about}`,
+      texts: t.with.length ? [`\u76F8\u624B\uFF1A${t.with.map(nameOf).join("\u30FB")}`] : [],
+      extra: [],
+      group: GROUP.record
+    });
+  }
+  for (const m of Object.values(state.messages)) {
+    if (m.hidden && !opts.hidden) continue;
+    const thread = threadRef2(m.thread);
+    const issueId2 = m.issue ?? (m.thread === null ? null : state.threads[m.thread]?.issue ?? null);
+    const by = m.by !== null ? nameOf(m.by) : m.name ?? (m.kind === "ask" || m.kind === "memo" ? "\u3042\u306A\u305F" : "AI");
+    out.push({
+      hit: {
+        id: m.id,
+        kind: m.kind,
+        where: { issue: issueRef2(issueId2), thread },
+        by,
+        at: m.at ?? m.created,
+        ...hiddenMark(m.hidden)
+      },
+      title: null,
+      texts: [m.text],
+      extra: [by],
+      group: GROUP.message
+    });
+  }
+  const replaced = supersededMap(state);
+  for (const d of Object.values(state.decisions)) {
+    const hidden = d.status === "withdrawn";
+    if (hidden && !opts.hidden) continue;
+    const requirement = d.number === null ? null : requirementLabel(d.number);
+    const superseded = d.status === "active" && replaced.has(d.id);
+    out.push({
+      hit: {
+        id: d.id,
+        kind: "decision",
+        where: { issue: issueRef2(d.issue), thread: threadRef2(d.thread) },
+        by: null,
+        at: d.decidedAt ?? d.updated,
+        state: DECISION_STATE_LABELS[superseded ? "superseded" : d.status],
+        ...requirement ? { requirement } : {},
+        ...hiddenMark(hidden)
+      },
+      title: null,
+      texts: [d.text],
+      extra: requirement ? [requirement] : [],
+      group: GROUP.decision
+    });
+  }
+  for (const m of Object.values(state.materials)) {
+    if (m.hidden && !opts.hidden) continue;
+    const body = opts.materials(m.id);
+    out.push({
+      hit: {
+        id: m.id,
+        kind: "material",
+        where: { issue: issueRef2(m.issues[0] ?? null), thread: null },
+        by: null,
+        at: m.updated,
+        ...hiddenMark(m.hidden)
+      },
+      title: m.title,
+      texts: body ? [body.text] : [],
+      extra: [],
+      group: GROUP.body
+    });
+  }
+  return out;
+}
+var newerFirst = (a, b3) => {
+  if (a.at !== b3.at) {
+    if (a.at === null) return 1;
+    if (b3.at === null) return -1;
+    return a.at < b3.at ? 1 : -1;
+  }
+  return a.kind.localeCompare(b3.kind) || idNumber(a.id) - idNumber(b3.id);
+};
+function findRecords(state, query, opts) {
+  const words = searchWords(query);
+  if (words.length === 0) return fail("find \u306B\u306F\u63A2\u3059\u8A9E\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1Afind \u4E88\u7D04 \u30E1\u30FC\u30EB\uFF09");
+  const found = [];
+  for (const c of candidates(state, opts)) {
+    const texts = c.title === null ? c.texts : [c.title, ...c.texts];
+    if (!hasAllWords([...texts, ...c.extra], words)) continue;
+    const titleHit = c.title !== null && hasAllWords([c.title], words);
+    const shown = titleHit && c.title !== null ? c.title : bestText(texts, words);
+    found.push({ hit: { ...c.hit, snippet: snippetOf(shown, words) }, group: titleHit ? GROUP.title : c.group });
+  }
+  found.sort((a, b3) => a.group - b3.group || newerFirst(a.hit, b3.hit));
+  return ok({ words, total: found.length, hits: found.slice(0, opts.limit).map((f) => f.hit) });
+}
+
 // src/shared/ops/context.ts
 var bodyLines = (text2) => text2 === "" ? 0 : text2.split("\n").length - (text2.endsWith("\n") ? 1 : 0);
 
@@ -29922,6 +30108,7 @@ var OPTION_KINDS = {
   out: "value",
   audience: "value",
   "no-open": "boolean",
+  hidden: "boolean",
   help: "boolean",
   version: "boolean"
 };
@@ -29965,6 +30152,7 @@ var COMMAND_SPECS = {
   pull: { options: ["wait"], args: 0 },
   digest: { options: [], args: 0 },
   show: { options: [], args: 1 },
+  find: { options: ["limit", "hidden"], args: Number.POSITIVE_INFINITY },
   report: { options: ["audience", "out"], args: 0 },
   status: { options: [], args: 0 },
   check: { options: [], args: 0 },
@@ -30003,7 +30191,8 @@ function argsFor(name, raw2) {
     wait: positiveInt("wait", raw2.given.get("wait"), errors),
     out: textOf2(raw2.given.get("out")),
     audience: audience !== void 0 && isAudience(audience) ? audience : void 0,
-    noOpen: raw2.given.has("no-open")
+    noOpen: raw2.given.has("no-open"),
+    hidden: raw2.given.has("hidden")
   };
   return errors.length ? fail(...errors) : ok({ pos, flags });
 }
@@ -30321,6 +30510,16 @@ function show(root, args, ctx) {
   const text2 = showRecord(data.value.state, data.value.config, id, now, materialReader(root));
   return text2.ok ? { ok: true, text: text2.value } : failure2(text2.errors);
 }
+function find(root, args, ctx) {
+  const data = readProject(root, ctx.clock.now());
+  if (!data.ok) return failure2(data.errors);
+  const found = findRecords(data.value.state, args.pos.join(" "), {
+    materials: materialReader(root),
+    limit: args.flags.limit ?? FIND_LIMIT,
+    hidden: args.flags.hidden
+  });
+  return found.ok ? { ok: true, notice: DATA_NOTICE, ...found.value } : failure2(found.errors);
+}
 var PULL_QUIET_MS = 2e3;
 async function pull(root, args, ctx) {
   const { wait } = args.flags;
@@ -30445,6 +30644,7 @@ var COMMAND_NAMES = [
   "pull",
   "digest",
   "show",
+  "find",
   "report",
   "status",
   "check",
@@ -30478,6 +30678,9 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
   pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
   digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u4EBA\u304B\u3089\u306E\u554F\u3044\u30FBAI \u306E\u756A\u30FB\u8AD6\u70B9\u3068\u30B9\u30EC\u30C3\u30C9\u30FB\u4EBA\u306E\u540D\u7C3F\u30FB\u8CC7\u6599
   show <ID>                            \u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u30FB\u8CC7\u6599\uFF08A-\u2026\uFF09\u306E\u4E2D\u8EAB\u3092\u5168\u90E8\uFF08Markdown\uFF09
+  find <\u8A9E\u2026> [--limit N] [--hidden]    \u8A00\u8449\u3067\u63A2\u3059\uFF1A\u767A\u8A00\u30FB\u554F\u3044\u30FBAI \u306E\u89E3\u8AAC\u30FB\u4E0B\u66F8\u304D\u30FB\u30E1\u30E2\u30FB\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\uFF08\u672C\u6587\u307E\u3067\uFF09\u3002
+                                       \u7A7A\u767D\u3067\u533A\u5207\u3063\u305F\u8A9E\u3092\u3059\u3079\u3066\u542B\u3080\u3082\u306E\uFF08\u5168\u89D2\u30FB\u534A\u89D2\u3068\u5927\u6587\u5B57\u30FB\u5C0F\u6587\u5B57\u306F\u305D\u308D\u3048\u308B\uFF09\u3092\u3001
+                                       ID\u30FB\u5834\u6240\uFF08\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\uFF09\u30FB\u767A\u8A00\u8005\u30FB\u65E5\u6642\u30FB\u5F53\u305F\u3063\u305F\u6240\u306E\u524D\u5F8C\u3067\uFF08\u65E2\u5B9A 20 \u4EF6\uFF09\u3002--hidden \u306F\u96A0\u3057\u305F\u3082\u306E\u3082
   report [--audience team|client|ai] [-o FILE]
                                        \u6848\u4EF6\u306E\u307E\u3068\u3081\uFF08\u8981\u4EF6\u5B9A\u7FA9\u66F8\u306E Markdown\uFF09\u3002\u65E2\u5B9A\u306F ai\uFF08\u30C7\u30FC\u30BF\u306E\u6CE8\u610F\u3068 ID \u3064\u304D\uFF09\u3001
                                        team \u306F\u793E\u5185\u5411\u3051\u3001client \u306F\u5BA2\u5148\u306B\u51FA\u3059\u7248\uFF08\u5BA2\u5148\u3068\u5408\u610F\u3057\u305F\u6C7A\u5B9A\u3060\u3051\uFF09
@@ -30492,7 +30695,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.6" : "0.0.0-dev";
+var VERSION = true ? "0.2.7" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({
@@ -30517,6 +30720,8 @@ async function dispatch(name, root, args, ctx) {
       return json3(digest(root, ctx));
     case "show":
       return json3(show(root, args, ctx));
+    case "find":
+      return json3(find(root, args, ctx));
     case "report":
       return json3(report(root, args, ctx));
     case "status":

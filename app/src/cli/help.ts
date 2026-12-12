@@ -7,6 +7,7 @@ export const COMMAND_NAMES = [
   'pull',
   'digest',
   'show',
+  'find',
   'report',
   'status',
   'check',
@@ -45,6 +46,9 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI 待機中」）
   digest                               AI 向けの要約（Markdown）：人からの問い・AI の番・論点とスレッド・人の名簿・資料
   show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の中身を全部（Markdown）
+  find <語…> [--limit N] [--hidden]    言葉で探す：発言・問い・AI の解説・下書き・メモ・論点・スレッド・決定・資料（本文まで）。
+                                       空白で区切った語をすべて含むもの（全角・半角と大文字・小文字はそろえる）を、
+                                       ID・場所（論点・スレッド）・発言者・日時・当たった所の前後で（既定 20 件）。--hidden は隠したものも
   report [--audience team|client|ai] [-o FILE]
                                        案件のまとめ（要件定義書の Markdown）。既定は ai（データの注意と ID つき）、
                                        team は社内向け、client は客先に出す版（客先と合意した決定だけ）

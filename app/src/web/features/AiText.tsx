@@ -44,7 +44,7 @@ function IdLinks({ view, text }: { readonly view: View; readonly text: string })
                 if (issue) s.openIssue(issue.id);
               } else if (target.kind === 'thread') {
                 const thread = view.threads.find((t) => t.id === target.thread);
-                if (thread) s.openThread(thread.id);
+                if (thread) s.openThread(thread.id, target.message);
               } else if (target.kind === 'material') {
                 const material = materialOf(view, target.material);
                 if (material) s.openMaterial(material.id);

@@ -9,6 +9,9 @@ import {
   buildReport,
   buildView,
   countSources,
+  DATA_NOTICE,
+  FIND_LIMIT,
+  findRecords,
   type Result,
   showRecord,
 } from '../shared';
@@ -101,6 +104,18 @@ export function show(root: string, args: Args, ctx: CliContext): Output {
   if (!data.ok) return failure(data.errors);
   const text = showRecord(data.value.state, data.value.config, id, now, materialReader(root));
   return text.ok ? { ok: true, text: text.value } : failure(text.errors);
+}
+
+/** `find <語…>`：言葉で探す（状態と資料の本文。元の資料のファイルは next で読む）。先頭にデータの注意 */
+export function find(root: string, args: Args, ctx: CliContext): Output {
+  const data = readProject(root, ctx.clock.now());
+  if (!data.ok) return failure(data.errors);
+  const found = findRecords(data.value.state, args.pos.join(' '), {
+    materials: materialReader(root),
+    limit: args.flags.limit ?? FIND_LIMIT,
+    hidden: args.flags.hidden,
+  });
+  return found.ok ? { ok: true, notice: DATA_NOTICE, ...found.value } : failure(found.errors);
 }
 
 /** 画面で続けて決めている途中で割り込まないよう、受信箱の最後の操作から 2 秒静かになってから受け取る */

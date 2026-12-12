@@ -8,7 +8,7 @@
 
 | 場所 | 中身 | 依存してよい先 |
 |---|---|---|
-| `app/src/shared/` | ドメイン（形・op の適用・導くもの・view・digest・show・要件定義書・根拠の照合の純粋な部分）。DOM も node も使わない | なし |
+| `app/src/shared/` | ドメイン（形・op の適用・導くもの・view・digest・show・find・要件定義書・根拠の照合の純粋な部分）。DOM も node も使わない | なし |
 | `app/src/store/` | `.ronten/` の読み書き（排他・書き込みの束（[コミット](#書き込みコミット)）・往復の記録・資料の本文のファイル）、前の版からの移行（`store/migrate/`）、元の資料の描画（テキスト・Excel・Word・PowerPoint・draw.io・PDF）、scan・next、元の資料のファイルとの照合 | shared |
 | `app/src/server/` | 画面のサーバー（Hono、127.0.0.1 と合言葉） | shared・store |
 | `app/src/cli/` | コマンド（入口は `main.ts`。ビルドして `skills/ronten/ronten.js`） | shared・store・server |
@@ -202,6 +202,8 @@ view・digest・要件定義書が同じ関数を使う。
 | `buildView(state, config, {mode, now, rounds?, aiLive?, materials?})` | 画面の形。`rounds` は最近の往復（新しい順に `RECENT_ROUNDS`＝30 まで）。`aiLive` はエージェントが `pull --wait` で待っているか。`materials`（`MaterialReader`）は資料の本文のファイルの読み手（外での直し・無いファイル・行数。省くとファイルを見ない） |
 | `buildDigest(state, config, {now, rounds?, materials})` | AI が読む要約（Markdown）。`materials` は資料の本文の読み手 |
 | `showRecord(state, config, id, now, materials)` | `show` の中身（`I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で。`Result<string>`）。`materials` は資料の本文の読み手 |
+| `findRecords(state, query, {materials, limit, hidden})`・`FIND_LIMIT` | `find` の中身（[find](#find言葉で探す)。`Result<FindResult>`：`{words, total, hits}`。語が無ければエラー）。`materials` は資料の本文の読み手 |
+| `searchWords(query)`・`hasAllWords(texts, words)`・`matchesWords(texts, query)`・`foldForSearch(s)`（`search.ts`） | 探す文のそろえ方（NFKC・小文字、空白で区切った語の AND）。画面の論点の一覧・ボード・資料の一覧の絞り込みと `find` が使う |
 | `requirementsDoc(view, audience)`・`renderReport(doc)`・`buildReport(state, config, {now, audience})` | 要件定義書の形（純粋。画面も使う）・Markdown にする・状態から組んで Markdown にする |
 | `countSources(state)`・`DATA_NOTICE`・`clip(s, max)`・`plainOf(markdown)` | 資料の件数・データの注意の文・文を切る・Markdown を平文に |
 | `normalizeForMatch`・`indexLines`・`locateQuote`・`matchEvidence`（`evidence.ts`） | 照合の純粋な部分 |
@@ -245,6 +247,17 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 - `S-…`：スレッドの頭（経路・`label`・`about`・相手・`url`・`path`・状態・論点）と、全メッセージ（`M-…`・種類・発言者（名前・所属・役割）・日時・本文。隠したものは印）、このスレッドの決定（`D-…`・状態・番号・文・`quote`・合意）。
 - `I-…`・`P-…`・`D-…`：その欄と、関わるもの（論点ならスレッドと決定と関連と資料と、スレッドの外の AI との問いと答え・論点のメモ（「メモ（人の覚え書き）」の節）、人なら関わるスレッドと合意した決定、決定なら根拠の発言）。スレッドのメモは、スレッドのメッセージに `メモ・〈あなた〉` で出る。人の関わるスレッドは、隠した発言しか無いスレッドも数える（show は隠した記録も読む用途。画面の名簿の `threads` は隠していない発言だけ）。
 - `A-…`：データの注意・メタデータ（種類・題・元・論点・もとにしたもの・添付されたメッセージ・だれが書いたか・人が直した・隠した）と本文（[資料](#資料markdown-にした写し)）。`S-…` のメッセージの下に、添付の資料。
+
+## find（言葉で探す）
+
+`findRecords(state, query, {materials, limit, hidden})`。「この話はどこでしてた？」に AI が答えるための索引。探すのは状態と資料（`A-…`）の本文のファイルだけ（元の資料のファイルは `next` で読む）。
+
+- **探す先**：メッセージ（発言・問い・AI の解説・下書き・メモ。本文と発言者の名前）・論点（題・章・結論）・スレッド（出どころ・`about`・相手の名前）・決定（文・要件の番号）・資料（題・本文）。
+- **語**：空白で区切った語を**すべて**含むもの（AND）。そろえ方は画面の絞り込みと同じ（NFKC・小文字。`shared/search.ts`）。
+- **隠したもの**：隠した・取り下げたメッセージと資料・取り下げた決定の案・まとめて閉じた論点は、既定で除く。`hidden: true`（CLI の `--hidden`）で入れ、1 件ごとに `hidden: true` の印。
+- **1 件**：`{id, kind, where: {issue: {id, title} | null, thread: {id, title, source} | null}, by, at, snippet}`。`kind` は `issue`・`thread`・`decision`・`material` と、メッセージの種類（`said`・`note`・`draft`・`ask`・`memo`）。`where` は場所（メッセージは論点とスレッド、決定は論点と根拠のスレッド、スレッドは論点、資料は最初の論点。`thread.title` は `about`、`source` は出どころ）。`by` はメッセージの発言者の名前（名簿の人は名前、名簿に無い名前はそのまま、名簿に無いあなたの問い・メモは「あなた」、AI の文は「AI」。ほかは null）。`at` はメッセージは発言の日時（無ければ入った時刻）、決定は確定した時刻（無ければ更新）、ほかは更新した時刻。`snippet` は当たった所の前後（80 字までの文は全体、長い文は前 20 字・後 60 字ほどで、切ったら `…`。題に当たれば題）。決定には `state`（案・確定・置き換え済みなど）と、確定したものは `requirement`（`R-001`）。
+- **並び**：題に当たったもの（論点の題・スレッドの出どころと `about`・資料の題に、語がすべてある）→ 決定 → 論点・スレッド（題のほか）→ メッセージ → 資料の本文。それぞれ新しい順。
+- `limit` で先頭だけを返し、`total` に当たった数。当たらなければ `hits: []`。
 
 ## 案件のまとめ（要件定義書）
 
@@ -295,7 +308,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 忘れても、開けば「何を確かめればよいか」がすぐ分かることを第一にする。エージェントが主で、画面は確かめて押すだけ。どの画面も、ページ全体はスクロールしない（中の欄だけ）。320〜2560px で崩れない。主ボタン（塗り）は 1 画面に 1 つ。色・余白・角丸は `styles/app.css` のトークン（`--ink`・`--surface`・`--accent` など）とライト・ダーク。
 
-**画面の文に ID を出さない**：論点・スレッド・メッセージ・決定・人の ID は、題・名前・文の頭に読み替え、ID は title（ホバー）にだけ残す（文の中の ID を見つける形は `ids.ts` の `ID_IN_TEXT`）。要件の番号（`R-001`）と、経路の `label`（`LIB-12`）は人が使う番号なので出す。データの文は必ず文字として描く（AI の文は `RichText`：Markdown を安全に描く。`dangerouslySetInnerHTML` は使わない）。
+**画面の文に ID を出さない**：論点・スレッド・メッセージ・決定・人の ID は、題・名前・文の頭に読み替え、ID は title（ホバー）にだけ残す（文の中の ID を見つける形は `ids.ts` の `ID_IN_TEXT`）。AI の文（`AiText`）の ID は押せるリンクで、論点・スレッド・資料はそれを開き、人は「人」の画面へ、メッセージはスレッドを開いてその発言へ送り枠で示す（`openThread(thread, message)`。スレッドの外の問い・答え・論点のメモは論点を開く）、決定は根拠の発言へ（スレッドの無い決定は論点を開く）。要件の番号（`R-001`）と、経路の `label`（`LIB-12`）は人が使う番号なので出す。データの文は必ず文字として描く（AI の文は `RichText`：Markdown を安全に描く。`dangerouslySetInnerHTML` は使わない）。
 
 | 画面 | 中身 |
 |---|---|
@@ -407,7 +420,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 `node skills/ronten/ronten.js <command> [--root DIR] [オプション]`。`--root` を省くと、今のディレクトリから親へ `.ronten/` を探し、無ければ今のディレクトリ。出力は JSON 1 つ（例外：`help`・`version` はプレーンテキスト）。
 
 - **引数**：コマンドごとに受けるオプションの表（下の表のとおり。`--root` はどのコマンドも）で、境界で一度だけ parse する。知らないオプション・そのコマンドで使わないオプション（`status --wait` など）・値の要るオプションの値が無い（次が `--…`）ものはエラー。値は `--名前 値` か `--名前=値`。短い形は `-h`・`-v`・`-o`。
-- **受けるオプション**：`next`（`--limit`・`--path`・`--from`）・`pull`（`--wait`）・`report`（`--audience`・`-o`/`--out`）・`build`（`-o`/`--out`）・`open`（`--no-open`）。ほかのコマンドは `--root` だけ。`-h`/`--help`・`-v`/`--version` はどこにでも書ける。位置の引数は `show` の `<ID>` だけ。
+- **受けるオプション**：`next`（`--limit`・`--path`・`--from`）・`find`（`--limit`・`--hidden`）・`pull`（`--wait`）・`report`（`--audience`・`-o`/`--out`）・`build`（`-o`/`--out`）・`open`（`--no-open`）。ほかのコマンドは `--root` だけ。`-h`/`--help`・`-v`/`--version` はどこにでも書ける。位置の引数は `show` の `<ID>` と、`find` の語（いくつでも。空白で区切った語と同じ）だけ。
 - **失敗**：想定内の失敗（Error と、書けない・排他が取れない・ポートが使えないなどの Fault。Fault は `store/fault.ts`）は `{ok: false, errors: [...]}` と終了コード 1。想定していない例外（Defect）は `{ok: false, errors: ["内部エラー：…（ronten の不具合です。stderr のスタックを添えて知らせてください）"]}` と終了コード 2、スタックは stderr。
 - **状態の版**：今の版より新しい `state.json` は「この ronten を新しくしてください」のエラー（[状態の版と移行](#状態の版と移行)）。
 
@@ -420,6 +433,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | `pull [--wait SEC]` | 受信箱を 1 つの往復にし、まだ受け取っていない人の往復を digest にして返し、受け取り済みにする（`status: "new"` と往復・digest。無ければ `status: "none"`）。`--wait` は来るまで待つ（その間 `.ronten/ai-waiting` に pid を書き、画面の印が「AI 待機中」になる。受信箱の最後の操作から 2 秒静かになってから受け取る。時間切れは `status: "none"`） |
 | `digest` | AI 向けの要約（`digest` に Markdown） |
 | `show <ID>` | `I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で（`{ok, text}`。`A-` は本文まで） |
+| `find <語…> [--limit N] [--hidden]` | 言葉で探す（[find](#find言葉で探す)）。`{ok, notice, words, total, hits}`（`notice` は `DATA_NOTICE`。`--limit` の既定は 20）。語が無ければエラー |
 | `report [--audience team\|client\|ai] [-o FILE]` | 案件のまとめ（要件定義書）。既定 `ai`。`-o` を省くと `{ok, text}`、書けば `{ok, file}`。書くのは利用者が指定した場所だけ |
 | `status` | 件数（資料・人・論点・スレッド・決定・あなたの確認・受信箱・Markdown にした資料 `materials: {total, edited}` など）と、動いているサーバー |
 | `check` | 整合の検査（`{ok, warnings}`）。エラー：参照の実在（スレッドの論点と相手・メッセージのスレッドと論点と発言者と問い・決定の論点とスレッドとメッセージと合意と置き換え・結論の決定と合意・関連の相手）・ID と採番（6 種類）・要件の番号の重複・根拠の元の資料の実在・往復の記録の番号。資料（`A-…`）：エラーは論点が無い・閉じている・メッセージの資料が無い・もとにしたもの（`basis`）の発言・決定・資料が無い（自分自身も）・添付先（`attached`）が無い・発言でない。注意は AI がまとめた資料にもとにしたものが無い・元のファイルが無い・本文のファイルが無い・本文がファイルで直された |
