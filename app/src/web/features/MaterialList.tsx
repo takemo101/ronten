@@ -1,9 +1,9 @@
 // 資料の一覧（資料のタブの左）：論点と文字で絞る・隠したものは下に畳む。資料のカードは論点の欄の「資料」の節でも使う。
 import { FileText, Search } from 'lucide-react';
-import type { View, ViewMaterial } from '../../shared/model';
+import type { LintKind, View, ViewMaterial } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
 import { filterMaterials, fromText, materialIssues } from '../materials';
-import { issueOf } from '../names';
+import { issueOf, titledText } from '../names';
 import { formatDay } from '../when';
 import { KindMark } from './Attachments';
 
@@ -96,7 +96,35 @@ export function MaterialList({ view, current }: { readonly view: View; readonly 
   );
 }
 
-/** 資料のカード（一覧と、論点の欄の「資料」の節）：題・元・関わる論点・種類の印・更新・人が直した印 */
+/** 資料の点検の印（一覧のカードと読む画面）。論点の無い資料は印にしない（きょうの「点検」にだけ出す） */
+const LINT_MARKS: Readonly<Partial<Record<LintKind, string>>> = {
+  'stale-summary': '古いかも',
+  'changed-copy': '元が変わった',
+};
+
+/** 点検の印（古いかも・元が変わった）。理由は title に（ID は題・文の頭に読み替える） */
+export function LintMarks({ view, material }: { readonly view: View; readonly material: ViewMaterial }) {
+  return (
+    <>
+      {view.lint.flatMap((l) => {
+        const label = l.target === material.id ? LINT_MARKS[l.kind] : undefined;
+        if (label === undefined) return [];
+        return [
+          <span
+            key={l.kind}
+            className="mat-mark"
+            data-mark="lint"
+            title={l.reasons.map((r) => titledText(view, r)).join('\n')}
+          >
+            {label}
+          </span>,
+        ];
+      })}
+    </>
+  );
+}
+
+/** 資料のカード（一覧と、論点の欄の「資料」の節）：題・元・関わる論点・種類の印・更新・人が直した印・点検の印 */
 export function MaterialCard({
   view,
   material: m,
@@ -139,6 +167,7 @@ export function MaterialCard({
             ファイルが無い
           </span>
         ) : null}
+        <LintMarks view={view} material={m} />
         <span className="num muted mat-day">{formatDay(m.updated)}</span>
       </span>
     </button>

@@ -2,6 +2,7 @@
 // digest・まとめ（report.ts）・show も、この形から作る（導き方を 1 か所に）。
 import { inboxChanges, inboxIssues } from './apply';
 import { byId, type DecisionId, type IssueId, idNumber, requirementLabel, type ThreadId } from './ids';
+import { lintItems } from './lint';
 import {
   type Config,
   type Issue,
@@ -317,6 +318,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         links.get(i.id) ?? [],
       ),
     );
+  const materials = viewMaterials(state, opts.materials);
   const speakers = unknownSpeakers(messages);
   const todo: ViewTodo[] = [
     ...issues
@@ -339,9 +341,10 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     issues,
     threads,
     decisions,
-    materials: viewMaterials(state, opts.materials),
+    materials,
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
     todo,
+    lint: lintItems(state, decisions, materials),
     overview: state.overview,
     brief: state.brief ? { ...state.brief, behind: state.seq.round - state.brief.round } : null,
     sources: countSources(state),

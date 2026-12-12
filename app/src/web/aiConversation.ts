@@ -1,7 +1,7 @@
 // AI に聞く欄の会話：選べる対象（開いているものだけ）・有効な対象・問いと答えとメモの並び。view から導くだけで、保存しない。
 // 欄の部品（features/AiPanel.tsx）は、これを表示とイベントにつなぐだけ。
-import type { IssueId } from '../shared/ids';
-import type { View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../shared/model';
+import { ID_IN_TEXT, type IssueId } from '../shared/ids';
+import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../shared/model';
 import { allMessages } from './names';
 import type { AiScope } from './store';
 
@@ -51,6 +51,31 @@ export function aiSubject(chosen: AiScope, place: AiPlace): AiSubject {
     draftKey: `ask:${thread?.id ?? issue?.id ?? material?.id ?? 'all'}`,
     memoable: scope === 'thread' || scope === 'issue',
   };
+}
+
+const MATERIAL_ASK_HEAD = 'この答えを資料にしてください（';
+
+/**
+ * 答えを資料にする頼み：その答えの問いと同じ対象（スレッド・論点・資料・全体）への ask_ai。文に答えの ID を入れる
+ * （AI はこの ID の答えを、まとめた資料にする。頼んだかは、この ID を含む問いがあるかで導く）
+ */
+export const materialAsk = (ask: ViewMessage, answer: ViewMessage): HumanOp => ({
+  op: 'ask_ai',
+  thread: ask.thread,
+  issue: ask.issue,
+  material: ask.material,
+  text: `${MATERIAL_ASK_HEAD}${answer.id}）。`,
+});
+
+/** 「資料にする」の頼みの問いか（その答え＝「資料にしました」には、また「資料にする」を出さない） */
+export const isMaterialAsk = (ask: ViewMessage): boolean => ask.text.startsWith(MATERIAL_ASK_HEAD);
+
+/** 問い（隠していない）の本文に出てくる ID：その答えを資料にするよう、もう頼んだかを見る（保存しない） */
+export function askedIds(view: View): Set<string> {
+  const ids = new Set<string>();
+  for (const m of allMessages(view))
+    if (m.kind === 'ask' && !m.hidden) for (const hit of m.text.matchAll(ID_IN_TEXT)) ids.add(hit[1] ?? hit[0]);
+  return ids;
 }
 
 /** 会話の 1 つ：問い 1 つとその答え（古い順）か、残したメモ */

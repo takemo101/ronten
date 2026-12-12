@@ -78,6 +78,8 @@
 | 遅れ | `late` | 返事待ちが `replyDays` 日を過ぎた（導く） |
 | AI が読んでいない | `unread` | `reviewedAt` のあとに入った発言がある（導く） |
 | あなたの確認 | `todo` | 人が押せば済むもの：結論の案・決定の案・だれか分からない発言者 |
+| 点検 | `lint`（`ViewLint`） | 古くなったもの・抜けを見つけること。機械の点検（古いかもしれないまとめた資料・元の資料が変わった写し・論点の無い資料・根拠の発言が隠された決定。導く。直せば消える）と、AI が考えてする意味の点検（食い違い・関連の抜け。論点の「点検：」の `note`・`link` で残す） |
+| 資料にする | （画面） | AI の答えを、AI がまとめた資料（`summary`）にするよう頼むこと（定型の文の `ask_ai`） |
 | 案件の概要・きょうの報告 | `overview`・`brief` | AI が書き直す文。概要は要件定義書の 1 章、きょうの報告は画面の「AI から」 |
 | 案件のまとめ・要件定義書 | `RequirementsDoc`（`report`） | 状態から組む 1 つの文書。社内向け（`team`）・客先に出す版（`client`）・AI が読む版（`ai`） |
 | 往復 | `RoundRecord` | 人が画面で押したこと（次の `pull` で 1 つにまとまる）か、AI の `apply` 1 回分 |
@@ -236,6 +238,7 @@
 | op の適用 | `shared/apply.ts`（op の種類 → 適用の表・列と受信箱を回す）・`shared/ops/`（領域ごとのファイル：`person`・`issue`・`link`（関連）・`thread`・`message`（解説・下書き・問い・メモ・発言の記録・隠す）・`decision`・`conclusion`・`material`（資料・添付）・`project`）。参照の引き方は `ops/refs.ts`、変更の文の部品は `ops/changes.ts`、適用が受けるもの（`ctx`）と結果（`Applied`）は `ops/context.ts`、1 回分の形は `ops/run.ts` |
 | 人の名簿の照らし合わせ（名前・別名 → 人・だれか分からない発言者の束ね方） | `shared/people.ts` |
 | 導くもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認） | `shared/view.ts`（digest・まとめ・show も view から読む） |
+| 点検（機械で分かるもの。view の決定・資料から導く） | `shared/lint.ts`（`buildView` が呼び、digest・画面は `View.lint` を読む） |
 | 語彙の表示名と短い引用 | `shared/labels.ts` |
 | Markdown（AI が書く文・資料の本文）の字句の規則（GitHub の表記・数式・脚注。画面と平文で同じ）と 1 行の平文（描き方は `web` の `features/RichText.tsx`、目次と脚注の番号は `markdown/lex.ts`） | `shared/markdown.ts`・`shared/mathLex.ts` |
 | 資料の件数 | `shared/sources.ts` |

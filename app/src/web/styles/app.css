@@ -516,6 +516,7 @@
   .ai-msg[data-side="ai"] > .ai-who { color: var(--ai-ink); font-weight: 600; }
   .ai-msg[data-side="memo"] { justify-self: end; border: 1px solid var(--memo-line); border-left-width: 4px; border-radius: var(--r-s); background: var(--memo-soft); color: var(--ink); }
   .ai-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-cap); color: var(--ink-2); }
+  .ai-answer-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
   .ai-wait { justify-self: start; padding: 0 var(--s-1); }
   .ai-wait[data-working] { color: var(--ai-ink); }
   /* 空のとき：真ん中に AI の印・何を聞けるか・定型の頼み */
@@ -786,7 +787,7 @@
   .mat-issues { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
   .mat-day { margin-left: auto; font-size: var(--fs-cap); }
   .mat-mark { display: inline-flex; padding: 0 6px; border-radius: 4px; font-size: var(--fs-cap); font-weight: 600; line-height: 1.8; white-space: nowrap; color: var(--accent-ink); background: var(--accent-soft); }
-  .mat-mark[data-mark="missing"] { color: var(--warn); background: var(--warn-soft); }
+  .mat-mark[data-mark="missing"], .mat-mark[data-mark="lint"] { color: var(--warn); background: var(--warn-soft); }
   dd > .mat-mark { margin-left: var(--s-2); }
   .mat-read { display: grid; flex: 1 1 0; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--paper); }
   .mat-read > .guide { grid-row: 1 / -1; }

@@ -3,6 +3,7 @@
 
 import { ID_IN_TEXT, type MessageId } from '../shared/ids';
 import { clip } from '../shared/labels';
+import { plainOf } from '../shared/markdown';
 import {
   CHANNEL_LABELS,
   PERSON_SIDE_LABELS,
@@ -63,8 +64,11 @@ export const sourceText = (t: ViewThread): string => `${CHANNEL_LABELS[t.channel
 export const withText = (view: View, t: ViewThread): string =>
   t.with.flatMap((id) => personOf(view, id)?.name ?? []).join('・');
 
-/** ID を人が読む言い方に。見つからなければ null */
-function idLabel(view: View, id: string): string | null {
+/**
+ * ID を人が読む言い方に。見つからなければ null。メッセージは本文の頭（Markdown は平文に、本文の中の ID も読み替える。
+ * 中のメッセージの ID は「発言」とだけ書く：読み替えを 1 段で止める）
+ */
+function idLabel(view: View, id: string, nested = false): string | null {
   switch (id[0]) {
     case 'P':
       return personOf(view, id)?.name ?? null;
@@ -79,8 +83,11 @@ function idLabel(view: View, id: string): string | null {
       return d ? `「${clip(d.text, 30)}」` : null;
     }
     case 'M': {
+      if (nested) return '発言';
       const m = allMessages(view).find((x) => x.id === id);
-      return m ? `「${clip(m.text, 30)}」` : null;
+      if (!m) return null;
+      const text = plainOf(m.text).replace(ID_IN_TEXT, (hit) => idLabel(view, hit, true) ?? hit);
+      return `「${clip(text, 30)}」`;
     }
     case 'A': {
       const m = materialOf(view, id);

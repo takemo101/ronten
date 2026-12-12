@@ -5,6 +5,7 @@ export * from './evidence';
 export * from './find';
 export * from './ids';
 export * from './labels';
+export * from './lint';
 export * from './markdown';
 export * from './model';
 export * from './notice';
