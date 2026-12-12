@@ -3,13 +3,13 @@
 import { z } from 'zod';
 import { refPattern } from '../ids';
 import {
+  AI_MATERIAL_KINDS,
   CHANNELS,
   DECISION_KINDS,
   decisionIdSchema,
   issueIdSchema,
   LINK_TYPES,
   linesSchema,
-  MATERIAL_KINDS,
   materialIdSchema,
   messageIdSchema,
   PERSON_SIDES,
@@ -154,8 +154,8 @@ const aiOpSchema = z.discriminatedUnion('op', [
   }),
   /** 相手に送る文の下書き（人がコピーして送る。送った文は次の取り込みでスレッドに入る） */
   z.object({ op: z.literal('draft'), ref: ref.optional(), thread: threadRef, text }),
-  /** AI が自分の解説・下書きを取り下げる（送った・古くなった。理由は必須） */
-  z.object({ op: z.literal('withdraw_message'), message: messageIdSchema, reason: text }),
+  /** AI が自分の解説・下書きを直す（人が送った下書きは直さない） */
+  z.object({ op: z.literal('edit_message'), message: messageRef, text }),
   // ---------- 決定と結論 ----------
   /**
    * 決定の案：スレッドの発言（message。quote はその中の文で、照合する）から読み取った、決まったこと。
@@ -195,7 +195,7 @@ const aiOpSchema = z.discriminatedUnion('op', [
     op: z.literal('add_material'),
     ref: ref.optional(),
     /** copy＝元の資料の写し（既定）、summary＝AI がまとめた資料（basis に、もとにした発言・決定・資料を書く） */
-    kind: z.enum(MATERIAL_KINDS).default('copy'),
+    kind: z.enum(AI_MATERIAL_KINDS).default('copy'),
     title: text,
     issues: z.array(issueRef).default([]),
     from: materialFromSchema,
@@ -216,10 +216,17 @@ const aiOpSchema = z.discriminatedUnion('op', [
     attach: z.array(messageRef).optional(),
     text: markdown.optional(),
   }),
-  /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
-  z.object({ op: z.literal('withdraw_material'), material: materialIdSchema, reason: text }),
   /** 資料の本文を読んだ（人が直したあとの読み直し。digest の「人が直した資料」から外す） */
   z.object({ op: z.literal('read_material'), materials: z.array(materialIdSchema).min(1) }),
+  // ---------- 削除（ゴミ箱）と戻す。AI は人のものも削除できる（理由は必須。人に知らせ、人が戻せる） ----------
+  z.object({ op: z.literal('delete_issue'), issue: issueRef, reason: text }),
+  z.object({ op: z.literal('restore_issue'), issue: issueRef }),
+  z.object({ op: z.literal('delete_thread'), thread: threadRef, reason: text }),
+  z.object({ op: z.literal('restore_thread'), thread: threadRef }),
+  z.object({ op: z.literal('delete_message'), message: messageRef, reason: text }),
+  z.object({ op: z.literal('restore_message'), message: messageRef }),
+  z.object({ op: z.literal('delete_material'), material: materialRef, reason: text }),
+  z.object({ op: z.literal('restore_material'), material: materialRef }),
 ]);
 export type AiOp = z.infer<typeof aiOpSchema>;
 
@@ -267,7 +274,7 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('memo'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /**
    * 人がスレッドに発言を足す（だれの発言かを選ぶ）。draft は、送る文の下書きを「送った」にするとき
-   * （その下書き。同じスレッドの、取り下げていない下書き。by は自分の側の人）
+   * （その下書き。同じスレッドの、削除していない下書き。by は自分の側の人）
    */
   z.object({
     op: z.literal('say'),
@@ -277,16 +284,23 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     at: whenSchema.optional(),
     draft: messageIdSchema.nullable().default(null),
   }),
-  z.object({ op: z.literal('hide_message'), message: messageIdSchema }),
-  z.object({ op: z.literal('unhide_message'), message: messageIdSchema }),
+  /** 人が入れた発言（said）・メモを直す（取り込んだ発言・AI の文・問いは直さない）。at は発言の日時（said だけ） */
+  z.object({ op: z.literal('edit_message'), message: messageIdSchema, text, at: whenSchema.optional() }),
   // ---------- 資料 ----------
-  /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
+  /** 人が資料を書く（種類は「人が書いた資料」。本文は Markdown） */
+  z.object({ op: z.literal('add_material'), title: text, issues: z.array(issueIdSchema), text: markdown }),
+  /** 資料の題・論点を直す（本文は edit_material） */
+  z.object({
+    op: z.literal('update_material'),
+    material: materialIdSchema,
+    title: text.optional(),
+    issues: z.array(issueIdSchema).optional(),
+  }),
+  /** 資料の本文を直す（本文の全体） */
   z.object({ op: z.literal('edit_material'), material: materialIdSchema, text: markdown }),
-  z.object({ op: z.literal('hide_material'), material: materialIdSchema }),
   /** 資料をメッセージに添付する・外す（スレッドの吹き出しの下のカード） */
   z.object({ op: z.literal('attach_material'), material: materialIdSchema, message: messageIdSchema }),
   z.object({ op: z.literal('detach_material'), material: materialIdSchema, message: messageIdSchema }),
-  z.object({ op: z.literal('unhide_material'), material: materialIdSchema }),
   // ---------- 人 ----------
   z.object({
     op: z.literal('add_person'),
@@ -317,12 +331,61 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     title: text.optional(),
     chapter: nullableText.optional(),
   }),
+  /** 人がスレッドを足す（key は `manual:<ID>`。issue が null は未分類） */
+  z.object({
+    op: z.literal('add_thread'),
+    issue: issueIdSchema.nullable(),
+    channel: z.enum(CHANNELS),
+    label: text,
+    about: text,
+    with: z.array(personIdSchema),
+    url: urlSchema.optional(),
+  }),
+  /** スレッドを直す（論点の移動は move_thread、決着は settle_thread） */
+  z.object({
+    op: z.literal('update_thread'),
+    thread: threadIdSchema,
+    label: text.optional(),
+    about: text.optional(),
+    with: z.array(personIdSchema).optional(),
+    channel: z.enum(CHANNELS).optional(),
+    url: urlSchema.optional(),
+  }),
   z.object({ op: z.literal('move_thread'), thread: threadIdSchema, issue: issueIdSchema.nullable() }),
   /** 関連を外す（issue から to への関連をすべて） */
   z.object({ op: z.literal('unlink'), issue: issueIdSchema, to: issueIdSchema }),
   z.object({ op: z.literal('settle_thread'), thread: threadIdSchema, settled: z.boolean() }),
+  // ---------- 削除（ゴミ箱）と戻す ----------
+  z.object({ op: z.literal('delete_issue'), issue: issueIdSchema, reason: nullableText.default(null) }),
+  z.object({ op: z.literal('restore_issue'), issue: issueIdSchema }),
+  z.object({ op: z.literal('delete_thread'), thread: threadIdSchema, reason: nullableText.default(null) }),
+  z.object({ op: z.literal('restore_thread'), thread: threadIdSchema }),
+  z.object({ op: z.literal('delete_message'), message: messageIdSchema, reason: nullableText.default(null) }),
+  z.object({ op: z.literal('restore_message'), message: messageIdSchema }),
+  z.object({ op: z.literal('delete_material'), material: materialIdSchema, reason: nullableText.default(null) }),
+  z.object({ op: z.literal('restore_material'), material: materialIdSchema }),
 ]);
 export type HumanOp = z.infer<typeof humanOpSchema>;
+
+/**
+ * 版 16 までの op の名前 → 今の名前（隠す・取り下げは削除に、戻すは restore に）。
+ * 状態の受信箱（移行）とホストに残った op を読むときだけ使う。形は名前のほか同じ
+ */
+const RENAMED_OPS: Readonly<Record<string, string>> = {
+  hide_message: 'delete_message',
+  unhide_message: 'restore_message',
+  hide_material: 'delete_material',
+  unhide_material: 'restore_material',
+  withdraw_message: 'delete_message',
+  withdraw_material: 'delete_material',
+};
+
+/** 前の版の op の名前を、今の名前にした写し（名前の変わらない op・op でない値はそのまま） */
+export function renamedOp(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || !('op' in raw) || typeof raw.op !== 'string') return raw;
+  const now = RENAMED_OPS[raw.op];
+  return now === undefined ? raw : { ...raw, op: now };
+}
 
 /**
  * 往復の記録（rounds/）の op：その時の版の op の形のまま残る（前の版の op もある）。読むときは形を問わない

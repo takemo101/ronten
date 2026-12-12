@@ -271,6 +271,15 @@
   /* その場で書く・直す欄（WriteForm）：どこでもカードの幅いっぱい */
   .sub-form { display: grid; gap: var(--s-3); width: 100%; justify-self: stretch; margin-top: var(--s-4); }
   .sub-form .actions { margin-top: 0; }
+  /* 選ぶ欄（スレッドの相手・資料の論点）：チェックの並び（.checks）。多ければ中で送る */
+  .pick-list { max-height: 12em; min-width: 0; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+  .pick-list > legend { padding: 0; margin-bottom: var(--s-1); font-size: var(--fs-note); color: var(--ink-2); }
+  /* 削除したもの（ダイアログ）：種類ごとの節・1 行ずつ（題・だれが・いつ・理由・戻す） */
+  .trash { display: grid; gap: var(--s-4); }
+  .trash-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+  .trash-main { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+  .trash-title { overflow-wrap: anywhere; }
+  .trash-row > .btn { flex: none; white-space: nowrap; }
   .copy-manual { display: grid; gap: var(--s-1); width: 100%; margin-top: var(--s-2); }
   .copy-manual textarea { font-size: var(--fs-note); }
   .fold { margin: 0; }
@@ -433,8 +442,6 @@
   .chat-empty { text-align: center; }
   .src { color: var(--ink-3); overflow-wrap: anywhere; }
   .src-link { display: inline-flex; align-items: center; gap: 2px; color: var(--accent-ink); }
-  .msg-hidden { justify-self: center; max-width: 100%; font-size: var(--fs-note); color: var(--ink-3); }
-  .msg-hidden > summary { width: fit-content; }
   .loose { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
 
   /* 発言を記録：ログの最後の控えめな「＋ 発言を記録」（塗らない）と、記録のカードの形のフォーム（AI に聞く欄の吹き出しの入力と違う形：
@@ -848,13 +855,11 @@
   /* ---------- 資料：一覧｜読む画面 の 2 列（狭い幅では 1 つずつ。data-pane） ---------- */
   .mats { --mat-side-w: var(--col-mat-side); display: flex; min-width: 0; min-height: 0; overflow: hidden; }
   .mat-side { display: grid; flex: 0 0 var(--mat-side-w); grid-template-rows: auto auto minmax(0, 1fr); width: var(--mat-side-w); min-width: 0; min-height: 0; border-right: 1px solid var(--line); background: var(--sunken); }
-  .mat-side-head { display: flex; align-items: center; min-width: 0; padding: var(--s-3) var(--s-4) 0; }
+  .mat-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; padding: var(--s-3) var(--s-4) 0; }
   .mat-rows { display: grid; align-content: start; gap: var(--s-3); min-height: 0; overflow-y: auto; padding: var(--s-2) var(--s-2) var(--s-12); }
-  .mat-hidden > summary { padding: 0 var(--s-2); }
   .mat-card { display: grid; gap: 2px; width: 100%; min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); color: var(--ink); text-align: left; transition: border-color var(--t) var(--ease); }
   .mat-card:hover { border-color: var(--line-strong); }
   .mat-card[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-  .mat-card[data-hidden] { border-style: dashed; color: var(--ink-2); }
   .mat-card-top { display: flex; align-items: flex-start; gap: var(--s-2); min-width: 0; }
   .mat-ic { margin-top: 4px; color: var(--ink-3); }
   .mat-title { min-width: 0; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
@@ -876,7 +881,6 @@
   .mat-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .mat-path { font-size: 0.92em; }
   .mat-issue-links { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); }
-  .mat-hidden-note { color: var(--ink-2); }
   .mat-body { min-height: 0; overflow-y: auto; padding: var(--s-4) var(--s-6) var(--s-12); }
   .mat-body > * { max-width: 860px; margin-left: auto; margin-right: auto; }
   .mat-toc { margin-bottom: var(--s-4); }

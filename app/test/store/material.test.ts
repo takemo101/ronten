@@ -80,6 +80,7 @@ describe('資料の本文のファイル', () => {
         '  path: "docs/見積.md"',
         '  note: "山田さんからメールで受け取った"',
         'issues: ["I-001"]',
+        'deleted: null',
         '---',
         '',
         BODY,

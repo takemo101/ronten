@@ -1,4 +1,4 @@
-// find（言葉で探す）：語の AND・全角半角のそろえ・隠したものの既定の除外・場所（論点・スレッド）・資料の本文・並び・limit。内容はすべて作り物。
+// find（言葉で探す）：語の AND・全角半角のそろえ・削除したものの既定の除外・場所（論点・スレッド）・資料の本文・並び・limit。内容はすべて作り物。
 import { describe, expect, test } from 'vitest';
 import { FIND_LIMIT, type FindResult, findRecords, type State } from '../../src/shared';
 import { ai, errorsOf, human, LATER, memoryCtx, memoryMaterials, seeded, unwrap } from './support';
@@ -16,7 +16,7 @@ const BODY = [
 
 /**
  * 見本（support の seeded）に：佐藤の発言 M-0002・決定 D-0001（M-0001 が根拠。確定して R-001）・AI の解説 M-0003・
- * 隠したメモ M-0004・資料 A-001（本文あり）・隠した資料 A-002
+ * 削除したメモ M-0004・資料 A-001（本文あり）・削除した資料 A-002
  */
 function project(): { state: State; files: Map<string, string> } {
   let s = ai(
@@ -61,8 +61,8 @@ function project(): { state: State; files: Map<string, string> } {
   );
   s = human(s, { op: 'confirm_decision', decision: 'D-0001' }, LATER);
   s = human(s, { op: 'memo', thread: 'S-001', issue: null, text: '窓口の受付は課長に聞く' }, LATER);
-  s = human(s, { op: 'hide_message', message: 'M-0004' }, LATER);
-  s = human(s, { op: 'hide_material', material: 'A-002' }, LATER);
+  s = human(s, { op: 'delete_message', message: 'M-0004' }, LATER);
+  s = human(s, { op: 'delete_material', material: 'A-002' }, LATER);
   return {
     state: s,
     files: new Map([
@@ -72,13 +72,13 @@ function project(): { state: State; files: Map<string, string> } {
   };
 }
 
-function find(query: string, opts: { limit?: number; hidden?: boolean } = {}): FindResult {
+function find(query: string, opts: { limit?: number; deleted?: boolean } = {}): FindResult {
   const { state, files } = project();
   return unwrap(
     findRecords(state, query, {
       materials: memoryMaterials(files),
       limit: opts.limit ?? FIND_LIMIT,
-      hidden: opts.hidden ?? false,
+      deleted: opts.deleted ?? false,
     }),
   );
 }
@@ -114,13 +114,13 @@ describe('find', () => {
     expect(ids(find('ﾒｰﾙ 確保'))).toEqual(['M-0002']);
   });
 
-  test('隠した発言・資料は既定で除き、--hidden で印つきで出す', () => {
+  test('削除した発言・資料は既定で除き、--deleted で印つきで出す', () => {
     expect(find('課長に聞く').total).toBe(0);
     expect(ids(find('毎日'))).toEqual([]);
-    const withHidden = find('受付', { hidden: true });
-    expect(withHidden.hits.find((h) => h.id === 'M-0004')).toMatchObject({ kind: 'memo', by: '私', hidden: true });
-    expect(withHidden.hits.find((h) => h.id === 'A-002')).toMatchObject({ kind: 'material', hidden: true });
-    expect(find('受付').hits.every((h) => h.hidden === undefined)).toBe(true);
+    const withDeleted = find('受付', { deleted: true });
+    expect(withDeleted.hits.find((h) => h.id === 'M-0004')).toMatchObject({ kind: 'memo', by: '私', deleted: true });
+    expect(withDeleted.hits.find((h) => h.id === 'A-002')).toMatchObject({ kind: 'material', deleted: true });
+    expect(find('受付').hits.every((h) => h.deleted === undefined)).toBe(true);
   });
 
   test('資料は本文まで探し、当たった所の前後を出す。決定は状態と要件の番号でも引ける', () => {
@@ -157,7 +157,7 @@ describe('find', () => {
     expect(find('存在しない語')).toEqual({ words: ['存在しない語'], total: 0, hits: [] });
     const { state } = project();
     expect(
-      errorsOf(findRecords(state, '  ', { materials: memoryMaterials(new Map()), limit: 20, hidden: false })),
+      errorsOf(findRecords(state, '  ', { materials: memoryMaterials(new Map()), limit: 20, deleted: false })),
     ).toEqual(['find には探す語を書いてください（例：find 予約 メール）']);
   });
 });

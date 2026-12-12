@@ -33,7 +33,7 @@ export const LINT_KIND_LABELS: Readonly<Record<LintKind, string>> = {
   'stale-summary': '古いかもしれないまとめた資料',
   'changed-copy': '元の資料が変わった写し',
   'no-issue': '論点の無い資料',
-  'hidden-basis': '根拠の発言が隠された決定',
+  'deleted-basis': '根拠の発言が削除された決定',
 };
 
 export const MESSAGE_KIND_LABELS: Readonly<Record<MessageKind, string>> = {

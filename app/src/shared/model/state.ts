@@ -80,6 +80,21 @@ const conclusionSchema = z.object({
 });
 export type Conclusion = z.infer<typeof conclusionSchema>;
 
+/**
+ * 削除の印（ゴミ箱）：どの画面・一覧・検索・digest・まとめからも外れ、「削除したもの」から戻せる。記録は消さない（ID は再利用しない）。
+ * by はだれが削除したか（AI は理由が必須）
+ */
+const deletionSchema = z.object({
+  at: z.string(),
+  by: z.enum(['ai', 'human']),
+  reason: z.string().nullable(),
+});
+export type Deletion = z.infer<typeof deletionSchema>;
+
+/** 論点の削除の印：削除で未分類に戻したスレッド（戻すとき、まだ未分類のものを論点へ戻す） */
+const issueDeletionSchema = deletionSchema.extend({ threads: z.array(threadIdSchema) });
+export type IssueDeletion = z.infer<typeof issueDeletionSchema>;
+
 /** 論点から別の論点への関連（AI が付ける。人は外せる）。note はなぜ関わるか（1 文） */
 const linkSchema = z.object({
   to: issueIdSchema,
@@ -99,6 +114,8 @@ const issueSchema = z.object({
   conclusion: conclusionSchema.nullable(),
   /** この論点から別の論点への関連（同じ相手・同じ種類は 1 つ） */
   links: z.array(linkSchema),
+  /** 削除した（中のスレッドは未分類へ。関連・結論・決定は論点と一緒にゴミ箱） */
+  deleted: issueDeletionSchema.nullable(),
   created: z.string(),
   updated: z.string(),
 });
@@ -106,7 +123,7 @@ export type Issue = z.infer<typeof issueSchema>;
 
 /**
  * スレッド：1 つの経路（QA表の 1 行・Backlog の 1 課題・Slack の 1 スレッド・1 通のメールのやり取り）の 1 つの話題。
- * key は出どころの中の印で、取り込みはこれで同じスレッドを探す。issue が null は未分類（AI が論点に振り分ける）
+ * key は出どころの中の印で、取り込みはこれで同じスレッドを探す（人が足したスレッドは `manual:<ID>`）。issue が null は未分類（AI が論点に振り分ける）
  */
 const threadSchema = z.object({
   id: threadIdSchema,
@@ -123,6 +140,8 @@ const threadSchema = z.object({
   settled: z.boolean(),
   /** AI がこのスレッドを読んだ時刻（これより後に足したメッセージは「AI が読んでいない」） */
   reviewedAt: z.string().nullable(),
+  /** 削除した（中のメッセージも一緒に見えなくなる。メッセージ個々の印は付けない） */
+  deleted: deletionSchema.nullable(),
   created: z.string(),
   updated: z.string(),
 });
@@ -157,10 +176,8 @@ const messageSchema = z.object({
   material: materialIdSchema.nullable(),
   /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: z.enum(['ai', 'human']),
-  /** 人が隠した・AI が取り下げた（消さずに残す） */
-  hidden: z.boolean(),
-  /** AI が取り下げた理由 */
-  reason: z.string().nullable(),
+  /** 削除した（ゴミ箱。消さずに残す） */
+  deleted: deletionSchema.nullable(),
   created: z.string(),
 });
 export type Message = z.infer<typeof messageSchema>;
@@ -213,7 +230,10 @@ export type SourceEntry = z.infer<typeof sourceEntrySchema>;
 const materialSchema = z.object({
   id: materialIdSchema,
   title: z.string().min(1),
-  /** 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図） */
+  /**
+   * 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図）、
+   * written＝人が画面で書いた資料（元は無い）
+   */
   kind: z.enum(MATERIAL_KINDS),
   /** 関わる論点（無くてもよい） */
   issues: z.array(issueIdSchema),
@@ -231,10 +251,8 @@ const materialSchema = z.object({
   by: z.enum(['ai', 'human']),
   hash: z.string(),
   aiRead: z.string().nullable(),
-  /** 人が隠した・AI が取り下げた（ファイルは消さずに残す） */
-  hidden: z.boolean(),
-  /** AI が取り下げた理由 */
-  reason: z.string().nullable(),
+  /** 削除した（ゴミ箱。ファイルは消さずに残す） */
+  deleted: deletionSchema.nullable(),
   created: z.string(),
   updated: z.string(),
 });
@@ -247,7 +265,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/migrate/（入口は index.ts の upgradeState）に足す */
-export const STATE_VERSION = 16;
+export const STATE_VERSION = 17;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

@@ -46,7 +46,7 @@ export function checkState(
   const people = (owner: string, what: string, ids: readonly string[]): void => {
     for (const id of ids) if (!state.people[id]) errors.push(`${owner} の${what} ${id} が名簿にありません`);
   };
-  /** 開いた論点（閉じた論点に残っているのはまとめ損ね） */
+  /** 開いた論点（閉じた論点に残っているのはまとめ損ね。決定・資料は削除した論点に残ってよい：論点と一緒にゴミ箱） */
   const liveIssue = (owner: string, id: string): void => {
     const issue = state.issues[id];
     if (!issue) errors.push(`${owner} の論点 ${id} がありません`);
@@ -57,6 +57,8 @@ export function checkState(
   for (const issue of Object.values(state.issues)) {
     if (issue.mergedInto !== null && !state.issues[issue.mergedInto])
       errors.push(`${issue.id} のまとめ先 ${issue.mergedInto} がありません`);
+    for (const id of issue.deleted?.threads ?? [])
+      if (!state.threads[id]) errors.push(`${issue.id} の削除で未分類に戻したスレッド ${id} がありません`);
     const c = issue.conclusion;
     if (c) {
       for (const id of c.decisions) {
@@ -76,7 +78,11 @@ export function checkState(
     }
   }
   for (const t of Object.values(state.threads)) {
-    if (t.issue !== null) liveIssue(t.id, t.issue);
+    if (t.issue !== null) {
+      liveIssue(t.id, t.issue);
+      // 論点の削除は中のスレッドを未分類へ戻す
+      if (state.issues[t.issue]?.deleted) errors.push(`${t.id} が削除した論点 ${t.issue} に残っています`);
+    }
     people(t.id, '相手', t.with);
   }
   const exists = new Map<string, boolean>();

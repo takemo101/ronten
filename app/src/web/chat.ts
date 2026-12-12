@@ -7,19 +7,19 @@ import { decisionOf } from './names';
 export const chatMessages = (t: ViewThread): ViewMessage[] =>
   t.messages.filter((m) => m.kind !== 'ask' && !(m.kind === 'note' && m.replyTo !== null));
 
-/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・メモ・隠した発言） */
+/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・メモ） */
 export type Run =
   | { readonly kind: 'said'; readonly speaker: string; readonly list: readonly ViewMessage[] }
   | { readonly kind: 'other'; readonly message: ViewMessage };
 
-/** 続けて同じ人（名簿の人か、名簿に無い名前）の隠していない発言を 1 つのまとまりに。ほかのメッセージは 1 つずつ */
+/** 続けて同じ人（名簿の人か、名簿に無い名前）の発言を 1 つのまとまりに。ほかのメッセージは 1 つずつ */
 export function runsOf(list: readonly ViewMessage[]): Run[] {
   const runs: Run[] = [];
   /** 続いているまとまり（最後に積んだのが発言のまとまりのときだけ） */
   let speaker: string | null = null;
   let group: ViewMessage[] = [];
   for (const m of list) {
-    if (m.kind !== 'said' || m.hidden) {
+    if (m.kind !== 'said') {
       speaker = null;
       runs.push({ kind: 'other', message: m });
       continue;

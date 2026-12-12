@@ -65,15 +65,22 @@ describe('メモを残す（人の memo）', () => {
     expect(md).toMatch(/### AI が読んでいないメッセージのあるスレッド\n\n（なし）/u);
   });
 
-  test('AI はメモを取り下げられない。人は隠して戻せる', () => {
+  test('人はメモを削除して戻せ、直せる。AI は理由つきで削除できる（人が戻せる）が、人のメモは直せない', () => {
     const s = withMemos();
-    expect(errorsOf(tryAi(s, [{ op: 'withdraw_message', message: 'M-0002', reason: '古い' }]))[0]).toContain(
-      '人のメモ',
+    const deleted = human(s, { op: 'delete_message', message: 'M-0003' });
+    expect(deleted.messages['M-0003']?.deleted).toMatchObject({ by: 'human', reason: null });
+    expect(deleted.inbox.at(-1)?.change).toBe(
+      'I-001「予約の連絡手段」のメモ M-0003（私「SMS の費用は来期の予算で見る。」）を削除した',
     );
-    const hidden = human(s, { op: 'hide_message', message: 'M-0003' });
-    expect(hidden.messages['M-0003']?.hidden).toBe(true);
-    expect(hidden.inbox.at(-1)?.change).toBe('I-001「予約の連絡手段」のメモ「SMS の費用は来期の予算で見る。」を隠した');
-    expect(human(hidden, { op: 'unhide_message', message: 'M-0003' }).messages['M-0003']?.hidden).toBe(false);
+    expect(human(deleted, { op: 'restore_message', message: 'M-0003' }).messages['M-0003']?.deleted).toBeNull();
+    const byAi = ai(s, [{ op: 'delete_message', message: 'M-0002', reason: '同じメモが 2 つある' }]);
+    expect(byAi.messages['M-0002']?.deleted).toMatchObject({ by: 'ai', reason: '同じメモが 2 つある' });
+    expect(errorsOf(tryAi(s, [{ op: 'edit_message', message: 'M-0002', text: '直す' }]))[0]).toContain(
+      'AI が書いた注記・下書きではありません',
+    );
+    const edited = human(s, { op: 'edit_message', message: 'M-0003', text: 'SMS の費用は再来期に見る。' });
+    expect(edited.messages['M-0003']?.text).toBe('SMS の費用は再来期に見る。');
+    expect(edited.inbox.at(-1)?.change).toBe('I-001「予約の連絡手段」のメモを直した「SMS の費用は再来期に見る。」');
   });
 
   test('show のスレッド・論点にメモが出る（メモ・あなた）。論点の問いと答えの節には入れない', () => {

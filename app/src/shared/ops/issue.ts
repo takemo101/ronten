@@ -20,6 +20,7 @@ function addIssue(s: State, title: string, chapter: string | null, now: string):
     mergedInto: null,
     conclusion: null,
     links: [],
+    deleted: null,
     created: now,
     updated: now,
   };

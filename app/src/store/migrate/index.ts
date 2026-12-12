@@ -1,8 +1,16 @@
 // 状態の版の移行の入口（ここだけに置く。内側は今の版の形だけを扱う。設計原則 7）。
-// 版 2〜9 は 0.1 の移行（legacy.ts）、9 → 10 は 0.1 → 0.2 の作り直し（to02.ts）、10〜16 は 0.2 の移行（current.ts）。
+// 版 2〜9 は 0.1 の移行（legacy.ts）、9 → 10 は 0.1 → 0.2 の作り直し（to02.ts）、10〜17 は 0.2 の移行（current.ts）。
 import { fail, invariant, type Result, STATE_VERSION, type State, stateSchema } from '../../shared';
 import { parseWith } from '../parse';
-import { upgradeFrom10, upgradeFrom11, upgradeFrom12, upgradeFrom13, upgradeFrom14, upgradeFrom15 } from './current';
+import {
+  upgradeFrom10,
+  upgradeFrom11,
+  upgradeFrom12,
+  upgradeFrom13,
+  upgradeFrom14,
+  upgradeFrom15,
+  upgradeFrom16,
+} from './current';
 import { isObject, type JsonObject } from './json';
 import {
   upgradeFrom2,
@@ -31,6 +39,7 @@ const UPGRADES: Readonly<Record<number, (s: JsonObject, now: string) => JsonObje
   13: upgradeFrom13,
   14: upgradeFrom14,
   15: upgradeFrom15,
+  16: upgradeFrom16,
 };
 
 /**

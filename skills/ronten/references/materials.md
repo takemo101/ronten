@@ -67,8 +67,8 @@
 
 - `add_material`：`title`・`from`・`text` は必須。`kind` は `copy`（既定）か `summary`（`basis` が 1 つ以上要る）。`basis` は `messages`・`decisions`・`materials`（ID か `@ref`）。`attach` は添付されたメッセージ（発言だけ）。`from` は `path`（案件の root からの相対パス。実パスが root の中・`.ronten/` の外の在る通常のファイル。外を指すシンボリックリンクは不可）か `note`（どこから来たかの説明）の少なくとも 1 つ。`issues` は関わる論点（開いているもの。`@ref` も）。`ref` を付ければ同じ列の後ろで `@ref` と書ける。
 - `update_material`：書いたものだけ置き換える（`text` は本文の全体。`basis`・`attach` も置き換え）。
-- `withdraw_material`：誤り・重複の資料を隠す（`reason` 必須。ファイルは残る）。
-- `read_material`：人が直した資料を読み直したら、その ID を書く（同じ列で先に本文を書いた資料なら、その本文を読んだことになる）。
+- `delete_material`：誤り・重複の資料を削除する（ゴミ箱。`reason` 必須。ファイルは残る。人が戻せる。戻すのは `restore_material`）。
+- `read_material`：人が直した・書いた資料を読み直したら、その ID を書く（同じ列で先に本文を書いた資料なら、その本文を読んだことになる）。
 
 例は `apply.md` の「資料」。
 
@@ -80,4 +80,4 @@
 2. 直された中身を、以後の考えの材料にする（直された所が論点・決定の案に関われば、見直す。ただし根拠は今どおり発言だけ）。
 3. `read_material`（`materials` にその ID）。人の直しを AI の書き直しで消さない（直すなら、人の直しを残したうえで `update_material`）。
 
-人が隠した資料（`hide_material`）は読まない・使わない。
+人が書いた資料（種類 `written`。画面の「＋ 資料を書く」）も、同じく AI の番の「人が直した資料」に出る。読んで `read_material`。削除した資料は読まない・使わない（`find --deleted`・`show A-…` では読める）。

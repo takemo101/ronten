@@ -143,7 +143,7 @@ describe('ホスト型の画面：人の op', () => {
     const chat = screen.getByRole('region', { name: 'スレッド' });
     const item = chat.querySelector(`[data-message="${messageId(2)}"]`) as HTMLElement;
     await user.click(within(item).getByRole('button', { name: '発言の操作' }));
-    expect(screen.getByRole('menuitem', { name: '隠す' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '削除' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'この発言について AI に聞く' })).toBeNull();
     await user.keyboard('{Escape}');
 
@@ -178,6 +178,28 @@ describe('ホスト型の画面：人の op', () => {
     await user.type(box, '# 延滞料');
     await user.click(save);
     expect(server.ops).toEqual([{ op: 'edit_material', material: A_FEE, text: '# 延滞料' }]);
+  });
+
+  it('削除・スレッドを足す・資料を書く・削除したものも、ホストの画面に出る', async () => {
+    const user = userEvent.setup();
+    const { server, store } = renderHost();
+    act(() => store.getState().openThread(S_BACKLOG));
+    const chat = screen.getByRole('region', { name: 'スレッド' });
+    await user.click(within(chat).getByRole('button', { name: 'スレッドの操作' }));
+    expect(screen.getByRole('menuitem', { name: 'スレッドを直す' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    expect(server.ops).toEqual([{ op: 'delete_thread', thread: S_BACKLOG, reason: null }]);
+    expect(screen.getByText('共有の写しに入りました。手元で host pull すると反映されます')).toBeInTheDocument();
+    const mid = screen.getByRole('region', { name: '論点' });
+    expect(within(mid).getByRole('button', { name: 'スレッドを足す' })).toBeInTheDocument();
+    expect(within(mid).getByRole('button', { name: '論点の操作' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '表示' }));
+    expect(screen.getByRole('menuitem', { name: /^削除したもの（\d+）$/u })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    act(() => store.getState().go('materials'));
+    expect(
+      within(screen.getByRole('complementary', { name: '資料の一覧' })).getByRole('button', { name: '資料を書く' }),
+    ).toBeInTheDocument();
   });
 });
 

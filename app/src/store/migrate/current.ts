@@ -1,4 +1,5 @@
-// 版 10〜16（0.2）の移行：0.2 の形の中で、欄を足して埋める。
+// 版 10〜17（0.2）の移行：0.2 の形の中で、欄を足して埋める。
+import { renamedOp } from '../../shared';
 import { fill, isObject, type JsonObject, objectsIn } from './json';
 
 /** 版 10 → 11：論点に関連（links）を足す（0.2.0 の論点は関連を持たない。版 9 からの移行は先に持つ） */
@@ -45,5 +46,40 @@ export function upgradeFrom14(s: JsonObject): JsonObject {
 export function upgradeFrom15(s: JsonObject): JsonObject {
   for (const m of objectsIn(s.messages)) fill(m, { about: null, draft: null });
   s.version = 16;
+  return s;
+}
+
+/** 受信箱の隠す op（版 16 の名前）が指した ID → その時刻（あとの op ほど新しい。最後の隠す op の時刻） */
+function hiddenAt(inbox: readonly JsonObject[], op: string, key: string): Map<unknown, string> {
+  const at = new Map<unknown, string>();
+  for (const e of inbox) if (isObject(e.op) && e.op.op === op && typeof e.at === 'string') at.set(e.op[key], e.at);
+  return at;
+}
+
+/**
+ * 版 16 → 17：「隠す」と「削除」を 1 つにした（ゴミ箱）。論点・スレッドに削除の印（deleted: null）を足し、
+ * メッセージと資料の hidden・reason を削除の印にする（時刻は受信箱の隠す op の時刻、無ければメッセージは入った時刻・資料は更新した時刻。
+ * 理由があるのは AI の取り下げなので by は ai、ほかは人）。受信箱の op の古い名前（hide_message など）は今の名前にする
+ */
+export function upgradeFrom16(s: JsonObject): JsonObject {
+  for (const issue of objectsIn(s.issues)) fill(issue, { deleted: null });
+  for (const t of objectsIn(s.threads)) fill(t, { deleted: null });
+  const inbox = objectsIn(s.inbox);
+  const tables = [
+    { list: objectsIn(s.messages), at: hiddenAt(inbox, 'hide_message', 'message'), time: 'created' },
+    { list: objectsIn(s.materials), at: hiddenAt(inbox, 'hide_material', 'material'), time: 'updated' },
+  ];
+  for (const { list, at, time } of tables)
+    for (const r of list) {
+      const reason = typeof r.reason === 'string' ? r.reason : null;
+      r.deleted =
+        r.hidden === true
+          ? { at: at.get(r.id) ?? r[time], by: reason !== null && r.author !== 'human' ? 'ai' : 'human', reason }
+          : null;
+      delete r.hidden;
+      delete r.reason;
+    }
+  for (const e of inbox) e.op = renamedOp(e.op);
+  s.version = 17;
   return s;
 }

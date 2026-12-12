@@ -10,7 +10,7 @@
 //
 // 失敗は、ほかの経路と同じ `{ok: false, errors}`（hostFailureSchema）。
 import { z } from 'zod';
-import { applyInputSchema, configSchema, humanOpSchema } from '../model';
+import { applyInputSchema, configSchema, humanOpSchema, renamedOp } from '../model';
 
 const idList = z.array(z.string()).readonly();
 export const createdIdsSchema = z.object({
@@ -43,16 +43,28 @@ const entryBase = {
   created: createdIdsSchema,
 };
 
+// ホストに残った op は、前の版の名前（hide_message・withdraw_message など）でも今の名前にして読む
+
 /** 画面で受けた人の op（kind の無い項目は、kind を足す前に積んだ人の op） */
 export const hostHumanEntrySchema = z.object({
   ...entryBase,
   kind: z.literal('human').default('human'),
-  op: humanOpSchema,
+  op: z.preprocess(renamedOp, humanOpSchema),
 });
 export type HostHumanEntry = z.infer<typeof hostHumanEntrySchema>;
 
 /** MCP（write のキー）で受けた AI の op の列（`ronten apply` の標準入力と同じ形。ID は写しのまま） */
-export const hostAiEntrySchema = z.object({ ...entryBase, kind: z.literal('ai'), input: applyInputSchema });
+export const hostAiEntrySchema = z.object({
+  ...entryBase,
+  kind: z.literal('ai'),
+  input: z.preprocess(
+    (raw) =>
+      typeof raw === 'object' && raw !== null && 'ops' in raw && Array.isArray(raw.ops)
+        ? { ...raw, ops: raw.ops.map(renamedOp) }
+        : raw,
+    applyInputSchema,
+  ),
+});
 export type HostAiEntry = z.infer<typeof hostAiEntrySchema>;
 
 /** ホストで受けた op の列の 1 件 */

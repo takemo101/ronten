@@ -68,12 +68,12 @@ describe('下書きを「送った」にする op の付け替え', () => {
     const map = idMap(createdIds(host, hostAfter), createdIds(local, localAfter));
     expect([...map]).toEqual([['M-0003', 'M-0004']]);
     expect(localAfter.messages['M-0004']).toMatchObject({ kind: 'said', draft: 'M-0002' });
-    // ホストで続けて、送った発言を隠した：手元では M-0004 を隠す。下書きはまた送っていないことになる
-    const hide = remapIds(humanOpSchema.parse({ op: 'hide_message', message: 'M-0003' }), map);
-    expect(hide).toEqual({ op: 'hide_message', message: 'M-0004' });
-    const hidden = unwrap(applyHumanOp(localAfter, hide, humanCtx())).state;
-    expect(hidden.messages['M-0003']).toMatchObject({ kind: 'memo', hidden: false });
-    expect(hidden.messages['M-0004']).toMatchObject({ kind: 'said', hidden: true });
+    // ホストで続けて、送った発言を削除した：手元では M-0004 を削除する。下書きはまた送っていないことになる
+    const del = remapIds(humanOpSchema.parse({ op: 'delete_message', message: 'M-0003' }), map);
+    expect(del).toEqual({ op: 'delete_message', message: 'M-0004', reason: null });
+    const deleted = unwrap(applyHumanOp(localAfter, del, humanCtx())).state;
+    expect(deleted.messages['M-0003']).toMatchObject({ kind: 'memo', deleted: null });
+    expect(deleted.messages['M-0004']).toMatchObject({ kind: 'said', deleted: { by: 'human' } });
     // 同じ下書きをもう一度送る op の draft は、付け替えない（手元にも同じ下書きがある）
     expect(remapIds(sent, map)).toEqual(sent);
   });
@@ -90,6 +90,23 @@ describe('列の項目の形（wire）', () => {
       ops: [{ ...base, kind: 'ai', input: { ops: [{ op: 'add_issue', title: '通知', chapter: null }] } }],
     });
     expect(ai.ops[0]).toMatchObject({ kind: 'ai', input: { ops: [{ op: 'add_issue' }] } });
+    // 前の版の名前（隠す・取り下げ）でホストに残った op は、削除の op として読む
+    const renamed = hostOpsSchema.parse({
+      ops: [
+        { ...base, op: { op: 'hide_message', message: 'M-0001' } },
+        {
+          ...base,
+          seq: 2,
+          kind: 'ai',
+          input: { ops: [{ op: 'withdraw_material', material: 'A-001', reason: '古い' }] },
+        },
+      ],
+    });
+    expect(renamed.ops[0]).toMatchObject({
+      kind: 'human',
+      op: { op: 'delete_message', message: 'M-0001', reason: null },
+    });
+    expect(renamed.ops[1]).toMatchObject({ kind: 'ai', input: { ops: [{ op: 'delete_material', reason: '古い' }] } });
     // AI の項目に人の op は入らない
     expect(
       hostOpsSchema.safeParse({

@@ -71,11 +71,11 @@ export const materialAsk = (ask: ViewMessage, answer: ViewMessage): HumanOp => (
 /** 「資料にする」の頼みの問いか（その答え＝「資料にしました」には、また「資料にする」を出さない） */
 export const isMaterialAsk = (ask: ViewMessage): boolean => ask.text.startsWith(MATERIAL_ASK_HEAD);
 
-/** 問い（隠していない）の本文に出てくる ID：その答えを資料にするよう、もう頼んだかを見る（保存しない） */
+/** 問いの本文に出てくる ID：その答えを資料にするよう、もう頼んだかを見る（保存しない） */
 export function askedIds(view: View): Set<string> {
   const ids = new Set<string>();
   for (const m of allMessages(view))
-    if (m.kind === 'ask' && !m.hidden) for (const hit of m.text.matchAll(ID_IN_TEXT)) ids.add(hit[1] ?? hit[0]);
+    if (m.kind === 'ask') for (const hit of m.text.matchAll(ID_IN_TEXT)) ids.add(hit[1] ?? hit[0]);
   return ids;
 }
 
@@ -92,17 +92,17 @@ function inScope(m: ViewMessage, subject: AiSubject): boolean {
 }
 
 /**
- * 対象の会話：スレッドはスレッドの中、論点・資料・全体はスレッドの外の問いとメモ（古い順。隠したものは除く）。
- * 答えは問いへの AI の文（隠したものは除く。問いごとに、古い順）
+ * 対象の会話：スレッドはスレッドの中、論点・資料・全体はスレッドの外の問いとメモ（古い順）。
+ * 答えは問いへの AI の文（問いごとに、古い順）
  */
 export function exchanges(view: View, subject: AiSubject): Exchange[] {
   const source = (subject.thread ? subject.thread.messages : view.asks.filter((m) => inScope(m, subject))).filter(
-    (m) => (m.kind === 'ask' || m.kind === 'memo') && !m.hidden,
+    (m) => m.kind === 'ask' || m.kind === 'memo',
   );
   const asked = new Set<string>(source.flatMap((m) => (m.kind === 'ask' ? [m.id] : [])));
   const answers = new Map<string, ViewMessage[]>();
   for (const m of allMessages(view)) {
-    if (m.kind !== 'note' || m.hidden || m.replyTo === null || !asked.has(m.replyTo)) continue;
+    if (m.kind !== 'note' || m.replyTo === null || !asked.has(m.replyTo)) continue;
     const list = answers.get(m.replyTo);
     if (list) list.push(m);
     else answers.set(m.replyTo, [m]);

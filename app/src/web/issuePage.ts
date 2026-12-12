@@ -35,6 +35,6 @@ export const looseDecisions = (view: View, issue: ViewIssue): ViewDecision[] =>
     return d && d.thread === null ? [d] : [];
   });
 
-/** 論点のメモ（新しい順。隠したものも入れる：畳んで出す） */
+/** 論点のメモ（新しい順） */
 export const issueMemos = (view: View, issue: IssueId): ViewMessage[] =>
   view.asks.filter((m) => m.kind === 'memo' && m.issue === issue).reverse();

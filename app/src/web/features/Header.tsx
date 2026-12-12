@@ -1,6 +1,6 @@
 // ヘッダ：案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・「AI に聞く」（AI に聞く欄を開く。論点の画面では
 // 今の対象、ほかの画面では全体）・AI の状態の印・使い方・表示（色のモードと表示の密度）・ベル（お知らせ。AI から｜最近の変化と知らせ方）。
-// 1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。
+// 1023px 以下は 2 段（上に案件名と道具、下に画面の切り替え）。表示のメニューの最後に「削除したもの（n）」（TrashDialog.tsx。戻す）。
 // host（ホスト型）は、AI のもの（AI に聞く・AI の状態）の代わりに「共有」の印（押すと publish した時刻・ログインしている人・
 // 手元がまだ取り込んでいない op の数）。static は「見るだけ」の印。
 import { Bot, CircleQuestionMark, Eye, MonitorCog, Users } from 'lucide-react';
@@ -15,6 +15,7 @@ import { AiStatus } from './AiStatus';
 import { Bell } from './Bell';
 import { HelpDialog } from './Help';
 import { Menu, useDismiss } from './Menu';
+import { TrashDialog } from './TrashDialog';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'きょう' },
@@ -74,7 +75,7 @@ export function Header({ view }: { readonly view: View }) {
           </span>
         )}
         <HelpButton />
-        <DisplayMenu />
+        <DisplayMenu view={view} />
         <Bell view={view} />
       </div>
     </header>
@@ -147,33 +148,41 @@ function HostMark({ host }: { readonly host: ViewHost | null }) {
   );
 }
 
-/** 表示：画面のアイコン（固定）。押すと、色のモード（3 つ）と表示の密度（3 つ）の選択肢（それぞれ今のものに ✓） */
-function DisplayMenu() {
+/**
+ * 表示：画面のアイコン（固定）。押すと、色のモード（3 つ）と表示の密度（3 つ）の選択肢（それぞれ今のものに ✓）と、
+ * 「削除したもの（n）」（ダイアログ）
+ */
+function DisplayMenu({ view }: { readonly view: View }) {
   const store = useRontenStore();
   const theme = useRonten((s) => s.theme);
   const density = useRonten((s) => s.density);
+  const [trash, setTrash] = useState(false);
   return (
-    <Menu
-      label="表示"
-      className="icon-btn"
-      button={<MonitorCog className="ic" aria-hidden="true" />}
-      choices={[
-        ...THEMES.map((t) => ({
-          key: `theme-${t}`,
-          group: '色のモード',
-          label: THEME_LABELS[t],
-          checked: t === theme,
-          onSelect: () => store.getState().setTheme(t),
-        })),
-        ...DENSITIES.map((d) => ({
-          key: `density-${d}`,
-          group: '表示の密度',
-          label: DENSITY_LABELS[d],
-          checked: d === density,
-          onSelect: () => store.getState().setDensity(d),
-        })),
-      ]}
-    />
+    <>
+      <Menu
+        label="表示"
+        className="icon-btn"
+        button={<MonitorCog className="ic" aria-hidden="true" />}
+        choices={[
+          ...THEMES.map((t) => ({
+            key: `theme-${t}`,
+            group: '色のモード',
+            label: THEME_LABELS[t],
+            checked: t === theme,
+            onSelect: () => store.getState().setTheme(t),
+          })),
+          ...DENSITIES.map((d) => ({
+            key: `density-${d}`,
+            group: '表示の密度',
+            label: DENSITY_LABELS[d],
+            checked: d === density,
+            onSelect: () => store.getState().setDensity(d),
+          })),
+          { key: 'trash', label: `削除したもの（${view.trash.length}）`, onSelect: () => setTrash(true) },
+        ]}
+      />
+      {trash ? <TrashDialog view={view} onClose={() => setTrash(false)} /> : null}
+    </>
   );
 }
 

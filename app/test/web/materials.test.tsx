@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// 資料：タブの一覧（題・元・論点・種類の印・人が直した印・隠したものは畳む）・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
+// 資料：タブの一覧（題・元・論点・種類の印・人が直した印）・資料を書く・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
 // GET /api/material/:id、static は起動データ。種類の注記・もとにしたもの・添付されたメッセージ）・
-// 直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
+// 直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・題と論点を直す・削除（元に戻す）・論点の欄の「資料」の節（← 論点）・
 // AI に聞く欄の「この資料」・きょうのカードの長い結論の畳み・AI の文の中の ID（資料は読む画面、発言はスレッドのその発言、決定は根拠の発言へ）。
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -29,11 +29,10 @@ beforeEach(() => installBrowserFakes());
 const main = () => screen.getByRole('main', { name: '資料' });
 const list = () => screen.getByRole('complementary', { name: '資料の一覧' });
 const reader = () => screen.getByRole('region', { name: '資料を読む' });
-/** 一覧に見せている資料の題（隠したものの畳みの中は除く） */
+/** 一覧に見せている資料の題 */
 const cardTitles = () =>
   within(list())
     .getAllByRole('button')
-    .filter((b) => !b.closest('details'))
     .flatMap((b) => b.querySelector('.mat-title')?.textContent ?? []);
 
 async function openTab(view = sampleView()) {
@@ -45,7 +44,7 @@ async function openTab(view = sampleView()) {
 }
 
 describe('資料のタブ', () => {
-  it('一覧：新しく直した順に題・元・論点・人が直した印。隠したものは畳んで下に', async () => {
+  it('一覧：新しく直した順に題・元・論点・人が直した印。削除したものは出さない', async () => {
     await openTab();
     expect(main()).toBeInTheDocument();
     expect(cardTitles()).toEqual(['予約の知らせの整理', '延滞料の試算', '予約の知らせの流れ（打合せ資料）']);
@@ -60,9 +59,7 @@ describe('資料のタブ', () => {
         .getByRole('button', { name: /予約の知らせの整理/u })
         .querySelector('.kind-mark'),
     ).toHaveTextContent('AI がまとめた');
-    const hidden = within(list()).getByText('隠した資料').closest('details');
-    expect(hidden).not.toHaveAttribute('open');
-    expect(hidden).toHaveTextContent('古い画面案');
+    expect(list()).not.toHaveTextContent('古い画面案');
     expect(within(reader()).getByText('一覧から資料を選んでください。')).toBeInTheDocument();
   });
 
@@ -163,25 +160,57 @@ describe('資料のタブ', () => {
     expect(document.querySelector('.mats')).not.toHaveAttribute('data-editing');
   });
 
-  it('隠す → 元に戻す（unhide_material）', async () => {
+  it('削除 → 元に戻す（restore_material）', async () => {
     const { user, server } = await openTab();
     await user.click(within(list()).getByRole('button', { name: /延滞料の試算/u }));
     await user.click(within(reader()).getByRole('button', { name: '資料の操作' }));
-    await user.click(screen.getByRole('menuitem', { name: '隠す' }));
-    expect(server.ops).toEqual([{ op: 'hide_material', material: A_FEE }]);
+    await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    expect(server.ops).toEqual([{ op: 'delete_material', material: A_FEE, reason: null }]);
     const bar = screen.getByRole('status');
-    expect(bar).toHaveTextContent('資料を隠しました');
+    expect(bar).toHaveTextContent('資料を削除しました');
     await user.click(within(bar).getByRole('button', { name: '元に戻す' }));
-    expect(server.ops.at(-1)).toEqual({ op: 'unhide_material', material: A_FEE });
+    expect(server.ops.at(-1)).toEqual({ op: 'restore_material', material: A_FEE });
   });
 
-  it('見るだけの画面：本文は起動データ（materialTexts）から読み、直す・隠すは無い', async () => {
+  it('「…」の「題・論点を直す」：題と論点を選び直して update_material', async () => {
+    const { user, server } = await openTab();
+    await user.click(within(list()).getByRole('button', { name: /延滞料の試算/u }));
+    await user.click(within(reader()).getByRole('button', { name: '資料の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '題・論点を直す' }));
+    const form = screen.getByRole('form', { name: '題・論点を直す' });
+    const title = within(form).getByRole('textbox', { name: '題' });
+    await user.clear(title);
+    await user.type(title, '延滞料の試算（第 2 版）');
+    await user.click(within(form).getByRole('checkbox', { name: '予約の連絡手段' }));
+    await user.click(within(form).getByRole('button', { name: '直す' }));
+    expect(server.ops).toEqual([
+      { op: 'update_material', material: A_FEE, title: '延滞料の試算（第 2 版）', issues: [I_LATE_FEE] },
+    ]);
+  });
+
+  it('「＋ 資料を書く」：題と論点を決め、エディタで本文を書いて保存すると add_material', async () => {
+    const { user, server } = await openTab();
+    await user.click(within(list()).getByRole('button', { name: '資料を書く' }));
+    const form = screen.getByRole('form', { name: '資料を書く' });
+    await user.type(within(form).getByRole('textbox', { name: '題' }), '打合せのメモ');
+    await user.click(within(form).getByRole('checkbox', { name: '予約の連絡手段' }));
+    await user.click(within(form).getByRole('button', { name: '本文を書く' }));
+    const editor = within(reader()).getByRole('region', { name: '資料を書く' });
+    expect(document.querySelector('.mats')).toHaveAttribute('data-editing');
+    await user.type(within(editor).getByRole('textbox', { name: '本文（Markdown）' }), '# 打合せ');
+    await user.click(within(editor).getByRole('button', { name: '保存' }));
+    expect(server.ops).toEqual([{ op: 'add_material', title: '打合せのメモ', issues: [I_NOTICE], text: '# 打合せ' }]);
+    expect(within(reader()).queryByRole('region', { name: '資料を書く' })).toBeNull();
+  });
+
+  it('見るだけの画面：本文は起動データ（materialTexts）から読み、直す・削除・書くは無い', async () => {
     const view = sampleView('static');
     const { store } = renderApp({ view, materialTexts: { [A_FEE]: '| 日数 | 金額 |\n|--|--|\n| 8 | 10 |' } });
     act(() => store.getState().openMaterial(A_FEE));
     expect(await within(reader()).findByRole('table')).toHaveTextContent('金額');
     expect(within(reader()).queryByRole('button', { name: '直す' })).toBeNull();
     expect(within(reader()).queryByRole('button', { name: '資料の操作' })).toBeNull();
+    expect(within(list()).queryByRole('button', { name: '資料を書く' })).toBeNull();
   });
 });
 
@@ -245,7 +274,7 @@ describe('AI がまとめた資料と添付', () => {
 });
 
 describe('論点の欄の「資料」', () => {
-  it('その論点の資料（隠したものは除く）。押すと資料のタブで読み、「← 論点」で戻る', async () => {
+  it('その論点の資料。押すと資料のタブで読み、「← 論点」で戻る', async () => {
     const user = userEvent.setup();
     const view = sampleView();
     const { store } = renderApp({ view, server: fakeServer(view) });

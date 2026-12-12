@@ -1,8 +1,9 @@
 // 資料の読む画面：頭に題・元・論点（押すとその論点へ）・更新とだれが書いたか・種類の注記。本文の前に「もとにしたもの」と
-// 「添付されたメッセージ」。本文と目次は MaterialBody.tsx。直すときはエディタ（MaterialEditor.tsx）に替わる。隠す・戻す。
+// 「添付されたメッセージ」。本文と目次は MaterialBody.tsx。直すときはエディタ（MaterialEditor.tsx）に替わる。
+// 「…」：題・論点を直す（MaterialDialog.tsx）・削除（元に戻せる。戻すのは「表示」の「削除したもの」からも）。
 // 論点の欄の「資料」から開いたときは、頭に「← 論点」。
 import { ArrowLeft, Bot, MoreHorizontal } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { View, ViewMaterial } from '../../shared/model';
 import type { TextReply } from '../api';
 import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
@@ -12,6 +13,7 @@ import { formatDay } from '../when';
 import { KindMark, MessageLink } from './Attachments';
 import { DocTitleContext } from './Embeds';
 import { MaterialBody } from './MaterialBody';
+import { MaterialDialog } from './MaterialDialog';
 import { MaterialEditor } from './MaterialEditor';
 import { LintMarks } from './MaterialList';
 import { Menu } from './Menu';
@@ -56,19 +58,24 @@ export function MaterialReader({
   const back = from === null ? null : issueOf(view, from);
   const text = reply?.ok ? reply.text : null;
   const outline = `mat-${m.id}`;
-  const hide = () =>
+  const [meta, setMeta] = useState(false);
+  const saveText = useCallback(
+    (body: string) => store.getState().run({ op: 'edit_material', material: m.id, text: body }),
+    [store, m.id],
+  );
+  const remove = () =>
     void store.getState().act(
-      { op: 'hide_material', material: m.id },
+      { op: 'delete_material', material: m.id, reason: null },
       {
-        text: '資料を隠しました',
+        text: '資料を削除しました',
         about: m.title,
-        ops: [{ op: 'unhide_material', material: m.id }],
+        ops: [{ op: 'restore_material', material: m.id }],
       },
     );
   if (editing && reply?.ok) {
     return (
       <MaterialEditor
-        id={m.id}
+        onSave={saveText}
         title={m.title}
         initial={reply.text}
         outline={outline}
@@ -130,14 +137,24 @@ export function MaterialReader({
               className="icon-btn small-icon"
               button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
               choices={[
-                m.hidden
-                  ? {
-                      key: 'unhide',
-                      label: '隠すのをやめる',
-                      onSelect: () => void store.getState().run({ op: 'unhide_material', material: m.id }),
-                    }
-                  : { key: 'hide', label: '隠す', onSelect: hide },
+                { key: 'meta', label: '題・論点を直す', onSelect: () => setMeta(true) },
+                { key: 'delete', label: '削除', onSelect: remove },
               ]}
+            />
+          ) : null}
+          {meta ? (
+            <MaterialDialog
+              view={view}
+              name="題・論点を直す"
+              submit="直す"
+              initial={{ title: m.title, issues: m.issues }}
+              onSubmit={async ({ title, issues }) => {
+                const done = await store
+                  .getState()
+                  .run({ op: 'update_material', material: m.id, title, issues: [...issues] });
+                if (done) setMeta(false);
+              }}
+              onClose={() => setMeta(false)}
             />
           ) : null}
         </div>
@@ -174,7 +191,8 @@ export function MaterialReader({
           <div>
             <dt>更新</dt>
             <dd>
-              <span className="num">{formatDay(m.updated)}</span>・{m.by === 'ai' ? 'AI が書いた' : 'あなたが直した'}
+              <span className="num">{formatDay(m.updated)}</span>・
+              {m.by === 'ai' ? 'AI が書いた' : m.kind === 'written' ? '人が書いた' : 'あなたが直した'}
               {m.edited ? (
                 <span className="mat-mark" data-mark="edited">
                   AI はまだ読み直していません
@@ -188,11 +206,6 @@ export function MaterialReader({
           <KindMark kind={m.kind} />
           {KIND_NOTES[m.kind]}決定の根拠にはしません（根拠は発言と元の資料）。
         </p>
-        {m.hidden ? (
-          <p className="mat-hidden-note small">
-            隠した資料です{m.reason ? `（AI が取り下げた理由：${m.reason}）` : ''}。
-          </p>
-        ) : null}
         {m.missing ? <p className="small warn-text">本文のファイル（.ronten/materials/）が見つかりません。</p> : null}
       </header>
       <div className="mat-body">

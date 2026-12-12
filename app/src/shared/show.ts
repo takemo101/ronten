@@ -1,6 +1,6 @@
 // CLI の `show <ID>`：論点・スレッド・人・決定・資料の 1 件を、全部 Markdown で（AI が読む。ID つき・先頭にデータの注意）。
 // 導くもの（状態・置き換え済み・見直し）は view から読む。
-import { DECISION_ID, ISSUE_ID, MATERIAL_ID, PERSON_ID, THREAD_ID } from './ids';
+import { byId, DECISION_ID, ISSUE_ID, MATERIAL_ID, PERSON_ID, THREAD_ID } from './ids';
 import {
   CONCLUSION_STATE_LABELS,
   clip,
@@ -16,12 +16,15 @@ import {
 } from './labels';
 import {
   type Config,
+  type Deletion,
   type Issue,
   LINK_LABELS,
   MATERIAL_KIND_LABELS,
+  type MaterialKind,
   PERSON_SIDE_LABELS,
   type State,
   THREAD_STATE_LABELS,
+  type Thread,
   type View,
   type ViewDecision,
   type ViewMaterial,
@@ -56,9 +59,12 @@ function peopleText(input: ShowInput, ids: readonly string[]): string {
     .join('・');
 }
 
+/** 削除の印の行（だれが・いつ・理由と、戻し方） */
+const deletedLine = (d: Deletion, restore: string): string =>
+  `- 削除した：${d.at}（${d.by === 'ai' ? 'AI' : '人'}）${d.reason ? `・理由：${d.reason}` : ''}。戻すなら ${restore}`;
+
 function messageLine(input: ShowInput, m: ViewMessage): string {
   const marks = [
-    ...(m.hidden ? [`隠した${m.reason ? `：${m.reason}` : ''}`] : []),
     ...(m.kind === 'ask' ? [m.answered ? '答えた' : 'まだ答えていない'] : []),
     ...(m.kind === 'draft' && m.done ? ['送ったとみなす'] : []),
     ...(m.replyTo ? [`${m.replyTo} への答え`] : []),
@@ -69,9 +75,7 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}`;
   const attached = input.view.materials
     .filter((a) => a.attached.includes(m.id))
-    .map(
-      (a) => `\n  - 添付の資料：${materialLabel(a)}（${MATERIAL_KIND_LABELS[a.kind]}${a.hidden ? '・隠した' : ''}）`,
-    );
+    .map((a) => `\n  - 添付の資料：${materialLabel(a)}（${MATERIAL_KIND_LABELS[a.kind]}）`);
   // 発言についての問いは、対象の発言を原文で添える（長ければ切る）
   const about = m.about === null ? undefined : input.state.messages[m.about];
   const quote = about
@@ -148,6 +152,12 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
     '',
     `- 章：${issue.chapter ?? 'なし'}`,
     `- 状態：${issue.status === 'open' ? '開いている' : `閉じた${issue.mergedInto ? `（${issue.mergedInto} にまとめた）` : ''}`}`,
+    ...(issue.deleted
+      ? [
+          deletedLine(issue.deleted, `restore_issue ${issue.id}`),
+          `- 削除で未分類に戻したスレッド：${issue.deleted.threads.length ? issue.deleted.threads.join('・') : 'なし'}`,
+        ]
+      : []),
   ];
   if (!vi) return head;
   return [
@@ -210,7 +220,14 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
 
 const list = (lines: readonly string[]): string[] => (lines.length ? [...lines] : ['（なし）']);
 
-/** 資料の印（元・行数・だれが書いたか・人が直した・無い・隠した） */
+/** 資料の種類の説明（show の頭） */
+const MATERIAL_KIND_NOTES: Readonly<Record<MaterialKind, string>> = {
+  copy: '写し（AI が元の資料を Markdown にしたもの。考えの材料）',
+  summary: 'AI がまとめた資料（案件の発言・決定・資料から作った整理）',
+  written: '人が書いた資料（画面で書いたもの。考えの材料）',
+};
+
+/** 資料の印（元・行数・だれが書いたか・人が直した・無い） */
 function materialMarks(m: ViewMaterial): string[] {
   return [
     MATERIAL_KIND_LABELS[m.kind],
@@ -219,7 +236,6 @@ function materialMarks(m: ViewMaterial): string[] {
     `最後に書いた：${m.by === 'ai' ? 'AI' : '人'}`,
     ...(m.edited ? ['人が直した（AI はまだ読んでいない）'] : []),
     ...(m.missing ? ['本文のファイルが無い'] : []),
-    ...(m.hidden ? [`隠した${m.reason ? `：${m.reason}` : ''}`] : []),
   ];
 }
 
@@ -247,14 +263,12 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
   return [
     `# 資料 ${materialLabel(m)}`,
     '',
-    m.kind === 'summary'
-      ? '- 種類：AI がまとめた資料（案件の発言・決定・資料から作った整理）。決定の根拠にはしない（根拠は発言と、元の資料の照合）'
-      : '- 種類：写し（AI が元の資料を Markdown にしたもの。考えの材料）。決定の根拠にはしない（根拠は発言と、元の資料の照合）',
+    `- 種類：${MATERIAL_KIND_NOTES[m.kind]}。決定の根拠にはしない（根拠は発言と、元の資料の照合）`,
     `- 論点：${issues.length ? issues.join('・') : 'なし'}`,
     `- 元：${materialFromLabel(m.from)}`,
     `- 最後に書いた：${m.by === 'ai' ? 'AI' : '人'}・更新：${m.updated}・AI が読んだ：${m.aiRead ?? 'まだ'}`,
-    ...(m.edited ? ['- 人が直した：読んだら read_material'] : []),
-    ...(m.hidden ? [`- 隠した${m.reason ? `（理由：${m.reason}）` : ''}`] : []),
+    ...(m.edited ? ['- 人が書いた・直した：読んだら read_material'] : []),
+    ...(m.deleted ? [deletedLine(m.deleted, `restore_material ${m.id}`)] : []),
     `- ファイル：.ronten/materials/${m.id}.md`,
     '',
     '## もとにしたもの',
@@ -271,7 +285,32 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
   ];
 }
 
-// 人の関わるスレッド：show は隠した記録も読む用途なので、隠した発言も数える（view の人の数え方は隠した発言を除く）
+/** 削除したスレッド（view に無い）：経路・論点・削除の印と、中のメッセージ（削除したメッセージは印つき） */
+function showDeletedThread(input: ShowInput, t: Thread, deleted: Deletion): string[] {
+  const issue = t.issue === null ? undefined : input.state.issues[t.issue];
+  const messages = Object.values(input.state.messages)
+    .filter((m) => m.thread === t.id)
+    .sort(byId);
+  return [
+    `# スレッド ${t.id}「${t.about}」（削除した）`,
+    '',
+    `- 経路：${sourceLabel(t)}（key：${t.key}）`,
+    `- 論点：${issue ? issueLabel(issue) : '未分類'}`,
+    `- 相手：${peopleText(input, t.with)}`,
+    deletedLine(deleted, `restore_thread ${t.id}`),
+    '',
+    '## メッセージ',
+    '',
+    ...list(
+      messages.map(
+        (m) =>
+          `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}${m.deleted ? '（削除した）' : ''}\n  ${indent(m.text)}`,
+      ),
+    ),
+  ];
+}
+
+// 人の関わるスレッド（削除したものは view に無いので数えない）
 function showPerson(input: ShowInput, p: ViewPerson): string[] {
   const threads = input.view.threads.filter(
     (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && m.by === p.id),
@@ -304,6 +343,8 @@ function recordLines(input: ShowInput, id: string): string[] | undefined {
     return issue ? showIssue(input, issue) : undefined;
   }
   if (THREAD_ID.test(id)) {
+    const deleted = input.state.threads[id];
+    if (deleted?.deleted) return showDeletedThread(input, deleted, deleted.deleted);
     const t = input.threads.get(id);
     return t ? showThread(input, t) : undefined;
   }
@@ -312,6 +353,12 @@ function recordLines(input: ShowInput, id: string): string[] | undefined {
     return p ? showPerson(input, p) : undefined;
   }
   if (MATERIAL_ID.test(id)) {
+    const deleted = input.state.materials[id];
+    if (deleted?.deleted) {
+      // 削除した資料は view に無い：本文のファイルから印を作る（人の直しは見ない）
+      const body = input.materials(deleted.id);
+      return showMaterial(input, { ...deleted, edited: false, missing: body === null, lines: body?.lines ?? 0 });
+    }
     const m = input.view.materials.find((x) => x.id === id);
     return m ? showMaterial(input, m) : undefined;
   }

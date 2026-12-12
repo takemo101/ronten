@@ -68,7 +68,7 @@ ronten host status                     # 写しの時刻・版・まだ取り込
 - `pull` の出力：`{"ok":true,"url":…,"applied":[{"seq":1,"kind":"human","by":"sato","change":"論点 I-004「…」を足した"},{"seq":2,"kind":"ai","by":"Claude Code","change":"…","round":12}],"skipped":[…],"pulled":N,"warnings":[],"next":"人の op は受信箱に入りました。AI は ronten pull で受け取ります"}`。
   - `kind: "human"`（ホストの画面で人が押した操作）は手元の受信箱に入る。取り込んだら、続けて **`ronten pull`** で受け取る（digest の「人の新しい往復」に「（sato・ホストで）」が付く）。応え方は手元の操作と同じ（`loop.md` の「受け取って応える」）。
   - `kind: "ai"`（リモートの AI が MCP の `ronten_apply` で書いた op）は、手元の AI の往復として手元で適用し直す（資料の照合も手元で）。往復の記録の一言に「（キーの名前・ホストの MCP で）」が付き、`round` がその往復の番号。受信箱には入らない（あなたへの問いではない）。中身は `ronten digest`・`show` で確かめる。
-- `status` の出力：`{"ok":true,"url":…,"auth":…,"pulled":N,"host":{"version":16,"publishedAt":…,"revision":N,"pending":N}}`。ホストの版が手元と違えば `warnings`。
+- `status` の出力：`{"ok":true,"url":…,"auth":…,"pulled":N,"host":{"version":17,"publishedAt":…,"revision":N,"pending":N}}`。ホストの版が手元と違えば `warnings`。
 
 ### ID の付け替えと、飛ばした操作
 
@@ -97,11 +97,11 @@ ronten host key delete key_0123456789abcdef0123456789abcdef               # 消�
 |---|---|---|
 | `ronten_digest` | read | 写しの digest（手元の `ronten digest` と同じ）。最初に読む |
 | `ronten_pull` | read | ホストの画面で人が押した操作を 1 つの往復にした digest（「人の新しい往復」）。無ければ「人の新しい往復はありません」。待たない（待つなら間をあけて呼ぶ） |
-| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`hidden`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ |
+| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`deleted`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ |
 | `ronten_status`・`ronten_check` | read | 件数と写しの印（`host.pending` は手元がまだ取り込んでいない数）・整合の検査（資料のファイルと往復の記録は手元の `ronten check` で） |
 | `ronten_apply` | write | AI の op の列。引数は手元の `ronten apply` の標準入力と同じ `{"ops":[…],"message":"…"}`（op の形は `apply.md`）。全部を検査してから書く。答えは `{"round","changes","next"}` |
 
-- **リモートの AI の手順**：`ronten_digest` か `ronten_pull` で今を知る → `ronten_show`・`ronten_find`・`ronten_read_material` で確かめる → `ronten_apply` で案を書く（論点・関連・path の無いスレッドへの取り込み・`note`・`draft`・決定と結論の案・`overview`・`brief`・`reviewed`・`from.note` の資料など）。例：
+- **リモートの AI の手順**：`ronten_digest` か `ronten_pull` で今を知る → `ronten_show`・`ronten_find`・`ronten_read_material` で確かめる → `ronten_apply` で案を書く（論点・関連・path の無いスレッドへの取り込み・`note`・`draft`・決定と結論の案・`overview`・`brief`・`reviewed`・`from.note` の資料・`edit_message`・削除と戻す（`delete_*` は `reason` 必須。`apply.md` の「削除（ゴミ箱）と戻す」）など）。例：
 
 ```json
 {"ops":[{"op":"add_issue","ref":"n","title":"通知の文面","chapter":"予約"},{"op":"note","issue":"@n","text":"文面の案を客先に聞く"}],"message":"朝の見直し"}

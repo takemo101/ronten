@@ -70,7 +70,7 @@ export function noticeOf(change: ViewChange): Notice | null {
   if (rounds.length === 0) return stallOf(change);
   const before = new Map(allMessages(prev).map((m) => [m.id, m]));
   const todoBefore = new Set(prev.todo.map(todoKey));
-  const messages = allMessages(next).filter((m) => !m.hidden);
+  const messages = allMessages(next);
   const news: { readonly text: string; readonly issue: string | null; readonly thread: string | null }[] = [
     ...next.todo.flatMap((t) =>
       todoBefore.has(todoKey(t)) ? [] : [{ text: todoText(next, t), issue: t.issue, thread: t.thread }],

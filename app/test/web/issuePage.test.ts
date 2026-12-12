@@ -52,7 +52,7 @@ describe('決定とメモ', () => {
     expect(primaryDecision(view, null, null)).toBeNull();
   });
 
-  it('スレッドの外の決定だけ。メモはその論点のものを新しい順に（隠したものも入れる）', () => {
+  it('スレッドの外の決定だけ。メモはその論点のものを新しい順に', () => {
     const view = emptyView({
       decisions: [
         decision(1, I1, '会議で決めた', '今回対応'),
@@ -62,11 +62,11 @@ describe('決定とメモ', () => {
         message(1, null, I1, 'memo', '古いメモ'),
         message(2, null, issueId(2), 'memo', 'ほかの論点のメモ'),
         message(3, null, I1, 'ask', '問い'),
-        message(4, null, I1, 'memo', '隠したメモ', { hidden: true }),
+        message(4, null, I1, 'memo', '新しいメモ'),
       ],
     });
     const it1 = issue(1, '連絡手段', { decisions: [decisionId(1), decisionId(2)] });
     expect(looseDecisions(view, it1).map((d) => d.text)).toEqual(['会議で決めた']);
-    expect(issueMemos(view, I1).map((m) => m.text)).toEqual(['隠したメモ', '古いメモ']);
+    expect(issueMemos(view, I1).map((m) => m.text)).toEqual(['新しいメモ', '古いメモ']);
   });
 });

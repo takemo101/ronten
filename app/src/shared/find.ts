@@ -1,12 +1,14 @@
 // CLI の `find <語…>`：発言・問い・AI の解説・下書き・メモ・論点・スレッド・決定・資料（本文まで）を言葉で探す（AI が読む。ID つき）。
 // 語のそろえ方は画面の絞り込みと同じ（search.ts）。並びは 題に当たったもの → 決定 → 論点・スレッド（題のほか）→ 発言 → 資料の本文、
-// それぞれ新しい順。隠したもの（隠した・取り下げた発言と資料・取り下げた決定の案・まとめて閉じた論点）は、頼まれたときだけ。
+// それぞれ新しい順。削除したもの（ゴミ箱の論点・スレッド・発言・資料と、削除した論点の決定）と、取り下げた決定の案・
+// まとめて閉じた論点は、頼まれたときだけ（--deleted）。
 import { idNumber, requirementLabel } from './ids';
 import { DECISION_STATE_LABELS, sourceLabel } from './labels';
 import type { MessageKind, State } from './model';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
 import { foldForSearch, hasAllWords, searchWords } from './search';
+import { messageGone } from './trash';
 import { supersededMap } from './view';
 
 export type FindKind = 'issue' | 'thread' | 'decision' | 'material' | MessageKind;
@@ -32,8 +34,8 @@ export interface FindHit {
   /** 決定の状態（決定だけ）と要件の番号（確定したものだけ） */
   readonly state?: string;
   readonly requirement?: string;
-  /** 隠したもの（--hidden のときだけ出る） */
-  readonly hidden?: true;
+  /** 削除したもの・取り下げた決定の案・まとめて閉じた論点（--deleted のときだけ出る） */
+  readonly deleted?: true;
 }
 
 export interface FindResult {
@@ -46,7 +48,7 @@ export interface FindResult {
 export interface FindOptions {
   readonly materials: MaterialReader;
   readonly limit: number;
-  readonly hidden: boolean;
+  readonly deleted: boolean;
 }
 
 export const FIND_LIMIT = 20;
@@ -129,12 +131,12 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
     return t ? { id: t.id, title: t.about, source: sourceLabel(t) } : null;
   };
   const nameOf = (id: string): string => state.people[id]?.name ?? id;
-  const hiddenMark = (hidden: boolean) => (hidden ? { hidden: true as const } : {});
+  const deletedMark = (deleted: boolean) => (deleted ? { deleted: true as const } : {});
   const out: Candidate[] = [];
 
   for (const issue of Object.values(state.issues)) {
-    const hidden = issue.status === 'closed';
-    if (hidden && !opts.hidden) continue;
+    const deleted = issue.status === 'closed' || issue.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     out.push({
       hit: {
         id: issue.id,
@@ -142,7 +144,7 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
         where: { issue: null, thread: null },
         by: null,
         at: issue.updated,
-        ...hiddenMark(hidden),
+        ...deletedMark(deleted),
       },
       title: issue.title,
       texts: [...(issue.chapter ? [`章：${issue.chapter}`] : []), ...(issue.conclusion ? [issue.conclusion.text] : [])],
@@ -152,8 +154,17 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
   }
 
   for (const t of Object.values(state.threads)) {
+    const deleted = t.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     out.push({
-      hit: { id: t.id, kind: 'thread', where: { issue: issueRef(t.issue), thread: null }, by: null, at: t.updated },
+      hit: {
+        id: t.id,
+        kind: 'thread',
+        where: { issue: issueRef(t.issue), thread: null },
+        by: null,
+        at: t.updated,
+        ...deletedMark(deleted),
+      },
       title: `${sourceLabel(t)} ${t.about}`,
       texts: t.with.length ? [`相手：${t.with.map(nameOf).join('・')}`] : [],
       extra: [],
@@ -162,7 +173,8 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
   }
 
   for (const m of Object.values(state.messages)) {
-    if (m.hidden && !opts.hidden) continue;
+    const deleted = messageGone(state, m);
+    if (deleted && !opts.deleted) continue;
     const thread = threadRef(m.thread);
     const issueId = m.issue ?? (m.thread === null ? null : (state.threads[m.thread]?.issue ?? null));
     const by = m.by !== null ? nameOf(m.by) : (m.name ?? (m.kind === 'ask' || m.kind === 'memo' ? 'あなた' : 'AI'));
@@ -173,7 +185,7 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
         where: { issue: issueRef(issueId), thread },
         by,
         at: m.at ?? m.created,
-        ...hiddenMark(m.hidden),
+        ...deletedMark(deleted),
       },
       title: null,
       texts: [m.text],
@@ -184,8 +196,8 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
 
   const replaced = supersededMap(state);
   for (const d of Object.values(state.decisions)) {
-    const hidden = d.status === 'withdrawn';
-    if (hidden && !opts.hidden) continue;
+    const deleted = d.status === 'withdrawn' || state.issues[d.issue]?.deleted != null;
+    if (deleted && !opts.deleted) continue;
     const requirement = d.number === null ? null : requirementLabel(d.number);
     const superseded = d.status === 'active' && replaced.has(d.id);
     out.push({
@@ -197,7 +209,7 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
         at: d.decidedAt ?? d.updated,
         state: DECISION_STATE_LABELS[superseded ? 'superseded' : d.status],
         ...(requirement ? { requirement } : {}),
-        ...hiddenMark(hidden),
+        ...deletedMark(deleted),
       },
       title: null,
       texts: [d.text],
@@ -207,7 +219,8 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
   }
 
   for (const m of Object.values(state.materials)) {
-    if (m.hidden && !opts.hidden) continue;
+    const deleted = m.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     const body = opts.materials(m.id);
     out.push({
       hit: {
@@ -216,7 +229,7 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
         where: { issue: issueRef(m.issues[0] ?? null), thread: null },
         by: null,
         at: m.updated,
-        ...hiddenMark(m.hidden),
+        ...deletedMark(deleted),
       },
       title: m.title,
       texts: body ? [body.text] : [],

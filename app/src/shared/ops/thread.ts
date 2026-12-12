@@ -1,11 +1,11 @@
-// スレッドと取り込みの op：取り込み（ingest）・スレッドを直す・AI が読んだ（AI）、論点を移す・決着（人）。
+// スレッドと取り込みの op：取り込み（ingest）・スレッドを直す・AI が読んだ（AI）、足す・直す・論点を移す・決着（人）。
 // 取り込みはスレッドを key で探し、メッセージを key（無ければ発言者・日時・本文）で重ねずに足す（何度流しても増えない）。
 import { type IssueId, messageId, threadId } from '../ids';
 import type { AiOp, IngestMessage, Message, State, Thread } from '../model';
 import { nameKey } from '../people';
 import { fail, ok, type Result } from '../result';
 import { issueText, movedText, threadText } from './changes';
-import { defineRef, findIssue, findThread, lookupPerson, mustIssue, mustThread, peopleOf } from './refs';
+import { defineRef, findIssue, findPerson, findThread, lookupPerson, mustIssue, mustThread, peopleOf } from './refs';
 import type { AiRun, AiSteps, HumanSteps, Step } from './run';
 
 /** スレッドを論点に移す（null は未分類）。スレッドの中のメッセージの論点もそろえる。決定は論点に残る */
@@ -35,6 +35,8 @@ function upsertThread(run: AiRun, t: IngestThread): Result<{ thread: Thread; cre
   const people = t.with === undefined ? ok(undefined) : peopleOf(s, t.with, run.refs);
   if (!issue.ok || !people.ok) return fail(...(issue.ok ? [] : issue.errors), ...(people.ok ? [] : people.errors));
   const found = Object.values(s.threads).find((x) => x.key === t.key);
+  if (found?.deleted)
+    return fail(`key「${t.key}」のスレッド ${found.id} は削除されています（取り込まない。戻すなら restore_thread）`);
   if (found) {
     if (issue.value !== undefined && issue.value !== found.issue) moveThread(s, found, issue.value, ctx.now);
     Object.assign(found, {
@@ -60,6 +62,7 @@ function upsertThread(run: AiRun, t: IngestThread): Result<{ thread: Thread; cre
     path: t.path ?? null,
     settled: false,
     reviewedAt: null,
+    deleted: null,
     created: ctx.now,
     updated: ctx.now,
   };
@@ -112,8 +115,7 @@ function ingestMessage(run: AiRun, thread: Thread, m: IngestMessage): Result<boo
     draft: null,
     material: null,
     author: 'ai',
-    hidden: false,
-    reason: null,
+    deleted: null,
     created: ctx.now,
   };
   s.messages[message.id] = message;
@@ -189,7 +191,82 @@ export const threadAiSteps: Pick<AiSteps, 'ingest' | 'update_thread' | 'reviewed
   },
 };
 
-export const threadHumanSteps: Pick<HumanSteps, 'move_thread' | 'settle_thread'> = {
+/** 人の op の相手（名簿の人。重ねない） */
+function withOf(s: State, ids: readonly string[]): Result<Thread['with'], string> {
+  const out: Thread['with'] = [];
+  const errors: string[] = [];
+  for (const id of ids) {
+    const p = findPerson(s, id);
+    if (!p.ok) errors.push(...p.errors);
+    else if (!out.includes(p.value.id)) out.push(p.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+
+export const threadHumanSteps: Pick<HumanSteps, 'add_thread' | 'update_thread' | 'move_thread' | 'settle_thread'> = {
+  add_thread: {
+    apply: (run, op) => {
+      const { s, ctx } = run;
+      const issue = op.issue === null ? ok(null) : findIssue(s, op.issue);
+      const people = withOf(s, op.with);
+      if (!issue.ok || !people.ok) return fail(...(issue.ok ? [] : issue.errors), ...(people.ok ? [] : people.errors));
+      s.seq.thread += 1;
+      const id = threadId(s.seq.thread);
+      s.threads[id] = {
+        id,
+        // 人が足したスレッドの key（取り込みの key とぶつからない形）
+        key: `manual:${id}`,
+        issue: issue.value?.id ?? null,
+        channel: op.channel,
+        label: op.label,
+        about: op.about,
+        with: people.value,
+        url: op.url ?? null,
+        path: null,
+        settled: false,
+        reviewedAt: null,
+        deleted: null,
+        created: ctx.now,
+        updated: ctx.now,
+      };
+      if (issue.value) issue.value.updated = ctx.now;
+      return ok(null);
+    },
+    // 変更の文は適用した直後に作る（足したスレッドは、いちばん新しい ID）
+    describe: (s, op) => {
+      const id = threadId(s.seq.thread);
+      return `スレッド ${threadText(s, id)}を足した（${op.issue === null ? '未分類' : issueText(s, op.issue)}）`;
+    },
+    issues: (_s, op) => [op.issue],
+  },
+  update_thread: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      const people = op.with === undefined ? ok(undefined) : withOf(run.s, op.with);
+      if (!thread.ok || !people.ok)
+        return fail(...(thread.ok ? [] : thread.errors), ...(people.ok ? [] : people.errors));
+      const t = thread.value;
+      if (
+        op.label === undefined &&
+        op.about === undefined &&
+        op.with === undefined &&
+        op.channel === undefined &&
+        op.url === undefined
+      )
+        return fail(`${t.id} の直すもの（label・about・with・channel・url）がありません`);
+      Object.assign(t, {
+        label: op.label ?? t.label,
+        about: op.about ?? t.about,
+        with: people.value ?? t.with,
+        channel: op.channel ?? t.channel,
+        url: op.url === undefined ? t.url : op.url,
+        updated: run.ctx.now,
+      });
+      return ok(null);
+    },
+    describe: (s, op) => `${threadText(s, op.thread)}を直した`,
+    issues: (s, op) => [mustThread(s, op.thread).issue],
+  },
   move_thread: {
     apply: (run, op) => {
       const thread = findThread(run.s, op.thread);

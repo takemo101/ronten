@@ -1,4 +1,5 @@
-// 資料（A-001。AI が Markdown にした写し）の op：足す・直す・取り下げる・読んだ（AI）、本文を直す・隠す・戻す（人）。
+// 資料（A-001。AI が Markdown にした写し・人が書いた資料）の op：足す・直す・読んだ（AI）、書く・題と論点を直す・本文を直す・
+// 添付する（人）。削除と戻すは trash.ts。
 // 本文は状態に入れず、run.writes に積む（store が排他の中で、検査がすべて通ったあとに `.ronten/materials/<ID>.md` に書く）。
 // 資料は考えの材料・参考で、決定の根拠にはしない（根拠は発言と、元の資料の照合だけ）。
 import { type IssueId, type MaterialId, type MessageId, materialId } from '../ids';
@@ -45,7 +46,7 @@ function fromOf(ctx: AiApplyContext, from: { path?: string; note?: string }): Re
 }
 
 /** 関わる論点（開いている論点。`@ref` も。重ねない） */
-function issuesOf(s: State, list: readonly string[], refs: ReadonlyMap<string, string>): Result<IssueId[], string> {
+function issuesOf(s: State, list: readonly string[], refs?: ReadonlyMap<string, string>): Result<IssueId[], string> {
   const out: IssueId[] = [];
   const errors: string[] = [];
   for (const id of list) {
@@ -133,20 +134,7 @@ export function moveMaterials(s: State, from: Issue, into: Issue): MaterialId[] 
   return moved;
 }
 
-/** 隠す・戻す（人の op） */
-function setHidden(s: State, id: string, hidden: boolean): Result<null, string> {
-  const m = findMaterial(s, id);
-  if (!m.ok) return m;
-  if (m.value.hidden === hidden) return fail(`${m.value.id} は${hidden ? '、もう隠れています' : '隠れていません'}`);
-  m.value.hidden = hidden;
-  if (!hidden) m.value.reason = null;
-  return ok(null);
-}
-
-export const materialAiSteps: Pick<
-  AiSteps,
-  'add_material' | 'update_material' | 'withdraw_material' | 'read_material'
-> = {
+export const materialAiSteps: Pick<AiSteps, 'add_material' | 'update_material' | 'read_material'> = {
   add_material(run, op): Step {
     const { s, ctx } = run;
     const issues = issuesOf(s, op.issues, run.refs);
@@ -171,8 +159,7 @@ export const materialAiSteps: Pick<
       by: 'ai',
       hash: ctx.hash(op.text),
       aiRead: ctx.now,
-      hidden: false,
-      reason: null,
+      deleted: null,
       created: ctx.now,
       updated: ctx.now,
     };
@@ -238,15 +225,6 @@ export const materialAiSteps: Pick<
     }
     return ok([`${materialText(s, m.id)}を直した（${parts.join('・')}）`]);
   },
-  withdraw_material(run, op): Step {
-    const found = findMaterial(run.s, op.material);
-    if (!found.ok) return found;
-    const m = found.value;
-    if (m.hidden) return fail(`${m.id} は、もう隠れています`);
-    m.hidden = true;
-    m.reason = op.reason;
-    return ok([`${materialText(run.s, m.id)}を取り下げた（理由：${op.reason}）`]);
-  },
   read_material(run, op): Step {
     const { s, ctx } = run;
     const read: MaterialId[] = [];
@@ -290,14 +268,68 @@ const messageHead = (s: State, id: string): string => quotedPlain(mustMessage(s,
 
 export const materialHumanSteps: Pick<
   HumanSteps,
-  'edit_material' | 'hide_material' | 'unhide_material' | 'attach_material' | 'detach_material'
+  'add_material' | 'update_material' | 'edit_material' | 'attach_material' | 'detach_material'
 > = {
+  add_material: {
+    apply: (run, op) => {
+      const { s, ctx } = run;
+      const issues = issuesOf(s, op.issues);
+      if (!issues.ok) return issues;
+      s.seq.material += 1;
+      const m: Material = {
+        id: materialId(s.seq.material),
+        title: op.title,
+        kind: 'written',
+        issues: issues.value,
+        from: { path: null, note: null },
+        basis: { messages: [], decisions: [], materials: [] },
+        attached: [],
+        by: 'human',
+        hash: ctx.hash(op.text),
+        // 人が書いた本文は、AI がまだ読んでいない（digest の「人が直した資料」に出る）
+        aiRead: null,
+        deleted: null,
+        created: ctx.now,
+        updated: ctx.now,
+      };
+      s.materials[m.id] = m;
+      run.writes.set(m.id, op.text);
+      return ok(null);
+    },
+    // 変更の文は適用した直後に作る（足した資料は、いちばん新しい ID）
+    describe: (s, op) => {
+      const id = materialId(s.seq.material);
+      return `${materialText(s, id)}を書いた${issuesSuffix(s, op.issues)}`;
+    },
+    issues: (_s, op) => op.issues,
+  },
+  update_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (op.title === undefined && op.issues === undefined)
+        return fail(`${m.id} の直すもの（title・issues）がありません`);
+      const issues = op.issues === undefined ? ok(undefined) : issuesOf(run.s, op.issues);
+      if (!issues.ok) return issues;
+      // 題・論点の直しは本文を変えない（AI が本文を読んだかは、そのまま）
+      const upToDate = m.aiRead !== null && m.aiRead >= m.updated;
+      m.title = op.title ?? m.title;
+      m.issues = issues.value ?? m.issues;
+      m.updated = run.ctx.now;
+      if (upToDate) m.aiRead = run.ctx.now;
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) =>
+      `${materialText(s, op.material)}の${[...(op.title === undefined ? [] : ['題']), ...(op.issues === undefined ? [] : ['論点'])].join('・')}を直した`,
+    issues: (s, op) => [...new Set([...(op.issues ?? []), ...mustMaterial(s, op.material).issues])],
+  },
   attach_material: {
     apply: (run, op) => {
       const found = findMaterial(run.s, op.material);
       if (!found.ok) return found;
       const m = found.value;
-      if (m.hidden) return fail(`${m.id} は隠れています（戻してから添付してください）`);
       const msg = attachable(run.s, op.message);
       if (!msg.ok) return msg;
       if (m.attached.includes(msg.value)) return fail(`${m.id} は、もう ${msg.value} に添付されています`);
@@ -333,16 +365,6 @@ export const materialHumanSteps: Pick<
       return ok(null);
     },
     describe: (s, op) => `${materialText(s, op.material)}の本文を直した${quotedPlain(op.text)}`,
-    issues: (s, op) => mustMaterial(s, op.material).issues,
-  },
-  hide_material: {
-    apply: (run, op) => setHidden(run.s, op.material, true),
-    describe: (s, op) => `${materialText(s, op.material)}を隠した`,
-    issues: (s, op) => mustMaterial(s, op.material).issues,
-  },
-  unhide_material: {
-    apply: (run, op) => setHidden(run.s, op.material, false),
-    describe: (s, op) => `${materialText(s, op.material)}を戻した`,
     issues: (s, op) => mustMaterial(s, op.material).issues,
   },
 };

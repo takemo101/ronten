@@ -23,7 +23,7 @@ export function aiTurn(view: View, issue: ViewIssue): boolean {
   const mark = conclusionMark(issue);
   return (
     issue.counts.unread > 0 ||
-    allMessages(view).some((m) => m.kind === 'ask' && !m.answered && !m.hidden && m.issue === issue.id) ||
+    allMessages(view).some((m) => m.kind === 'ask' && !m.answered && m.issue === issue.id) ||
     (issue.counts.active > 0 && issue.conclusion === null) ||
     issue.conclusion?.state === 'rejected' ||
     mark === 'review' ||

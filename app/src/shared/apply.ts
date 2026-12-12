@@ -14,6 +14,7 @@ import { personAiSteps, personHumanSteps } from './ops/person';
 import { projectAiSteps } from './ops/project';
 import type { AiRun, AiSteps, HumanStep, HumanSteps, Step } from './ops/run';
 import { threadAiSteps, threadHumanSteps } from './ops/thread';
+import { trashAiSteps, trashHumanSteps } from './ops/trash';
 import { fail, ok, type Result } from './result';
 
 // 種類 → 適用の表。op を足して適用を忘れると、型エラーになる
@@ -27,6 +28,7 @@ const aiSteps: AiSteps = {
   ...conclusionAiSteps,
   ...projectAiSteps,
   ...materialAiSteps,
+  ...trashAiSteps,
 };
 
 const humanSteps: HumanSteps = {
@@ -38,6 +40,7 @@ const humanSteps: HumanSteps = {
   ...linkHumanSteps,
   ...threadHumanSteps,
   ...materialHumanSteps,
+  ...trashHumanSteps,
 };
 
 // 表は種類ごとに型を絞っているので、引くときだけ op の和で受ける
@@ -88,11 +91,11 @@ export function applyHumanOp(state: State, op: HumanOp, ctx: HumanApplyContext, 
 /** 受信箱の変更の文 */
 export const inboxChanges = (state: State): string[] => state.inbox.map((e) => e.change);
 
-/** 受信箱の op が触った論点（op の論点・スレッドの論点・決定の論点。開いている論点を ID の順に、重ねない） */
+/** 受信箱の op が触った論点（op の論点・スレッドの論点・決定の論点。開いている・削除していない論点を ID の順に、重ねない） */
 export function inboxIssues(state: State): IssueId[] {
   const ids = new Set(state.inbox.flatMap((e) => humanStepOf(e.op).issues(state, e.op, e.at)));
   return Object.values(state.issues)
-    .filter((issue) => ids.has(issue.id) && issue.status === 'open')
+    .filter((issue) => ids.has(issue.id) && issue.status === 'open' && issue.deleted === null)
     .sort(byId)
     .map((issue) => issue.id);
 }

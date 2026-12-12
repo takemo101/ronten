@@ -64,7 +64,7 @@ function placeOf(input: DigestInput, m: Pick<ViewMessage, 'thread' | 'issue' | '
   return issue ? issueLabel(issue) : '案件の全体';
 }
 
-/** AI が読んでいないメッセージの数（reviewedAt より後に入った、隠していない発言・問い） */
+/** AI が読んでいないメッセージの数（reviewedAt より後に入った、削除していない発言・問い） */
 const unreadCount = (t: ViewThread): number => t.messages.filter((m) => isUnread(m, t.reviewedAt)).length;
 
 function header(input: DigestInput): string[] {
@@ -95,7 +95,7 @@ function newRounds(input: DigestInput): string[] {
 
 function asks(input: DigestInput): string[] {
   const all = [...input.view.asks, ...input.view.threads.flatMap((t) => t.messages)];
-  const open = all.filter((m) => m.kind === 'ask' && !m.hidden && !m.answered).sort(byId);
+  const open = all.filter((m) => m.kind === 'ask' && !m.answered).sort(byId);
   return [
     '## 2. 人からの問い（最優先。note の replyTo で答える）',
     '',
@@ -132,7 +132,7 @@ function aiTurn(input: DigestInput): string[] {
     return [];
   });
   const edited = view.materials
-    .filter((m) => m.edited && !m.hidden)
+    .filter((m) => m.edited)
     .map(
       (m) => `- ${materialLabel(m)}${m.missing ? '（本文のファイルが無い）' : ''}：show ${m.id} で読んで read_material`,
     );
@@ -179,7 +179,7 @@ const LINT_ACTIONS: Readonly<Record<LintKind, string>> = {
   'changed-copy':
     '元を next --path で読み直して update_material（無くなったなら from を直す）。読み終えたら元の資料を mark_read',
   'no-issue': 'update_material の issues で論点を付ける。論点にしないなら、その理由を「点検：」の note で',
-  'hidden-basis': '決めるのは人。確かめることを「点検：」の note で人に聞く（AI は取り消さない）',
+  'deleted-basis': '決めるのは人。確かめることを「点検：」の note で人に聞く（AI は取り消さない）',
 };
 
 /** 点検の対象（資料は `A-001「題」`、決定は `D-0001「文の頭」`） */
@@ -309,13 +309,12 @@ function materialLine(input: DigestInput, m: ViewMaterial): string {
 }
 
 function materials(input: DigestInput): string[] {
-  const shown = input.view.materials.filter((m) => !m.hidden);
-  const hidden = input.view.materials.length - shown.length;
+  const deleted = input.view.trash.filter((t) => t.kind === 'material').length;
   return [
-    '## 8. 資料（写しと AI がまとめた資料。考えの材料で、決定の根拠にはしない。本文は show A-…）',
+    '## 8. 資料（写し・AI がまとめた資料・人が書いた資料。考えの材料で、決定の根拠にはしない。本文は show A-…）',
     '',
-    ...list(shown.map((m) => materialLine(input, m))),
-    ...(hidden ? [`- 隠した・取り下げた資料 ${hidden} 件`] : []),
+    ...list(input.view.materials.map((m) => materialLine(input, m))),
+    ...(deleted ? [`- 削除した資料 ${deleted} 件（find --deleted で探せる）`] : []),
   ];
 }
 

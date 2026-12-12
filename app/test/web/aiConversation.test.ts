@@ -35,7 +35,7 @@ describe('対象', () => {
 });
 
 describe('会話', () => {
-  it('論点の会話：その論点の問いとメモ（隠したもの・資料の問い・全体の問いは除く）。答えは問いごとに古い順（隠した答えは除く）', () => {
+  it('論点の会話：その論点の問いとメモ（資料の問い・全体の問いは除く）。答えは問いごとに古い順', () => {
     const ask = message(1, null, I1, 'ask', '足りない合意は？');
     const view = emptyView({
       asks: [
@@ -43,9 +43,7 @@ describe('会話', () => {
         message(2, null, I1, 'memo', '山田さんに確かめる'),
         message(3, null, I1, 'ask', '資料の問い', { material: A1 }),
         message(4, null, null, 'ask', '全体の問い'),
-        message(5, null, I1, 'ask', '隠した問い', { hidden: true }),
         message(6, null, I1, 'note', '答え 1', { replyTo: ask.id }),
-        message(7, null, I1, 'note', '隠した答え', { replyTo: ask.id, hidden: true }),
         message(8, null, I1, 'note', '答え 2', { replyTo: ask.id }),
       ],
     });

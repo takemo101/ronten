@@ -109,7 +109,7 @@ const noArgsSchema = { type: 'object', properties: {}, additionalProperties: fal
 const findArgs = z.object({
   query: z.string().trim().min(1),
   limit: z.number().int().min(1).max(100).optional(),
-  hidden: z.boolean().optional(),
+  deleted: z.boolean().optional(),
 });
 const showArgs = z.object({ id: z.string().trim().min(1) });
 const REPORT_AUDIENCES = ['team', 'client', 'ai'] as const satisfies readonly ReportAudience[];
@@ -179,7 +179,10 @@ export const MCP_TOOLS: readonly Tool[] = [
       properties: {
         query: { type: 'string', description: '探す語（空白で区切る）' },
         limit: { type: 'integer', minimum: 1, maximum: 100, description: `既定は ${FIND_LIMIT}` },
-        hidden: { type: 'boolean', description: '隠したものも探す' },
+        deleted: {
+          type: 'boolean',
+          description: '削除したもの（ゴミ箱）・取り下げた決定の案・まとめて閉じた論点も探す',
+        },
       },
       required: ['query'],
       additionalProperties: false,
@@ -190,7 +193,7 @@ export const MCP_TOOLS: readonly Tool[] = [
       const r = findRecords(copy.state, a.query, {
         materials: copy.materials,
         limit: a.limit ?? FIND_LIMIT,
-        hidden: a.hidden ?? false,
+        deleted: a.deleted ?? false,
       });
       return r.ok ? { ok: true, value: json(r.value) } : r;
     }),

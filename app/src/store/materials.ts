@@ -28,6 +28,8 @@ function frontMatter(m: Material): string {
     `  path: ${str(m.from.path)}`,
     `  note: ${str(m.from.note)}`,
     `issues: ${JSON.stringify(m.issues)}`,
+    // 削除した資料（ゴミ箱）は、削除した時刻（ファイルは残す。戻すと null）
+    `deleted: ${str(m.deleted?.at ?? null)}`,
     '---',
     '',
     '',

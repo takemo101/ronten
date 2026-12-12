@@ -1,6 +1,6 @@
 // 画面へ渡す形（view）と、案件のまとめ（要件定義書）の形。保存しない（状態から毎回作る）。
-import type { DecisionId, IssueId, MaterialId, PersonId, ThreadId } from '../ids';
-import type { Conclusion, Decision, Issue, Material, Message, Note, Person, Thread } from './state';
+import type { DecisionId, IssueId, MaterialId, MessageId, PersonId, ThreadId } from '../ids';
+import type { Conclusion, Decision, Deletion, Issue, Material, Message, Note, Person, Thread } from './state';
 import type { Actor, DecisionKind, DecisionState, LinkType, ThreadState } from './vocab';
 
 // ---------- 画面へ渡す形（view） ----------
@@ -29,7 +29,7 @@ export interface ViewDecision extends Decision {
 
 /**
  * スレッド：状態（決着・返事待ち・やり取り中）、返事待ちになった時刻と遅れ（replyDays を過ぎた）、AI が読んでいないメッセージがあるか、
- * メッセージ（発言の順。隠したものも hidden の印で入る）、このスレッドの決定（ID の順）、最後の発言、最後に動いた時刻
+ * メッセージ（発言の順。削除したものは入れない）、このスレッドの決定（ID の順）、最後の発言、最後に動いた時刻
  */
 export interface ViewThread extends Thread {
   readonly state: ThreadState;
@@ -110,9 +110,9 @@ export interface ViewTodo {
 
 /**
  * 点検の種類（機械で分かるもの。shared/lint.ts で導く）：stale-summary＝古いかもしれないまとめた資料、
- * changed-copy＝元の資料が変わった・無くなった写し、no-issue＝論点の無い資料、hidden-basis＝根拠の発言が隠された有効な決定
+ * changed-copy＝元の資料が変わった・無くなった写し、no-issue＝論点の無い資料、deleted-basis＝根拠の発言が削除された有効な決定
  */
-export const LINT_KINDS = ['stale-summary', 'changed-copy', 'no-issue', 'hidden-basis'] as const;
+export const LINT_KINDS = ['stale-summary', 'changed-copy', 'no-issue', 'deleted-basis'] as const;
 export type LintKind = (typeof LINT_KINDS)[number];
 
 /** 点検の 1 項目：種類・対象（資料 A-… か決定 D-…）・理由（短い文。指す先の ID を含む。画面は題・文の頭に読み替える） */
@@ -121,6 +121,24 @@ export interface ViewLint {
   readonly target: MaterialId | DecisionId;
   readonly reasons: readonly string[];
 }
+
+/**
+ * 削除したもの（ゴミ箱の 1 件）：種類・ID・題（論点・スレッド・資料）か文の頭（メッセージ）・削除の印・場所（論点・スレッド）。
+ * threads は論点の削除で未分類に戻したスレッドの数（ほかは 0）。削除したスレッドの中・削除した論点のスレッドの外のメッセージは入れない
+ * （入っているものは、どれも戻せる）
+ */
+export type ViewTrash = (
+  | { readonly kind: 'issue'; readonly id: IssueId }
+  | { readonly kind: 'thread'; readonly id: ThreadId }
+  | { readonly kind: 'message'; readonly id: MessageId }
+  | { readonly kind: 'material'; readonly id: MaterialId }
+) & {
+  readonly title: string;
+  readonly deleted: Deletion;
+  readonly issue: IssueId | null;
+  readonly thread: ThreadId | null;
+  readonly threads: number;
+};
 
 export interface ViewRound {
   readonly n: number;
@@ -162,16 +180,18 @@ export interface View {
     readonly count: number;
     readonly threads: readonly ThreadId[];
   }[];
-  /** 開いている論点（ID の順。まとめた論点は入れない） */
+  /** 開いている論点（ID の順。まとめた論点・削除した論点は入れない） */
   readonly issues: readonly ViewIssue[];
-  /** すべてのスレッド（ID の順。issue が null は未分類） */
+  /** スレッド（ID の順。issue が null は未分類。削除したものは入れない） */
   readonly threads: readonly ViewThread[];
-  /** すべての決定（ID の順） */
+  /** 決定（ID の順。削除した論点のものは入れない） */
   readonly decisions: readonly ViewDecision[];
-  /** 資料（ID の順。隠したものも入れる：画面で畳んで出す） */
+  /** 資料（ID の順。削除したものは入れない） */
   readonly materials: readonly ViewMaterial[];
-  /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順） */
+  /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順。削除したもの・削除した論点のものは入れない） */
   readonly asks: readonly ViewMessage[];
+  /** 削除したもの（ゴミ箱。削除の新しい順） */
+  readonly trash: readonly ViewTrash[];
   readonly todo: readonly ViewTodo[];
   /** 点検（機械で分かるもの。種類の順。直せば消える） */
   readonly lint: readonly ViewLint[];

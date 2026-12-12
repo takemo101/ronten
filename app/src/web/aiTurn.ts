@@ -14,7 +14,7 @@ export function aiWorkingOn(
 ): boolean {
   if (!view || !thinking || thinking.stalled) return false;
   if (issue === null || thinking.issues.includes(issue)) return true;
-  return allMessages(view).some((m) => m.kind === 'ask' && !m.answered && !m.hidden && m.issue === issue);
+  return allMessages(view).some((m) => m.kind === 'ask' && !m.answered && m.issue === issue);
 }
 
 export const SAY_CONTINUE = '続けて';
