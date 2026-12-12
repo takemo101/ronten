@@ -20,6 +20,12 @@ export const lockFile = (root: string): string => path.join(root, RONTEN_DIR, 'l
 /** 書き込みの途中の記録（rename する組の一覧）。コミットの間だけある（commit.ts） */
 export const commitFile = (root: string): string => path.join(root, RONTEN_DIR, 'commit.json');
 export const boardFile = (root: string): string => path.join(root, RONTEN_DIR, 'board.html');
+/** ホスト型の接続先（URL・認証の方式・取り込み済みの seq。秘密は置かない） */
+export const hostConfigFile = (root: string): string => path.join(root, RONTEN_DIR, 'host.json');
+/** `host init` が作るデプロイの材料（wrangler.jsonc・worker.js・public/） */
+export const hostDeployDir = (root: string): string => path.join(root, RONTEN_DIR, 'host');
+/** `host dev` の置き場（手元で試すホストの写しと op の列） */
+export const hostDevDir = (root: string): string => path.join(root, RONTEN_DIR, 'host-dev');
 /** 資料（A-001）の本文：`.ronten/materials/<ID>.md` */
 export const materialFile = (root: string, id: string): string => path.join(root, RONTEN_DIR, 'materials', `${id}.md`);
 

@@ -45,7 +45,7 @@ export const stateWrite = (root: string, state: State): FileWrite => ({
   data: `${JSON.stringify(state, null, 2)}\n`,
 });
 
-const GITIGNORE = 'server.json\nlock\nsnap/\nport\nai-waiting\ncommit.json\n*.tmp\n';
+const GITIGNORE = 'server.json\nlock\nsnap/\nport\nai-waiting\ncommit.json\n*.tmp\nhost-dev/\n';
 
 /** `.ronten/` と、その `.gitignore` を用意する */
 export function ensureRontenDir(root: string): void {
@@ -63,6 +63,7 @@ const roundSchema = z.object({
   ops: z.array(pastOpSchema),
   message: z.string().nullable(),
   changes: z.array(z.string()),
+  hostBy: z.array(z.string().nullable()).optional(),
 });
 
 /** 新しい往復の記録の中身。同じ番号の記録が既にあればエラー（追記だけ。状態と記録の番号の食い違い） */

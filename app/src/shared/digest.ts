@@ -84,7 +84,10 @@ function newRounds(input: DigestInput): string[] {
     .filter((r) => r.by === 'human')
     .flatMap((r) => [
       `- 往復 ${r.n}（${r.at}）${r.message ? `：一言「${r.message}」` : ''}`,
-      ...r.changes.map((c) => `  - ${c}`),
+      ...r.changes.map((c, i) => {
+        const by = r.hostBy?.[i];
+        return `  - ${c}${by ? `（${by}・ホストで）` : ''}`;
+      }),
     ]);
   return ['## 1. 人の新しい往復', '', ...list(lines)];
 }

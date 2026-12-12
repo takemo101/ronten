@@ -1,12 +1,14 @@
-// 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・色・ベル）と、開いている画面（きょう・論点・まとめ・人）、
-// 下に重ねて出すもの（押したあと 5 秒の「元に戻す」・AI が止まった知らせ・エラー）。
+// 画面の全体：ヘッダ（画面の切り替え・AI に聞く・AI の状態・使い方・表示（色・密度）・ベル）と、開いている画面（きょう・論点・まとめ・人）、
+// 下に重ねて出すもの（押したあと 5 秒の「元に戻す」・AI が止まった知らせ・エラー。host は op が共有の写しに入った知らせ）。
+// host（ホスト型）では AI のもの（AI に聞く欄・AI の状態）を出さない（context の useAiReach）。
 // 枠は 2 行（ヘッダ・画面）。ページ全体はスクロールしない（中の欄だけ）。論点・資料の画面は列を自分で並べる（それぞれがスクロールする。
 // 論点の画面では AI に聞く欄もその中）。ほかの画面では、AI に聞く欄は右から出るシート（対象は全体。資料の画面では読んでいる資料も）。
 import { X } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { View } from '../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from './aiTurn';
-import { useRonten, useRontenStore } from './context';
+import { useAiReach, useHost, useLive, useRonten, useRontenStore } from './context';
+import { applyDensity } from './density';
 import { AiPanel } from './features/AiPanel';
 import { CopyButton } from './features/Copy';
 import { Header } from './features/Header';
@@ -45,9 +47,12 @@ export function App() {
   const view = useRonten((s) => s.view);
   const page = useRonten((s) => s.page);
   const theme = useRonten((s) => s.theme);
+  const density = useRonten((s) => s.density);
   const aiOpen = useRonten((s) => s.aiOpen);
   const reading = useRonten((s) => s.material);
+  const ai = useAiReach();
   useEffect(() => applyTheme(document.documentElement, theme), [theme]);
+  useEffect(() => applyDensity(document.documentElement, density), [density]);
   if (!view) {
     return (
       <>
@@ -73,7 +78,7 @@ export function App() {
           </main>
         )}
       </div>
-      {page !== 'issues' && aiOpen ? (
+      {page !== 'issues' && aiOpen && ai !== 'none' ? (
         <AiPanel
           view={view}
           thread={null}
@@ -83,6 +88,7 @@ export function App() {
       ) : null}
       <div className="toasts">
         <UndoBar />
+        <SharedBar />
         <StoppedBar />
         <ErrorBar />
       </div>
@@ -90,9 +96,13 @@ export function App() {
   );
 }
 
+/** host：op が共有の写しに入ったこと（手元が取り込むまで、手元の AI には届かない） */
+const SHARED_TEXT = '共有の写しに入りました。手元で host pull すると反映されます';
+
 function UndoBar() {
   const store = useRontenStore();
   const undo = useRonten((s) => s.undo);
+  const host = useHost();
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => store.getState().dropUndo(), UNDO_MS);
@@ -104,10 +114,29 @@ function UndoBar() {
       <span className="toast-text">
         {undo.text}
         {undo.about ? <span className="undo-about">「{undo.about}」</span> : null}
+        {host ? <span className="toast-sub">{SHARED_TEXT}</span> : null}
       </span>
       <button type="button" className="btn second compact" onClick={() => void store.getState().runUndo()}>
         元に戻す
       </button>
+    </output>
+  );
+}
+
+/** host：op が共有の写しに入った（5 秒。「元に戻す」を出している間は、その帯に書くので出さない） */
+function SharedBar() {
+  const store = useRontenStore();
+  const shared = useRonten((s) => s.shared);
+  const undo = useRonten((s) => s.undo);
+  useEffect(() => {
+    if (shared === null) return;
+    const timer = setTimeout(() => store.getState().dropShared(shared), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [shared, store]);
+  if (shared === null || undo) return null;
+  return (
+    <output className="toast">
+      <span className="toast-text">{SHARED_TEXT}</span>
     </output>
   );
 }
@@ -133,11 +162,12 @@ function ErrorBar() {
   const store = useRontenStore();
   const error = useRonten((s) => s.error);
   const offline = useRonten((s) => s.offline);
+  const live = useLive();
   if (!error) return null;
   return (
     <div className="toast errbar" role="alert">
       <span className="toast-text pre">{error.text}</span>
-      {offline ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} /> : null}
+      {offline && live ? <CopyButton text={SAY_OPEN} label={`『${SAY_OPEN}』をコピー`} /> : null}
       <button type="button" className="icon-btn" aria-label="閉じる" onClick={() => store.getState().clearError()}>
         <X className="ic-s" aria-hidden="true" />
       </button>

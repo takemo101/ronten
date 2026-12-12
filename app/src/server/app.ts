@@ -14,11 +14,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Context, Hono } from 'hono';
-import { type Clock, humanOpSchema, MATERIAL_ID } from '../shared';
+import { type Clock, humanOpSchema, MATERIAL_ID, renderPage } from '../shared';
 import { materialReader } from '../store/materials';
 import { parseJsonWith } from '../store/parse';
 import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
-import { loadTemplate, renderPage } from './html';
+import { loadTemplate } from './html';
 
 /** 本文の上限 */
 export const BODY_LIMIT = 1024 * 1024;

@@ -14,7 +14,7 @@ import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } 
 import { aiSubject, askedIds, exchanges, isMaterialAsk, materialAsk } from '../aiConversation';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
 import { enterKeyHint } from '../keyHint';
-import { AI_DEFAULT, clampAi } from '../layout';
+import { aiDefault, clampAi } from '../layout';
 import { titledText } from '../names';
 import type { AiScope } from '../store';
 import { formatSaid } from '../when';
@@ -150,7 +150,7 @@ export function AiPanel({
     setText(preset);
     area.current?.focus();
   };
-  const width = saved ?? AI_DEFAULT;
+  const width = saved ?? aiDefault();
   const now = new Date();
   // 定型の頼み（書きかけが無いときだけ）。会話が空なら真ん中に、あれば入力の上に
   const chips =

@@ -3,10 +3,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { IssueId, MaterialId, MessageId, ThreadId } from '../shared/ids';
 import { clip } from '../shared/labels';
-import type { HumanOp, ReportAudience, View } from '../shared/model';
+import type { HumanOp, ReportAudience, View, ViewMode } from '../shared/model';
 import type { ViewChange } from './aiNotice';
 import type { Reply, RontenApi, TextReply } from './api';
 import { bellMarkOf } from './bell';
+import type { Density, DensityMemory } from './density';
 import { type IssueFilter, NO_FILTER } from './issues';
 import { DEFAULT_LAYOUT, type IssuesView, type Layout, type LayoutMemory } from './layout';
 import { NOTIFY_OFF, type NotifyMemory, type NotifySettings } from './notify';
@@ -62,7 +63,7 @@ export interface Undo {
 }
 
 export interface RontenState {
-  readonly mode: 'static' | 'live';
+  readonly mode: ViewMode;
   readonly view: View | null;
   readonly page: Page;
   readonly opened: Opened | null;
@@ -96,6 +97,8 @@ export interface RontenState {
   /** ベルを最後に開いたときの印（既読）。覚えていなければ null */
   readonly bell: BellMark | null;
   readonly theme: Theme;
+  /** 表示の密度（自動・ふつう・コンパクト）。このブラウザに覚える */
+  readonly density: Density;
   /** 論点の画面の並び（一覧・論点の列・AI の欄の幅と畳んだか・一覧｜ボード）。覚える */
   readonly side: Layout;
   /** AI が答えたときの知らせ方（音・通知）。このブラウザに覚える */
@@ -116,6 +119,8 @@ export interface RontenState {
   readonly undo: Undo | null;
   /** AI が止まった（応答なし・接続が切れた）の画面の中の知らせ。出し入れは知らせ（web/notify.ts）が決める */
   readonly stopped: string | null;
+  /** host：op が共有の写しに入った知らせ（入れた順の番号。null は出さない） */
+  readonly shared: number | null;
 
   go(page: Page): void;
   /** 論点を開く（thread を渡すと、そのスレッドも開いて見せる） */
@@ -154,6 +159,8 @@ export interface RontenState {
   /** ベルを開いた：今の AI から・往復を既読にする（覚える） */
   markBell(): void;
   setTheme(theme: Theme): void;
+  /** 表示の密度を選ぶ。覚える */
+  setDensity(density: Density): void;
   /** 一覧の幅を変える（null で既定に戻す）。覚える */
   setSideWidth(width: number | null): void;
   /** 論点の列の幅を変える（null で既定に戻す）。覚える */
@@ -177,6 +184,8 @@ export interface RontenState {
   runUndo(): Promise<void>;
   dropUndo(): void;
   setStopped(text: string | null): void;
+  /** 共有の写しに入った知らせを消す（その番号のときだけ。あとの op の知らせは残す） */
+  dropShared(n: number): void;
 }
 
 export type RontenStore = StoreApi<RontenState>;
@@ -197,7 +206,7 @@ export function nextThinking(prev: View | null, next: View, current: Thinking | 
 }
 
 export function createRontenStore(options: {
-  readonly mode: 'static' | 'live';
+  readonly mode: ViewMode;
   readonly view: View | null;
   readonly api: RontenApi | null;
   /** 資料の本文（static の起動データ。資料 ID → 本文）。live は api で読む */
@@ -210,6 +219,8 @@ export function createRontenStore(options: {
   readonly firstVisit?: FirstVisit;
   /** 色のモードを覚える先（省くと覚えない。システムに従う） */
   readonly themeMemory?: ThemeMemory;
+  /** 表示の密度を覚える先（省くと覚えない。自動） */
+  readonly densityMemory?: DensityMemory;
   /** 論点の画面の並びを覚える先（省くと覚えない。既定の幅） */
   readonly layoutMemory?: LayoutMemory;
   /** 最後に開いていた所・書きかけを覚える先（省くと、開き直したら きょう から） */
@@ -221,7 +232,7 @@ export function createRontenStore(options: {
   /** 時刻（テストで差し替える） */
   readonly now?: () => number;
 }): RontenStore {
-  const { api, seen, bellSeen, firstVisit, themeMemory, layoutMemory, resume, notifyMemory } = options;
+  const { api, seen, bellSeen, firstVisit, themeMemory, densityMemory, layoutMemory, resume, notifyMemory } = options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
   let issued = 0;
@@ -314,6 +325,7 @@ export function createRontenStore(options: {
       board: side.view === 'board',
       bell: options.view ? (bellSeen?.recall(options.view.project) ?? null) : null,
       theme: themeMemory?.recall() ?? 'system',
+      density: densityMemory?.recall() ?? 'auto',
       side,
       notify: notifyMemory?.recall() ?? NOTIFY_OFF,
       notifyHint: notifyMemory ? !notifyMemory.hintSeen() : false,
@@ -325,6 +337,7 @@ export function createRontenStore(options: {
       pending: 0,
       undo: null,
       stopped: null,
+      shared: null,
       ...(options.view ? restore(options.view) : {}),
 
       go: (page) =>
@@ -400,6 +413,10 @@ export function createRontenStore(options: {
         themeMemory?.remember(theme);
         set({ theme });
       },
+      setDensity: (density) => {
+        densityMemory?.remember(density);
+        set({ density });
+      },
       setSideWidth: (width) => layout({ width }),
       setMidWidth: (mid) => layout({ mid }),
       toggleSide: () => layout({ hidden: !get().side.hidden }),
@@ -440,7 +457,9 @@ export function createRontenStore(options: {
         // 新しい操作を送ったら、前の操作の「元に戻す」は消す（戻すのは、押した直後の操作だけ）
         set((s) => ({ pending: s.pending + 1, undo: null }));
         try {
-          return accept(seq, await api.op(op), 'op');
+          const ok = accept(seq, await api.op(op), 'op');
+          if (ok && options.mode === 'host') set({ shared: seq });
+          return ok;
         } finally {
           set((s) => ({ pending: s.pending - 1 }));
         }
@@ -462,6 +481,9 @@ export function createRontenStore(options: {
       dropUndo: () => set({ undo: null }),
       setStopped: (text) => {
         if (get().stopped !== text) set({ stopped: text });
+      },
+      dropShared: (n) => {
+        if (get().shared === n) set({ shared: null });
       },
     };
   });

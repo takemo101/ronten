@@ -1,4 +1,6 @@
-// live の画面とサーバーの通信（`/api/state`・`/api/op`・`/api/material/:id`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
+// live・host の画面とサーバーの通信（`/api/state`・`/api/op`・`/api/material/:id`）。fetch の Fault（つながらない・読めない）は、ここで受け止めて、短い日本語の文にする。
+// host（ホスト型）は、POST に `X-Requested-With: ronten` を付ける（ホストは合言葉の Cookie でなく Basic 認証か Access で入る。
+// その POST の合図）。ログインが切れた・入る権限が無い（401・403）は、開き直してログインするよう知らせる。
 // 案件のまとめは、画面が view から組む（shared の requirementsDoc）ので、サーバーには聞かない。
 import type { MaterialId } from '../shared/ids';
 import type { HumanOp, View } from '../shared/model';
@@ -19,7 +21,11 @@ export interface RontenApi {
   material(id: MaterialId): Promise<TextReply>;
 }
 
-export function createHttpApi(base = ''): RontenApi {
+/** どの画面のサーバーか：live＝手元（127.0.0.1・合言葉の Cookie）、host＝ホスト型（Basic 認証か Access） */
+export type ApiKind = 'live' | 'host';
+
+export function createHttpApi(kind: ApiKind, base = ''): RontenApi {
+  const call = (url: string, payload: unknown) => callOf(kind, url, payload);
   return {
     state: () => withView(call(`${base}/api/state`, null), (body) => body),
     op: (op) => withView(call(`${base}/api/op`, op), viewOf),
@@ -46,20 +52,34 @@ async function withView(reply: Promise<Called>, pick: (body: unknown) => unknown
 
 type Called = { readonly ok: true; readonly body: unknown } | Failed;
 
-async function call(url: string, payload: unknown): Promise<Called> {
+/** POST の頭（host はホストの POST の合図を付ける） */
+const POST_HEADERS: Readonly<Record<ApiKind, Readonly<Record<string, string>>>> = {
+  live: { 'content-type': 'application/json' },
+  host: { 'content-type': 'application/json', 'x-requested-with': 'ronten' },
+};
+
+const OFFLINE: Readonly<Record<ApiKind, string>> = {
+  live: 'サーバーにつながりません。エージェントに『論点ボードを開いて』と言ってください。',
+  host: 'ホストにつながりません。少し待ってから、画面を開き直してください。',
+};
+
+async function callOf(kind: ApiKind, url: string, payload: unknown): Promise<Called> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: payload === null ? 'GET' : 'POST',
       credentials: 'same-origin',
-      headers: payload === null ? undefined : { 'content-type': 'application/json' },
+      headers: payload === null ? undefined : POST_HEADERS[kind],
       body: payload === null ? undefined : JSON.stringify(payload),
     });
   } catch {
+    return { ok: false, error: OFFLINE[kind], offline: true };
+  }
+  // ホストの認証（Basic・Access）は、本文が JSON とは限らないので、本文を読む前に見る
+  if (kind === 'host' && (res.status === 401 || res.status === 403)) {
     return {
       ok: false,
-      error: 'サーバーにつながりません。エージェントに『論点ボードを開いて』と言ってください。',
-      offline: true,
+      error: `ログインが切れたか、この画面に入る権限がありません（${res.status}）。画面を開き直して、ログインしてください。`,
     };
   }
   let body: unknown;

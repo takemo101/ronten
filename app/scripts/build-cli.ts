@@ -40,9 +40,15 @@ export async function bundle(outDir: string): Promise<string[]> {
   });
   fs.chmodSync(path.join(outDir, 'ronten.js'), 0o755);
 
-  // バンドルに入った npm のパッケージ（node_modules/<名前>）を集めて、ライセンスを添える
+  const { names, text } = bundledLicenses(Object.keys(result.metafile.inputs), 'ronten.js');
+  fs.writeFileSync(path.join(outDir, 'THIRD-PARTY-LICENSES.txt'), text);
+  return names;
+}
+
+/** バンドルに入った npm のパッケージ（node_modules/<名前>）の名前と、ライセンスの全文（THIRD-PARTY-LICENSES.txt の中身） */
+export function bundledLicenses(inputs: readonly string[], bundleName: string): { names: string[]; text: string } {
   const packages = new Map<string, string>();
-  for (const input of Object.keys(result.metafile.inputs)) {
+  for (const input of inputs) {
     // pnpm は node_modules/.pnpm/<名前@版>/node_modules/<名前>/ に置く。最後の node_modules/ の次がパッケージ
     const at = input.lastIndexOf('node_modules/');
     if (at === -1) continue;
@@ -62,11 +68,10 @@ export async function bundle(outDir: string): Promise<string[]> {
       : `ライセンス：${pkg.license ?? '（不明）'}（パッケージに全文のファイルが無い。package.json の license）`;
     sections.push(`## ${name} ${pkg.version ?? ''}\n\n${text}\n`);
   }
-  fs.writeFileSync(
-    path.join(outDir, 'THIRD-PARTY-LICENSES.txt'),
-    `ronten.js にバンドルした依存のライセンス（ビルドのたびに生成する）\n\n${sections.join('\n')}`,
-  );
-  return [...packages.keys()];
+  return {
+    names: [...packages.keys()],
+    text: `${bundleName} にバンドルした依存のライセンス（ビルドのたびに生成する）\n\n${sections.join('\n')}`,
+  };
 }
 
 /** `--outdir <dir>`・`--outdir=<dir>` */

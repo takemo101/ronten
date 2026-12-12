@@ -43,12 +43,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-/** 画面の幅を決める（matchMedia の min-width だけを見る） */
+/** 画面の幅を決める（高さは 900px。matchMedia の min-・max-width と max-height を and と , で組んだものを見る） */
 function viewport(width: number) {
+  const height = 900;
   window.matchMedia = vi.fn((query: string) => {
-    const min = Number(/min-width:\s*(\d+)px/u.exec(query)?.[1] ?? Number.NaN);
+    const matches = query.split(',').some((part) => {
+      const conditions = [...part.matchAll(/\((min|max)-(width|height):\s*(\d+)px\)/gu)];
+      return (
+        conditions.length > 0 &&
+        conditions.every(([, side, axis, px]) => {
+          const size = axis === 'width' ? width : height;
+          return side === 'min' ? size >= Number(px) : size <= Number(px);
+        })
+      );
+    });
     return {
-      matches: Number.isFinite(min) && width >= min,
+      matches,
       media: query,
       onchange: null,
       addEventListener: vi.fn(),

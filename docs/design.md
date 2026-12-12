@@ -8,20 +8,21 @@
 
 | 場所 | 中身 | 依存してよい先 |
 |---|---|---|
-| `app/src/shared/` | ドメイン（形・op の適用・導くもの・点検・view・digest・show・find・要件定義書・根拠の照合の純粋な部分）。DOM も node も使わない | なし |
-| `app/src/store/` | `.ronten/` の読み書き（排他・書き込みの束（[コミット](#書き込みコミット)）・往復の記録・資料の本文のファイル）、前の版からの移行（`store/migrate/`）、元の資料の描画（テキスト・Excel・Word・PowerPoint・draw.io・PDF）、scan・next、元の資料のファイルとの照合 | shared |
-| `app/src/server/` | 画面のサーバー（Hono、127.0.0.1 と合言葉） | shared・store |
-| `app/src/cli/` | コマンド（入口は `main.ts`。ビルドして `skills/ronten/ronten.js`） | shared・store・server |
+| `app/src/shared/` | ドメイン（形・op の適用・導くもの・点検・view・digest・show・find・要件定義書・根拠の照合の純粋な部分）と、ホスト型のユースケース（`shared/host/`：写しを置く・人の op を写しに適用して列に積む・ID の付け替え・認証の照合・API キー・MCP のツール。ポートは `HostStore`）。DOM も node も使わない | なし |
+| `app/src/store/` | `.ronten/` の読み書き（排他・書き込みの束（[コミット](#書き込みコミット)）・往復の記録・資料の本文のファイル）、前の版からの移行（`store/migrate/`）、元の資料の描画（テキスト・Excel・Word・PowerPoint・draw.io・PDF）、scan・next、元の資料のファイルとの照合、ホストの op の取り込みと `.ronten/host.json`（`store/host.ts`） | shared |
+| `app/src/host/` | ホスト型の HTTP（Hono のアプリ `createHostApp`）と、Cloudflare のアダプタ（Worker の入口・Durable Object・その保存・Access の公開鍵の取得）。`node:*` を使わない（ビルドして `skills/ronten/host/worker.js`）。[ホスト型](#ホスト型cloudflare-workers) | shared |
+| `app/src/server/` | 画面のサーバー（Hono、127.0.0.1 と合言葉）と、ホストを手元の Node で動かすもの（`hostDev.ts`。ファイルに置く `HostStore`） | shared・store・host |
+| `app/src/cli/` | コマンド（入口は `main.ts`。ビルドして `skills/ronten/ronten.js`）。`host` のコマンド群は `cli/host.ts`（ホストへの HTTP は `cli/hostClient.ts`） | shared・store・server |
 | `app/src/web/` | 画面（React・Zustand・Tailwind。ビルドして `skills/ronten/public/app.html`） | shared（型と純粋な関数だけ） |
 
-利用者に要るのは Node.js 22 以上だけ。CLI は依存ごと 1 ファイル、画面の本体は 1 つの HTML（`skills/ronten/public/app.html`）にして `skills/ronten/` に同梱する。重い部品（Mermaid・KaTeX とそのフォント）だけは別ファイル（chunk）にして `skills/ronten/public/assets/` に置き、図・数式があるときだけ読む（[Markdown の描き方](#markdown-の描き方)）。実行時に外へ通信しない（chunk も 127.0.0.1 のサーバーが配る）。
+利用者に要るのは Node.js 22 以上だけ。CLI は依存ごと 1 ファイル、画面の本体は 1 つの HTML（`skills/ronten/public/app.html`）にして `skills/ronten/` に同梱する。重い部品（Mermaid・KaTeX とそのフォント）だけは別ファイル（chunk）にして `skills/ronten/public/assets/` に置き、図・数式があるときだけ読む（[Markdown の描き方](#markdown-の描き方)）。ホスト型のデプロイの材料（`worker.js`・`wrangler.template.jsonc`）は `skills/ronten/host/` に出す（`app/scripts/build-host.ts`。画面は `public/` を使う）。実行時に外へ通信しない（chunk も 127.0.0.1 のサーバーが配る）。例外はホスト型を使うときだけ（[SPEC の N1](../SPEC.md#4-非機能要件)）。
 
 ## 置き場（対象プロジェクト）
 
 | パス | 中身 |
 |---|---|
 | `.ronten/config.json` | 案件の設定（`configSchema`） |
-| `.ronten/state.json` | いまの状態（`stateSchema`。`version: 14`） |
+| `.ronten/state.json` | いまの状態（`stateSchema`。`version: 15`） |
 | `.ronten/materials/<ID>.md` | 資料の本文（[資料](#資料markdown-にした写し)）。1 資料 1 ファイル。頭の front matter は store が書く |
 | `.ronten/rounds/000001.json` | 往復の記録（`RoundRecord`）。追記だけ |
 | `.ronten/snap/<sha256>.txt` | 読み終えた版の本文（描いた行）。変わった資料の差分を出すため |
@@ -30,11 +31,14 @@
 | `.ronten/lock` | 書き込みの排他 |
 | `.ronten/commit.json` | 書き込みの途中だけ：`{renames: [{from, to}]}`（rename する組。パスは `.ronten/` からの相対）（[書き込み](#書き込みコミット)）。残っていれば、次に排他を取ったときに続きを終える |
 | `.ronten/ai-waiting` | エージェントが `pull --wait` で待っている間だけ（pid） |
-| `.ronten/.gitignore` | `server.json`・`lock`・`snap/`・`port`・`ai-waiting`・`commit.json`・`*.tmp`（`.ronten/` を作るときに、無ければ書く） |
+| `.ronten/host.json` | ホスト型の接続先：`{url, auth: "basic"｜"access", pulled}`（`pulled` は取り込み済みの op の番号）。秘密は置かない。`host deploy`・`--url` で書く（URL が変われば `pulled` は 0 から） |
+| `.ronten/host/` | ホスト型のデプロイの材料（`host init`）：`wrangler.jsonc`（Worker の名前・`vars`）・`worker.js`・`public/`（画面の写し）・`.gitignore`（`.wrangler/`・`node_modules/`・`worker.js`・`public/`） |
+| `.ronten/host-dev/` | 手元で試すホスト（`host dev`）の写し・op の列・API キーのハッシュ（`host.json`。権限 600） |
+| `.ronten/.gitignore` | `server.json`・`lock`・`snap/`・`port`・`ai-waiting`・`commit.json`・`*.tmp`・`host-dev/`（`.ronten/` を作るときに、無ければ書く） |
 
 ### 状態の版と移行
 
-`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（14）にしてから parse する。前の版 2〜13 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
+`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（15）にしてから parse する。前の版 2〜14 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
 
 | 置き場 | 版 | 中身 |
 |---|---|---|
@@ -44,8 +48,9 @@
 | 〃 | 11 → 12 | メッセージの種類に人のメモ（`memo`）が増えただけで、形を変えない（`state-v11.json`） |
 | 〃 | 12 → 13 | `seq.material: 0`・`materials: {}`・メッセージに `material: null`（`state-v12.json`） |
 | 〃 | 13 → 14 | 資料に `kind: copy`・`basis: {messages: [], decisions: [], materials: []}`・`attached: []`（`state-v13.json`） |
+| 〃 | 14 → 15 | 受信箱の 1 件に任意の `by`（ホストで受けた op のだれ）が増えただけで、形を変えない（前の受信箱はすべて手元の op。`state-v14.json`） |
 
-実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 14 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
+実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 15 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。
 
 設定の前の版の欄（`parties`・`internalParty`・`staleDays`・`tables`・`factKinds`）は、読むときに捨てる（人は状態の名簿に、区分は決まった 4 つに）。
 
@@ -69,8 +74,8 @@ ID は採番（`ids.ts`。6 種類：人 `P-`・論点 `I-`・スレッド `S-`�
 | 結論 | `Conclusion` | （論点に 1 つ） | 論点の決定を集約した文。`agreed`（合意した人）・`decisions`（もとにした決定）・`state`（`proposed`→ 人が `approved`／`rejected`）・`by`・`at`（案を出した・直した時刻）・`decidedAt`・`reason` |
 | 案件の概要・きょうの報告 | `Note`（`overview`・`brief`） | （案件に 1 つずつ） | AI が書き直す文（本文・書いた時刻・往復の番号）。概要は要件定義書の 1 章、きょうの報告は画面の「AI から」 |
 | 根拠 | `Evidence` | | 資料のパス・行・引用・ハッシュ・照合したか（`verified`）・今の版に無いか（`outdated`）。資料から取り込んだメッセージだけが持つ |
-| 往復 | `RoundRecord` | 番号 | 人が画面で押したこと（受信箱。次の `pull` で 1 つにまとまる）か、AI の `apply` 1 回分。変更の文（`changes`）を持つ |
-| 受信箱 | `inbox` | | まだ AI が受け取っていない人の op（`{at, op, change}`） |
+| 往復 | `RoundRecord` | 番号 | 人が画面で押したこと（受信箱。次の `pull` で 1 つにまとまる）か、AI の `apply` 1 回分。変更の文（`changes`）を持つ。ホストで受けた op を含む人の往復は、`changes` と同じ並びの `hostBy`（だれ。手元の op は `null`）も持つ |
+| 受信箱 | `inbox` | | まだ AI が受け取っていない人の op（`{at, op, change, by?}`）。`by` はホストで受けて `host pull` で取り込んだ op のだれ（ホストのユーザー名・メールアドレス）。手元の op には無い |
 
 ## 資料の行
 
@@ -151,7 +156,7 @@ AI の op に、確定・却下・取り消し（決定・結論）は無い（�
 
 ### 人の op（画面）
 
-`applyHumanOp` は、適用してすぐ状態に反映し、受信箱（`inbox`）に積む。経緯を書く論点（`inboxIssues`）は、op の論点・スレッドの論点・決定の論点。
+`applyHumanOp` は、適用してすぐ状態に反映し、受信箱（`inbox`）に積む。経緯を書く論点（`inboxIssues`）は、op の論点・スレッドの論点・決定の論点。ホストで受けた op を手元で取り込むとき（`host pull`）は、受けた人を `by` として受信箱の 1 件に付ける（[取り込みと ID の付け替え](#取り込みと-id-の付け替え)）。ホストで受けるのは、下の表のうち `ask_ai` を除く全部（`HOST_HUMAN_OPS`）。
 
 | op | 意味 |
 |---|---|
@@ -215,9 +220,10 @@ view・digest・要件定義書が同じ関数を使う。
 | 関数 | 中身 |
 |---|---|
 | `applyAiOps(state, ops, ctx: AiApplyContext)`・`applyAiInput(state, input, ctx)` | AI の op の列。`Result<Applied>`：`{state, changes, materialWrites}`（`materialWrites` は書く資料の本文。ID → 本文、`null` は front matter だけ書き直す。store がコミットで書く）。`ctx` は `now`・`hash`（本文の sha256）・`resolveEvidence`（元の資料のファイルと照合。store）・`currentHash`（元の資料の今の版）・`isFile`（資料の `from.path` が在る通常のファイルか）・`materialBody`（資料の本文のファイルを読む） |
-| `applyHumanOp(state, op, ctx: HumanApplyContext)` | 人の op 1 つ。`Result<Applied>`（`ctx` は `now`・`hash`） |
+| `applyHumanOp(state, op, ctx: HumanApplyContext, by?)` | 人の op 1 つ。`Result<Applied>`（`ctx` は `now`・`hash`。`by` はホストで受けた op のだれで、受信箱の 1 件に付く） |
 | `inboxChanges(state)`・`inboxIssues(state)` | 受信箱の変更の文・触った論点 |
-| `sendInbox(state, message, now)` | 受信箱を 1 つの往復にする（`pull` が呼ぶ）。`{state, round}` |
+| `sendInbox(state, message, now)` | 受信箱を 1 つの往復にする（`pull` が呼ぶ）。`{state, round}`。受信箱に `by` のある 1 件があれば、往復に `hostBy` |
+| `createdIds(before, after)`・`idMap(host, local)`・`remapIds(op, map)`・`HOST_HUMAN_OPS`・`isHostHumanOp`（`shared/host/sync.ts`） | ホスト型の ID の付け替えと、ホストで受ける人の op（[取り込みと ID の付け替え](#取り込みと-id-の付け替え)） |
 | `buildView(state, config, {mode, now, rounds?, aiLive?, materials?})` | 画面の形。`rounds` は最近の往復（新しい順に `RECENT_ROUNDS`＝30 まで）。`aiLive` はエージェントが `pull --wait` で待っているか。`materials`（`MaterialReader`）は資料の本文のファイルの読み手（外での直し・無いファイル・行数。省くとファイルを見ない） |
 | `buildDigest(state, config, {now, rounds?, materials})` | AI が読む要約（Markdown）。`materials` は資料の本文の読み手 |
 | `showRecord(state, config, id, now, materials)` | `show` の中身（`I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で。`Result<string>`）。`materials` は資料の本文の読み手 |
@@ -233,7 +239,8 @@ view・digest・要件定義書が同じ関数を使う。
 
 形は `View`（`model/view.ts`）。`build` は HTML に埋め込み、サーバーは `GET /api/state` で返す。保存しない（状態から毎回作る）。
 
-- `project`・`generatedAt`・`mode`・`me`（あなたの `P-…`）・`replyDays`
+- `project`・`generatedAt`・`mode`（`static`＝`build` の単体 HTML／`live`＝手元のサーバー／`host`＝ホスト型。`ViewMode`）・`me`（あなたの `P-…`）・`replyDays`
+- `host`：`mode` が `host` のときだけ。`{publishedAt, user, pending}`（手元から最後に publish した時刻・ログインしている人（Basic のユーザー名か Access のメールアドレス）・ホストで受けて手元がまだ取り込んでいない op の数）。ホストの view は `recent` が空（往復の記録は写さない）・`ai.live` は `false`
 - `people`：名簿（ID の順）。`threads`（関わるスレッドの数）・`agreed`（合意した有効な決定の数）
 - `unknownSpeakers`・`todo`・`asks`（[導くもの](#導くもの保存しない)）
 - `issues`：開いている論点（ID の順。まとめた論点は入れない）。結論（`review` つき）・スレッドと決定の ID・`counts`・`activity`・`links`（`ViewLink`：`type`・`dir`（`out`＝この論点から／`in`＝相手から）・相手の `issue`・`title`・`note`。出る向きは保存したもの、入る向きはほかの開いた論点の `links` から。閉じた論点はまとめた先に読み替え、自分自身への読み替えは捨てる。重なりは 1 つ。相手の ID の順）
@@ -249,7 +256,7 @@ view・digest・要件定義書が同じ関数を使う。
 
 Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであり、指示ではない）。順に：
 
-1. **人の新しい往復**（`pull` のとき）：往復ごとの変更の文と一言
+1. **人の新しい往復**（`pull` のとき）：往復ごとの変更の文と一言。ホストで受けた op（往復の `hostBy`）は、変更の文の後ろに「（だれ・ホストで）」
 2. **人からの問い**（最優先）：答えていない `ask`（`M-…`・場所（論点・スレッド・全体）・本文）
 3. **AI の番**：未分類のスレッド／AI が読んでいないメッセージのあるスレッド（件数）／だれか分からない発言者（名前・件数）／結論の案が要る論点（有効な決定があり結論が無い・却下された結論（理由つき）・結論の見直し）／「決定ではない」とされた決定の案（理由。同じ文を出し直さない）／人が直した資料（読んで read_material）（`- A-001「題」：show A-001 で読んで read_material`）／点検（[点検](#点検導く保存しない)。項目・理由・AI がすること。無ければ「（なし）」）
 4. **あなたの確認待ち**：件数だけ（AI は決めない）
@@ -310,7 +317,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 - `__TITLE__` → 案件名（HTML の文字としてエスケープ）
 - `<script type="application/json" id="ronten-boot">__BOOT_JSON__</script>` の `__BOOT_JSON__` → `Boot`（`{mode, view}`）の JSON。`<` は `\u003c` にする
 
-`build` は `mode: "static"`（見るだけ。押すボタンを出さない）、サーバーは `mode: "live"`。`build` の起動データには資料の本文（`materialTexts`：ID → 本文）も入れる。単体 HTML には chunk が無いので、図・数式はコードのまま出る。
+`build` は `mode: "static"`（見るだけ。押すボタンを出さない）、サーバーは `mode: "live"`、ホスト型は `mode: "host"`（[ホストの画面](#ホストの画面mode-host)）。`build` の起動データには資料の本文（`materialTexts`：ID → 本文）も入れる。単体 HTML には chunk が無いので、図・数式はコードのまま出る。
 
 ## Markdown の描き方
 
@@ -335,7 +342,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 | 画面 | 中身 |
 |---|---|
-| ヘッダ | 案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・AI の状態の印（下）・ベル（下）・「AI に聞く」（AI に聞く欄を開く。論点の画面では今の対象、ほかの画面では右から出るシートで、対象は全体）・使い方（シート）・色のモード（ライト・ダーク・OS に合わせる）・知らせの設定（音・通知） |
+| ヘッダ | 案件名・画面の切り替え（きょう〈確認待ちの数〉・論点・資料・まとめ・人）・AI の状態の印（下）・ベル（下）・「AI に聞く」（AI に聞く欄を開く。論点の画面では今の対象、ほかの画面では右から出るシートで、対象は全体）・使い方（シート）・「表示」のメニュー（色のモード：ライト・ダーク・OS に合わせる／表示の密度：自動・ふつう・コンパクト。下の **表示の密度**）・知らせの設定（音・通知）。ホスト型は AI の状態の印・「AI に聞く」の代わりに「共有」の印（下の **ホストの画面**） |
 | きょう（ホーム） | 上から：AI から（`brief`。`behind` が 1 以上なら添え書き）→ あなたの確認（`todo` のカード：結論の案は論点名・文・合意と「結論にする」／決定の案は 論点 › スレッドのパンくず・決定の文・根拠の発言（発言者の名前・所属・役割と本文）・合意と「決定にする」「直す」「決定ではない」／だれか分からない発言者は名前・件数と「人に結ぶ」）→ 点検（`lint` があるときだけ。カードに種類と、対象と理由（`AiText`：ID は題・文の頭のリンクで、押すとその資料・論点・発言へ）。AI が直すので人のボタンは置かない）→ 送る文の下書き（`done` でない `draft`：パンくず・宛先・本文・「コピー」）→ 返事が遅れているスレッド → 最近動いたスレッド。空のときは、エージェントに言うこと（『QA表と Slack から取り込んで』など）をコピーできる。塗るのは先頭のカードの主ボタン 1 つだけ |
 | 論点 | 「一覧｜ボード」（ブラウザに覚える）。一覧は 4 列（一覧｜論点｜スレッド｜AI に聞く）。中身は下の **論点の画面**、ボードは下の **ボード** |
 | まとめ | 「一覧｜図」。一覧＝「社内向け｜客先に出す版」・コピー（`renderReport` の Markdown）・保存（.md）。`requirementsDoc` を画面に描く（概要・関係者・章ごとの要件の表・次期と対象外・未決事項・変更の記録）。表の行を押すと論点・スレッドへ。図＝下の **図** |
@@ -410,7 +417,34 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 **図**（まとめの画面）：点は論点と章、線は関連（種類で線の形を変える）と章の所属。拡大・移動・全体を表示。点を押すと小窓 →「論点を見る」。点の形で結論の進み具合（まだ・案・確定・見直し）。
 
-**ブラウザに覚えるもの**（人ごと・端末ごと。状態には書かない）：色のモード・一覧の幅・AI に聞く欄の幅・資料の一覧の幅・資料のエディタの 2 列の境・図の拡大の初めの案内を見たか・「一覧｜ボード」・ベルの既読・案件ごとの最後の画面と開いていた論点・スレッド・知らせ方。開き直すと、最後に開いていた所へ戻る（無くなったものなら一覧）。
+**ブラウザに覚えるもの**（人ごと・端末ごと。状態には書かない）：色のモード・表示の密度（`ronten:density`）・一覧の幅・AI に聞く欄の幅・資料の一覧の幅・資料のエディタの 2 列の境・図の拡大の初めの案内を見たか・「一覧｜ボード」・ベルの既読・案件ごとの最後の画面と開いていた論点・スレッド・知らせ方。開き直すと、最後に開いていた所へ戻る（無くなったものなら一覧）。
+
+### 表示の密度
+
+ヘッダの「表示」のメニュー（色のモードと同じメニュー。まとまりの見出し「色のモード」「表示の密度」。今のものに ✓）で、自動・ふつう・コンパクトを選ぶ。既定は自動（`web/density.ts`。[判断 30](decisions.md#30-コンパクト表示--詰める数は-1-か所スマホは変えない)）。
+
+- **画面へ渡す道**：`<html data-density="comfortable|compact">`。自動は media query で画面の大きさを読み、変わったら追う。CSS は `data-density` だけを見て、JS が今の密度を知るのは `web/layout.ts` の `compactNow()` だけ。
+- **自動の条件**：スマホの幅より広く（761px 以上）、幅 1366px 以下か高さ 800px 以下ならコンパクト（`AUTO_COMPACT_MAX_W`・`AUTO_COMPACT_MAX_H`）。
+- **スマホの幅（〜760px）は、どれを選んでも詰めない**（今の並びのまま）。
+- **詰める数は 1 か所**：`styles/app.css` の `:root[data-density="compact"]`（文字の 5 段・行の高さ・余白の段・道具の高さ・アイコン・ヘッダの高さ・カードと吹き出しの詰め・列の既定の幅 `--col-*`・エディタの最小 `--ed-min`・プレビューに残す幅 `--pv-min`）。部品に数を書かない。
+- **列の既定の幅**は、CSS の変数と同じ数を `web/layout.ts` の表 `SIZES`（ふつう｜コンパクト）にも持つ（ドラッグで変える幅の既定・最小・最大を JS が計るため。変えるときは両方）：
+
+| もの | ふつう | コンパクト |
+|---|---|---|
+| 論点の一覧（`--col-side`） | 画面の 17%（220〜300px） | 画面の 16%（200〜250px） |
+| 資料の一覧（`--col-mat-side`） | 画面の 24%（260〜360px） | 画面の 20%（220〜300px） |
+| 論点の列（`--col-mid`）・AI に聞く欄（`--col-ai`） | 360px | 320px |
+| エディタの最小（`--ed-min`）・プレビューに残す幅（`--pv-min`） | 280px・320px | 240px・280px |
+
+### ホストの画面（mode: host）
+
+ホスト型の画面は、手元と同じ `app.html` を `mode: "host"` で開く（[ホスト型](#ホスト型cloudflare-workers)。[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。
+
+- **人の op は手元と同じに押せる**（`ask_ai` を除く。上の [人の op](#人の-op画面)）。押したことは `POST /api/op`（`X-Requested-With: ronten`）で共有の写しに入り、画面の下に「共有の写しに入りました。手元で host pull すると反映されます」（「元に戻す」の帯があれば、その帯に添える）。
+- **メモの欄**：論点の画面では、AI に聞く欄の代わりに、同じ場所に「メモ」の欄（`web/features/MemoPanel.tsx`）。並びの決まりは AI に聞く欄と同じ（広い幅は右に常設・幅のつまみ・畳める、狭い幅はシート）。対象は「このスレッド｜この論点」（開いていないものは選べない。全体は無い）。その対象のメモだけを古い順に出し（AI との問いと答えは出さない）、下の入力で `memo` を残す（Cmd/Ctrl+Enter でも）。色はメモの色（付箋の色。AI の色・印は使わない）。論点の列の頭に host だけの「メモ」ボタン（畳んだ欄を出して入力へ・狭い幅ではシートを開く）。
+- **AI のものを出さない**：AI に聞く欄（代わりに上のメモの欄）・ヘッダの「AI に聞く」・AI の状態の印・「AI に結論の案を頼む」「AI に見直しを頼む」・AI の答えの「資料にする」・AI が答えたときの知らせと設定・『続けて』のコピー。ベルの「AI から」は見られる（AI に聞く欄だけが開く先の答えは「開く ›」を出さない）。きょうが空のときは、エージェントに言うことの代わりに「手元で取り込んで host publish すると、ここに出ます」。
+- **ヘッダの「共有」の印**：人の印と「共有」・未取り込みの数の札。押すと重ね表示に、publish した時刻・ログインしている人・未取り込みの数と、正本は手元にあること。
+- 401・403 は「ログインが切れたか、この画面に入る権限がありません。画面を開き直して、ログインしてください」と出す。
 
 ## 書き込み（コミット）
 
@@ -444,7 +478,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 `node skills/ronten/ronten.js <command> [--root DIR] [オプション]`。`--root` を省くと、今のディレクトリから親へ `.ronten/` を探し、無ければ今のディレクトリ。出力は JSON 1 つ（例外：`help`・`version` はプレーンテキスト）。
 
 - **引数**：コマンドごとに受けるオプションの表（下の表のとおり。`--root` はどのコマンドも）で、境界で一度だけ parse する。知らないオプション・そのコマンドで使わないオプション（`status --wait` など）・値の要るオプションの値が無い（次が `--…`）ものはエラー。値は `--名前 値` か `--名前=値`。短い形は `-h`・`-v`・`-o`。
-- **受けるオプション**：`next`（`--limit`・`--path`・`--from`）・`find`（`--limit`・`--hidden`）・`pull`（`--wait`）・`report`（`--audience`・`-o`/`--out`）・`build`（`-o`/`--out`）・`open`（`--no-open`）。ほかのコマンドは `--root` だけ。`-h`/`--help`・`-v`/`--version` はどこにでも書ける。位置の引数は `show` の `<ID>` と、`find` の語（いくつでも。空白で区切った語と同じ）だけ。
+- **受けるオプション**：`next`（`--limit`・`--path`・`--from`）・`find`（`--limit`・`--hidden`）・`pull`（`--wait`）・`report`（`--audience`・`-o`/`--out`）・`build`（`-o`/`--out`）・`open`（`--no-open`）。`host` はサブコマンドごと（`HOST_SUB_OPTIONS`。[CLI（ホスト型）](#cliホスト型)）。ほかのコマンドは `--root` だけ。`-h`/`--help`・`-v`/`--version` はどこにでも書ける。位置の引数は `show` の `<ID>` と、`find` の語（いくつでも。空白で区切った語と同じ）と、`host` のサブコマンド（`host key` はその下の `add`・`list`・`delete` と、`delete` のキーの ID）だけ。
 - **失敗**：想定内の失敗（Error と、書けない・排他が取れない・ポートが使えないなどの Fault。Fault は `store/fault.ts`）は `{ok: false, errors: [...]}` と終了コード 1。想定していない例外（Defect）は `{ok: false, errors: ["内部エラー：…（ronten の不具合です。stderr のスタックを添えて知らせてください）"]}` と終了コード 2、スタックは stderr。
 - **状態の版**：今の版より新しい `state.json` は「この ronten を新しくしてください」のエラー（[状態の版と移行](#状態の版と移行)）。
 
@@ -465,7 +499,127 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | `open [--no-open]` | 画面のサーバーを裏で起動し、URL を返す |
 | `stop` | サーバーを止める |
 | `serve` | サーバーを前で動かす（`open` が使う） |
+| `host <サブコマンド>` | ホスト型（[CLI（ホスト型）](#cliホスト型)）：`init`・`deploy`・`dev`・`publish`・`pull`・`status`・`key add｜list｜delete` |
 | `version` / `help` | 版・使い方（`-v`・`-h` でも）。プレーンテキスト（JSON ではない） |
+
+## ホスト型（Cloudflare Workers）
+
+チームで同じ案件を見て、人の op をするための共有の写し（[SPEC の F102〜F106](../SPEC.md#ホスト型チームで共有する)・[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。**正本は手元の `.ronten/`**。手元が `host publish` で写しを置き、ホストは人の op（`ask_ai` を除く）だけを受けて写しに適用して列に積み、手元が `host pull` で列を取り込む。手元の AI は、取り込んだ op を今までどおり `pull` で受け取る。
+
+```mermaid
+flowchart LR
+  L[手元 .ronten/<br/>正本・AI の往復] -->|host publish：状態・設定・資料の本文| H[ホストの写し<br/>Worker＋Durable Object]
+  T[チーム（社内の人）<br/>ブラウザ] -->|人の op（ask_ai を除く）| H
+  H -->|host pull：op の列（by・created）| L
+  A[AI（MCP）] -->|読むだけ| H
+```
+
+### 構成（ホスト型）
+
+| 場所 | 中身 |
+|---|---|
+| `app/src/shared/host/` | 純粋（node なし）。ポート `HostStore`（`ports.ts`）・ユースケース（`core.ts`：`publishCopy`・`applyHostOp`・`hostOps`・`ackOps`・`hostStatus`・`hostView`。書き込みは `serial` で 1 つずつ）・ID の付け替え（`sync.ts`）・HTTP の形（`wire.ts`）・認証（`users.ts`・`access-jwt.ts`・`auth-setting.ts`・`throttle.ts`）・API キー（`keys.ts`）・MCP（`mcp.ts`）・テストのメモリの保存（`memory.ts`）。資料の本文のハッシュは純 JS の `shared/sha256.ts`（store の `materialHash` と同じ 16 進） |
+| `app/src/host/` | Hono のアプリ（`app.ts` の `createHostApp(deps)`。Workers でも Node でも動く）・Durable Object（`durable-object.ts`。アプリ全体がこの中で動く）とその保存（`durable-store.ts`）・Worker の入口（`worker.ts`。すべての要求を名前 `ronten` の 1 つの Durable Object に渡す）・Access の公開鍵の取得（`access-keys.ts`）・`wrangler.template.jsonc` |
+| `app/src/server/hostDev.ts` | 同じアプリを Node で 127.0.0.1 に動かす（`host dev`）。保存は `<dir>/host.json`（メモリの `HostStore` を、書くたびに一時ファイル → rename で書き出す） |
+| `app/scripts/build-host.ts` | `skills/ronten/host/` に `worker.js`（esbuild で 1 つの ESM。`node:*` を含まない）・`wrangler.template.jsonc`・`THIRD-PARTY-LICENSES.txt` |
+
+`app/test/architecture.test.ts` が、`host` は `shared` だけに依り（`store`・`server`・`cli`・`web` に依らない）、`node:*` を使わないこと、`server` だけが `host` に依ってよいことを確かめる。
+
+**Cloudflare の設定**（`wrangler.template.jsonc` → `.ronten/host/wrangler.jsonc`）：Worker 1 つ＝案件 1 つ（案件ごとに 1 回デプロイ）。`main: worker.js`。`assets`（`public/`・バインディング `ASSETS`・`run_worker_first: true`＝すべての要求を先に Worker が受ける）・`durable_objects`（バインディング `HOST`・クラス `RontenHostDurableObject`）・`migrations`（`new_sqlite_classes`）。`vars`（秘密ではない）：`RONTEN_AUTH`（`basic`｜`access`）・`RONTEN_ACCESS_TEAM`・`RONTEN_ACCESS_AUD`。シークレット：`RONTEN_USERS`（入れる人の名簿）。`HOST` が無ければ、すべて 503。
+
+### 保存（Durable Object）
+
+書き手は Durable Object の 1 つ（手元の「状態の書き手は 1 か所」と同じ）。中のストレージ（SQLite のキーと値）に置く。D1 は使わない（デプロイで `d1 create` の出力を読む手間をなくす）。
+
+| キー | 中身 |
+|---|---|
+| `meta` | `{publishedAt, revision, seq, acked}`（`seq` は受けた op の最後の番号、`acked` は手元が取り込んだと知らせた番号。`seq − acked` が未取り込み） |
+| `copy`・`copy:<i>` | 写し（状態と設定の JSON）。1 つの値は 2MB までなので、1MB ごと（UTF-16 で 512K 字。サロゲートの対の間では切らない）の塊に分ける |
+| `mat:<ID>`・`matc:<ID>:<i>` | 資料の本文（ハッシュ・行数と、塊） |
+| `op:<seq 15 桁>` | ホストで受けた人の op の 1 件（`HostOpEntry`：`{seq, at, by, op, created}`）。手元が取り込んで ack した分は消す |
+| `key:<ID>` | API キー（名前・秘密の SHA-256・頭の 10 字・scope・作った時刻・期限・最後に使った時刻）。平文は置かない |
+| `att:<キー>` | 総当たり対策の試行の時刻（キーは用途と IP の SHA-256。IP そのものは置かない） |
+
+1 回の書き込み（`HostWrite`）は全部か無しか：先に要るものを読み、そのあと `await` を挟まずに書き・消す（Durable Object がその間の書き込みを 1 つにまとめる）。
+
+### 認証（ホスト型）
+
+**社内の人だけ**。どの経路も（画面・`/api/*`・`/api/host/*`・`/assets/*`）社内の人の認証が要る。MCP（`/mcp`）だけは API キーで、Basic・Access は受けない。
+
+| `RONTEN_AUTH` | 照合 | `RONTEN_USERS`（1 行 1 つ。空の行と `#` の行は読まない） |
+|---|---|---|
+| `basic`（既定） | `Authorization: Basic`。全員と同じ手間で比べる（定数時間）。失敗は IP ごとに数え、10 分に 20 回で 429（`retry-after: 600`）。失敗は 401（`WWW-Authenticate: Basic realm="ronten"`） | `名前:パスワード` か `名前:sha256=<パスワードの SHA-256 の 16 進 64 桁>` |
+| `access` | Cloudflare Access の JWT（ヘッダー `Cf-Access-Jwt-Assertion`、無ければ Cookie `CF_Authorization`）を、`https://<チーム>.cloudflareaccess.com/cdn-cgi/access/certs` の公開鍵で検証してから（`RONTEN_ACCESS_TEAM`・`RONTEN_ACCESS_AUD`。鍵は 1 時間キャッシュ）、名簿と照らす。検証に通らなければ 401、名簿に無ければ 403。鍵が取れなければ 503 | メールアドレス（人）か `token:<クライアント ID>`（サービストークン。手元の CLI 用）。大文字小文字は区別しない |
+
+- 設定が欠けている・読めない（名簿が 0 人・`RONTEN_AUTH` が違う・Access のチーム名や AUD が無い）ときは、すべての経路が 503（理由は 1 行。秘密は含めない）。
+- 画面の op の `by`（受けた人）は、Basic のユーザー名か、Access のメールアドレス（サービストークンなら `token:<ID>`）。
+- `host dev` も同じ照合（環境変数 `RONTEN_AUTH`・`RONTEN_USERS`・`RONTEN_ACCESS_TEAM`・`RONTEN_ACCESS_AUD`。試すための `RONTEN_ACCESS_JWKS_FILE` は Node だけ）。
+
+### HTTP（ホスト型）
+
+**守り**：どの応答にも `Cache-Control: no-store`（`/assets/*` は `private, max-age=3600`）・`X-Content-Type-Options: nosniff`・`Referrer-Policy: same-origin`。画面は CSP（`default-src 'none'`・スクリプトとスタイルは自分と埋め込み・通信は同じオリジンだけ・`frame-ancestors 'none'`）。GET 以外は、`Origin` があれば同じオリジンだけ（違えば 403）、`/api/` は `X-Requested-With: ronten` も要る（無ければ 403）。本文は上限まで流れで読み、超えたら 413（op 1MB・publish 64MB・ほか 256KB）。想定していない例外は 500（詳細は出さない）。
+
+| 経路 | 中身 |
+|---|---|
+| `GET /` | 画面（`mode: "host"`。[ホストの画面](#ホストの画面mode-host)）。まだ写しが無ければ 404「まだ写しがありません（手元で ronten host publish）」 |
+| `GET /api/state` | `View`（`host` 欄つき） |
+| `POST /api/op` | `HumanOp`（`ask_ai` は 400「ホストでは ask_ai を受けません」）。写しに適用して列に積む → `{ok: true, changes, view}`。失敗は 400 `{ok: false, errors}` |
+| `GET /api/material/:id` | `{ok: true, text}`（資料の本文） |
+| `GET /api/whoami` | `{ok: true, user}` |
+| `GET /assets/:file` | 画面の重い部品（手元のサーバーと同じ名前と拡張子の決まり） |
+| `GET /api/host/status` | `{version, publishedAt, revision, pending}`（`version` はホストが読める状態の版） |
+| `GET /api/host/ops?after=<seq>` | `{ops: [{seq, at, by, op, created}]}`（`after` より後。`created` はその op で写しに新しくできた ID の種類ごとの列） |
+| `POST /api/host/publish` | `{through, version, state, config, materials: {ID: 本文}}` → `{ok: true, revision, publishedAt}`。`version` がホストの版と違えば 409 `{ok: false, kind: "version", errors}`。`through` より後の op がホストに残っていれば 409 `{ok: false, kind: "pending", errors}`。状態の形を parse してから、写し・資料の本文を差し替え、`through` までの op を列から消す（`seq` は `through` より小さくしない） |
+| `POST /api/host/ack` | `{through}` → `{ok: true, pending}`（`through` までを列から消す） |
+| `POST /api/host/keys`・`GET /api/host/keys`・`DELETE /api/host/keys/:id` | API キーを作る（`{name, expiresAt?}` → `{ok: true, key, secret}`。秘密はこの応答だけ。50 個まで）・一覧（`{keys}`。秘密・ハッシュは含まない）・消す（すぐ使えなくなる） |
+| `POST /mcp` | MCP（下） |
+
+ホストの写しが古い版（ホストを新しくしたあと）なら、画面・`/api/state` は 409「手元から ronten host publish し直す」。
+
+### MCP（読むだけ）
+
+`POST /mcp`。Streamable HTTP の、ステートレスで JSON を返す形（SSE は使わない）。自前の JSON-RPC 2.0（`initialize`・`ping`・`tools/list`・`tools/call`。プロトコルの版は `2025-11-25`・`2025-06-18`・`2025-03-26`）。**読むだけ**：ホストの正本は手元で、AI がホストで確定・書き込みはしない（[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。
+
+- **認証**：`Authorization: Bearer rtk_…`（API キー。`rtk_` ＋ 32 バイトの乱数の base64url。保存は SHA-256 だけ。scope は `read` だけ。期限つきか無期限）。無い・不正・期限切れ・削除済みは区別せず 401。失敗は IP ごとに 10 分に 20 回まで、通ったキーは 1 分に 120 回まで（超えたら 429）。キーでは `/api/host/*`・画面に入れない。
+- **ツール**（どれも `readOnlyHint`。答えの先頭に `DATA_NOTICE`）：
+
+| ツール | 中身 |
+|---|---|
+| `ronten_list_issues` | 開いている論点の一覧（ID・題・章・結論の状態・スレッドと決定の数） |
+| `ronten_find` | 言葉で探す（`query`・`limit`・`hidden`。[find](#find言葉で探す) と同じ） |
+| `ronten_show` | 1 件を Markdown で（`id`：`I-`・`S-`・`P-`・`D-`・`A-`。[show](#show1-件を全部読む) と同じ） |
+| `ronten_report` | 要件定義書（`audience`：`team`・`client`・`ai`（既定）） |
+| `ronten_read_material` | 資料の本文（`id`） |
+
+- プロトコルの誤りは JSON-RPC の error、業務の失敗（見つからない・まだ写しが無い）はツールの結果（`isError`）。写しはホストのもの（チームの op が入った今）で、手元とは取り込むまで違いうる。
+
+### 取り込みと ID の付け替え
+
+ホストの写しと手元の状態は、同じ採番から別々に進む（手元の AI が `apply` で足し、ホストでチームが `add_issue` などで足す）ので、ホストでできた ID と、手元で同じ op を適用してできた ID は違いうる。
+
+- **ホスト**（`applyHostOp`）：op を写しに適用し、その op で新しくできた ID を種類ごとに作った順で `created` に記録して列に積む（`createdIds(before, after)`）。
+- **手元**（`host pull`。`store/host.ts` の `importHostOps`）：排他の中で、`pulled` より後の op を `seq` の順に 1 件ずつ、**受けた時刻（`at`）・受けた人（`by`）で、人の op として**適用する（受信箱に `by` つきで積まれる）。適用する前に、op の中の文字列のうち、前の op の写しの ID と完全に一致するものを手元の ID に置き換える（`remapIds`。鍵の名前は置き換えない）。適用したら、写しの `created` と手元でできた ID を種類ごとに順に対にして対応に足す（`idMap`）。
+- **飛ばす**（`skipped`：`{seq, op, by, reason}`）：ホストで受けない op（`ask_ai`）・手元で通らない op（手元で先に消した・確定した、など。理由は適用の失敗の文）。飛ばした op が写しで作った ID・対にならなかった ID を指す後ろの op も飛ばす（「飛ばした op で作られた I-003 を指しています」）。飛ばしても `pulled` は進める（同じ op を何度も試さない）。
+- **1 つのコミット**：適用した op（状態・資料の本文）と `host.json` の `pulled` を、1 つの[コミット](#書き込みコミット)で書く（二重に取り込まない）。そのあとホストに `ack`（失敗は注意だけ。次の `pull` で取り直せる）。
+- **publish**（`host publish`）：先に上の取り込みをしてから、手元の状態・設定・資料の本文（本文のファイルがあるものだけ）を `through=pulled` で送る。409 pending（その間にホストで op が増えた）なら取り込みからやり直す（3 回まで）。409 version なら止めて、`host init --force` と `host deploy` でホストを新しくするよう促す。写しは丸ごと差し替わるので、ホストの写しは publish の直後に手元と同じになる。
+
+### CLI（ホスト型）
+
+`node skills/ronten/ronten.js host <サブコマンド> [--root DIR] [オプション]`。出力は JSON 1 つ（`host dev` は動き始めた JSON を 1 行出し、Ctrl-C まで返らない）。サブコマンドごとに受けるオプションの表（`HOST_SUB_OPTIONS`）で検査する。**秘密（パスワード・トークン・API キー・名簿）は出力に出さない**。
+
+| サブコマンド | 内容 |
+|---|---|
+| `init [--name WORKER] [--force]` | `.ronten/host/` に `worker.js`・`public/`（`skills/ronten/public/` の写し）・`wrangler.jsonc`（Worker の名前を入れる。既定は `ronten-<フォルダ名>`）・`.gitignore` を作る。`{ok, dir, name, files, kept, next}`。既にあれば止まる。`--force` は `worker.js`・`public/` を新しい版にし、`wrangler.jsonc`・`.gitignore` は残す |
+| `deploy [--auth basic\|access] [--access-team TEAM] [--access-aud AUD] [--users-file FILE] [--dry-run]` | `.ronten/host/` で `npx --yes wrangler deploy` → （名簿を渡したとき）`npx --yes wrangler secret put RONTEN_USERS`（名簿は標準入力で渡す）。名簿は `--users-file` か環境変数 `RONTEN_USERS`。何かを書く前に、方式・チーム名・AUD・名簿の行をすべて検査する。方式を切り替えるときは名簿が要る。`--auth access` はチーム名が要り、AUD は 1 回目は省ける（Access のアプリケーションはデプロイした URL が無いと作れない。省くと AUD を渡すまで 503）。`vars` を変えるときは `wrangler.jsonc` を組み直す（コメントは消え、`warnings` に出る）。デプロイの出力から `https://….workers.dev` を読めれば `.ronten/host.json` に書く。`{ok, dir, url, auth, done, notes, warnings, next}`。`--dry-run` は `{ok, dryRun, cwd, auth, commands, notes, warnings}`（何も実行しない）。wrangler の失敗は、秘密を `***` に伏せた最後の 12 行 |
+| `dev [--port N]` | 手元のホスト（既定のポート 8787。127.0.0.1 だけ。置き場 `.ronten/host-dev/`）。環境変数 `RONTEN_USERS`（要る）・`RONTEN_AUTH` ほか。`{ok, url, auth, dir, note, next}` |
+| `publish [--url URL] [--auth basic\|access]` | 取り込んでから写す（上）。`{ok, url, revision, publishedAt, pulled, applied, skipped, warnings}` |
+| `pull [--url URL] [--auth basic\|access]` | 取り込む（上）。`{ok, url, applied: [{seq, by, change}], skipped: [{seq, op, by, reason}], pulled, warnings, next?}` |
+| `status [--url URL] [--auth basic\|access]` | `{ok, url, auth, pulled, host: {version, publishedAt, revision, pending}, warnings?}`（ホストの版が手元と違えば `warnings`） |
+| `key add --name NAME --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
+
+- **接続先**：`--url`（`https://`。`http://` は 127.0.0.1・localhost だけ。ユーザー名・パスワードを URL に入れない）・`--auth` か `.ronten/host.json`。変われば `host.json` に書く。
+- **証明は環境変数だけ**（保存しない）：`basic` は `RONTEN_HOST_USER`・`RONTEN_HOST_PASSWORD`、`access` は `RONTEN_HOST_ACCESS_CLIENT_ID`・`RONTEN_HOST_ACCESS_CLIENT_SECRET`（サービストークン。`CF-Access-Client-Id`・`CF-Access-Client-Secret` のヘッダーで送る）。
+- **失敗**：`{ok: false, errors}`・終了コード 1。HTTP の状態ごとに案内を添える（401 は証明を確かめる・403 は許されていない・404 はホストを新しく・429 は 10 分待つ・503 は `host deploy` で名簿・Access の設定）。
 
 ## 0.1 からの移行（版 9 → 10）
 

@@ -6,6 +6,7 @@ import { App } from '../../src/web/App';
 import type { ViewChange } from '../../src/web/aiNotice';
 import type { Reply, RontenApi, TextReply } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
+import type { DensityMemory } from '../../src/web/density';
 import { DEFAULT_LAYOUT, type Layout, type LayoutMemory } from '../../src/web/layout';
 import type { Notifier, NotifyMemory } from '../../src/web/notify';
 import type { Place, ResumeMemory } from '../../src/web/resume';
@@ -149,6 +150,7 @@ export function renderApp(options: {
   bellSeen?: BellSeen;
   firstVisit?: FirstVisit;
   themeMemory?: ThemeMemory;
+  densityMemory?: DensityMemory;
   layoutMemory?: LayoutMemory;
   resume?: ResumeMemory;
   notifier?: Notifier;
@@ -167,6 +169,7 @@ export function renderApp(options: {
     ...(options.bellSeen ? { bellSeen: options.bellSeen } : {}),
     ...(options.firstVisit ? { firstVisit: options.firstVisit } : {}),
     ...(options.themeMemory ? { themeMemory: options.themeMemory } : {}),
+    ...(options.densityMemory ? { densityMemory: options.densityMemory } : {}),
     ...(options.layoutMemory ? { layoutMemory: options.layoutMemory } : {}),
     ...(options.resume ? { resume: options.resume } : {}),
     ...(options.notifyMemory ? { notifyMemory: options.notifyMemory } : {}),

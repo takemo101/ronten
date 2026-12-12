@@ -81,6 +81,13 @@
 | 点検 | `lint`（`ViewLint`） | 古くなったもの・抜けを見つけること。機械の点検（古いかもしれないまとめた資料・元の資料が変わった写し・論点の無い資料・根拠の発言が隠された決定。導く。直せば消える）と、AI が考えてする意味の点検（食い違い・関連の抜け。論点の「点検：」の `note`・`link` で残す） |
 | 資料にする | （画面） | AI の答えを、AI がまとめた資料（`summary`）にするよう頼むこと（定型の文の `ask_ai`） |
 | 案件の概要・きょうの報告 | `overview`・`brief` | AI が書き直す文。概要は要件定義書の 1 章、きょうの報告は画面の「AI から」 |
+| ホスト型 | （`ronten host`） | 利用者の Cloudflare の Worker に案件の写しを置き、社内のチームが人の op をする使い方。正本は手元 |
+| ホストの写し・共有の写し | `HostCopy` | 手元が publish した状態と設定に、ホストで受けた人の op を適用した今。資料の「写し」（`copy`）とは別のもの。混ざるときは「ホストの写し」「共有の写し」と書く |
+| 写す・取り込む | `host publish`・`host pull`（`publishCopy`・`importHostOps`） | 手元からホストへ写しを置く・ホストで受けた人の op を手元に人の op として入れる |
+| ホストの op の列 | `HostOpEntry`（`seq`・`by`・`created`） | ホストで受けて、手元がまだ取り込んでいない人の op。`by` は受けた人、`created` はその op で写しにできた ID |
+| ID の付け替え | `createdIds`・`idMap`・`remapIds` | 写しでできた ID を、同じ op で手元にできた ID に読み替えること |
+| API キー | `StoredKey`（`rtk_…`） | AI がホストの MCP（読むだけ）に入る鍵。保存はハッシュだけ |
+| 表示の密度 | `Density`（`auto`・`comfortable`・`compact`） | 画面の詰め方。画面は「自動」「ふつう」「コンパクト」。ブラウザに覚える |
 | 案件のまとめ・要件定義書 | `RequirementsDoc`（`report`） | 状態から組む 1 つの文書。社内向け（`team`）・客先に出す版（`client`）・AI が読む版（`ai`） |
 | 往復 | `RoundRecord` | 人が画面で押したこと（次の `pull` で 1 つにまとまる）か、AI の `apply` 1 回分 |
 | 受信箱 | `inbox` | まだ AI が受け取っていない人の op |
@@ -217,8 +224,8 @@
 
 **やること**
 
-- 形にバージョンを持たせる（今は `version: 14`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 13 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
-- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v13.json`）。
+- 形にバージョンを持たせる（今は `version: 15`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 14 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
+- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v14.json`）。
 - CLI の出力はキーの追加を許し、削除と意味の変更は SKILL.md と同じ変更でだけ行う。
 - AI が書く op は未信頼の入力（1 と同じ）。
 
@@ -226,7 +233,7 @@
 
 **要点**：置き場の名前は技術の分類ではなく、ドメインの言葉。`utils`・`helpers`・`common`・`types` を作らない。依存は循環させない。
 
-今の構成（`shared`・`store`・`server`・`cli`・`web`、依存は `web`・`server`・`cli` → `store` → `shared`。`web` は `shared` だけ）は保つ。`app/test/architecture.test.ts` が確かめる。
+今の構成（`shared`・`store`・`host`・`server`・`cli`・`web`、依存は `web`・`server`・`cli` → `store` → `shared`。`web` は `shared` だけ。`host` は `shared` だけで、`host` に依ってよいのは `server` だけ）は保つ。`app/test/architecture.test.ts` が確かめる。
 
 `shared/` は機能を足すと大きくなる。**変更理由で分ける**（触るときに分ける。一度にまとめて動かさない）：
 
@@ -251,7 +258,10 @@
 | 想定する失敗（Fault：書けない・排他が取れない・ポート） | `store/fault.ts`（`Fault`・`isFault`）。CLI はこれだけを `{ok: false}` にし、ほかは内部エラー |
 | 資料の本文のファイル・資料の元のパスの検査 | `store/materials.ts`（`isProjectFile`：実パスで root の中・`.ronten/` の外の通常のファイル） |
 | 元の資料の描画・scan・next・照合 | `store/render.ts`・`store/scan.ts`・`store/next.ts`・`store/evidence.ts` など（壊れた・未対応の資料は `store/fault.ts` の `Unreadable` で、読めない資料に縮退） |
-| 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 14／`json.ts`：移行が共有する JSON の読み方） |
+| 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 15／`json.ts`：移行が共有する JSON の読み方） |
+| ホスト型のユースケース（写しを置く・人の op を写しに適用して列に積む・ID の付け替え・認証の照合・API キー・MCP のツール。純粋） | `shared/host/`（ポートは `ports.ts` の `HostStore`） |
+| ホスト型の HTTP と Cloudflare のアダプタ（Durable Object とその保存・Worker の入口・Access の公開鍵） | `host/`（`node:*` を使わない）。Node で動かすのは `server/hostDev.ts` |
+| 手元の取り込みと接続先（`.ronten/host.json`） | `store/host.ts`（書き手は store の 1 か所のまま） |
 
 - `store`・`server`・`cli` は、`shared/index.ts` を通して使う。
 - 例外：`web` は `shared` の各ファイルを直接 import する（`shared/model/`・`labels.ts`・`report.ts` など。`shared/index.ts`（バレル）は import しない。`architecture.test.ts` が確かめる）。`index.ts` を通すと、`apply`・`evidence` などの上の階層で呼ぶ処理（zod のスキーマ・marked の生成）まで画面の HTML に入りうるため。画面が使うのは、見せるのに要る純粋な部品だけにする。
@@ -278,7 +288,7 @@
 | きょうに並べるもの（送る文の下書き・遅れているスレッド・最近動いたスレッド） | `web/today.ts` |
 | AI が答えた・止まったときに知らせるかと、その文 | `web/aiNotice.ts`（純粋） |
 | 知らせの出し方（OS の通知・音・タブの題）と、その設定 | `web/notify.ts`（ブラウザのアダプタ） |
-| ブラウザに覚えるもの（中断と再開・並び・色・前に見た往復・幅） | `web/memory.ts`（localStorage の 1 か所）・`web/resume.ts`・`web/layout.ts`・`web/theme.ts`・`web/seen.ts` |
+| ブラウザに覚えるもの（中断と再開・並び・色・表示の密度・前に見た往復・幅） | `web/memory.ts`（localStorage の 1 か所）・`web/resume.ts`・`web/layout.ts`・`web/theme.ts`・`web/density.ts`・`web/seen.ts` |
 | 幅の境（スマホ 〜760px・タブレット 〜1099px） | `web/layout.ts` の `PHONE_MAX`・`TABLET_MAX`（`styles/app.css` の `@media` と同じ数。互いに注記） |
 | 画面の状態と意図を表す操作 | `web/store.ts` |
 
@@ -304,6 +314,7 @@
 - `shared` は外を知らない（ファイル・HTTP・DOM・時計）。外が要る所は、呼ぶ側が渡す（今の `AiApplyContext`：`now`・`hash`・`resolveEvidence`・`currentHash`・`isFile`・`materialBody`。`showRecord`・`buildDigest`・`buildView` には資料の本文の読み手 `MaterialReader`）。
 - 実装は外側（`store`・`server`・`cli`）。テストは `memoryCtx` に差し替える。
 - 新しい外も、同じ形で `ctx` か `store` の関数にする。
+- ホスト型の保存はポート `HostStore`（`shared/host/ports.ts`）。アダプタは Durable Object（`host/durable-store.ts`）・ファイル（`server/hostDev.ts`）・メモリ（`shared/host/memory.ts`。テスト）。
 
 ## 11. 集約とリポジトリ（`State` が 1 つの集約）
 
@@ -313,6 +324,7 @@
 - 書き手は `store` の 1 か所：排他（`.ronten/lock`）を取り、読んで、適用して、1 つのコミットで書く（スナップショット・資料の本文・往復の記録・状態を、先にすべて一時ファイルに書き、コミットの記録 `.ronten/commit.json` を書いてから rename し、最後に記録を消す。途中で止まっていれば、次に排他を取ったときに記録から rename を終える）。CLI の `apply`・`pull` とサーバーの入口が同じ道を通る。
 - 往復の記録（`rounds/`）は追記だけの記録で、イベントストアではない（状態を作り直す元にしない）。
 - 楽観ロックは入れない（書き手は排他で直列になる）。
+- ホスト型でも集約は手元の `State` 1 つ（正本）。ホストの写しは別の書き手（Durable Object の 1 つ。書き込みは 1 つずつ）が持つ写しで、チームの op は手元が取り込むときに、手元の `State` に人の op として適用し直す（[判断 29](decisions.md#29-ホスト型--手元が正本でチームは共有の写しに人の-op-を積む)）。
 
 ---
 

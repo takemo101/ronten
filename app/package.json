@@ -15,7 +15,8 @@
     "dev": "vite",
     "build:web": "tsx scripts/build-web.ts",
     "build:cli": "tsx scripts/build-cli.ts",
-    "build": "pnpm run build:web && pnpm run build:cli",
+    "build:host": "tsx scripts/build-host.ts",
+    "build": "pnpm run build:web && pnpm run build:cli && pnpm run build:host",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

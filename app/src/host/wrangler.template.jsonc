@@ -1,0 +1,26 @@
+// ronten ホスト型の Wrangler 設定の雛形。`ronten host init` が Worker 名（__WORKER_NAME__）を置き換えて .ronten/host/wrangler.jsonc にする。
+// パスワード・名簿（RONTEN_USERS）はここに書かない（Worker のシークレット）。
+// vars は秘密ではない設定。認証の方式は RONTEN_AUTH（basic｜access）。access のときだけ、チーム名と AUD タグを入れる（ronten host deploy --auth access）。
+{
+  "name": "__WORKER_NAME__",
+  "main": "worker.js",
+  "compatibility_date": "2025-06-01",
+  "vars": {
+    "RONTEN_AUTH": "basic",
+    "RONTEN_ACCESS_TEAM": "",
+    "RONTEN_ACCESS_AUD": ""
+  },
+  // 画面（app.html）と重い部品（assets/）は静的アセット。すべての要求を先に Worker が受ける（社内の人の認証の後ろ）
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  // 案件の写し：1 つの Durable Object（SQLite バックエンド）。状態の書き手は、この 1 つ
+  "durable_objects": {
+    "bindings": [{ "name": "HOST", "class_name": "RontenHostDurableObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RontenHostDurableObject"] }]
+}

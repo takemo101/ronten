@@ -130,8 +130,26 @@ export interface ViewRound {
   readonly changes: readonly string[];
 }
 
+/**
+ * 画面の見せ方：static＝build の単体 HTML（見るだけ）、live＝手元のサーバー（AI の往復あり）、
+ * host＝ホスト型（チームが共有の写しを見て人の op をする。AI のものは出さない。判断 29）
+ */
+export type ViewMode = 'static' | 'live' | 'host';
+
+/** ホスト型の写しの今（host のときだけ） */
+export interface ViewHost {
+  /** 手元から最後に publish した時刻（ISO） */
+  readonly publishedAt: string;
+  /** ログインしている人（Basic のユーザー名か Access のメールアドレス） */
+  readonly user: string | null;
+  /** ホストで受けて、まだ手元が取り込んでいない人の op の数 */
+  readonly pending: number;
+}
+
 export interface View {
-  readonly mode: 'static' | 'live';
+  readonly mode: ViewMode;
+  /** ホスト型の写しの今（mode が host のときだけ） */
+  readonly host?: ViewHost;
   readonly project: string;
   readonly generatedAt: string;
   /** あなた（立場が me の人） */
@@ -177,7 +195,7 @@ export interface View {
 
 /** 画面の雛形に埋め込む起動データ */
 export interface Boot {
-  readonly mode: 'static' | 'live';
+  readonly mode: ViewMode;
   readonly view: View | null;
   /** 資料の本文（資料 ID → 本文）。build の単体 HTML（static）だけ。live は省く（GET /api/material/:id で読む） */
   readonly materialTexts?: Readonly<Record<string, string>>;

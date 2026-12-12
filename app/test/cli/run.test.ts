@@ -31,6 +31,19 @@ function contextOf(root: string, over: Partial<CliContext> = {}) {
     serve: async () => {},
     sleep: async () => {},
     pid: process.pid,
+    host: {
+      templateDir: root,
+      fetch: async () => {
+        throw new Error('このテストはホストにつながない');
+      },
+      run: async () => ({ code: 127, stdout: '', stderr: '' }),
+      env: () => undefined,
+      startDev: async () => {
+        throw new Error('このテストはホストを起こさない');
+      },
+      print: () => {},
+      interrupted: async () => {},
+    },
     ...over,
   };
   const run = async (args: string[], input = '') => {

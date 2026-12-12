@@ -4,9 +4,23 @@ import { fail, ok, type ReportAudience, type Result } from '../shared';
 import type { CommandName } from './help';
 
 /** 値を取るオプション（`--` の後ろの名前） */
-type ValueOption = 'root' | 'limit' | 'path' | 'from' | 'wait' | 'out' | 'audience';
+type ValueOption =
+  | 'root'
+  | 'limit'
+  | 'path'
+  | 'from'
+  | 'wait'
+  | 'out'
+  | 'audience'
+  | 'url'
+  | 'auth'
+  | 'access-team'
+  | 'access-aud'
+  | 'users-file'
+  | 'name'
+  | 'port';
 /** 値を取らないオプション（help・version は、どのコマンドの前後にも書ける） */
-type BooleanOption = 'no-open' | 'hidden' | 'help' | 'version';
+type BooleanOption = 'no-open' | 'hidden' | 'dry-run' | 'force' | 'help' | 'version';
 type OptionName = ValueOption | BooleanOption;
 
 const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
@@ -17,8 +31,17 @@ const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
   wait: 'value',
   out: 'value',
   audience: 'value',
+  url: 'value',
+  auth: 'value',
+  'access-team': 'value',
+  'access-aud': 'value',
+  'users-file': 'value',
+  name: 'value',
+  port: 'value',
   'no-open': 'boolean',
   hidden: 'boolean',
+  'dry-run': 'boolean',
+  force: 'boolean',
   help: 'boolean',
   version: 'boolean',
 };
@@ -64,11 +87,26 @@ export function readArgv(argv: readonly string[]): Result<RawArgs, string> {
   return ok({ pos, given });
 }
 
-/** コマンドが受けるもの：オプション（--root はどのコマンドも）と、位置の引数の数の上限（find の語はいくつでも） */
+/** コマンドが受けるオプション（--root・--help・--version はどのコマンドも） */
+export type CommandOption = Exclude<OptionName, 'root' | 'help' | 'version'>;
+
+/** コマンドが受けるもの：オプションと、位置の引数の数の上限（find の語はいくつでも） */
 interface CommandSpec {
-  readonly options: readonly Exclude<OptionName, 'root' | 'help' | 'version'>[];
+  readonly options: readonly CommandOption[];
   readonly args: number;
 }
+
+/** `host` のサブコマンドごとに受けるオプション（`--help` の使い方と同じにする。key は add・list・delete で分ける） */
+export const HOST_SUB_OPTIONS = {
+  init: ['name', 'force'],
+  deploy: ['auth', 'access-team', 'access-aud', 'users-file', 'dry-run'],
+  dev: ['port'],
+  publish: ['url', 'auth'],
+  pull: ['url', 'auth'],
+  status: ['url', 'auth'],
+  key: ['url', 'auth', 'name', 'out', 'force'],
+} as const satisfies Readonly<Record<string, readonly CommandOption[]>>;
+export type HostSub = keyof typeof HOST_SUB_OPTIONS;
 
 /** コマンドごとに受けるオプションと位置の引数（`--help` の使い方と同じにする） */
 const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
@@ -87,6 +125,8 @@ const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   open: { options: ['no-open'], args: 0 },
   stop: { options: [], args: 0 },
   serve: { options: [], args: 0 },
+  // host <サブコマンド> [key のサブコマンド [キーの ID]]。サブコマンドごとのオプションは HOST_SUB_OPTIONS で確かめる
+  host: { options: [...new Set(Object.values(HOST_SUB_OPTIONS).flat())], args: 3 },
 };
 
 export interface Flags {
@@ -104,6 +144,20 @@ export interface Flags {
   readonly noOpen: boolean;
   /** find：隠したものも */
   readonly hidden: boolean;
+  /** host：ホストの URL（https。手元の 127.0.0.1・localhost だけ http） */
+  readonly url?: string;
+  /** host：認証の方式（basic か access。検査は host のコマンド） */
+  readonly auth?: string;
+  readonly accessTeam?: string;
+  readonly accessAud?: string;
+  /** host deploy：RONTEN_USERS にする、ホストに入れる人の一覧のファイル */
+  readonly usersFile?: string;
+  /** host init：Worker の名前。host key add：キーの名前 */
+  readonly name?: string;
+  /** host dev：待ち受けるポート（0 は空いているポート） */
+  readonly port?: number;
+  readonly dryRun: boolean;
+  readonly force: boolean;
 }
 
 export interface Args {
@@ -126,15 +180,28 @@ function positiveInt(name: string, v: string | true | undefined, errors: string[
 
 const textOf = (v: string | true | undefined): string | undefined => (typeof v === 'string' ? v : undefined);
 
+/** ポートの値（0〜65535。省いたら undefined） */
+function portOf(v: string | true | undefined, errors: string[]): number | undefined {
+  if (typeof v !== 'string') return undefined;
+  const n = Number(v);
+  if (/^\d+$/.test(v) && n <= 65535) return n;
+  errors.push(`--port は 0〜65535 の整数にしてください（"${v}"）`);
+  return undefined;
+}
+
 /** コマンドの表で検査して、型つきの引数にする */
 export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
   const spec = COMMAND_SPECS[name];
   const errors: string[] = [];
-  const allowed: readonly OptionName[] = spec.options;
+  const pos = raw.pos.slice(1);
+  // host はサブコマンドごとに受けるオプションが違う（知らないサブコマンドは host のコマンドが知らせる）
+  const sub = name === 'host' ? pos[0] : undefined;
+  const hostSub = sub !== undefined && Object.hasOwn(HOST_SUB_OPTIONS, sub) ? (sub as HostSub) : undefined;
+  const allowed: readonly OptionName[] = hostSub ? HOST_SUB_OPTIONS[hostSub] : spec.options;
+  const label = hostSub ? `host ${hostSub}` : name;
   for (const option of raw.given.keys())
     if (option !== 'root' && option !== 'help' && option !== 'version' && !allowed.includes(option))
-      errors.push(`--${option} は ${name} では使えません（--help で各コマンドのオプションを確かめてください）`);
-  const pos = raw.pos.slice(1);
+      errors.push(`--${option} は ${label} では使えません（--help で各コマンドのオプションを確かめてください）`);
   if (pos.length > spec.args) errors.push(`余分な引数があります：${pos.slice(spec.args).join(' ')}`);
   const audience = textOf(raw.given.get('audience'));
   if (audience !== undefined && !isAudience(audience))
@@ -149,6 +216,15 @@ export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
     audience: audience !== undefined && isAudience(audience) ? audience : undefined,
     noOpen: raw.given.has('no-open'),
     hidden: raw.given.has('hidden'),
+    url: textOf(raw.given.get('url')),
+    auth: textOf(raw.given.get('auth')),
+    accessTeam: textOf(raw.given.get('access-team')),
+    accessAud: textOf(raw.given.get('access-aud')),
+    usersFile: textOf(raw.given.get('users-file')),
+    name: textOf(raw.given.get('name')),
+    port: portOf(raw.given.get('port'), errors),
+    dryRun: raw.given.has('dry-run'),
+    force: raw.given.has('force'),
   };
   return errors.length ? fail(...errors) : ok({ pos, flags });
 }

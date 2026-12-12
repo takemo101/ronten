@@ -3,10 +3,11 @@
 //   確定：緑の枠・確定日・合意。確定のあとに決定が変わったら「見直し」と「AI に見直しを頼む」。「…」の「確定を取り消す」／
 //   却下：前の案と理由・「AI に結論の案を頼む」。
 // 結論の文は Markdown で詳しくなる：きょうのカード（context）は最初の数行で畳み「続きを読む」。論点の欄では全部。
+// AI に頼むボタンは、AI に聞ける画面（live）だけ。host では出さない（結論にする・直す・違う・確定を取り消すは人の op なので出す）。
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { View, ViewIssue } from '../../shared/model';
-import { useCanAct, useRontenStore } from '../context';
+import { useAiReach, useCanAct, useRontenStore } from '../context';
 import { conclusionMark } from '../issues';
 import { allMessages } from '../names';
 import { formatDay } from '../when';
@@ -34,6 +35,7 @@ export function ConclusionCard({
 }) {
   const store = useRontenStore();
   const can = useCanAct();
+  const ask = useAiReach() === 'ask';
   const [form, setForm] = useState<'edit' | 'reject' | null>(null);
   const c = issue.conclusion;
   const mark = conclusionMark(issue);
@@ -51,7 +53,7 @@ export function ConclusionCard({
         { text: '結論にしました', about: issue.title, ops: [{ op: 'unconfirm_conclusion', issue: issue.id }] },
       );
   const askButton = (text: string, label: string) =>
-    !can ? null : asked ? (
+    !can || !ask ? null : asked ? (
       <p className="small muted">AI に頼みました（答え待ち）</p>
     ) : (
       <div className="actions">

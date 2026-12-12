@@ -1,4 +1,5 @@
 // 依存の向き：web・server・cli → store → shared（web は shared だけ）。shared は DOM も node も使わない。
+// ホスト型（host。Cloudflare Workers）は shared だけに依り、node を使わない。server（host dev）は host を使ってよい。
 // import を正規表現で集めるだけ（ツールを増やさない）。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -49,7 +50,8 @@ const isNodeModule = (s: string): boolean => s.startsWith('node:') || NODE_BUILT
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   shared: ['shared'],
   store: ['store', 'shared'],
-  server: ['server', 'store', 'shared'],
+  server: ['server', 'host', 'store', 'shared'],
+  host: ['host', 'shared'],
   cli: ['cli', 'server', 'store', 'shared'],
   web: ['web', 'shared'],
 };
@@ -101,6 +103,16 @@ describe('アーキテクチャ', () => {
       const code = withoutComments(readFileSync(file, 'utf8'));
       for (const g of ['document.', 'window.', 'process.', 'Buffer.', 'localStorage'])
         if (code.includes(g)) violations.push(`${rel(file)} が ${g} を使う`);
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test('host（Workers）は node を使わない', () => {
+    const violations: string[] = [];
+    for (const file of sources.filter((f) => layerOf(f) === 'host')) {
+      for (const spec of specifiersOf(file)) if (isNodeModule(spec)) violations.push(`${rel(file)} → ${spec}`);
+      const code = withoutComments(readFileSync(file, 'utf8'));
+      for (const g of ['process.', 'Buffer.']) if (code.includes(g)) violations.push(`${rel(file)} が ${g} を使う`);
     }
     expect(violations).toEqual([]);
   });
