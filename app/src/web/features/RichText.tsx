@@ -17,7 +17,6 @@ import { type Alert, alertOf, decode, isType } from '../../shared/markdown';
 import { highlight } from '../markdown/highlight';
 import { type FootnoteRefToken, footnotesOf, headingText, lexRich } from '../markdown/lex';
 import type { MathBlockToken, MathInlineToken } from '../markdown/mathLex';
-import { blockStarts } from '../markdown/sourceMap';
 import { Diagram, MathView } from './Embeds';
 import { ScrollBox } from './ScrollBox';
 
@@ -62,14 +61,16 @@ const HEADING_TAGS = ['h3', 'h4', 'h5', 'h6'] as const;
 
 const lang = (t: Tokens.Code): string => (t.lang ?? '').trim().split(/\s+/u)[0]?.toLowerCase() ?? '';
 
-/** トークンから React の要素を組み立てる */
 /** 資料を直す画面のプレビュー：頭の段の塊を、本文の行と対応させる（data-line）。カーソルのある塊に印、押すとその行へ */
 export interface SourceMap {
+  /** 頭の段の塊の元の行（`blockStarts` を、描くのと同じトークンで求めたもの） */
+  readonly starts: readonly number[];
   /** エディタのカーソルのある塊の頭の行（無ければ null） */
   readonly current: number | null;
   readonly onPick: (line: number) => void;
 }
 
+/** トークンから React の要素を組み立てる */
 function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: string | null, source: SourceMap | null) {
   const { numbers, defs } = footnotesOf(tokens);
   const noteId = (label: string) => `${uid}-fn-${numbers.get(label) ?? 0}`;
@@ -278,10 +279,9 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
 
   const drawn = blocks(tokens, true, true);
   // 資料を直す画面のプレビュー：頭の段の塊を、元の行の印（data-line）つきの箱に入れる
-  const starts = source ? blockStarts(tokens) : [];
   const body = source
     ? drawn.map((node, i) => {
-        const line = starts[i] ?? 0;
+        const line = source.starts[i] ?? 0;
         return node === null ? null : (
           // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: 押すとエディタのその行へ（キーボードではエディタで行を動かす）
           <div
@@ -331,17 +331,25 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
 }
 
 /**
+ * 描く文：Markdown の文（ここで字句解析する）か、字句解析したトークン（同じ本文を目次・エディタの行の対応にも使う画面が、
+ * 1 度だけ解析して渡す）
+ */
+type Lexed =
+  | { readonly text: string; readonly tokens?: never }
+  | { readonly tokens: readonly Token[]; readonly text?: never };
+
+/**
  * Markdown の文を描く（`className` は外側の div に足す。`leaf` で、文字の描き方を替えられる）。
  * `outline` を渡すと資料の本文として描く（見出しを 1 段大きく・頭の段の見出しに `headingAnchor(outline, n)` の id）
  */
 export function RichText({
   text,
+  tokens,
   className,
   leaf = plainLeaf,
   outline = null,
   source = null,
-}: {
-  readonly text: string;
+}: Lexed & {
   readonly className?: string;
   readonly leaf?: Leaf;
   readonly outline?: string | null;
@@ -349,6 +357,6 @@ export function RichText({
   readonly source?: SourceMap | null;
 }) {
   const uid = useId();
-  const tokens = useMemo(() => lexRich(text), [text]);
-  return <div className={className ? `md ${className}` : 'md'}>{renderer(leaf, tokens, uid, outline, source)}</div>;
+  const lexed = useMemo(() => tokens ?? lexRich(text ?? ''), [text, tokens]);
+  return <div className={className ? `md ${className}` : 'md'}>{renderer(leaf, lexed, uid, outline, source)}</div>;
 }

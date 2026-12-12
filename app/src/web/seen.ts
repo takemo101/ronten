@@ -1,5 +1,5 @@
 // ブラウザに覚える、人ごと・端末ごとの値（状態には書かない。判断 15・16）：前に開いたときの往復の番号・ベルを最後に開いたときの
-// 印（既読）・「はじめに」を閉じたか。
+// 印（既読）・「はじめに」を閉じたか・図の拡大の最初の案内を見たか。
 // 覚えられないブラウザでは、覚えないだけ（印も「はじめに」も出さない）。読み書きは browserMemory を通す。
 import { browserMemory, canRemember } from './memory';
 
@@ -59,5 +59,19 @@ export function browserFirstVisit(): FirstVisit {
     // 覚えられないブラウザでは、毎回出すより、出さない方を選ぶ（閉じても覚えられないので）
     isFirst: () => canRemember() && intro.read() === null,
     markSeen: () => intro.write('1'),
+  };
+}
+
+/** 図の拡大の最初の 1 回の案内（「ドラッグ・ホイールで動かす／拡大」）を見たか */
+export interface ZoomHint {
+  seen(): boolean;
+  markSeen(): void;
+}
+
+export function browserZoomHint(): ZoomHint {
+  const hint = browserMemory('ronten:zoom-hint-seen');
+  return {
+    seen: () => hint.read() === '1',
+    markSeen: () => hint.write('1'),
   };
 }

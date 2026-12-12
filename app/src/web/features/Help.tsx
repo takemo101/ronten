@@ -1,7 +1,8 @@
 // 使い方：あなたがすること・画面の見方（論点の画面の並び・AI に聞く・資料・ベル・ボード・図・長い結論）・エージェントに言うこと（その場でコピーできる）・
 // 言葉の説明（言葉の説明は、ここ 1 か所だけ）。色のモードはヘッダの半月のボタン、知らせ方はベルの中。
+
+import { CopyButton } from './Copy';
 import { Dialog } from './Dialog';
-import { CopyButton } from './parts';
 
 const SAY: readonly { readonly words: string; readonly when: string }[] = [
   { words: 'QA表と Slack から取り込んで', when: '始めるとき・新しいやり取りが来たとき' },

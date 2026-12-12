@@ -8,10 +8,14 @@ export const errnoOf = (e: unknown): string | undefined =>
 
 export const sha256 = (data: Uint8Array | string): string => crypto.createHash('sha256').update(data).digest('hex');
 
+/** 同じディレクトリの一時ファイルの名前（rename が同じファイルシステムの中で済む） */
+export const tmpFileOf = (file: string): string =>
+  `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+
 /** 一時ファイルに書いてから rename する（途中で落ちても、元のファイルは壊れない） */
 export function writeFileAtomic(file: string, data: string | Uint8Array, mode?: number): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  const tmp = tmpFileOf(file);
   try {
     fs.writeFileSync(tmp, data, mode === undefined ? undefined : { mode });
     fs.renameSync(tmp, file);

@@ -4,7 +4,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { indent } from '../../src/web/features/MaterialEditor';
+import { indent } from '../../src/web/editor';
 import { lexRich } from '../../src/web/markdown/lex';
 import { blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../../src/web/markdown/sourceMap';
 import { A_FEE, sampleView } from './sample';

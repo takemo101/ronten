@@ -10,37 +10,18 @@ import { ExternalLink, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonId, ThreadId } from '../../shared/ids';
 import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
+import { chatMessages, runsOf } from '../chat';
 import { useCanAct, useRonten, useRontenStore } from '../context';
+import { enterKeyHint } from '../keyHint';
 import { attachedByMessage } from '../materials';
 import { personOf, sideOf, withText } from '../names';
 import { byDay, dateKey, formatClock, formatSaid } from '../when';
+import { AiText } from './AiText';
 import { AttachDialog, AttachedMaterials } from './Attachments';
+import { CopyButton } from './Copy';
 import { DecisionCard } from './Decision';
-import { AiText, CopyButton, Crumb, enterKeyHint, Menu, Who } from './parts';
-
-/** チャットに出すメッセージ（AI への問いと、その答えは AI に聞く欄に出す） */
-export const chatMessages = (t: ViewThread): ViewMessage[] =>
-  t.messages.filter((m) => m.kind !== 'ask' && !(m.kind === 'note' && m.replyTo !== null));
-
-/** 並びの 1 つ：同じ人の続けての発言のまとまり、か、ほかのメッセージ（解説・下書き・メモ・隠した発言） */
-type Run =
-  | { readonly kind: 'said'; readonly speaker: string; readonly list: ViewMessage[] }
-  | { readonly kind: 'other'; readonly message: ViewMessage };
-
-function runsOf(list: readonly ViewMessage[]): Run[] {
-  const runs: Run[] = [];
-  for (const m of list) {
-    const last = runs.at(-1);
-    if (m.kind !== 'said' || m.hidden) {
-      runs.push({ kind: 'other', message: m });
-      continue;
-    }
-    const speaker = m.by ?? `name:${m.name ?? ''}`;
-    if (last?.kind === 'said' && last.speaker === speaker) last.list.push(m);
-    else runs.push({ kind: 'said', speaker, list: [m] });
-  }
-  return runs;
-}
+import { Crumb, Who } from './Marks';
+import { Menu } from './Menu';
 
 /** 吹き出しの横の時刻：日付だけの発言は出さない（日付の区切りで分かる） */
 const clockOf = (at: string | null): string | null =>

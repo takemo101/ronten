@@ -46,6 +46,13 @@ export const RECENT_ROUNDS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** 隠していない発言（said）か。スレッドの状態・最後の発言・人の関わり・だれか分からない発言者は、これだけを数える */
+const isSpoken = (m: Pick<Message, 'kind' | 'hidden'>): boolean => m.kind === 'said' && !m.hidden;
+
+/** AI が読んでいないメッセージか：reviewedAt より後に入った、隠していない発言・問い（view と digest の共通の規則） */
+export const isUnread = (m: Pick<Message, 'kind' | 'hidden' | 'created'>, reviewedAt: string | null): boolean =>
+  !m.hidden && (m.kind === 'said' || m.kind === 'ask') && (reviewedAt === null || m.created > reviewedAt);
+
 /** メッセージの並び：発言の日時（無ければ入った時刻）の順。同じなら ID の順 */
 const messageOrder = (a: Message, b: Message): number => {
   const ka = a.at ?? a.created;
@@ -95,7 +102,7 @@ function viewMessages(
     const m = sorted[i];
     if (!m) continue;
     if (m.kind === 'draft' && ownAfter) done.add(m.id);
-    if (m.kind === 'said' && !m.hidden && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
+    if (isSpoken(m) && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
   }
   return sorted.map((m) => ({ ...m, answered: m.kind === 'ask' && answered.has(m.id), done: done.has(m.id) }));
 }
@@ -108,17 +115,12 @@ function viewThread(
   now: number,
   replyDays: number,
 ): ViewThread {
-  const said = messages.filter((m) => m.kind === 'said' && !m.hidden);
+  const said = messages.filter(isSpoken);
   const lastSaid = said.at(-1);
   const waiting = !thread.settled && lastSaid !== undefined && lastSaid.by !== null && ownSide(sideOf.get(lastSaid.by));
   const waitingSince = waiting && lastSaid ? (lastSaid.at ?? lastSaid.created) : null;
   const since = waitingSince === null ? Number.NaN : Date.parse(waitingSince);
-  const unread = messages.some(
-    (m) =>
-      !m.hidden &&
-      (m.kind === 'said' || m.kind === 'ask') &&
-      (thread.reviewedAt === null || m.created > thread.reviewedAt),
-  );
+  const unread = messages.some((m) => isUnread(m, thread.reviewedAt));
   return {
     ...thread,
     state: thread.settled ? 'settled' : waiting ? 'waiting' : 'open',
@@ -228,7 +230,7 @@ function viewIssue(
 function unknownSpeakers(messages: readonly Message[]): View['unknownSpeakers'] {
   const groups = new Map<string, { name: string; count: number; threads: Set<ThreadId> }>();
   for (const m of [...messages].sort(byId)) {
-    if (m.kind !== 'said' || m.hidden || m.by !== null || m.name === null) continue;
+    if (!isSpoken(m) || m.by !== null || m.name === null) continue;
     const key = nameKey(m.name);
     const g = groups.get(key) ?? { name: m.name, count: 0, threads: new Set<ThreadId>() };
     g.count += 1;
@@ -264,9 +266,8 @@ function viewPeople(state: State, threads: readonly ViewThread[], decisions: rea
     .sort(byId)
     .map((p) => ({
       ...p,
-      threads: threads.filter(
-        (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && !m.hidden && m.by === p.id),
-      ).length,
+      threads: threads.filter((t) => t.with.includes(p.id) || t.messages.some((m) => isSpoken(m) && m.by === p.id))
+        .length,
       agreed: decisions.filter((d) => d.state === 'active' && d.agreed.includes(p.id)).length,
     }));
 }
@@ -282,7 +283,11 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
   const outside: Message[] = [];
   for (const m of messages) {
     if (m.thread === null) outside.push(m);
-    else byThread.set(m.thread, [...(byThread.get(m.thread) ?? []), m]);
+    else {
+      const list = byThread.get(m.thread);
+      if (list) list.push(m);
+      else byThread.set(m.thread, [m]);
+    }
   }
   const decisions = viewDecisions(state);
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));

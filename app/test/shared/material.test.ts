@@ -172,6 +172,22 @@ describe('資料の人の直しと、AI の読み直し', () => {
     expect(viewOf(read, files).materials[0]?.edited).toBe(false);
   });
 
+  test('同じ列で update_material → read_material：書く予定の新しい本文のハッシュを取り込む', () => {
+    const { s, files } = withMaterial();
+    const text = `${BODY}- 窓口でも受け取れる\n`;
+    const read = ai(
+      s,
+      [
+        { op: 'update_material', material: 'A-001', text },
+        { op: 'read_material', materials: ['A-001'] },
+      ],
+      memoryCtx({}, LATER, files),
+    );
+    expect(read.materials['A-001']?.hash).toBe(textHash(text));
+    files.set('A-001', text);
+    expect(viewOf(read, files).materials[0]?.edited).toBe(false);
+  });
+
   test('本文のファイルが無い：missing。read_material はエラー', () => {
     const { s } = withMaterial();
     expect(viewOf(s, new Map()).materials[0]).toMatchObject({ missing: true, lines: 0 });

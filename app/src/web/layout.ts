@@ -1,6 +1,23 @@
-// 論点の画面の並び（一覧の幅・一覧を畳んだか・論点の列の幅・AI の欄の幅と畳んだか・一覧｜ボード）。ブラウザに覚える
-// （人ごと・端末ごとの値で、状態には書かない）。どの幅で何を並べるかは CSS（styles/app.css の「論点の画面の幅の決まり」）の 1 か所。
+// 画面の並び：論点の画面（一覧の幅・一覧を畳んだか・論点の列の幅・AI の欄の幅と畳んだか・一覧｜ボード）と、資料を直す画面の
+// エディタの幅。ブラウザに覚える（人ごと・端末ごとの値で、状態には書かない）。どの幅で何を並べるかは CSS（styles/app.css の
+// 「論点の画面の幅の決まり」）の 1 か所。JS が幅で見せ方を変えるとき（資料を直す画面）の境の数は、ここに置く。
 import { browserMemory } from './memory';
+
+/**
+ * 幅の境（px）：スマホ（〜760px）・タブレット（〜1099px）。CSS の @media は変数を使えないので、styles/app.css の
+ * `@media (max-width: 760px)`・`@media (max-width: 1099px)` と同じ数をここに置く（変えるときは両方を直す）
+ */
+export const PHONE_MAX = 760;
+export const TABLET_MAX = 1099;
+/** その境より広い幅の media query（`(min-width: 761px)`） */
+export const widerThan = (max: number): string => `(min-width: ${max + 1}px)`;
+
+/** 覚えた幅（px）。無い・読めない・0 以下は null */
+function pxOf(raw: string | null): number | null {
+  const w = Number(raw ?? Number.NaN);
+  return Number.isFinite(w) && w > 0 ? w : null;
+}
+const pxText = (n: number | null): string | null => (n === null ? null : String(n));
 
 /** 一覧の幅：既定（画面の 17%。220〜300px。CSS の --side-w と同じ）と最小（最大は画面の幅の 3 分の 1） */
 export const SIDE_MIN = 200;
@@ -61,27 +78,38 @@ export function browserLayoutMemory(): LayoutMemory {
   const ai = browserMemory('ronten:ai-width');
   const aiHidden = browserMemory('ronten:ai-hidden');
   const view = browserMemory('ronten:issues-view');
-  const px = (raw: string | null): number | null => {
-    const w = Number(raw ?? Number.NaN);
-    return Number.isFinite(w) && w > 0 ? w : null;
-  };
-  const size = (n: number | null) => (n === null ? null : String(n));
   return {
     recall: () => ({
-      width: px(width.read()),
+      width: pxOf(width.read()),
       hidden: hidden.read() === '1',
-      mid: px(mid.read()),
-      ai: px(ai.read()),
+      mid: pxOf(mid.read()),
+      ai: pxOf(ai.read()),
       aiHidden: aiHidden.read() === '1',
       view: view.read() === 'board' ? 'board' : 'list',
     }),
     remember: (layout) => {
-      width.write(size(layout.width));
+      width.write(pxText(layout.width));
       hidden.write(layout.hidden ? '1' : '0');
-      mid.write(size(layout.mid));
-      ai.write(size(layout.ai));
+      mid.write(pxText(layout.mid));
+      ai.write(pxText(layout.ai));
       aiHidden.write(layout.aiHidden ? '1' : '0');
       view.write(layout.view);
     },
   };
 }
+
+/**
+ * 資料を直す画面のエディタの列の幅（2 列のとき）：最小と、プレビューに残す幅（CSS の --ed-min・--pv-min として渡す。CSS に数を書かない）
+ */
+export const EDITOR_MIN = 280;
+export const PREVIEW_KEEP = 320;
+/** エディタの幅を、最小と、入れ物の幅からプレビューの分を引いた幅の間に */
+export const clampEditor = (width: number, room: number): number =>
+  Math.round(Math.min(Math.max(width, EDITOR_MIN), Math.max(EDITOR_MIN, room - PREVIEW_KEEP)));
+
+/** エディタの幅（px。null は既定）をこのブラウザに覚える */
+const editorWidth = browserMemory('ronten:material-editor-width');
+export const editorWidthMemory = {
+  recall: (): number | null => pxOf(editorWidth.read()),
+  remember: (width: number | null): void => editorWidth.write(pxText(width)),
+};

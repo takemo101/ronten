@@ -10,22 +10,15 @@ import { useRontenStore } from '../context';
 import { layoutGraph, type Point } from '../graphLayout';
 import { issueMap, type MapEdge, type MapNode } from '../issueMap';
 import { type ConclusionMark, chapterLabel, conclusionMark } from '../issues';
-import {
-  type Box,
-  type LabelCandidate,
-  type PlacedLabel,
-  pickLabels,
-  placeLabels,
-  type Transform,
-  toScreen,
-} from '../mapView';
+import { type Box, type LabelCandidate, type PlacedLabel, pickLabels, placeLabels, toScreen } from '../mapView';
+import { gridSpacing, pinch, type Transform, wheelFactor, type ZoomRange, zoomAround } from '../zoom';
+import { AiText } from './AiText';
 import { Dialog } from './Dialog';
-import { AiText } from './parts';
 
 /** 測る前（と測れない環境）の図の大きさ（px。viewBox も同じにして、1 単位を画面の 1 px にする） */
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;
-const ZOOM_MIN = 0.4;
-const ZOOM_MAX = 6;
+/** 倍率の上下限（意味の拡大：点の間が開くだけなので、図の拡大より狭い） */
+const ZOOM: ZoomRange = { min: 0.4, max: 6 };
 /** 線の曲げ具合（線の長さに対する、横へのずれ） */
 const BEND = 0.12;
 /** 章の札の高さ・字の大きさ・字間（em） */
@@ -199,11 +192,7 @@ export function IssueMap({ view }: { readonly view: View }) {
       y: ((clientY - rect.top) / rect.height) * size.height,
     };
   };
-  const zoomAt = (p: Point, factor: number) =>
-    setT((cur) => {
-      const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, cur.k * factor));
-      return { k, x: p.x - ((p.x - cur.x) * k) / cur.k, y: p.y - ((p.y - cur.y) * k) / cur.k };
-    });
+  const zoomAt = (p: Point, factor: number) => setT((cur) => zoomAround(cur, p, factor, ZOOM));
   const zoomRef = useRef(zoomAt);
   zoomRef.current = zoomAt;
   const toViewRef = useRef(toView);
@@ -215,7 +204,7 @@ export function IssueMap({ view }: { readonly view: View }) {
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      zoomRef.current(toViewRef.current(e.clientX, e.clientY), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
+      zoomRef.current(toViewRef.current(e.clientX, e.clientY), wheelFactor(e.deltaY, e.ctrlKey));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -236,9 +225,9 @@ export function IssueMap({ view }: { readonly view: View }) {
     const next = toView(e.clientX, e.clientY);
     const other = [...pointers.current.entries()].find(([id]) => id !== e.pointerId)?.[1];
     if (other) {
-      const before = Math.max(Math.hypot(prev.x - other.x, prev.y - other.y), 1);
-      const after = Math.hypot(next.x - other.x, next.y - other.y);
-      zoomAt({ x: (next.x + other.x) / 2, y: (next.y + other.y) / 2 }, after / before);
+      // 2 本指：今の真ん中を中心に拡大する
+      const step = pinch(prev, next, other);
+      zoomAt(step.to, step.factor);
     } else {
       setT((cur) => ({ ...cur, x: cur.x + next.x - prev.x, y: cur.y + next.y - prev.y }));
     }
@@ -261,10 +250,8 @@ export function IssueMap({ view }: { readonly view: View }) {
       s.go('issues');
     } else setSelected(n.id);
   };
-  // 背景の点の格子：拡大に合わせて間隔を変え、細かくなりすぎたら半分の数に（いつも GRID の 1〜2 倍）
-  let grid = GRID * t.k;
-  while (grid < GRID) grid *= 2;
-  while (grid >= GRID * 2) grid /= 2;
+  // 背景の点の格子：拡大に合わせて間隔を変える（いつも GRID の 1〜2 倍）
+  const grid = gridSpacing(t.k, GRID);
   const issueCount = nodes.filter((n) => n.kind === 'issue').length;
   const linkCount = edges.filter((e) => e.type !== 'chapter').length;
 

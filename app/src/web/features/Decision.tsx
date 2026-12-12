@@ -9,7 +9,8 @@ import { DECISION_KINDS, type DecisionKind, type View, type ViewDecision } from 
 import { useCanAct, useRontenStore } from '../context';
 import { allMessages, personDetail } from '../names';
 import { formatDay } from '../when';
-import { Agreed, Crumb, Menu, Quoted, Who } from './parts';
+import { Agreed, Crumb, Quoted, Who } from './Marks';
+import { Menu } from './Menu';
 
 const STATE_HEADS: Readonly<Record<ViewDecision['state'], string>> = {
   proposed: 'AI が読み取った決定の案',

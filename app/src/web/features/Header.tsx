@@ -11,7 +11,7 @@ import { formatWhen } from '../when';
 import { AiStatus } from './AiStatus';
 import { Bell } from './Bell';
 import { HelpDialog } from './Help';
-import { Menu } from './parts';
+import { Menu } from './Menu';
 
 const PAGES: readonly { readonly page: Page; readonly label: string }[] = [
   { page: 'home', label: 'きょう' },

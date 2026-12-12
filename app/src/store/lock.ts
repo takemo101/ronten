@@ -1,6 +1,9 @@
 // 書き込みの排他：`.ronten/lock` に pid を書く。持ち主の pid が死んでいれば取り直す。待ちには上限がある。
+// 取ったら、前の書き込みが途中で落ちて残したコミットを先に終える（commit.ts）。
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { finishCommit } from './commit';
+import { Fault } from './fault';
 import { errnoOf, readIfExists } from './files';
 import { lockFile } from './paths';
 import { ensureRontenDir } from './repository';
@@ -43,7 +46,7 @@ function isAbandoned(file: string): boolean {
   return !isAlive(Number(text));
 }
 
-/** 排他を取って fn を動かし、必ず外す */
+/** 排他を取り、残ったコミットを終えてから fn を動かし、必ず外す */
 export async function withLock<T>(root: string, fn: () => T | Promise<T>, waitMs = LOCK_WAIT_MS): Promise<T> {
   ensureRontenDir(root);
   const file = lockFile(root);
@@ -54,10 +57,11 @@ export async function withLock<T>(root: string, fn: () => T | Promise<T>, waitMs
       continue;
     }
     if (Date.now() > deadline)
-      throw new Error(`${file} を ${Math.round(waitMs / 1000)} 秒待っても取れません（ほかの書き込みが終わりません）`);
+      throw new Fault(`${file} を ${Math.round(waitMs / 1000)} 秒待っても取れません（ほかの書き込みが終わりません）`);
     await sleep(RETRY_MS);
   }
   try {
+    finishCommit(root);
     return await fn();
   } finally {
     fs.rmSync(file, { force: true });

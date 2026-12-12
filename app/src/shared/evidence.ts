@@ -4,7 +4,7 @@ import type { Evidence, EvidenceInput } from './model';
 import { fail, ok, type Result } from './result';
 
 /** 正規化して、これより短い引用はどこにでも当たるのでエラー（資料の全文がそれだけのとき＝短い返事を除く） */
-export const MIN_QUOTE_CHARS = 4;
+const MIN_QUOTE_CHARS = 4;
 
 export type LineRange = [number, number];
 
@@ -41,7 +41,7 @@ function lineAt(index: LineIndex, offset: number): number {
 }
 
 /** 根拠の `lines`（[a, b]・a・"a-b"）を範囲にする。省いたら undefined */
-export function parseLineHint(hint: EvidenceInput['lines']): Result<LineRange | undefined, string> {
+function parseLineHint(hint: EvidenceInput['lines']): Result<LineRange | undefined, string> {
   if (hint === undefined) return ok(undefined);
   if (typeof hint === 'number') return ok([hint, hint]);
   if (Array.isArray(hint)) {

@@ -2,6 +2,7 @@
 import cp from 'node:child_process';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { Fault } from '../store/fault';
 import { isAlive } from '../store/lock';
 import { readServerInfo, removeServerInfo, type ServerInfo } from '../store/repository';
 
@@ -53,7 +54,7 @@ export async function ensureServer(
     const info = readServerInfo(root);
     if (info && (await ping(info))) return { info, reused: false };
   }
-  throw new Error(`サーバーを起動できませんでした（ronten serve --root "${root}" を前で動かして確かめてください）`);
+  throw new Fault(`サーバーを起動できませんでした（ronten serve --root "${root}" を前で動かして確かめてください）`);
 }
 
 /** 止める。止めたか（動いていなければ false） */

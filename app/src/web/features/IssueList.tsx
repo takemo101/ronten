@@ -1,14 +1,12 @@
 // 論点の一覧（左の列。タブレットの幅では引き出し）：「一覧｜ボード」・文字で探す・絞り込み（確認待ち・返事待ち・結論なし・結論あり）・章。
 // 先頭に「未分類のスレッド（n）」。行は題・結論の状態・スレッドの数・返事待ちの数・確認待ちの数。論点を足す（シート）。
 // 畳む（広い幅）と閉じる（引き出し）のボタンは両方置き、どちらを出すかは CSS（幅の決まり）が決める。
-import { LayoutGrid, List, PanelLeftClose, Plus, Search, X } from 'lucide-react';
+import { LayoutGrid, List, PanelLeftClose, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import {
   CONCLUSION_MARK_LABELS,
-  chapterLabel,
-  chaptersOf,
   conclusionMark,
   filterIssues,
   type IssueShow,
@@ -17,6 +15,7 @@ import {
 } from '../issues';
 import type { IssuesView } from '../layout';
 import { IssueDialog } from './IssueDialog';
+import { IssueFind } from './IssueFind';
 
 const SHOWS: readonly IssueShow[] = ['all', 'pending', 'waiting', 'none', 'done'];
 
@@ -57,7 +56,6 @@ export function IssueList({ view }: { readonly view: View }) {
   const [adding, setAdding] = useState(false);
   const issues = filterIssues(view, query, filter);
   const counts = showCounts(view, query, filter.chapter);
-  const chapters = chaptersOf(view);
   const unsorted = view.threads.filter((t) => t.issue === null).length;
   return (
     <nav className="side" aria-label="論点の一覧">
@@ -97,46 +95,22 @@ export function IssueList({ view }: { readonly view: View }) {
         </button>
       </div>
       <div className="side-filter">
-        <label className="search">
-          <Search className="ic-s" aria-hidden="true" />
-          <span className="sr-only">論点を探す</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="探す（題・相手の名前）"
-            onChange={(e) => store.getState().setQuery(e.target.value)}
-          />
-        </label>
-        <fieldset className="chips" aria-label="絞り込み">
-          {SHOWS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className="chip"
-              aria-pressed={filter.show === s}
-              onClick={() => store.getState().setFilter({ show: s })}
-            >
-              {SHOW_LABELS[s]}
-              <span className="chip-count num">{counts[s]}</span>
-            </button>
-          ))}
-        </fieldset>
-        {chapters.length > 1 ? (
-          <label className="inline-field">
-            <span className="sr-only">章</span>
-            <select
-              value={filter.chapter ?? '*'}
-              onChange={(e) => store.getState().setFilter({ chapter: e.target.value === '*' ? null : e.target.value })}
-            >
-              <option value="*">すべての章</option>
-              {chapters.map((c) => (
-                <option key={c} value={c}>
-                  {chapterLabel(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+        <IssueFind view={view} className="search">
+          <fieldset className="chips" aria-label="絞り込み">
+            {SHOWS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="chip"
+                aria-pressed={filter.show === s}
+                onClick={() => store.getState().setFilter({ show: s })}
+              >
+                {SHOW_LABELS[s]}
+                <span className="chip-count num">{counts[s]}</span>
+              </button>
+            ))}
+          </fieldset>
+        </IssueFind>
       </div>
       <ul className="rows">
         {unsorted > 0 ? (

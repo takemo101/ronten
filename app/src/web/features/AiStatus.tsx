@@ -5,12 +5,14 @@
 // 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピー・
 // 答えを待っている問いを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
-import { clip } from '../../shared';
+import { clip } from '../../shared/labels';
 import type { View } from '../../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
 import { allMessages } from '../names';
-import { CopyButton, PlainText, useDismiss } from './parts';
+import { PlainText } from './AiText';
+import { CopyButton } from './Copy';
+import { useDismiss } from './Menu';
 
 type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
 

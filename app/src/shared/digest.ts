@@ -28,7 +28,7 @@ import {
 } from './model';
 import { DATA_NOTICE } from './notice';
 import type { MaterialReader } from './ops/context';
-import { buildView } from './view';
+import { buildView, isUnread } from './view';
 
 export interface DigestOptions {
   readonly now: string;
@@ -61,10 +61,7 @@ function placeOf(input: DigestInput, m: Pick<ViewMessage, 'thread' | 'issue' | '
 }
 
 /** AI が読んでいないメッセージの数（reviewedAt より後に入った、隠していない発言・問い） */
-const unreadCount = (t: ViewThread): number =>
-  t.messages.filter(
-    (m) => !m.hidden && (m.kind === 'said' || m.kind === 'ask') && (t.reviewedAt === null || m.created > t.reviewedAt),
-  ).length;
+const unreadCount = (t: ViewThread): number => t.messages.filter((m) => isUnread(m, t.reviewedAt)).length;
 
 function header(input: DigestInput): string[] {
   const { config, view, state } = input;

@@ -10,8 +10,10 @@ import { useCanAct, useRontenStore } from '../context';
 import { conclusionMark } from '../issues';
 import { allMessages } from '../names';
 import { formatDay } from '../when';
+import { AiText, FoldedText } from './AiText';
 import { ReasonForm } from './Decision';
-import { Agreed, AiText, Crumb, FoldedText, Menu } from './parts';
+import { Agreed, Crumb } from './Marks';
+import { Menu } from './Menu';
 
 /** AI に頼む文（ask_ai の本文。AI が読む） */
 export const ASK_CONCLUSION = 'この論点の結論の案を、有効な決定から書いてください。';

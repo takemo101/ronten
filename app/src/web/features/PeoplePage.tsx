@@ -7,7 +7,7 @@ import { PERSON_SIDE_LABELS, PERSON_SIDES, type PersonSide, type View, type View
 import { useCanAct, useRontenStore } from '../context';
 import { sourceText } from '../names';
 import { Dialog } from './Dialog';
-import { Who } from './parts';
+import { Who } from './Marks';
 
 export function PeoplePage({ view }: { readonly view: View }) {
   const can = useCanAct();

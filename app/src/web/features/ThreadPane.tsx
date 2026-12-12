@@ -3,12 +3,13 @@
 // 開いたら最新へ送り、新しい発言が来たら、下の方を見ていれば最新へ送る。資料の読む画面から発言を開いたら、その発言へ送る。
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import type { View, ViewDecision, ViewThread } from '../../shared/model';
+import type { View, ViewThread } from '../../shared/model';
+import { chatMessages, threadDecisions } from '../chat';
 import { useCanAct, useRonten, useRontenStore } from '../context';
-import { decisionOf, issueOf } from '../names';
+import { issueOf } from '../names';
 import { DecisionCard } from './Decision';
-import { ChatLog, chatMessages, SayRecord } from './Messages';
-import { ChannelMark, StateMark, Who } from './parts';
+import { ChannelMark, StateMark, Who } from './Marks';
+import { ChatLog, SayRecord } from './Messages';
 
 /** 下の方を見ているとみなす余り（px） */
 const BOTTOM_SLACK = 80;
@@ -27,15 +28,8 @@ export function ThreadPane({
   const focus = useRonten((s) => s.focus);
   const body = useRef<HTMLDivElement>(null);
   const near = useRef(true);
-  const decisions = t.decisions.flatMap((id) => decisionOf(view, id) ?? []);
-  const inThread = new Set<string>(t.messages.map((m) => m.id));
-  const byMessage = new Map<string, ViewDecision[]>();
-  for (const d of decisions) {
-    if (d.message !== null && inThread.has(d.message))
-      byMessage.set(d.message, [...(byMessage.get(d.message) ?? []), d]);
-  }
   // 根拠の発言がこのスレッドに無い決定（人が書いた決定など）は、末尾に
-  const loose = decisions.filter((d) => d.message === null || !inThread.has(d.message));
+  const { byMessage, loose } = threadDecisions(view, t);
   const count = chatMessages(t).length;
 
   // 開いたら最新へ（スレッドごとに描き直すので、初めは下にいる）。新しい発言が来たら、下の方を見ていれば最新へ

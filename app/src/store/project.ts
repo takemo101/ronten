@@ -1,4 +1,4 @@
-// 対象プロジェクトの操作（状態の書き手はここだけ）：排他を取って、読んで、適用して、一時ファイル → rename。
+// 対象プロジェクトの操作（状態の書き手はここだけ）：排他を取って、読んで、適用して、書くものをまとめて 1 つのコミットで書く（commit.ts）。
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -26,22 +26,14 @@ import {
   sendInbox,
   type View,
 } from '../shared';
+import { commitWrites, type FileWrite } from './commit';
 import { currentHashOf, evidenceResolver, sourceReader } from './evidence';
 import { aiWaiting } from './live';
 import { withLock } from './lock';
-import { materialHash, materialReader, projectFileExists, writeMaterials } from './materials';
+import { isProjectFile, materialFileWrites, materialHash, materialReader } from './materials';
 import { configFile, sourcePath, stateFile } from './paths';
 import { kindOf } from './render';
-import {
-  ensureRontenDir,
-  loadConfig,
-  loadState,
-  readRounds,
-  roundExists,
-  saveSnap,
-  saveState,
-  writeRound,
-} from './repository';
+import { configWrite, loadConfig, loadState, readRounds, roundWrite, snapWrite, stateWrite } from './repository';
 import { type ScanSummary, scanSources } from './scan';
 
 export interface ProjectData {
@@ -82,15 +74,17 @@ export function projectView(root: string, data: ProjectData, mode: View['mode'],
 export function initProject(
   root: string,
   now: string,
-): Result<{ readonly file: string; readonly config: Config }, string> {
-  const file = configFile(root);
-  if (fs.existsSync(file)) return fail(`${file} は既にあります`);
-  ensureRontenDir(root);
-  const config = configSchema.parse({ name: path.basename(path.resolve(root)) });
-  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
-  // 状態だけが残っている（設定を消して作り直す）ときは、状態をそのまま使う
-  if (!fs.existsSync(stateFile(root))) saveState(root, emptyState(now));
-  return ok({ file, config });
+): Promise<Result<{ readonly file: string; readonly config: Config }, string>> {
+  return withLock(root, () => {
+    const file = configFile(root);
+    if (fs.existsSync(file)) return fail(`${file} は既にあります`);
+    const config = configSchema.parse({ name: path.basename(path.resolve(root)) });
+    const writes = [configWrite(root, config)];
+    // 状態だけが残っている（設定を消して作り直す）ときは、状態をそのまま使う
+    if (!fs.existsSync(stateFile(root))) writes.push(stateWrite(root, emptyState(now)));
+    commitWrites(root, writes);
+    return ok({ file, config });
+  });
 }
 
 /** `scan` */
@@ -101,7 +95,7 @@ export function scanProject(root: string, clock: Clock): Promise<Result<ScanSumm
     if (!data.ok) return data;
     const state = structuredClone(data.value.state);
     const summary = scanSources(root, data.value.config, state, sourceReader(root), now);
-    saveState(root, state);
+    commitWrites(root, [stateWrite(root, state)]);
     return ok(summary);
   });
 }
@@ -111,7 +105,7 @@ export interface ApplyOutcome {
   readonly changes: readonly string[];
 }
 
-/** `apply`：すべて検査してから、資料の本文・往復の記録・状態の順に書く。1 つでも失敗したら何も書かない */
+/** `apply`：すべて検査してから、読み終えた版の本文・資料の本文・往復の記録・状態を 1 つのコミットで書く。1 つでも失敗したら何も書かない */
 export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<Result<ApplyOutcome, string>> {
   return withLock(root, () => {
     const now = clock.now();
@@ -124,22 +118,14 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
       hash: materialHash,
       resolveEvidence: evidenceResolver(state, read),
       currentHash: currentHashOf(state, read),
-      isFile: projectFileExists(root),
+      isFile: isProjectFile(root),
       materialBody: materialReader(root),
     };
     const applied = applyAiInput(state, input, ctx);
     if (!applied.ok) return applied;
     const next = applied.value.state;
     const n = next.seq.round;
-    if (roundExists(root, n)) return fail(`往復の記録 ${n} が既にあります（状態と記録の番号が食い違っています）`);
-    // 読み終えた版の本文を残す（次に資料が変わったとき、差分で渡す）
-    for (const op of input.ops) {
-      if (op.op !== 'mark_read') continue;
-      const rendered = read(op.path, next.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
-      if (rendered?.readable) saveSnap(root, op.hash, rendered.lines);
-    }
-    writeMaterials(root, next, applied.value.materialWrites);
-    const written = writeRound(root, {
+    const round = roundWrite(root, {
       n,
       by: 'ai',
       at: now,
@@ -147,13 +133,22 @@ export function applyAi(root: string, input: ApplyInput, clock: Clock): Promise<
       message: input.message?.trim() || null,
       changes: applied.value.changes,
     });
-    if (!written.ok) return written;
-    saveState(root, next);
+    if (!round.ok) return round;
+    // 読み終えた版の本文を残す（次に資料が変わったとき、差分で渡す）
+    const writes: FileWrite[] = [];
+    for (const op of input.ops) {
+      if (op.op !== 'mark_read') continue;
+      const rendered = read(op.path, next.sources[op.path]?.kind ?? kindOf(op.path))?.rendered();
+      const snap = rendered?.readable ? snapWrite(root, op.hash, rendered.lines) : null;
+      if (snap !== null && !writes.some((w) => w.file === snap.file)) writes.push(snap);
+    }
+    writes.push(...materialFileWrites(root, next, applied.value.materialWrites), round.value, stateWrite(root, next));
+    commitWrites(root, writes);
     return ok({ round: n, changes: applied.value.changes });
   });
 }
 
-/** 画面の人の op：適用してすぐ書き（資料の本文 → 状態）、受信箱に積む */
+/** 画面の人の op：適用してすぐ書き（資料の本文と状態を 1 つのコミットで）、受信箱に積む */
 export function applyHuman(root: string, op: HumanOp, clock: Clock): Promise<Result<Applied & ProjectData, string>> {
   return withLock(root, () => {
     const now = clock.now();
@@ -162,8 +157,10 @@ export function applyHuman(root: string, op: HumanOp, clock: Clock): Promise<Res
     const { config, state } = data.value;
     const r = applyHumanOp(state, op, { now, hash: materialHash });
     if (!r.ok) return r;
-    writeMaterials(root, r.value.state, r.value.materialWrites);
-    saveState(root, r.value.state);
+    commitWrites(root, [
+      ...materialFileWrites(root, r.value.state, r.value.materialWrites),
+      stateWrite(root, r.value.state),
+    ]);
     return ok({ ...r.value, config });
   });
 }
@@ -183,7 +180,8 @@ export interface PullOptions {
 
 /**
  * `pull`：画面の受信箱を 1 つの往復にして記録し（「AI に送る」の代わり。判断 16）、
- * まだ受け取っていない人の往復を digest にして返し、受け取り済みにする。無ければ null
+ * まだ受け取っていない人の往復を digest にして返し、受け取り済みにする。無ければ null。
+ * 往復の記録と状態（受信箱を空にし、受け取り済みにした）は 1 つのコミットで書く
  */
 export function pullHumanRounds(
   root: string,
@@ -196,23 +194,26 @@ export function pullHumanRounds(
     if (!data.ok) return data;
     const { config } = data.value;
     let state = data.value.state;
+    const rounds = readRounds(root, state.cursor.aiSeenRound);
+    if (!rounds.ok) return rounds;
+    const all: RoundRecord[] = rounds.value;
+    const writes: FileWrite[] = [];
     const last = state.inbox.at(-1);
     const quiet = last === undefined || Date.parse(now) - Date.parse(last.at) >= (opts.quietMs ?? 0);
     if (last !== undefined && quiet) {
       const sent = sendInbox(state, undefined, now);
       if (!sent.ok) return sent;
-      const written = writeRound(root, sent.value.round);
-      if (!written.ok) return written;
+      const round = roundWrite(root, sent.value.round);
+      if (!round.ok) return round;
+      writes.push(round.value);
+      all.push(sent.value.round);
       state = sent.value.state;
-      saveState(root, state);
     }
-    const rounds = readRounds(root, state.cursor.aiSeenRound);
-    if (!rounds.ok) return rounds;
-    const human = rounds.value.filter((r) => r.by === 'human');
+    const human = all.filter((r) => r.by === 'human');
     if (human.length === 0) return ok(null);
     const digest = buildDigest(state, config, { now, rounds: human, materials: materialReader(root) });
-    const seen = Math.max(...rounds.value.map((r) => r.n));
-    saveState(root, { ...state, cursor: { aiSeenRound: seen } });
+    const seen = Math.max(...all.map((r) => r.n));
+    commitWrites(root, [...writes, stateWrite(root, { ...state, cursor: { aiSeenRound: seen } })]);
     return ok({ rounds: human.map((r) => r.n), digest });
   });
 }

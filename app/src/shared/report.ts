@@ -1,5 +1,6 @@
 // 案件のまとめ（要件定義書）：view から組む（純粋。画面も使う）、Markdown に描く、状態から一度に作る。
 // 客先に出す版（client）は、客先の合意がある決定だけ・相手が客先のスレッドの出どころだけ・客先とあなたの名前だけを入れる。
+// 結論は、その論点の有効な決定がすべて客先に出せるときだけ載せる。
 import { byId } from './ids';
 import { personTitle, sourceLabel } from './labels';
 import { nestHeadings } from './markdown';
@@ -39,6 +40,8 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
   const withClient = (t: ViewThread): boolean => t.with.some(isClient);
   /** 客先に出す版は、客先の合意がある決定だけ */
   const shown = (d: ViewDecision): boolean => !client || d.agreed.some(isClient);
+  /** 客先に出す版に名前を出す人：関係者の表と同じ規則（客先とあなた） */
+  const named = (p: ViewPerson): boolean => !client || p.side === 'client' || p.side === 'me';
 
   const requirement = (d: ViewDecision): ReportRequirement => {
     const thread = d.thread === null ? undefined : threads.get(d.thread);
@@ -49,7 +52,7 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
       kind: d.kind,
       agreed: d.agreed.flatMap((id) => {
         const p = people.get(id);
-        return p ? [personTitle(p)] : [];
+        return p && named(p) ? [personTitle(p)] : [];
       }),
       at: d.decidedAt?.slice(0, 10) ?? null,
       source: thread && (!client || withClient(thread)) ? sourceLabel(thread) : null,
@@ -61,7 +64,13 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
   // 章：名前の順、章の無い論点は最後の「その他」
   const chapters = new Map<string | null, ReportIssue[]>();
   for (const issue of view.issues) {
-    const conclusion = issue.conclusion?.state === 'approved' ? issue.conclusion.text : null;
+    // 客先に出す版の結論は、その論点の有効な決定がすべて客先に出せるときだけ（社内だけの決定を含む結論は出さない）
+    const approved = issue.conclusion?.state === 'approved' ? issue.conclusion.text : null;
+    const conclusion =
+      approved !== null &&
+      (!client || view.decisions.every((d) => d.issue !== issue.id || d.state !== 'active' || shown(d)))
+        ? approved
+        : null;
     const requirements = effective.filter((d) => d.issue === issue.id && IN_SCOPE.has(d.kind)).map(requirement);
     if (conclusion === null && requirements.length === 0) continue;
     const list = chapters.get(issue.chapter) ?? [];
@@ -109,9 +118,7 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
     title: view.project || '案件',
     generatedAt: view.generatedAt,
     overview: view.overview?.text ?? null,
-    people: view.people
-      .filter((p) => !client || p.side === 'client' || p.side === 'me')
-      .map((p) => ({ name: p.name, org: p.org, role: p.role, decider: p.decider })),
+    people: view.people.filter(named).map((p) => ({ name: p.name, org: p.org, role: p.role, decider: p.decider })),
     chapters: [
       ...names.map((name) => ({ name, issues: chapters.get(name) ?? [] })),
       ...(other ? [{ name: OTHER_CHAPTER, issues: other }] : []),

@@ -2,13 +2,7 @@
 // 点の題は必ず出す（placeLabels：下・上・右・左の順に、置いた題とほかの点に重ならない所を探す。どこも重なるなら下）。
 // 線の種類の文字は、重なるものを出さない（pickLabels）。
 import type { Point } from './graphLayout';
-
-/** 図の座標を画面へ：x * k + x0（k は拡大の倍率） */
-export interface Transform {
-  readonly k: number;
-  readonly x: number;
-  readonly y: number;
-}
+import type { Transform } from './zoom';
 
 export const toScreen = (p: Point, t: Transform): Point => ({ x: p.x * t.k + t.x, y: p.y * t.k + t.y });
 

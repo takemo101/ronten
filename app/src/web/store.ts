@@ -1,14 +1,15 @@
 // 画面の状態（Zustand）。view はサーバー（か埋め込み）の値をそのまま持ち、開いている画面・論点・スレッド・絞り込みなどの画面の状態は、view の入れ替えで壊さない。
 // 公開するのは意図を表す操作（開く・絞る・色を選ぶ・op を送る・元に戻す）。AI へ渡すのはエージェントの pull（画面は受信箱に積むだけ）。
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { clip } from '../shared';
 import type { IssueId, MaterialId, MessageId, ThreadId } from '../shared/ids';
+import { clip } from '../shared/labels';
 import type { HumanOp, ReportAudience, View } from '../shared/model';
+import type { ViewChange } from './aiNotice';
 import type { Reply, RontenApi, TextReply } from './api';
 import { bellMarkOf } from './bell';
 import { type IssueFilter, NO_FILTER } from './issues';
 import { DEFAULT_LAYOUT, type IssuesView, type Layout, type LayoutMemory } from './layout';
-import { NOTIFY_OFF, type NotifyMemory, type NotifySettings, type ViewChange } from './notify';
+import { NOTIFY_OFF, type NotifyMemory, type NotifySettings } from './notify';
 import type { ResumeMemory } from './resume';
 import type { BellMark, BellSeen, FirstVisit, SeenRounds } from './seen';
 import type { Theme, ThemeMemory } from './theme';

@@ -14,7 +14,7 @@ import {
   readProject,
   scanProject,
 } from '../../src/store/project';
-import { fixedClock, makeProject, writeFile } from '../support/project';
+import { fixedClock, makeProject, tempDir, writeFile } from '../support/project';
 
 const BODY = '# 見積の条件\n\n| 項目 | 条件 |\n| --- | --- |\n| 通知 | メールだけ |\n';
 
@@ -155,6 +155,25 @@ describe('資料の本文のファイル', () => {
     await ok(applyAi(root, input([{ op: 'read_material', materials: ['A-001'] }]), clock));
     expect(stateOf(root, clock.now()).materials['A-001']?.aiRead).toBe(clock.now());
     expect(materialView(root, clock.now())[0]?.edited).toBe(false);
+  });
+
+  test('元の資料の path は実パスで確かめる：リンクで root の外・.ronten/ の中を指すものは受け付けない', async () => {
+    const { root, clock } = await seeded();
+    const outside = tempDir();
+    writeFile(outside, 'secret.md', '外の文\n');
+    fs.symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'docs', 'link.md'));
+    fs.symlinkSync(path.join(root, '.ronten', 'state.json'), path.join(root, 'docs', 'state.json'));
+    fs.symlinkSync(outside, path.join(root, 'outside'));
+    const add = (from: string) =>
+      applyAi(root, input([{ op: 'add_material', title: '外の資料', from: { path: from }, text: '# 外\n' }]), clock);
+    for (const from of ['docs/link.md', 'docs/state.json', 'outside/secret.md', 'docs']) {
+      const r = await add(from);
+      expect(r.ok, from).toBe(false);
+    }
+    expect(fs.existsSync(fileOf(root, 'A-002'))).toBe(false);
+    // root の中を指すリンクは、その先のファイルとして受け付ける
+    fs.symlinkSync(path.join(root, 'docs', '見積.md'), path.join(root, 'docs', 'alias.md'));
+    expect((await add('docs/alias.md')).ok).toBe(true);
   });
 
   test('本文のファイルが無い：view は missing、check は注意', async () => {
