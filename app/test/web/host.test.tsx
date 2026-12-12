@@ -193,9 +193,8 @@ describe('ホスト型の画面：人の op', () => {
     const mid = screen.getByRole('region', { name: '論点' });
     expect(within(mid).getByRole('button', { name: 'スレッドを足す' })).toBeInTheDocument();
     expect(within(mid).getByRole('button', { name: '論点の操作' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '表示' }));
-    expect(screen.getByRole('menuitem', { name: /^削除したもの（\d+）$/u })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
+    const list = screen.getByRole('navigation', { name: '論点の一覧' });
+    expect(within(list).getByRole('button', { name: /^削除したもの（\d+）$/u })).toBeInTheDocument();
     act(() => store.getState().go('materials'));
     expect(
       within(screen.getByRole('complementary', { name: '資料の一覧' })).getByRole('button', { name: '資料を書く' }),

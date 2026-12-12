@@ -16,6 +16,7 @@ import {
 import type { IssuesView } from '../layout';
 import { IssueDialog } from './IssueDialog';
 import { IssueFind } from './IssueFind';
+import { TrashLink } from './TrashDialog';
 
 const SHOWS: readonly IssueShow[] = ['all', 'pending', 'waiting', 'none', 'done'];
 
@@ -162,6 +163,11 @@ export function IssueList({ view }: { readonly view: View }) {
         })}
         {issues.length === 0 ? <li className="small muted empty-row">合う論点がありません</li> : null}
       </ul>
+      {view.trash.length > 0 ? (
+        <div className="side-foot">
+          <TrashLink view={view} />
+        </div>
+      ) : null}
       {adding ? <IssueDialog view={view} issue={null} onClose={() => setAdding(false)} /> : null}
     </nav>
   );

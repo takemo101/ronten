@@ -13,6 +13,7 @@ import { chapterLabel, filterIssues } from '../issues';
 import { formatDay } from '../when';
 import { IssueFind } from './IssueFind';
 import { IssuesViewSwitch } from './IssueList';
+import { TrashLink } from './TrashDialog';
 
 export function IssueBoard({ view }: { readonly view: View }) {
   const store = useRontenStore();
@@ -43,6 +44,7 @@ export function IssueBoard({ view }: { readonly view: View }) {
             未分類のスレッド（{unsorted}）
           </button>
         ) : null}
+        <TrashLink view={view} className="board-trash" />
       </div>
       <div className="board-lanes">
         {lanes.map((lane) => (

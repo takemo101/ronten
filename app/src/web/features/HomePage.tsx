@@ -1,6 +1,6 @@
 // きょう（ホーム）：AI から（きょうの報告。古ければ添え書き）→ あなたの確認（結論の案・決定の案・だれか分からない発言者のカード）→
 // 点検（機械で見つけたもの。AI が直すので人のボタンは置かない。無ければ出さない）→
-// AI が削除したもの（新しい順に数件。戻せる。ほかは「表示」の「削除したもの」）→
+// AI が削除したもの（新しい順に数件。戻せる。すべては「削除したもの（n）」）→
 // 送る文の下書き → 返事が遅れているスレッド → 最近動いたスレッド。主ボタン（塗り）は先頭のカードの 1 つだけ。
 // まだ何も取り込んでいなければ、エージェントに言うこと（コピーできる）。host（ホスト型）では、AI とエージェントの話を
 // 「手元で取り込むと AI が受け取ります」の言い方にする（ホストの画面からはエージェントに言えない）。
@@ -19,9 +19,9 @@ import { DraftCard } from './Messages';
 import { NotifyHint } from './Notify';
 import { SpeakerActions } from './PeoplePage';
 import { ThreadCard } from './ThreadCard';
-import { TrashRow } from './TrashDialog';
+import { TrashLink, TrashRow } from './TrashDialog';
 
-/** きょうに出す、AI が削除したものの数（ほかは「表示」の「削除したもの」） */
+/** きょうに出す、AI が削除したものの数（ほかは「削除したもの（n）」） */
 const AI_TRASH_SHOWN = 5;
 
 /** 何も取り込んでいないとき、エージェントに言うこと */
@@ -88,9 +88,7 @@ export function HomePage({ view }: { readonly view: View }) {
               <TrashRow key={`${t.kind}:${t.id}`} item={t} />
             ))}
           </ul>
-          {aiTrash.length > AI_TRASH_SHOWN ? (
-            <p className="small muted">ほかはヘッダの「表示」の「削除したもの」にあります。</p>
-          ) : null}
+          <TrashLink view={view} />
         </section>
       ) : null}
       {view.threads.length === 0 ? host ? <HostStart /> : <Start /> : null}

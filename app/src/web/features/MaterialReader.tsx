@@ -1,6 +1,6 @@
 // 資料の読む画面：頭に題・元・論点（押すとその論点へ）・更新とだれが書いたか・種類の注記。本文の前に「もとにしたもの」と
 // 「添付されたメッセージ」。本文と目次は MaterialBody.tsx。直すときはエディタ（MaterialEditor.tsx）に替わる。
-// 「…」：題・論点を直す（MaterialDialog.tsx）・削除（元に戻せる。戻すのは「表示」の「削除したもの」からも）。
+// 「…」：題・論点を直す（MaterialDialog.tsx）・削除（元に戻せる。戻すのは一覧の下端の「削除したもの」からも）。
 // 論点の欄の「資料」から開いたときは、頭に「← 論点」。
 import { ArrowLeft, Bot, MoreHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
