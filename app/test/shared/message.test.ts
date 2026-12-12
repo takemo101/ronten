@@ -44,7 +44,7 @@ describe('発言について AI に聞く（ask_ai の message）', () => {
     expect(r.state.inbox[0]?.op).toMatchObject({ op: 'ask_ai', message: 'M-0001' });
   });
 
-  test('無い発言・別のスレッド・隠した発言・発言でないもの・資料と一緒はエラー', () => {
+  test('無い発言・別のスレッド・削除した発言・発言でないもの・資料と一緒はエラー', () => {
     const s = withDraft();
     const ask = (raw: Record<string, unknown>) =>
       errorsOf(tryHuman(s, { op: 'ask_ai', thread: null, issue: null, text: 'どういう意味か', ...raw })).join('\n');
@@ -52,10 +52,12 @@ describe('発言について AI に聞く（ask_ai の message）', () => {
     expect(ask({ thread: 'S-002', message: 'M-0001' })).toContain('M-0001 は S-002 ではなく S-001 の発言です');
     expect(ask({ message: 'M-0003' })).toContain('スレッドの発言ではありません');
     expect(ask({ message: 'M-0001', material: 'A-001' })).toContain('一緒にできません');
-    const hidden = human(s, { op: 'hide_message', message: 'M-0001' });
+    const deleted = human(s, { op: 'delete_message', message: 'M-0001' });
     expect(
-      errorsOf(tryHuman(hidden, { op: 'ask_ai', thread: null, issue: null, message: 'M-0001', text: '意味は' })).join(),
-    ).toContain('隠した発言');
+      errorsOf(
+        tryHuman(deleted, { op: 'ask_ai', thread: null, issue: null, message: 'M-0001', text: '意味は' }),
+      ).join(),
+    ).toContain('メッセージ M-0001 は削除されています（戻すなら restore_message）');
   });
 
   test('digest の「人からの問い」に、対象の発言の ID・発言者・原文を添える。答えると消える', () => {
@@ -106,27 +108,27 @@ describe('下書きを「送った」にする（say の draft）', () => {
     expect(edited.changes[0]).toContain('を送った（P-003「佐藤」の発言「メールで統一します。」にした）');
   });
 
-  test('別のスレッド・取り下げた下書き・下書きでないもの・客先の人・2 度目はエラー。送った発言を隠せば、また送れる', () => {
+  test('別のスレッド・削除した下書き・下書きでないもの・客先の人・2 度目はエラー。送った発言を削除すれば、また送れる', () => {
     const s = withDraft();
     const say = (st: State, raw: Record<string, unknown>) =>
       errorsOf(tryHuman(st, { ...send, text: '送りました', ...raw })).join('\n');
     expect(say(s, { thread: 'S-002' })).toContain('M-0003 は S-002 ではなく S-001 の下書きです');
     expect(say(s, { draft: 'M-0001' })).toContain('M-0001 は送る文の下書きではありません');
     expect(say(s, { by: 'P-002' })).toContain('P-002「山田」は自分の側の人ではありません');
-    const withdrawn = ai(s, [{ op: 'withdraw_message', message: 'M-0003', reason: '方針が変わった' }]);
-    expect(say(withdrawn, {})).toContain('取り下げた・隠した下書き');
+    const withdrawn = ai(s, [{ op: 'delete_message', message: 'M-0003', reason: '方針が変わった' }]);
+    expect(say(withdrawn, {})).toContain('M-0003 は削除されています');
     const sent = human(s, { ...send, text: '送りました' });
     expect(say(sent, {})).toContain('M-0003 の下書きは、もう送っています（M-0004）');
-    const unsent = human(sent, { op: 'hide_message', message: 'M-0004' });
+    const unsent = human(sent, { op: 'delete_message', message: 'M-0004' });
     expect(thread(unsent, 'S-001').messages.find((m) => m.id === 'M-0003')?.done).toBe(false);
     expect(tryHuman(unsent, { ...send, text: '送りました' }).ok).toBe(true);
   });
 
-  test('送った下書きは、AI が取り下げられない（人が送ったものは人のもの）。送る前なら取り下げられる', () => {
+  test('送った下書きは、AI が直せない（人が送ったものは人のもの）。送る前なら直せる', () => {
     const s = withDraft();
-    const withdraw = [{ op: 'withdraw_message', message: 'M-0003', reason: '古い' }];
-    expect(tryAi(s, withdraw).ok).toBe(true);
+    const edit = [{ op: 'edit_message', message: 'M-0003', text: '直した文面です。' }];
+    expect(tryAi(s, edit).ok).toBe(true);
     const sent = human(s, { ...send, text: '送りました' });
-    expect(errorsOf(tryAi(sent, withdraw)).join()).toContain('人が送りました（M-0004 の発言にした）');
+    expect(errorsOf(tryAi(sent, edit)).join()).toContain('人が送りました（M-0004 の発言にした）');
   });
 });

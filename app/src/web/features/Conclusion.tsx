@@ -40,8 +40,7 @@ export function ConclusionCard({
   const c = issue.conclusion;
   const mark = conclusionMark(issue);
   const asked = allMessages(view).some(
-    (m) =>
-      m.kind === 'ask' && !m.answered && !m.hidden && m.thread === null && m.material === null && m.issue === issue.id,
+    (m) => m.kind === 'ask' && !m.answered && m.thread === null && m.material === null && m.issue === issue.id,
   );
   const askAi = (text: string) =>
     void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, material: null, message: null, text });

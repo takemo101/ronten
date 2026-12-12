@@ -1,4 +1,5 @@
-// 資料を直す画面：エディタ（Markdown）とプレビューを並べ、同期して見る。保存は edit_material（本文の全体）。
+// 資料を直す・書く画面：エディタ（Markdown）とプレビューを並べ、同期して見る。保存は呼ぶ側が渡す（直す：edit_material（本文の全体）・
+// 書く：add_material（題・論点は先にダイアログで決める））。
 // - 並べ方：広い幅（1100px〜。境の数は web/layout.ts）は左にエディタ・右にプレビューの 2 列（境は引いて変えられ、このブラウザに覚える）。
 //   中くらいの幅は「書く｜プレビュー｜並べる」、狭い幅（〜760px）は「書く｜プレビュー」の切り替え。
 // - 同期：打つとプレビューがすぐ変わる（重い図・数式は Embeds.tsx が打ち終わるのを待って描く）。スクロールは、エディタの行と
@@ -19,9 +20,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { MaterialId } from '../../shared/ids';
 import { lexMarkdown } from '../../shared/markdown';
-import { useHost, useRonten, useRontenStore } from '../context';
+import { useHost, useRonten } from '../context';
 import { indent } from '../editor';
 import { clampEditor, editorWidthMemory, PHONE_MAX, TABLET_MAX, widerThan } from '../layout';
 import { type Anchor, blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../markdown/sourceMap';
@@ -51,19 +51,22 @@ function useMedia(query: string): boolean {
 }
 
 export function MaterialEditor({
-  id,
+  verb = '直す',
+  onSave,
   title,
   initial,
   outline,
   onDone,
 }: {
-  readonly id: MaterialId;
+  /** 頭の言い方（資料を直す・書く） */
+  readonly verb?: '直す' | '書く';
+  /** 本文を保存する（できたら true） */
+  readonly onSave: (text: string) => Promise<boolean>;
   readonly title: string;
   readonly initial: string;
   readonly outline: string;
   readonly onDone: () => void;
 }) {
-  const store = useRontenStore();
   const pending = useRonten((s) => s.pending > 0);
   const host = useHost();
   const wide = useMedia(WIDE);
@@ -95,10 +98,10 @@ export function MaterialEditor({
 
   const save = useCallback(async () => {
     if (empty || pending || !dirty) return;
-    if (await store.getState().run({ op: 'edit_material', material: id, text })) onDone();
-  }, [empty, pending, dirty, store, id, text, onDone]);
+    if (await onSave(text)) onDone();
+  }, [empty, pending, dirty, onSave, text, onDone]);
   const cancel = () => {
-    if (dirty && !window.confirm('直した内容を保存せずに閉じますか？')) return;
+    if (dirty && !window.confirm(`${verb === '書く' ? '書いた' : '直した'}内容を保存せずに閉じますか？`)) return;
     onDone();
   };
 
@@ -183,14 +186,14 @@ export function MaterialEditor({
   } as CSSProperties;
 
   return (
-    <section className="med" data-layout={layout} aria-label="資料を直す" style={style}>
+    <section className="med" data-layout={layout} aria-label={`資料を${verb}`} style={style}>
       <header className="med-head">
-        <button type="button" className="icon-btn" aria-label="直すのをやめて戻る" title="戻る" onClick={cancel}>
+        <button type="button" className="icon-btn" aria-label={`${verb}のをやめて戻る`} title="戻る" onClick={cancel}>
           <ArrowLeft className="ic" aria-hidden="true" />
         </button>
         <h2 className="med-title">
           <span className="med-title-text">{title}</span>
-          <span className="small muted">を直す</span>
+          <span className="small muted">を{verb}</span>
         </h2>
         {dirty ? (
           <span className="mat-mark" data-mark="dirty" title="まだ保存していません">

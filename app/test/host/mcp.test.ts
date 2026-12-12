@@ -259,6 +259,25 @@ describe('MCP の ronten_apply（write のキー）', () => {
     expect((await tool(h, secret, 'ronten_read_material', { id: 'A-002' })).text).toContain('メールで');
   });
 
+  test('AI は理由つきで削除できる（写しの一覧から外れ、ゴミ箱に by ai で出る）。理由の無い削除は通らない', async () => {
+    const { h, secret } = await withKey(null, 'write');
+    const bad = await tool(h, secret, 'ronten_apply', { ops: [{ op: 'delete_material', material: 'A-001' }] });
+    expect(bad.isError).toBe(true);
+    const r = await tool(h, secret, 'ronten_apply', {
+      ops: [{ op: 'delete_material', material: 'A-001', reason: '古い見積' }],
+    });
+    expect(r.isError).toBe(false);
+    const view = (await (await h.call('/api/state')).json()) as {
+      materials: unknown[];
+      trash: { kind: string; id: string; deleted: { by: string; reason: string } }[];
+    };
+    expect(view.materials).toEqual([]);
+    expect(view.trash).toMatchObject([{ kind: 'material', id: 'A-001', deleted: { by: 'ai', reason: '古い見積' } }]);
+    expect(await opsOf(h)).toMatchObject([
+      { seq: 1, kind: 'ai', input: { ops: [{ op: 'delete_material', reason: '古い見積' }] } },
+    ]);
+  });
+
   test('通らない op の列は 1 つも書かない（全部を検査してから書く）', async () => {
     const { h, secret } = await withKey(null, 'write');
     const r = await tool(h, secret, 'ronten_apply', {

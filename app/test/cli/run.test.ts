@@ -184,7 +184,7 @@ describe('CLI', () => {
     expect((await run(['pull', '--wait', '0'])).code).toBe(1);
   });
 
-  test('find <語…>：先頭にデータの注意、語はいくつでも（AND）、--limit・--hidden。語が無い・使わないオプションはエラー', async () => {
+  test('find <語…>：先頭にデータの注意、語はいくつでも（AND）、--limit・--deleted。語が無い・使わないオプションはエラー', async () => {
     const { run } = await seeded();
     const r = await run(['find', '電話', '連絡']);
     expect(r.code).toBe(0);
@@ -197,7 +197,7 @@ describe('CLI', () => {
         { id: 'M-0002', kind: 'said', by: '山本', where: { thread: { id: 'S-001', source: 'QA表 No.1' } } },
       ],
     });
-    expect(await run(['find', '連絡', '--limit', '1', '--hidden'])).toMatchObject({
+    expect(await run(['find', '連絡', '--limit', '1', '--deleted'])).toMatchObject({
       code: 0,
       out: { ok: true, hits: [expect.objectContaining({})] },
     });

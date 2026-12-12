@@ -7,7 +7,7 @@
 // 一覧の引き出しの代わりに論点の頭の「← ボード」でボードへ戻る。0.1 と同じ）。
 // 主ボタン（塗り）は 1 つ：結論の案があれば「結論にする」、無ければ開いているスレッドの最初の決定の案の「決定にする」。
 // host（ホスト型）では AI の欄の代わりに、同じ場所にメモの欄（MemoPanel。狭い幅では論点の列の頭の「メモ」で開くシート）。
-import { ArrowLeft, MoreHorizontal, NotebookPen, PanelLeftOpen, Pencil } from 'lucide-react';
+import { ArrowLeft, MoreHorizontal, NotebookPen, PanelLeftOpen, Pencil, Plus } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import type { IssueId } from '../../shared/ids';
 import type { LinkType, View, ViewIssue, ViewLink, ViewThread } from '../../shared/model';
@@ -26,8 +26,9 @@ import { IssueList } from './IssueList';
 import { IssueMaterials } from './IssueMaterials';
 import { MemoPanel } from './MemoPanel';
 import { Menu } from './Menu';
-import { HiddenMessage, MemoCard } from './Messages';
+import { MemoCard } from './Messages';
 import { ThreadCard } from './ThreadCard';
+import { ThreadDialog } from './ThreadDialog';
 import { ThreadPane } from './ThreadPane';
 
 export function IssuesPage({ view }: { readonly view: View }) {
@@ -122,15 +123,17 @@ export function IssuesPage({ view }: { readonly view: View }) {
   );
 }
 
-/** 論点の列の頭：（← 一覧へ）・（一覧を出す）か、ボードから開いたときは「← ボード」・題・章・直す */
+/** 論点の列の頭：（← 一覧へ）・（一覧を出す）か、ボードから開いたときは「← ボード」・題・章・直す・「…」（削除） */
 function MidHead({
   title,
   chapter,
   onEdit,
+  onDelete,
 }: {
   readonly title: string | null;
   readonly chapter: string | null;
   readonly onEdit?: () => void;
+  readonly onDelete?: () => void;
 }) {
   const store = useRontenStore();
   const boardFirst = useRonten((s) => s.side.view === 'board');
@@ -192,32 +195,73 @@ function MidHead({
           <Pencil className="ic-s" aria-hidden="true" />
         </button>
       ) : null}
+      {onDelete ? (
+        <Menu
+          label="論点の操作"
+          className="icon-btn small-icon"
+          button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+          choices={[{ key: 'delete', label: '削除', onSelect: onDelete }]}
+        />
+      ) : null}
     </header>
   );
 }
 
+/** スレッドの一覧（動いた順）と、見出しの「＋ スレッドを足す」（その論点・未分類へ） */
 function ThreadList({
   view,
+  issue,
   threads,
   shown,
 }: {
   readonly view: View;
+  /** 足す先（null は未分類） */
+  readonly issue: IssueId | null;
   readonly threads: readonly ViewThread[];
   readonly shown: ViewThread | null;
 }) {
+  const store = useRontenStore();
+  const can = useCanAct();
+  const [adding, setAdding] = useState(false);
   return (
-    <section className="part" aria-label="この論点のスレッド">
+    <section className="part" aria-label={issue === null ? '未分類のスレッド' : 'この論点のスレッド'}>
       <p className="part-h">
         スレッド <span className="num muted">{threads.length}</span>
         <span className="small muted">動いた順</span>
+        {can ? (
+          <>
+            <span className="grow" />
+            <button type="button" className="btn quiet compact" onClick={() => setAdding(true)}>
+              <Plus className="ic-s" aria-hidden="true" />
+              スレッドを足す
+            </button>
+          </>
+        ) : null}
       </p>
-      <ul className="plain-list tight">
-        {threads.map((t) => (
-          <li key={t.id}>
-            <ThreadCard view={view} thread={t} current={t.id === shown?.id} />
-          </li>
-        ))}
-      </ul>
+      {threads.length === 0 ? (
+        <p className="muted small">
+          {issue === null ? '未分類のスレッドはありません。' : 'まだスレッドがありません。'}
+        </p>
+      ) : (
+        <ul className="plain-list tight">
+          {threads.map((t) => (
+            <li key={t.id}>
+              <ThreadCard view={view} thread={t} current={t.id === shown?.id} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <ThreadDialog
+          view={view}
+          thread={null}
+          issue={issue}
+          onClose={(id) => {
+            setAdding(false);
+            if (id) store.getState().openThread(id);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -233,14 +277,30 @@ function IssuePane({
   readonly threads: readonly ViewThread[];
   readonly shown: ViewThread | null;
 }) {
+  const store = useRontenStore();
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
   const loose = looseDecisions(view, issue);
+  const remove = () => {
+    const n = threads.length;
+    if (n > 0 && !window.confirm(`論点「${issue.title}」を削除しますか？中のスレッド ${n} 件は未分類に戻ります。`))
+      return;
+    void store
+      .getState()
+      .act(
+        { op: 'delete_issue', issue: issue.id, reason: null },
+        { text: '論点を削除しました', about: issue.title, ops: [{ op: 'restore_issue', issue: issue.id }] },
+      );
+  };
   // この論点のメモ（書くのは AI に聞く欄の「メモとして残す」。host はメモの欄）
   const memos = issueMemos(view, issue.id);
   return (
     <>
-      <MidHead title={issue.title} chapter={issue.chapter} {...(can ? { onEdit: () => setEditing(true) } : {})} />
+      <MidHead
+        title={issue.title}
+        chapter={issue.chapter}
+        {...(can ? { onEdit: () => setEditing(true), onDelete: remove } : {})}
+      />
       <div className="mid-body">
         <ConclusionCard view={view} issue={issue} primary={issue.conclusion?.state === 'proposed'} />
         <RelatedIssues issue={issue} />
@@ -256,15 +316,15 @@ function IssuePane({
         {memos.length > 0 ? (
           <section className="part" aria-label="メモ">
             <p className="part-h">
-              メモ <span className="num muted">{memos.filter((m) => !m.hidden).length}</span>
+              メモ <span className="num muted">{memos.length}</span>
               <span className="small muted">新しい順</span>
             </p>
-            {memos.map((m) =>
-              m.hidden ? <HiddenMessage key={m.id} message={m} /> : <MemoCard key={m.id} message={m} />,
-            )}
+            {memos.map((m) => (
+              <MemoCard key={m.id} message={m} />
+            ))}
           </section>
         ) : null}
-        <ThreadList view={view} threads={threads} shown={shown} />
+        <ThreadList view={view} issue={issue.id} threads={threads} shown={shown} />
       </div>
       {editing ? <IssueDialog view={view} issue={issue} onClose={() => setEditing(false)} /> : null}
     </>
@@ -339,11 +399,7 @@ function UnsortedPane({
       <MidHead title="未分類のスレッド" chapter={null} />
       <div className="mid-body">
         <p className="small muted">AI が論点に振り分けます。スレッドの頭の「論点」で、自分で移すこともできます。</p>
-        {threads.length === 0 ? (
-          <p className="muted">未分類のスレッドはありません。</p>
-        ) : (
-          <ThreadList view={view} threads={threads} shown={shown} />
-        )}
+        <ThreadList view={view} issue={null} threads={threads} shown={shown} />
       </div>
     </>
   );

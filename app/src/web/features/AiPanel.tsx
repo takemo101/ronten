@@ -80,11 +80,9 @@ export function AiPanel({
     material: reading,
   } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
-  // 引用は、対象のスレッドの隠していない発言のときだけ
+  // 引用は、対象のスレッドの発言のときだけ
   const quoted =
-    aboutId === null
-      ? null
-      : (target?.messages.find((m) => m.id === aboutId && m.kind === 'said' && !m.hidden)?.id ?? null);
+    aboutId === null ? null : (target?.messages.find((m) => m.id === aboutId && m.kind === 'said')?.id ?? null);
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);

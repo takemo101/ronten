@@ -115,7 +115,7 @@ export function find(root: string, args: Args, ctx: CliContext): Output {
   const found = findRecords(data.value.state, args.pos.join(' '), {
     materials: materialReader(root),
     limit: args.flags.limit ?? FIND_LIMIT,
-    hidden: args.flags.hidden,
+    deleted: args.flags.deleted,
   });
   return found.ok ? { ok: true, notice: DATA_NOTICE, ...found.value } : failure(found.errors);
 }

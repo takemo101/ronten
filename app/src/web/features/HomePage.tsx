@@ -1,5 +1,6 @@
 // きょう（ホーム）：AI から（きょうの報告。古ければ添え書き）→ あなたの確認（結論の案・決定の案・だれか分からない発言者のカード）→
 // 点検（機械で見つけたもの。AI が直すので人のボタンは置かない。無ければ出さない）→
+// AI が削除したもの（新しい順に数件。戻せる。ほかは「表示」の「削除したもの」）→
 // 送る文の下書き → 返事が遅れているスレッド → 最近動いたスレッド。主ボタン（塗り）は先頭のカードの 1 つだけ。
 // まだ何も取り込んでいなければ、エージェントに言うこと（コピーできる）。host（ホスト型）では、AI とエージェントの話を
 // 「手元で取り込むと AI が受け取ります」の言い方にする（ホストの画面からはエージェントに言えない）。
@@ -18,6 +19,10 @@ import { DraftCard } from './Messages';
 import { NotifyHint } from './Notify';
 import { SpeakerActions } from './PeoplePage';
 import { ThreadCard } from './ThreadCard';
+import { TrashRow } from './TrashDialog';
+
+/** きょうに出す、AI が削除したものの数（ほかは「表示」の「削除したもの」） */
+const AI_TRASH_SHOWN = 5;
 
 /** 何も取り込んでいないとき、エージェントに言うこと */
 const START_SAY: readonly string[] = [
@@ -30,6 +35,7 @@ export function HomePage({ view }: { readonly view: View }) {
   const drafts = pendingDrafts(view);
   const late = lateThreads(view);
   const recent = recentThreads(view);
+  const aiTrash = view.trash.filter((t) => t.deleted.by === 'ai');
   const host = useHost();
   const now = new Date();
   return (
@@ -70,6 +76,21 @@ export function HomePage({ view }: { readonly view: View }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {aiTrash.length > 0 ? (
+        <section className="part" aria-label="AI が削除したもの">
+          <h2 className="part-h">
+            AI が削除したもの <span className="num muted">{aiTrash.length}</span>
+          </h2>
+          <ul className="plain-list">
+            {aiTrash.slice(0, AI_TRASH_SHOWN).map((t) => (
+              <TrashRow key={`${t.kind}:${t.id}`} item={t} />
+            ))}
+          </ul>
+          {aiTrash.length > AI_TRASH_SHOWN ? (
+            <p className="small muted">ほかはヘッダの「表示」の「削除したもの」にあります。</p>
+          ) : null}
         </section>
       ) : null}
       {view.threads.length === 0 ? host ? <HostStart /> : <Start /> : null}

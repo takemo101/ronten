@@ -59,8 +59,7 @@ describe('資料の op（AI）', () => {
       by: 'ai',
       hash: textHash(BODY),
       aiRead: LATER,
-      hidden: false,
-      reason: null,
+      deleted: null,
       created: LATER,
       updated: LATER,
     });
@@ -111,15 +110,22 @@ describe('資料の op（AI）', () => {
     );
   });
 
-  test('withdraw_material：隠して理由を残す（ファイルは書かない）。2 度目はエラー', () => {
-    const { s } = withMaterial();
-    const r = unwrap(tryAi(s, [{ op: 'withdraw_material', material: 'A-001', reason: '古い版だった' }]));
-    expect(r.state.materials['A-001']).toMatchObject({ hidden: true, reason: '古い版だった' });
-    expect(r.materialWrites.size).toBe(0);
-    expect(r.changes).toEqual(['資料 A-001「見積の条件」を取り下げた（理由：古い版だった）']);
-    expect(errorsOf(tryAi(r.state, [{ op: 'withdraw_material', material: 'A-001', reason: 'x' }]))[0]).toContain(
-      'もう隠れています',
+  test('delete_material：理由つきで削除し（front matter だけ書き直す）、一覧から外れる。2 度目はエラー、restore で戻る', () => {
+    const { s, files } = withMaterial();
+    const r = unwrap(
+      tryAi(s, [{ op: 'delete_material', material: 'A-001', reason: '古い版だった' }], memoryCtx({}, LATER)),
     );
+    expect(r.state.materials['A-001']?.deleted).toEqual({ at: LATER, by: 'ai', reason: '古い版だった' });
+    expect([...r.materialWrites]).toEqual([['A-001', null]]);
+    expect(r.changes).toEqual(['資料 A-001「見積の条件」を削除した（理由：古い版だった）']);
+    expect(viewOf(r.state, files).materials).toEqual([]);
+    expect(viewOf(r.state, files).trash).toMatchObject([{ kind: 'material', id: 'A-001', title: '見積の条件' }]);
+    expect(errorsOf(tryAi(r.state, [{ op: 'delete_material', material: 'A-001', reason: 'x' }]))[0]).toContain(
+      '資料 A-001 は削除されています（戻すなら restore_material）',
+    );
+    const back = ai(r.state, [{ op: 'restore_material', material: 'A-001' }]);
+    expect(back.materials['A-001']?.deleted).toBeNull();
+    expect(viewOf(back, files).materials.map((m) => m.id)).toEqual(['A-001']);
   });
 
   test('論点をまとめると、資料の論点も先の論点へ移り、front matter を書き直す', () => {
@@ -196,15 +202,48 @@ describe('資料の人の直しと、AI の読み直し', () => {
     );
   });
 
-  test('人が隠す・戻す（戻すと取り下げの理由を消す）。同じ向きの 2 度目はエラー', () => {
+  test('人が削除する・戻す（理由は省ける）。同じ向きの 2 度目はエラー', () => {
     const { s } = withMaterial();
-    const hidden = human(s, { op: 'hide_material', material: 'A-001' });
-    expect(hidden.materials['A-001']?.hidden).toBe(true);
-    expect(hidden.inbox.at(-1)?.change).toBe('資料 A-001「見積の条件」を隠した');
-    expect(errorsOf(tryHuman(hidden, { op: 'hide_material', material: 'A-001' }))[0]).toContain('もう隠れています');
-    const back = human(hidden, { op: 'unhide_material', material: 'A-001' });
-    expect(back.materials['A-001']).toMatchObject({ hidden: false, reason: null });
-    expect(errorsOf(tryHuman(back, { op: 'unhide_material', material: 'A-001' }))[0]).toContain('隠れていません');
+    const deleted = human(s, { op: 'delete_material', material: 'A-001' });
+    expect(deleted.materials['A-001']?.deleted).toEqual({ at: NOW, by: 'human', reason: null });
+    expect(deleted.inbox.at(-1)?.change).toBe('資料 A-001「見積の条件」を削除した');
+    expect(errorsOf(tryHuman(deleted, { op: 'delete_material', material: 'A-001' }))[0]).toContain('削除されています');
+    const back = human(deleted, { op: 'restore_material', material: 'A-001' });
+    expect(back.materials['A-001']?.deleted).toBeNull();
+    expect(back.inbox.at(-1)?.change).toBe('資料 A-001「見積の条件」を戻した');
+    expect(errorsOf(tryHuman(back, { op: 'restore_material', material: 'A-001' }))[0]).toContain('削除されていません');
+  });
+
+  test('人が資料を書く（人が書いた資料・AI はまだ読んでいない）。題・論点を直す（本文はそのまま）', () => {
+    const r = unwrap(
+      tryHuman(seeded(), {
+        op: 'add_material',
+        title: '窓口の手順',
+        issues: ['I-001'],
+        text: '# 手順\n\n1. 受け付ける\n',
+      }),
+    );
+    expect(r.state.materials['A-001']).toMatchObject({
+      kind: 'written',
+      by: 'human',
+      from: { path: null, note: null },
+      aiRead: null,
+      issues: ['I-001'],
+    });
+    expect([...r.materialWrites]).toEqual([['A-001', '# 手順\n\n1. 受け付ける\n']]);
+    expect(r.changes).toEqual(['資料 A-001「窓口の手順」を書いた（論点 I-001「予約の連絡手段」）']);
+    const files = new Map([['A-001', '# 手順\n\n1. 受け付ける\n']]);
+    expect(viewOf(r.state, files).materials[0]).toMatchObject({ edited: true });
+    const renamed = unwrap(
+      tryHuman(r.state, { op: 'update_material', material: 'A-001', title: '窓口の手順（案）', issues: [] }),
+    );
+    expect(renamed.state.materials['A-001']).toMatchObject({ title: '窓口の手順（案）', issues: [] });
+    expect([...renamed.materialWrites]).toEqual([['A-001', null]]);
+    expect(renamed.changes).toEqual(['資料 A-001「窓口の手順（案）」の題・論点を直した']);
+    expect(errorsOf(tryHuman(r.state, { op: 'update_material', material: 'A-001' }))[0]).toContain('直すもの');
+    expect(errorsOf(tryHuman(seeded(), { op: 'add_material', title: 'x', issues: ['I-009'], text: 'x' }))[0]).toContain(
+      'I-009',
+    );
   });
 });
 
@@ -334,9 +373,9 @@ describe('AI がまとめた資料（kind: summary）と添付', () => {
     expect(errorsOf(tryHuman(s, { op: 'attach_material', material: 'A-001', message: 'M-0099' }))[0]).toContain(
       'M-0099',
     );
-    const hidden = human(s, { op: 'hide_material', material: 'A-001' });
-    expect(errorsOf(tryHuman(hidden, { op: 'attach_material', material: 'A-001', message: 'M-0001' }))[0]).toContain(
-      '隠れています',
+    const deleted = human(s, { op: 'delete_material', material: 'A-001' });
+    expect(errorsOf(tryHuman(deleted, { op: 'attach_material', material: 'A-001', message: 'M-0001' }))[0]).toContain(
+      '削除されています',
     );
     const detached = unwrap(tryHuman(r.state, { op: 'detach_material', material: 'A-001', message: 'M-0001' }));
     expect(detached.state.materials['A-001']?.attached).toEqual([]);

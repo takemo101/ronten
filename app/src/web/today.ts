@@ -1,12 +1,10 @@
 // きょう（ホーム）に並べるもの：送る文の下書き（送っていないもの）・返事が遅れているスレッド・最近動いたスレッド。
 import type { View, ViewMessage, ViewThread } from '../shared/model';
 
-/** 送る文の下書き（隠していない・送ったとみなしていない。スレッドの ID の順、スレッドの中は発言の順） */
+/** 送る文の下書き（送ったとみなしていない。スレッドの ID の順、スレッドの中は発言の順） */
 export const pendingDrafts = (view: View): { readonly thread: ViewThread; readonly message: ViewMessage }[] =>
   view.threads.flatMap((thread) =>
-    thread.messages.flatMap((message) =>
-      message.kind === 'draft' && !message.done && !message.hidden ? [{ thread, message }] : [],
-    ),
+    thread.messages.flatMap((message) => (message.kind === 'draft' && !message.done ? [{ thread, message }] : [])),
   );
 
 /** 返事が遅れているスレッド（待っている長い順） */

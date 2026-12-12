@@ -29,10 +29,11 @@ describe('スレッドの状態', () => {
     expect(thread(asked, '2026-04-05T00:00:00.000Z').late).toBe(true);
   });
 
-  test('隠した発言は状態に効かない。だれか分からない発言者の発言はやり取り中', () => {
+  test('削除した発言は状態に効かない（一覧からも外れる）。だれか分からない発言者の発言はやり取り中', () => {
     const asked = human(seeded(), say('P-001', 'いかがでしょうか。'));
-    const hidden = human(asked, { op: 'hide_message', message: 'M-0002' });
-    expect(thread(hidden).state).toBe('open');
+    const deleted = human(asked, { op: 'delete_message', message: 'M-0002' });
+    expect(thread(deleted).state).toBe('open');
+    expect(thread(deleted).messages.map((m) => m.id)).toEqual(['M-0001']);
     const unknown = ai(
       asked,
       [
@@ -88,13 +89,12 @@ describe('メッセージの導き', () => {
     ]);
   });
 
-  test('withdraw_message は AI の注記・下書きだけ', () => {
+  test('AI の edit_message は AI の注記・下書きだけ（取り込んだ発言は直さない）', () => {
     const s = ai(seeded(), [{ op: 'draft', thread: 'S-001', text: '下書きです。' }]);
-    expect(ai(s, [{ op: 'withdraw_message', message: 'M-0002', reason: '送った' }]).messages['M-0002']).toMatchObject({
-      hidden: true,
-      reason: '送った',
-    });
-    expect(errorsOf(tryAi(s, [{ op: 'withdraw_message', message: 'M-0001', reason: '要らない' }]))[0]).toContain(
+    expect(
+      ai(s, [{ op: 'edit_message', message: 'M-0002', text: '直した下書きです。' }]).messages['M-0002'],
+    ).toMatchObject({ text: '直した下書きです。', deleted: null });
+    expect(errorsOf(tryAi(s, [{ op: 'edit_message', message: 'M-0001', text: '書き換え' }]))[0]).toContain(
       'AI が書いた注記・下書きではありません',
     );
   });

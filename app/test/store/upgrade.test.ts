@@ -1,4 +1,4 @@
-// 前の版の状態（0.1・0.2.0〜0.2.5 の実物の fixtures）を、今の版（STATE_VERSION。今は 16）で読む。
+// 前の版の状態（0.1・0.2.0〜0.2.12 の実物の fixtures）を、今の版（STATE_VERSION。今は 17）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -188,8 +188,8 @@ describe('0.2.0（版 10）からの移行', () => {
     const oldIssues = raw.issues as Record<string, Record<string, unknown>>;
     expect(Object.keys(s.issues)).toEqual(Object.keys(oldIssues));
     expect(Object.values(s.issues).every((i) => i.links.length === 0)).toBe(true);
-    expect(s.issues['I-001']).toEqual({ ...oldIssues['I-001'], links: [] });
-    expect(s.threads).toEqual(raw.threads);
+    expect(s.issues['I-001']).toEqual({ ...oldIssues['I-001'], links: [], deleted: null });
+    expect(asV16(s).threads).toEqual(raw.threads);
     expect(s.decisions).toEqual(raw.decisions);
   });
 
@@ -204,19 +204,44 @@ describe('0.2.0（版 10）からの移行', () => {
   });
 });
 
-/** 版 16 で足した欄（メッセージの問いの対象・もとの下書き）を外す */
-function withoutAboutDraft(s: State): Omit<State, 'messages'> & { messages: Record<string, unknown> } {
+/**
+ * 版 17 の削除の印を、版 16 の形（論点・スレッドは印なし、メッセージ・資料は hidden と reason）に戻す。
+ * 前の版の fixtures と、版 17 で変えた欄のほかが同じかを確かめるため
+ */
+function asV16(s: State) {
+  const back = <T extends { deleted: { reason: string | null } | null }>(r: T) => {
+    const { deleted, ...rest } = r;
+    return { ...rest, hidden: deleted !== null, reason: deleted?.reason ?? null };
+  };
+  const strip = <T extends { deleted: unknown }>(r: T) => {
+    const { deleted: _d, ...rest } = r;
+    return rest;
+  };
+  const map = <T, U>(table: Record<string, T>, f: (v: T) => U) =>
+    Object.fromEntries(Object.entries(table).map(([id, v]) => [id, f(v)] as const));
   return {
     ...s,
+    issues: map(s.issues, strip),
+    threads: map(s.threads, strip),
+    messages: map(s.messages, back),
+    materials: map(s.materials, back),
+  };
+}
+
+/** 版 16 で足した欄（メッセージの問いの対象・もとの下書き）と、版 17 の削除の印を外す */
+function withoutAboutDraft(s: State) {
+  const v16 = asV16(s);
+  return {
+    ...v16,
     messages: Object.fromEntries(
-      Object.entries(s.messages).map(([id, { about: _a, draft: _d, ...m }]) => [id, m] as const),
+      Object.entries(v16.messages).map(([id, { about: _a, draft: _d, ...m }]) => [id, m] as const),
     ),
   };
 }
 
-/** 版 13 で足した欄（資料の採番・一覧・メッセージの資料）と、版 16 で足した欄を外す */
+/** 版 13 で足した欄（資料の採番・一覧・メッセージの資料）と、版 16・17 で足した欄を外す */
 function withoutMaterials(s: State): Record<string, unknown> {
-  const { materials: _materials, seq, messages, ...rest } = s;
+  const { materials: _materials, seq, messages, ...rest } = asV16(s);
   const { material: _seq, ...oldSeq } = seq;
   return {
     ...rest,
@@ -278,7 +303,7 @@ describe('0.2.4（版 13）からの移行', () => {
       expect(m.attached).toEqual([]);
     }
     const strip = Object.fromEntries(
-      Object.entries(s.materials).map(([id, { kind: _k, basis: _b, attached: _a, ...m }]) => [id, m] as const),
+      Object.entries(asV16(s).materials).map(([id, { kind: _k, basis: _b, attached: _a, ...m }]) => [id, m] as const),
     );
     expect({ ...withoutAboutDraft(s), materials: strip, version: raw.version }).toEqual(raw);
   });
@@ -333,6 +358,59 @@ describe('版 15 からの移行', () => {
   test('state.json の版 15 を読み、参照がそろう', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v15.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('版 16 からの移行（0.2.12。隠す → 削除）', () => {
+  test('隠したメッセージ・資料は削除の印に（AI の取り下げは by ai と理由、人の隠すは受信箱の時刻）。論点・スレッドは印なし。受信箱の古い op の名前は今の名前に', () => {
+    const raw = fixture('state-v16.json');
+    expect(raw.version).toBe(16);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    const rawMessages = raw.messages as Record<string, Record<string, unknown>>;
+    const rawInbox = raw.inbox as { at: string; op: Record<string, unknown>; change: string }[];
+    const hideAt = (id: string) => rawInbox.find((e) => e.op.op === 'hide_message' && e.op.message === id)?.at;
+    // AI が取り下げた注記：by ai・理由・時刻は入った時刻
+    expect(s.messages['M-0057']?.deleted).toEqual({
+      at: rawMessages['M-0057']?.created,
+      by: 'ai',
+      reason: '答えが古くなった',
+    });
+    // 人が隠したメモと、AI が取り込んだ発言を人が隠したもの：by human・時刻は受信箱の隠す op
+    expect(s.messages['M-0065']?.deleted).toEqual({ at: hideAt('M-0065'), by: 'human', reason: null });
+    expect(s.messages['M-0036']?.deleted).toEqual({ at: hideAt('M-0036'), by: 'human', reason: null });
+    // 隠して戻したものは印なし
+    expect(s.messages['M-0035']?.deleted).toBeNull();
+    expect(s.materials['A-001']?.deleted).toMatchObject({ by: 'ai', reason: '新しい議事録で置き換えた' });
+    const hideMaterial = rawInbox.find((e) => e.op.op === 'hide_material')?.at;
+    expect(s.materials['A-002']?.deleted).toEqual({ at: hideMaterial, by: 'human', reason: null });
+    expect(Object.values(s.issues).every((i) => i.deleted === null)).toBe(true);
+    expect(Object.values(s.threads).every((t) => t.deleted === null)).toBe(true);
+    expect(s.inbox.map((e) => e.op.op)).toEqual([
+      'memo',
+      'say',
+      'delete_message',
+      'delete_material',
+      'delete_message',
+      'delete_message',
+      'restore_message',
+    ]);
+    // 受信箱の文は、そのときの文のまま
+    expect(s.inbox.map((e) => e.change)).toEqual(rawInbox.map((e) => e.change));
+    // 版 17 で変えた欄のほかは変えない
+    const { inbox: _inbox, ...rest } = asV16(s);
+    const { inbox: _rawInbox, ...rawRest } = raw;
+    expect({ ...rest, version: raw.version }).toEqual(rawRest);
+  });
+
+  test('state.json の版 16 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v16.json')));
     const data = readProject(root, NOW);
     if (!data.ok) throw new Error(data.errors.join('\n'));
     expect(data.value.state.version).toBe(STATE_VERSION);

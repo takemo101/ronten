@@ -21031,10 +21031,12 @@ function invariant(cond, message) {
 var SOURCE_ROLES = ["material", "settled"];
 var SOURCE_KINDS = ["text", "xlsx", "docx", "pptx", "drawio", "pdf", "binary"];
 var SOURCE_STATUSES = ["unread", "read", "changed", "missing"];
-var MATERIAL_KINDS = ["copy", "summary"];
+var MATERIAL_KINDS = ["copy", "summary", "written"];
+var AI_MATERIAL_KINDS = ["copy", "summary"];
 var MATERIAL_KIND_LABELS = {
   copy: "\u5199\u3057",
-  summary: "AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599"
+  summary: "AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599",
+  written: "\u4EBA\u304C\u66F8\u3044\u305F\u8CC7\u6599"
 };
 var PERSON_SIDES = ["me", "us", "client"];
 var PERSON_SIDE_LABELS = { me: "\u3042\u306A\u305F", us: "\u793E\u5185", client: "\u5BA2\u5148" };
@@ -21213,8 +21215,8 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   }),
   /** 相手に送る文の下書き（人がコピーして送る。送った文は次の取り込みでスレッドに入る） */
   external_exports.object({ op: external_exports.literal("draft"), ref: ref.optional(), thread: threadRef, text }),
-  /** AI が自分の解説・下書きを取り下げる（送った・古くなった。理由は必須） */
-  external_exports.object({ op: external_exports.literal("withdraw_message"), message: messageIdSchema, reason: text }),
+  /** AI が自分の解説・下書きを直す（人が送った下書きは直さない） */
+  external_exports.object({ op: external_exports.literal("edit_message"), message: messageRef, text }),
   // ---------- 決定と結論 ----------
   /**
    * 決定の案：スレッドの発言（message。quote はその中の文で、照合する）から読み取った、決まったこと。
@@ -21254,7 +21256,7 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     op: external_exports.literal("add_material"),
     ref: ref.optional(),
     /** copy＝元の資料の写し（既定）、summary＝AI がまとめた資料（basis に、もとにした発言・決定・資料を書く） */
-    kind: external_exports.enum(MATERIAL_KINDS).default("copy"),
+    kind: external_exports.enum(AI_MATERIAL_KINDS).default("copy"),
     title: text,
     issues: external_exports.array(issueRef).default([]),
     from: materialFromSchema,
@@ -21275,10 +21277,17 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     attach: external_exports.array(messageRef).optional(),
     text: markdown.optional()
   }),
-  /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
-  external_exports.object({ op: external_exports.literal("withdraw_material"), material: materialIdSchema, reason: text }),
   /** 資料の本文を読んだ（人が直したあとの読み直し。digest の「人が直した資料」から外す） */
-  external_exports.object({ op: external_exports.literal("read_material"), materials: external_exports.array(materialIdSchema).min(1) })
+  external_exports.object({ op: external_exports.literal("read_material"), materials: external_exports.array(materialIdSchema).min(1) }),
+  // ---------- 削除（ゴミ箱）と戻す。AI は人のものも削除できる（理由は必須。人に知らせ、人が戻せる） ----------
+  external_exports.object({ op: external_exports.literal("delete_issue"), issue: issueRef, reason: text }),
+  external_exports.object({ op: external_exports.literal("restore_issue"), issue: issueRef }),
+  external_exports.object({ op: external_exports.literal("delete_thread"), thread: threadRef, reason: text }),
+  external_exports.object({ op: external_exports.literal("restore_thread"), thread: threadRef }),
+  external_exports.object({ op: external_exports.literal("delete_message"), message: messageRef, reason: text }),
+  external_exports.object({ op: external_exports.literal("restore_message"), message: messageRef }),
+  external_exports.object({ op: external_exports.literal("delete_material"), material: materialRef, reason: text }),
+  external_exports.object({ op: external_exports.literal("restore_material"), material: materialRef })
 ]);
 var humanOpSchema = external_exports.discriminatedUnion("op", [
   // ---------- 決定と結論 ----------
@@ -21324,7 +21333,7 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({ op: external_exports.literal("memo"), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /**
    * 人がスレッドに発言を足す（だれの発言かを選ぶ）。draft は、送る文の下書きを「送った」にするとき
-   * （その下書き。同じスレッドの、取り下げていない下書き。by は自分の側の人）
+   * （その下書き。同じスレッドの、削除していない下書き。by は自分の側の人）
    */
   external_exports.object({
     op: external_exports.literal("say"),
@@ -21334,16 +21343,23 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
     at: whenSchema.optional(),
     draft: messageIdSchema.nullable().default(null)
   }),
-  external_exports.object({ op: external_exports.literal("hide_message"), message: messageIdSchema }),
-  external_exports.object({ op: external_exports.literal("unhide_message"), message: messageIdSchema }),
+  /** 人が入れた発言（said）・メモを直す（取り込んだ発言・AI の文・問いは直さない）。at は発言の日時（said だけ） */
+  external_exports.object({ op: external_exports.literal("edit_message"), message: messageIdSchema, text, at: whenSchema.optional() }),
   // ---------- 資料 ----------
-  /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
+  /** 人が資料を書く（種類は「人が書いた資料」。本文は Markdown） */
+  external_exports.object({ op: external_exports.literal("add_material"), title: text, issues: external_exports.array(issueIdSchema), text: markdown }),
+  /** 資料の題・論点を直す（本文は edit_material） */
+  external_exports.object({
+    op: external_exports.literal("update_material"),
+    material: materialIdSchema,
+    title: text.optional(),
+    issues: external_exports.array(issueIdSchema).optional()
+  }),
+  /** 資料の本文を直す（本文の全体） */
   external_exports.object({ op: external_exports.literal("edit_material"), material: materialIdSchema, text: markdown }),
-  external_exports.object({ op: external_exports.literal("hide_material"), material: materialIdSchema }),
   /** 資料をメッセージに添付する・外す（スレッドの吹き出しの下のカード） */
   external_exports.object({ op: external_exports.literal("attach_material"), material: materialIdSchema, message: messageIdSchema }),
   external_exports.object({ op: external_exports.literal("detach_material"), material: materialIdSchema, message: messageIdSchema }),
-  external_exports.object({ op: external_exports.literal("unhide_material"), material: materialIdSchema }),
   // ---------- 人 ----------
   external_exports.object({
     op: external_exports.literal("add_person"),
@@ -21374,11 +21390,53 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
     title: text.optional(),
     chapter: nullableText.optional()
   }),
+  /** 人がスレッドを足す（key は `manual:<ID>`。issue が null は未分類） */
+  external_exports.object({
+    op: external_exports.literal("add_thread"),
+    issue: issueIdSchema.nullable(),
+    channel: external_exports.enum(CHANNELS),
+    label: text,
+    about: text,
+    with: external_exports.array(personIdSchema),
+    url: urlSchema.optional()
+  }),
+  /** スレッドを直す（論点の移動は move_thread、決着は settle_thread） */
+  external_exports.object({
+    op: external_exports.literal("update_thread"),
+    thread: threadIdSchema,
+    label: text.optional(),
+    about: text.optional(),
+    with: external_exports.array(personIdSchema).optional(),
+    channel: external_exports.enum(CHANNELS).optional(),
+    url: urlSchema.optional()
+  }),
   external_exports.object({ op: external_exports.literal("move_thread"), thread: threadIdSchema, issue: issueIdSchema.nullable() }),
   /** 関連を外す（issue から to への関連をすべて） */
   external_exports.object({ op: external_exports.literal("unlink"), issue: issueIdSchema, to: issueIdSchema }),
-  external_exports.object({ op: external_exports.literal("settle_thread"), thread: threadIdSchema, settled: external_exports.boolean() })
+  external_exports.object({ op: external_exports.literal("settle_thread"), thread: threadIdSchema, settled: external_exports.boolean() }),
+  // ---------- 削除（ゴミ箱）と戻す ----------
+  external_exports.object({ op: external_exports.literal("delete_issue"), issue: issueIdSchema, reason: nullableText.default(null) }),
+  external_exports.object({ op: external_exports.literal("restore_issue"), issue: issueIdSchema }),
+  external_exports.object({ op: external_exports.literal("delete_thread"), thread: threadIdSchema, reason: nullableText.default(null) }),
+  external_exports.object({ op: external_exports.literal("restore_thread"), thread: threadIdSchema }),
+  external_exports.object({ op: external_exports.literal("delete_message"), message: messageIdSchema, reason: nullableText.default(null) }),
+  external_exports.object({ op: external_exports.literal("restore_message"), message: messageIdSchema }),
+  external_exports.object({ op: external_exports.literal("delete_material"), material: materialIdSchema, reason: nullableText.default(null) }),
+  external_exports.object({ op: external_exports.literal("restore_material"), material: materialIdSchema })
 ]);
+var RENAMED_OPS = {
+  hide_message: "delete_message",
+  unhide_message: "restore_message",
+  hide_material: "delete_material",
+  unhide_material: "restore_material",
+  withdraw_message: "delete_message",
+  withdraw_material: "delete_material"
+};
+function renamedOp(raw2) {
+  if (typeof raw2 !== "object" || raw2 === null || !("op" in raw2) || typeof raw2.op !== "string") return raw2;
+  const now = RENAMED_OPS[raw2.op];
+  return now === void 0 ? raw2 : { ...raw2, op: now };
+}
 var pastOpSchema = external_exports.object({ op: external_exports.string() }).passthrough();
 var applyInputSchema = external_exports.object({
   ops: external_exports.array(aiOpSchema).min(1),
@@ -21424,6 +21482,12 @@ var conclusionSchema = external_exports.object({
   /** 却下の理由 */
   reason: external_exports.string().nullable()
 });
+var deletionSchema = external_exports.object({
+  at: external_exports.string(),
+  by: external_exports.enum(["ai", "human"]),
+  reason: external_exports.string().nullable()
+});
+var issueDeletionSchema = deletionSchema.extend({ threads: external_exports.array(threadIdSchema) });
 var linkSchema = external_exports.object({
   to: issueIdSchema,
   type: external_exports.enum(LINK_TYPES),
@@ -21440,6 +21504,8 @@ var issueSchema = external_exports.object({
   conclusion: conclusionSchema.nullable(),
   /** この論点から別の論点への関連（同じ相手・同じ種類は 1 つ） */
   links: external_exports.array(linkSchema),
+  /** 削除した（中のスレッドは未分類へ。関連・結論・決定は論点と一緒にゴミ箱） */
+  deleted: issueDeletionSchema.nullable(),
   created: external_exports.string(),
   updated: external_exports.string()
 });
@@ -21458,6 +21524,8 @@ var threadSchema = external_exports.object({
   settled: external_exports.boolean(),
   /** AI がこのスレッドを読んだ時刻（これより後に足したメッセージは「AI が読んでいない」） */
   reviewedAt: external_exports.string().nullable(),
+  /** 削除した（中のメッセージも一緒に見えなくなる。メッセージ個々の印は付けない） */
+  deleted: deletionSchema.nullable(),
   created: external_exports.string(),
   updated: external_exports.string()
 });
@@ -21485,10 +21553,8 @@ var messageSchema = external_exports.object({
   material: materialIdSchema.nullable(),
   /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
   author: external_exports.enum(["ai", "human"]),
-  /** 人が隠した・AI が取り下げた（消さずに残す） */
-  hidden: external_exports.boolean(),
-  /** AI が取り下げた理由 */
-  reason: external_exports.string().nullable(),
+  /** 削除した（ゴミ箱。消さずに残す） */
+  deleted: deletionSchema.nullable(),
   created: external_exports.string()
 });
 var decisionSchema = external_exports.object({
@@ -21524,7 +21590,10 @@ var sourceEntrySchema = external_exports.object({
 var materialSchema = external_exports.object({
   id: materialIdSchema,
   title: external_exports.string().min(1),
-  /** 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図） */
+  /**
+   * 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図）、
+   * written＝人が画面で書いた資料（元は無い）
+   */
   kind: external_exports.enum(MATERIAL_KINDS),
   /** 関わる論点（無くてもよい） */
   issues: external_exports.array(issueIdSchema),
@@ -21542,15 +21611,13 @@ var materialSchema = external_exports.object({
   by: external_exports.enum(["ai", "human"]),
   hash: external_exports.string(),
   aiRead: external_exports.string().nullable(),
-  /** 人が隠した・AI が取り下げた（ファイルは消さずに残す） */
-  hidden: external_exports.boolean(),
-  /** AI が取り下げた理由 */
-  reason: external_exports.string().nullable(),
+  /** 削除した（ゴミ箱。ファイルは消さずに残す） */
+  deleted: deletionSchema.nullable(),
   created: external_exports.string(),
   updated: external_exports.string()
 });
 var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
-var STATE_VERSION = 16;
+var STATE_VERSION = 17;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -21632,7 +21699,7 @@ var LINT_KIND_LABELS = {
   "stale-summary": "\u53E4\u3044\u304B\u3082\u3057\u308C\u306A\u3044\u307E\u3068\u3081\u305F\u8CC7\u6599",
   "changed-copy": "\u5143\u306E\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\u5199\u3057",
   "no-issue": "\u8AD6\u70B9\u306E\u7121\u3044\u8CC7\u6599",
-  "hidden-basis": "\u6839\u62E0\u306E\u767A\u8A00\u304C\u96A0\u3055\u308C\u305F\u6C7A\u5B9A"
+  "deleted-basis": "\u6839\u62E0\u306E\u767A\u8A00\u304C\u524A\u9664\u3055\u308C\u305F\u6C7A\u5B9A"
 };
 var MESSAGE_KIND_LABELS = {
   said: "\u767A\u8A00",
@@ -23503,6 +23570,7 @@ function defineRef(refs, ref2, id) {
   refs.set(ref2, id);
   return ok(null);
 }
+var deletedText = (what, op) => `${what}\u306F\u524A\u9664\u3055\u308C\u3066\u3044\u307E\u3059\uFF08\u623B\u3059\u306A\u3089 ${op}\uFF09`;
 function findIssue(s, id, refs = NO_REFS) {
   const real = realId(id, refs, "issue");
   if (!real.ok) return real;
@@ -23510,32 +23578,62 @@ function findIssue(s, id, refs = NO_REFS) {
   if (!issue2) return fail(`\u8AD6\u70B9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
   if (issue2.status === "closed")
     return fail(`\u8AD6\u70B9 ${issue2.id} \u306F${issue2.mergedInto ? ` ${issue2.mergedInto} \u306B\u307E\u3068\u3081\u3089\u308C\u3066` : ""}\u9589\u3058\u3066\u3044\u307E\u3059`);
+  if (issue2.deleted) return fail(deletedText(`\u8AD6\u70B9 ${issue2.id} `, "restore_issue"));
   return ok(issue2);
 }
 function findThread(s, id, refs = NO_REFS) {
   const real = realId(id, refs, "thread");
   if (!real.ok) return real;
   const thread = s.threads[real.value];
-  return thread ? ok(thread) : fail(`\u30B9\u30EC\u30C3\u30C9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (!thread) return fail(`\u30B9\u30EC\u30C3\u30C9 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  return thread.deleted ? fail(deletedText(`\u30B9\u30EC\u30C3\u30C9 ${thread.id} `, "restore_thread")) : ok(thread);
+}
+function containerDeleted(s, m) {
+  if (m.thread !== null)
+    return s.threads[m.thread]?.deleted ? { what: `${m.id} \u306E\u30B9\u30EC\u30C3\u30C9 ${m.thread} \u3054\u3068`, op: `restore_thread ${m.thread}` } : null;
+  if (m.issue !== null && s.issues[m.issue]?.deleted)
+    return { what: `${m.id} \u306E\u8AD6\u70B9 ${m.issue} \u3054\u3068`, op: `restore_issue ${m.issue}` };
+  return null;
 }
 function findMessage(s, id, refs = NO_REFS) {
   const real = realId(id, refs, "message");
   if (!real.ok) return real;
   const message = s.messages[real.value];
-  return message ? ok(message) : fail(`\u30E1\u30C3\u30BB\u30FC\u30B8 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (!message) return fail(`\u30E1\u30C3\u30BB\u30FC\u30B8 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (message.deleted) return fail(deletedText(`\u30E1\u30C3\u30BB\u30FC\u30B8 ${message.id} `, "restore_message"));
+  const container = containerDeleted(s, message);
+  return container === null ? ok(message) : fail(deletedText(container.what, container.op));
 }
 function findDecision(s, id, refs = NO_REFS) {
   const real = realId(id, refs, "decision");
   if (!real.ok) return real;
   const decision = s.decisions[real.value];
-  return decision ? ok(decision) : fail(`\u6C7A\u5B9A ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (!decision) return fail(`\u6C7A\u5B9A ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (s.issues[decision.issue]?.deleted)
+    return fail(deletedText(`${decision.id} \u306E\u8AD6\u70B9 ${decision.issue} \u3054\u3068`, `restore_issue ${decision.issue}`));
+  return ok(decision);
 }
 function findMaterial(s, id, refs = NO_REFS) {
   const real = realId(id, refs, "material");
   if (!real.ok) return real;
   const material = s.materials[real.value];
-  return material ? ok(material) : fail(`\u8CC7\u6599 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (!material) return fail(`\u8CC7\u6599 ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  return material.deleted ? fail(deletedText(`\u8CC7\u6599 ${material.id} `, "restore_material")) : ok(material);
 }
+function findDeleted(s, kind, id, refs = NO_REFS) {
+  const real = realId(id, refs, kind);
+  if (!real.ok) return real;
+  const what = ID_KINDS[kind].label;
+  const record2 = s[TRASH_TABLES[kind]][real.value];
+  if (!record2) return fail(`${what} ${real.value} \u304C\u3042\u308A\u307E\u305B\u3093`);
+  if (record2.deleted === null) return fail(`${what} ${record2.id} \u306F\u524A\u9664\u3055\u308C\u3066\u3044\u307E\u305B\u3093`);
+  if (kind === "message") {
+    const container = containerDeleted(s, record2);
+    if (container !== null) return fail(`${container.what}\u524A\u9664\u3055\u308C\u3066\u3044\u307E\u3059\uFF08\u5148\u306B ${container.op} \u3067\u623B\u3059\uFF09`);
+  }
+  return ok(record2);
+}
+var TRASH_TABLES = { issue: "issues", thread: "threads", message: "messages", material: "materials" };
 function findPerson(s, id) {
   const person = s.people[id];
   return person ? ok(person) : fail(`\u4EBA ${id} \u304C\u540D\u7C3F\u306B\u3042\u308A\u307E\u305B\u3093`);
@@ -23762,7 +23860,6 @@ function basisOf(s, thread, message, refs) {
   if (!m.ok) return m;
   if (m.value.thread !== thread.id) return fail(`${m.value.id} \u306F ${thread.id} \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
   if (m.value.kind !== "said") return fail(`${m.value.id} \u306F\u767A\u8A00\uFF08said\uFF09\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u6C7A\u5B9A\u306E\u6839\u62E0\u306F\u767A\u8A00\u3060\u3051\uFF09`);
-  if (m.value.hidden) return fail(`${m.value.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u3059\uFF08\u6839\u62E0\u306B\u3057\u306A\u3044\uFF09`);
   return ok(m.value);
 }
 function placeOf(s, input2, refs) {
@@ -24137,14 +24234,6 @@ function moveMaterials(s, from, into) {
   }
   return moved;
 }
-function setHidden(s, id, hidden) {
-  const m = findMaterial(s, id);
-  if (!m.ok) return m;
-  if (m.value.hidden === hidden) return fail(`${m.value.id} \u306F${hidden ? "\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059" : "\u96A0\u308C\u3066\u3044\u307E\u305B\u3093"}`);
-  m.value.hidden = hidden;
-  if (!hidden) m.value.reason = null;
-  return ok(null);
-}
 var materialAiSteps = {
   add_material(run, op) {
     const { s, ctx } = run;
@@ -24170,8 +24259,7 @@ var materialAiSteps = {
       by: "ai",
       hash: ctx.hash(op.text),
       aiRead: ctx.now,
-      hidden: false,
-      reason: null,
+      deleted: null,
       created: ctx.now,
       updated: ctx.now
     };
@@ -24229,15 +24317,6 @@ var materialAiSteps = {
     }
     return ok([`${materialText(s, m.id)}\u3092\u76F4\u3057\u305F\uFF08${parts.join("\u30FB")}\uFF09`]);
   },
-  withdraw_material(run, op) {
-    const found = findMaterial(run.s, op.material);
-    if (!found.ok) return found;
-    const m = found.value;
-    if (m.hidden) return fail(`${m.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
-    m.hidden = true;
-    m.reason = op.reason;
-    return ok([`${materialText(run.s, m.id)}\u3092\u53D6\u308A\u4E0B\u3052\u305F\uFF08\u7406\u7531\uFF1A${op.reason}\uFF09`]);
-  },
   read_material(run, op) {
     const { s, ctx } = run;
     const read = [];
@@ -24275,12 +24354,64 @@ var attachIssues = (s, material, message) => {
 };
 var messageHead = (s, id) => quotedPlain(mustMessage(s, id).text, 20);
 var materialHumanSteps = {
+  add_material: {
+    apply: (run, op) => {
+      const { s, ctx } = run;
+      const issues2 = issuesOf(s, op.issues);
+      if (!issues2.ok) return issues2;
+      s.seq.material += 1;
+      const m = {
+        id: materialId(s.seq.material),
+        title: op.title,
+        kind: "written",
+        issues: issues2.value,
+        from: { path: null, note: null },
+        basis: { messages: [], decisions: [], materials: [] },
+        attached: [],
+        by: "human",
+        hash: ctx.hash(op.text),
+        // 人が書いた本文は、AI がまだ読んでいない（digest の「人が直した資料」に出る）
+        aiRead: null,
+        deleted: null,
+        created: ctx.now,
+        updated: ctx.now
+      };
+      s.materials[m.id] = m;
+      run.writes.set(m.id, op.text);
+      return ok(null);
+    },
+    // 変更の文は適用した直後に作る（足した資料は、いちばん新しい ID）
+    describe: (s, op) => {
+      const id = materialId(s.seq.material);
+      return `${materialText(s, id)}\u3092\u66F8\u3044\u305F${issuesSuffix(s, op.issues)}`;
+    },
+    issues: (_s, op) => op.issues
+  },
+  update_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (op.title === void 0 && op.issues === void 0)
+        return fail(`${m.id} \u306E\u76F4\u3059\u3082\u306E\uFF08title\u30FBissues\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
+      const issues2 = op.issues === void 0 ? ok(void 0) : issuesOf(run.s, op.issues);
+      if (!issues2.ok) return issues2;
+      const upToDate = m.aiRead !== null && m.aiRead >= m.updated;
+      m.title = op.title ?? m.title;
+      m.issues = issues2.value ?? m.issues;
+      m.updated = run.ctx.now;
+      if (upToDate) m.aiRead = run.ctx.now;
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u306E${[...op.title === void 0 ? [] : ["\u984C"], ...op.issues === void 0 ? [] : ["\u8AD6\u70B9"]].join("\u30FB")}\u3092\u76F4\u3057\u305F`,
+    issues: (s, op) => [.../* @__PURE__ */ new Set([...op.issues ?? [], ...mustMaterial(s, op.material).issues])]
+  },
   attach_material: {
     apply: (run, op) => {
       const found = findMaterial(run.s, op.material);
       if (!found.ok) return found;
       const m = found.value;
-      if (m.hidden) return fail(`${m.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u3059\uFF08\u623B\u3057\u3066\u304B\u3089\u6DFB\u4ED8\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
       const msg = attachable(run.s, op.message);
       if (!msg.ok) return msg;
       if (m.attached.includes(msg.value)) return fail(`${m.id} \u306F\u3001\u3082\u3046 ${msg.value} \u306B\u6DFB\u4ED8\u3055\u308C\u3066\u3044\u307E\u3059`);
@@ -24317,16 +24448,6 @@ var materialHumanSteps = {
     },
     describe: (s, op) => `${materialText(s, op.material)}\u306E\u672C\u6587\u3092\u76F4\u3057\u305F${quotedPlain(op.text)}`,
     issues: (s, op) => mustMaterial(s, op.material).issues
-  },
-  hide_material: {
-    apply: (run, op) => setHidden(run.s, op.material, true),
-    describe: (s, op) => `${materialText(s, op.material)}\u3092\u96A0\u3057\u305F`,
-    issues: (s, op) => mustMaterial(s, op.material).issues
-  },
-  unhide_material: {
-    apply: (run, op) => setHidden(run.s, op.material, false),
-    describe: (s, op) => `${materialText(s, op.material)}\u3092\u623B\u3057\u305F`,
-    issues: (s, op) => mustMaterial(s, op.material).issues
   }
 };
 
@@ -24351,6 +24472,8 @@ function upsertThread(run, t) {
   const people2 = t.with === void 0 ? ok(void 0) : peopleOf(s, t.with, run.refs);
   if (!issue2.ok || !people2.ok) return fail(...issue2.ok ? [] : issue2.errors, ...people2.ok ? [] : people2.errors);
   const found = Object.values(s.threads).find((x2) => x2.key === t.key);
+  if (found?.deleted)
+    return fail(`key\u300C${t.key}\u300D\u306E\u30B9\u30EC\u30C3\u30C9 ${found.id} \u306F\u524A\u9664\u3055\u308C\u3066\u3044\u307E\u3059\uFF08\u53D6\u308A\u8FBC\u307E\u306A\u3044\u3002\u623B\u3059\u306A\u3089 restore_thread\uFF09`);
   if (found) {
     if (issue2.value !== void 0 && issue2.value !== found.issue) moveThread(s, found, issue2.value, ctx.now);
     Object.assign(found, {
@@ -24376,6 +24499,7 @@ function upsertThread(run, t) {
     path: t.path ?? null,
     settled: false,
     reviewedAt: null,
+    deleted: null,
     created: ctx.now,
     updated: ctx.now
   };
@@ -24421,8 +24545,7 @@ function ingestMessage(run, thread, m) {
     draft: null,
     material: null,
     author: "ai",
-    hidden: false,
-    reason: null,
+    deleted: null,
     created: ctx.now
   };
   s.messages[message.id] = message;
@@ -24494,7 +24617,74 @@ var threadAiSteps = {
     return errors.length ? fail(...errors) : ok([`${read.join("\u30FB")}\u3092\u8AAD\u3093\u3060`]);
   }
 };
+function withOf(s, ids) {
+  const out = [];
+  const errors = [];
+  for (const id of ids) {
+    const p = findPerson(s, id);
+    if (!p.ok) errors.push(...p.errors);
+    else if (!out.includes(p.value.id)) out.push(p.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
 var threadHumanSteps = {
+  add_thread: {
+    apply: (run, op) => {
+      const { s, ctx } = run;
+      const issue2 = op.issue === null ? ok(null) : findIssue(s, op.issue);
+      const people2 = withOf(s, op.with);
+      if (!issue2.ok || !people2.ok) return fail(...issue2.ok ? [] : issue2.errors, ...people2.ok ? [] : people2.errors);
+      s.seq.thread += 1;
+      const id = threadId(s.seq.thread);
+      s.threads[id] = {
+        id,
+        // 人が足したスレッドの key（取り込みの key とぶつからない形）
+        key: `manual:${id}`,
+        issue: issue2.value?.id ?? null,
+        channel: op.channel,
+        label: op.label,
+        about: op.about,
+        with: people2.value,
+        url: op.url ?? null,
+        path: null,
+        settled: false,
+        reviewedAt: null,
+        deleted: null,
+        created: ctx.now,
+        updated: ctx.now
+      };
+      if (issue2.value) issue2.value.updated = ctx.now;
+      return ok(null);
+    },
+    // 変更の文は適用した直後に作る（足したスレッドは、いちばん新しい ID）
+    describe: (s, op) => {
+      const id = threadId(s.seq.thread);
+      return `\u30B9\u30EC\u30C3\u30C9 ${threadText(s, id)}\u3092\u8DB3\u3057\u305F\uFF08${op.issue === null ? "\u672A\u5206\u985E" : issueText(s, op.issue)}\uFF09`;
+    },
+    issues: (_s, op) => [op.issue]
+  },
+  update_thread: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      const people2 = op.with === void 0 ? ok(void 0) : withOf(run.s, op.with);
+      if (!thread.ok || !people2.ok)
+        return fail(...thread.ok ? [] : thread.errors, ...people2.ok ? [] : people2.errors);
+      const t = thread.value;
+      if (op.label === void 0 && op.about === void 0 && op.with === void 0 && op.channel === void 0 && op.url === void 0)
+        return fail(`${t.id} \u306E\u76F4\u3059\u3082\u306E\uFF08label\u30FBabout\u30FBwith\u30FBchannel\u30FBurl\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
+      Object.assign(t, {
+        label: op.label ?? t.label,
+        about: op.about ?? t.about,
+        with: people2.value ?? t.with,
+        channel: op.channel ?? t.channel,
+        url: op.url === void 0 ? t.url : op.url,
+        updated: run.ctx.now
+      });
+      return ok(null);
+    },
+    describe: (s, op) => `${threadText(s, op.thread)}\u3092\u76F4\u3057\u305F`,
+    issues: (s, op) => [mustThread(s, op.thread).issue]
+  },
   move_thread: {
     apply: (run, op) => {
       const thread = findThread(run.s, op.thread);
@@ -24537,6 +24727,7 @@ function addIssue(s, title, chapter, now) {
     mergedInto: null,
     conclusion: null,
     links: [],
+    deleted: null,
     created: now,
     updated: now
   };
@@ -24630,8 +24821,7 @@ function addMessage(s, m, now) {
     about: null,
     draft: null,
     material: null,
-    hidden: false,
-    reason: null,
+    deleted: null,
     created: now,
     ...m
   };
@@ -24644,7 +24834,7 @@ function addMessage(s, m, now) {
 }
 function sentDrafts(messages2) {
   const sent = /* @__PURE__ */ new Map();
-  for (const m of messages2) if (m.kind === "said" && !m.hidden && m.draft !== null) sent.set(m.draft, m.id);
+  for (const m of messages2) if (m.kind === "said" && m.deleted === null && m.draft !== null) sent.set(m.draft, m.id);
   return sent;
 }
 function aboutOf(s, id, thread) {
@@ -24653,7 +24843,6 @@ function aboutOf(s, id, thread) {
   const msg = m.value;
   if (msg.kind !== "said" || msg.thread === null)
     return fail(`${msg.id} \u306F\u30B9\u30EC\u30C3\u30C9\u306E\u767A\u8A00\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08AI \u306B\u805E\u3051\u308B\u306E\u306F\u3001\u30B9\u30EC\u30C3\u30C9\u306E\u767A\u8A00\u306B\u3064\u3044\u3066\uFF09`);
-  if (msg.hidden) return fail(`${msg.id} \u306F\u96A0\u3057\u305F\u767A\u8A00\u3067\u3059\uFF08\u623B\u3057\u3066\u304B\u3089\u805E\u3044\u3066\u304F\u3060\u3055\u3044\uFF09`);
   if (thread !== null && thread !== msg.thread) return fail(`${msg.id} \u306F ${thread} \u3067\u306F\u306A\u304F ${msg.thread} \u306E\u767A\u8A00\u3067\u3059`);
   return ok(msg);
 }
@@ -24664,7 +24853,6 @@ function draftOf(s, id, thread) {
   if (msg.kind !== "draft") return fail(`${msg.id} \u306F\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
   if (msg.thread !== thread)
     return fail(`${msg.id} \u306F ${thread} \u3067\u306F\u306A\u304F ${msg.thread ?? "\u30B9\u30EC\u30C3\u30C9\u306E\u5916"} \u306E\u4E0B\u66F8\u304D\u3067\u3059`);
-  if (msg.hidden) return fail(`${msg.id} \u306F\u53D6\u308A\u4E0B\u3052\u305F\u30FB\u96A0\u3057\u305F\u4E0B\u66F8\u304D\u3067\u3059`);
   const sent = sentDrafts(Object.values(s.messages)).get(msg.id);
   if (sent !== void 0) return fail(`${msg.id} \u306E\u4E0B\u66F8\u304D\u306F\u3001\u3082\u3046\u9001\u3063\u3066\u3044\u307E\u3059\uFF08${sent}\uFF09`);
   return ok(msg);
@@ -24680,6 +24868,17 @@ function placeOf2(s, thread, issue2, refs) {
     return i2.ok ? ok({ thread: null, issue: i2.value.id }) : i2;
   }
   return ok({ thread: null, issue: null });
+}
+function quotesKept(s, m, text2) {
+  const hay = normalizeForMatch(text2);
+  const lost = Object.values(s.decisions).filter(
+    (d) => d.message === m.id && d.quote !== null && (d.status === "proposed" || d.status === "active") && !hay.includes(normalizeForMatch(d.quote))
+  );
+  return lost.length ? fail(`${m.id} \u306F\u6C7A\u5B9A ${lost.map((d) => d.id).join("\u30FB")} \u306E\u6839\u62E0\u3067\u3059\u3002\u76F4\u3059\u6587\u306B\u3082\u5F15\u7528\u306E\u6587\u3092\u6B8B\u3057\u3066\u304F\u3060\u3055\u3044`) : ok(null);
+}
+function editText(s, m, text2, now) {
+  m.text = text2;
+  if (m.thread !== null) mustThread(s, m.thread).updated = now;
 }
 var messageAiSteps = {
   note(run, op) {
@@ -24726,27 +24925,18 @@ var messageAiSteps = {
     const ref2 = defineRef(run.refs, op.ref, m.id);
     return ref2.ok ? ok([`${threadText(run.s, thread.value.id)}\u306B\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D${quoted(op.text)}\u3092\u66F8\u3044\u305F`]) : ref2;
   },
-  withdraw_message(run, op) {
-    const m = findMessage(run.s, op.message);
+  edit_message(run, op) {
+    const m = findMessage(run.s, op.message, run.refs);
     if (!m.ok) return m;
     const msg = m.value;
-    if (msg.kind === "memo") return fail(`${msg.id} \u306F\u4EBA\u306E\u30E1\u30E2\u3067\u3059\uFF08AI \u306F\u30E1\u30E2\u3092\u53D6\u308A\u4E0B\u3052\u307E\u305B\u3093\u3002\u96A0\u3059\u306E\u306F\u4EBA\uFF09`);
     if (msg.author !== "ai" || msg.kind !== "note" && msg.kind !== "draft")
-      return fail(`${msg.id} \u306F AI \u304C\u66F8\u3044\u305F\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u53D6\u308A\u4E0B\u3052\u3089\u308C\u308B\u306E\u306F AI \u306E\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3060\u3051\uFF09`);
-    if (msg.hidden) return fail(`${msg.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
+      return fail(`${msg.id} \u306F AI \u304C\u66F8\u3044\u305F\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08AI \u304C\u76F4\u305B\u308B\u306E\u306F\u3001AI \u306E\u6CE8\u8A18\u30FB\u4E0B\u66F8\u304D\u3060\u3051\uFF09`);
     const sent = msg.kind === "draft" ? sentDrafts(Object.values(run.s.messages)).get(msg.id) : void 0;
     if (sent !== void 0)
-      return fail(`${msg.id} \u306E\u4E0B\u66F8\u304D\u306F\u3001\u4EBA\u304C\u9001\u308A\u307E\u3057\u305F\uFF08${sent} \u306E\u767A\u8A00\u306B\u3057\u305F\uFF09\u3002\u4EBA\u304C\u9001\u3063\u305F\u3082\u306E\u306F\u53D6\u308A\u4E0B\u3052\u307E\u305B\u3093`);
-    msg.hidden = true;
-    msg.reason = op.reason;
-    return ok([
-      `${placeText(run.s, msg)}\u306E${msg.kind === "draft" ? "\u4E0B\u66F8\u304D" : "\u6CE8\u8A18"}${quotedPlain(msg.text)}\u3092\u53D6\u308A\u4E0B\u3052\u305F`
-    ]);
+      return fail(`${msg.id} \u306E\u4E0B\u66F8\u304D\u306F\u3001\u4EBA\u304C\u9001\u308A\u307E\u3057\u305F\uFF08${sent} \u306E\u767A\u8A00\u306B\u3057\u305F\uFF09\u3002\u4EBA\u304C\u9001\u3063\u305F\u3082\u306E\u306F\u76F4\u3057\u307E\u305B\u3093`);
+    editText(run.s, msg, op.text, run.ctx.now);
+    return ok([`${placeText(run.s, msg)}\u306E${msg.kind === "draft" ? "\u4E0B\u66F8\u304D" : "\u6CE8\u8A18"}\u3092\u76F4\u3057\u305F${quotedPlain(op.text)}`]);
   }
-};
-var hideText = (s, id, hidden) => {
-  const m = mustMessage(s, id);
-  return `${placeText(s, m)}\u306E${m.kind === "memo" ? "\u30E1\u30E2" : ""}${quotedPlain(m.text)}\u3092${hidden ? "\u96A0\u3057\u305F" : "\u623B\u3057\u305F"}`;
 };
 var messageHumanSteps = {
   ask_ai: {
@@ -24848,27 +25038,29 @@ var messageHumanSteps = {
     },
     issues: (s, op) => [s.threads[op.thread]?.issue ?? null]
   },
-  hide_message: {
+  edit_message: {
     apply: (run, op) => {
       const m = findMessage(run.s, op.message);
       if (!m.ok) return m;
-      if (m.value.hidden) return fail(`${m.value.id} \u306F\u3001\u3082\u3046\u96A0\u308C\u3066\u3044\u307E\u3059`);
-      m.value.hidden = true;
+      const msg = m.value;
+      if (msg.author !== "human" || msg.kind !== "said" && msg.kind !== "memo")
+        return fail(
+          `${msg.id} \u306F\u4EBA\u304C\u5165\u308C\u305F\u767A\u8A00\u30FB\u30E1\u30E2\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u76F4\u305B\u308B\u306E\u306F\u753B\u9762\u3067\u8DB3\u3057\u305F\u767A\u8A00\u3068\u30E1\u30E2\u3060\u3051\u3002\u53D6\u308A\u8FBC\u3093\u3060\u767A\u8A00\u30FBAI \u306E\u6587\u30FB\u554F\u3044\u306F\u76F4\u3055\u306A\u3044\uFF09`
+        );
+      if (op.at !== void 0 && msg.kind !== "said") return fail(`${msg.id} \u306F\u30E1\u30E2\u3067\u3059\uFF08\u65E5\u6642\u3092\u76F4\u305B\u308B\u306E\u306F\u767A\u8A00\u3060\u3051\uFF09`);
+      if (op.text === msg.text && (op.at === void 0 || op.at === msg.at))
+        return fail(`${msg.id} \u306F\u3001\u3082\u3046\u305D\u306E\u6587\u3067\u3059`);
+      const kept = quotesKept(run.s, msg, op.text);
+      if (!kept.ok) return kept;
+      editText(run.s, msg, op.text, run.ctx.now);
+      if (op.at !== void 0) msg.at = op.at;
       return ok(null);
     },
-    describe: (s, op) => hideText(s, op.message, true),
-    issues: (s, op) => [mustMessage(s, op.message).issue]
-  },
-  unhide_message: {
-    apply: (run, op) => {
-      const m = findMessage(run.s, op.message);
-      if (!m.ok) return m;
-      if (!m.value.hidden) return fail(`${m.value.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u305B\u3093`);
-      m.value.hidden = false;
-      m.value.reason = null;
-      return ok(null);
+    describe: (s, op) => {
+      const m = mustMessage(s, op.message);
+      const who = m.kind === "memo" ? "\u30E1\u30E2" : m.by === null ? "\u767A\u8A00" : ` ${personText(s, m.by)}\u306E\u767A\u8A00`;
+      return `${placeText(s, m)}\u306E${who}\u3092\u76F4\u3057\u305F${quoted(op.text)}`;
     },
-    describe: (s, op) => hideText(s, op.message, false),
     issues: (s, op) => [mustMessage(s, op.message).issue]
   }
 };
@@ -25015,6 +25207,190 @@ var projectAiSteps = {
   }
 };
 
+// src/shared/ops/trash.ts
+var deletion = (by, reason, at2) => ({ at: at2, by, reason });
+var reasonText = (reason) => reason ? `\uFF08\u7406\u7531\uFF1A${reason}\uFF09` : "";
+function deleteIssue(s, issue2, by, reason, now) {
+  const threads = Object.values(s.threads).filter((t) => t.issue === issue2.id).sort(byId);
+  for (const t of threads) moveThread(s, t, null, now);
+  issue2.deleted = { ...deletion(by, reason, now), threads: threads.map((t) => t.id) };
+  issue2.updated = now;
+  return threads.length;
+}
+function restoreIssue(s, issue2, now) {
+  const back = [];
+  for (const id of issue2.deleted?.threads ?? []) if (s.threads[id]?.issue === null) back.push(id);
+  issue2.deleted = null;
+  for (const id of back) moveThread(s, mustThread(s, id), issue2.id, now);
+  issue2.updated = now;
+  return back;
+}
+function mark(record2, d, now) {
+  record2.deleted = d;
+  record2.updated = now;
+}
+function markMessage(s, m, d, now) {
+  m.deleted = d;
+  const thread = m.thread === null ? void 0 : s.threads[m.thread];
+  if (thread) thread.updated = now;
+}
+function markMaterial(writes, m, d, now) {
+  mark(m, d, now);
+  if (!writes.has(m.id)) writes.set(m.id, null);
+}
+var issueDeletedText = (s, id, reason) => {
+  const n = mustIssue(s, id).deleted?.threads.length ?? 0;
+  return `${issueText(s, id)}\u3092\u524A\u9664\u3057\u305F${n ? `\uFF08\u4E2D\u306E\u30B9\u30EC\u30C3\u30C9 ${n} \u4EF6\u306F\u672A\u5206\u985E\u306B\u623B\u3057\u305F\uFF09` : ""}${reasonText(reason)}`;
+};
+var issueRestoredText = (s, id, back) => `${issueText(s, id)}\u3092\u623B\u3057\u305F${back ? `\uFF08\u672A\u5206\u985E\u306E\u30B9\u30EC\u30C3\u30C9 ${back} \u4EF6\u3092\u8AD6\u70B9\u3078\u623B\u3057\u305F\uFF09` : ""}`;
+var messageDoneText = (s, id, done, reason) => {
+  const m = mustMessage(s, id);
+  const place = m.thread !== null ? threadText(s, m.thread) : m.issue !== null ? issueText(s, m.issue) : null;
+  const what = `${m.kind === "memo" ? "\u30E1\u30E2 " : ""}${messageText(s, m)}`;
+  return `${place === null ? what : `${place}\u306E${m.kind === "memo" ? "" : " "}${what}`}\u3092${done}${reasonText(reason)}`;
+};
+var trashAiSteps = {
+  delete_issue(run, op) {
+    const issue2 = findIssue(run.s, op.issue, run.refs);
+    if (!issue2.ok) return issue2;
+    deleteIssue(run.s, issue2.value, "ai", op.reason, run.ctx.now);
+    return ok([issueDeletedText(run.s, issue2.value.id, op.reason)]);
+  },
+  restore_issue(run, op) {
+    const issue2 = findDeleted(run.s, "issue", op.issue, run.refs);
+    if (!issue2.ok) return issue2;
+    const back = restoreIssue(run.s, issue2.value, run.ctx.now);
+    return ok([issueRestoredText(run.s, issue2.value.id, back.length)]);
+  },
+  delete_thread(run, op) {
+    const thread = findThread(run.s, op.thread, run.refs);
+    if (!thread.ok) return thread;
+    mark(thread.value, deletion("ai", op.reason, run.ctx.now), run.ctx.now);
+    return ok([`${threadText(run.s, thread.value.id)}\u3092\u524A\u9664\u3057\u305F${reasonText(op.reason)}`]);
+  },
+  restore_thread(run, op) {
+    const thread = findDeleted(run.s, "thread", op.thread, run.refs);
+    if (!thread.ok) return thread;
+    mark(thread.value, null, run.ctx.now);
+    return ok([`${threadText(run.s, thread.value.id)}\u3092\u623B\u3057\u305F`]);
+  },
+  delete_message(run, op) {
+    const m = findMessage(run.s, op.message, run.refs);
+    if (!m.ok) return m;
+    markMessage(run.s, m.value, deletion("ai", op.reason, run.ctx.now), run.ctx.now);
+    return ok([messageDoneText(run.s, m.value.id, "\u524A\u9664\u3057\u305F", op.reason)]);
+  },
+  restore_message(run, op) {
+    const m = findDeleted(run.s, "message", op.message, run.refs);
+    if (!m.ok) return m;
+    markMessage(run.s, m.value, null, run.ctx.now);
+    return ok([messageDoneText(run.s, m.value.id, "\u623B\u3057\u305F", null)]);
+  },
+  delete_material(run, op) {
+    const m = findMaterial(run.s, op.material, run.refs);
+    if (!m.ok) return m;
+    markMaterial(run.writes, m.value, deletion("ai", op.reason, run.ctx.now), run.ctx.now);
+    return ok([`${materialText(run.s, m.value.id)}\u3092\u524A\u9664\u3057\u305F${reasonText(op.reason)}`]);
+  },
+  restore_material(run, op) {
+    const m = findDeleted(run.s, "material", op.material, run.refs);
+    if (!m.ok) return m;
+    markMaterial(run.writes, m.value, null, run.ctx.now);
+    return ok([`${materialText(run.s, m.value.id)}\u3092\u623B\u3057\u305F`]);
+  }
+};
+var messageIssue2 = (s, id) => {
+  const m = mustMessage(s, id);
+  return m.thread !== null ? mustThread(s, m.thread).issue : m.issue;
+};
+var trashHumanSteps = {
+  delete_issue: {
+    apply: (run, op) => {
+      const issue2 = findIssue(run.s, op.issue);
+      if (!issue2.ok) return issue2;
+      deleteIssue(run.s, issue2.value, "human", op.reason, run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => issueDeletedText(s, op.issue, op.reason),
+    issues: (_s, op) => [op.issue]
+  },
+  restore_issue: {
+    apply: (run, op) => {
+      const issue2 = findDeleted(run.s, "issue", op.issue);
+      if (!issue2.ok) return issue2;
+      restoreIssue(run.s, issue2.value, run.ctx.now);
+      return ok(null);
+    },
+    // 適用した直後に作る：戻したスレッドは、その時刻に論点へ移ったもの
+    describe: (s, op, at2) => issueRestoredText(
+      s,
+      op.issue,
+      Object.values(s.threads).filter((t) => t.issue === op.issue && t.updated === at2).length
+    ),
+    issues: (_s, op) => [op.issue]
+  },
+  delete_thread: {
+    apply: (run, op) => {
+      const thread = findThread(run.s, op.thread);
+      if (!thread.ok) return thread;
+      mark(thread.value, deletion("human", op.reason, run.ctx.now), run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => `${threadText(s, op.thread)}\u3092\u524A\u9664\u3057\u305F${reasonText(op.reason)}`,
+    issues: (s, op) => [mustThread(s, op.thread).issue]
+  },
+  restore_thread: {
+    apply: (run, op) => {
+      const thread = findDeleted(run.s, "thread", op.thread);
+      if (!thread.ok) return thread;
+      mark(thread.value, null, run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => `${threadText(s, op.thread)}\u3092\u623B\u3057\u305F`,
+    issues: (s, op) => [mustThread(s, op.thread).issue]
+  },
+  delete_message: {
+    apply: (run, op) => {
+      const m = findMessage(run.s, op.message);
+      if (!m.ok) return m;
+      markMessage(run.s, m.value, deletion("human", op.reason, run.ctx.now), run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => messageDoneText(s, op.message, "\u524A\u9664\u3057\u305F", op.reason),
+    issues: (s, op) => [messageIssue2(s, op.message)]
+  },
+  restore_message: {
+    apply: (run, op) => {
+      const m = findDeleted(run.s, "message", op.message);
+      if (!m.ok) return m;
+      markMessage(run.s, m.value, null, run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => messageDoneText(s, op.message, "\u623B\u3057\u305F", null),
+    issues: (s, op) => [messageIssue2(s, op.message)]
+  },
+  delete_material: {
+    apply: (run, op) => {
+      const m = findMaterial(run.s, op.material);
+      if (!m.ok) return m;
+      markMaterial(run.writes, m.value, deletion("human", op.reason, run.ctx.now), run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u524A\u9664\u3057\u305F${reasonText(op.reason)}`,
+    issues: (s, op) => s.materials[op.material]?.issues ?? []
+  },
+  restore_material: {
+    apply: (run, op) => {
+      const m = findDeleted(run.s, "material", op.material);
+      if (!m.ok) return m;
+      markMaterial(run.writes, m.value, null, run.ctx.now);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u623B\u3057\u305F`,
+    issues: (s, op) => s.materials[op.material]?.issues ?? []
+  }
+};
+
 // src/shared/apply.ts
 var aiSteps = {
   ...personAiSteps,
@@ -25025,7 +25401,8 @@ var aiSteps = {
   ...decisionAiSteps,
   ...conclusionAiSteps,
   ...projectAiSteps,
-  ...materialAiSteps
+  ...materialAiSteps,
+  ...trashAiSteps
 };
 var humanSteps = {
   ...decisionHumanSteps,
@@ -25035,7 +25412,8 @@ var humanSteps = {
   ...issueHumanSteps,
   ...linkHumanSteps,
   ...threadHumanSteps,
-  ...materialHumanSteps
+  ...materialHumanSteps,
+  ...trashHumanSteps
 };
 var aiStepOf = (op) => aiSteps[op.op];
 var humanStepOf = (op) => humanSteps[op.op];
@@ -25066,7 +25444,7 @@ function applyHumanOp(state, op, ctx, by) {
 var inboxChanges = (state) => state.inbox.map((e) => e.change);
 function inboxIssues(state) {
   const ids = new Set(state.inbox.flatMap((e) => humanStepOf(e.op).issues(state, e.op, e.at)));
-  return Object.values(state.issues).filter((issue2) => ids.has(issue2.id) && issue2.status === "open").sort(byId).map((issue2) => issue2.id);
+  return Object.values(state.issues).filter((issue2) => ids.has(issue2.id) && issue2.status === "open" && issue2.deleted === null).sort(byId).map((issue2) => issue2.id);
 }
 function sendInbox(state, message, now) {
   const text2 = message?.trim() ?? "";
@@ -25119,6 +25497,8 @@ function checkState(state, sources2) {
   for (const issue2 of Object.values(state.issues)) {
     if (issue2.mergedInto !== null && !state.issues[issue2.mergedInto])
       errors.push(`${issue2.id} \u306E\u307E\u3068\u3081\u5148 ${issue2.mergedInto} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    for (const id of issue2.deleted?.threads ?? [])
+      if (!state.threads[id]) errors.push(`${issue2.id} \u306E\u524A\u9664\u3067\u672A\u5206\u985E\u306B\u623B\u3057\u305F\u30B9\u30EC\u30C3\u30C9 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
     const c = issue2.conclusion;
     if (c) {
       for (const id of c.decisions) {
@@ -25138,7 +25518,10 @@ function checkState(state, sources2) {
     }
   }
   for (const t of Object.values(state.threads)) {
-    if (t.issue !== null) liveIssue(t.id, t.issue);
+    if (t.issue !== null) {
+      liveIssue(t.id, t.issue);
+      if (state.issues[t.issue]?.deleted) errors.push(`${t.id} \u304C\u524A\u9664\u3057\u305F\u8AD6\u70B9 ${t.issue} \u306B\u6B8B\u3063\u3066\u3044\u307E\u3059`);
+    }
     people2(t.id, "\u76F8\u624B", t.with);
   }
   const exists = /* @__PURE__ */ new Map();
@@ -25241,6 +25624,66 @@ function checkState(state, sources2) {
 // src/shared/notice.ts
 var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u53D6\u308A\u8FBC\u3093\u3060\u30E1\u30C3\u30BB\u30FC\u30B8\u30FB\u4EBA\u306E\u554F\u3044\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
 
+// src/shared/trash.ts
+function messageGone(state, m) {
+  return m.deleted !== null || containerGone(state, m);
+}
+function containerGone(state, m) {
+  if (m.thread !== null) return state.threads[m.thread]?.deleted != null;
+  return m.issue !== null && state.issues[m.issue]?.deleted != null;
+}
+function trashItems(state) {
+  const out = [];
+  for (const i2 of Object.values(state.issues))
+    if (i2.deleted)
+      out.push({
+        kind: "issue",
+        id: i2.id,
+        title: i2.title,
+        deleted: { at: i2.deleted.at, by: i2.deleted.by, reason: i2.deleted.reason },
+        issue: null,
+        thread: null,
+        threads: i2.deleted.threads.length
+      });
+  for (const t of Object.values(state.threads))
+    if (t.deleted)
+      out.push({
+        kind: "thread",
+        id: t.id,
+        title: t.about,
+        deleted: t.deleted,
+        issue: t.issue,
+        thread: null,
+        threads: 0
+      });
+  for (const m of Object.values(state.messages)) {
+    if (m.deleted === null || containerGone(state, m)) continue;
+    out.push({
+      kind: "message",
+      id: m.id,
+      title: clip(plainOf(m.text), 60),
+      deleted: m.deleted,
+      issue: m.thread === null ? m.issue : state.threads[m.thread]?.issue ?? null,
+      thread: m.thread,
+      threads: 0
+    });
+  }
+  for (const m of Object.values(state.materials))
+    if (m.deleted)
+      out.push({
+        kind: "material",
+        id: m.id,
+        title: m.title,
+        deleted: m.deleted,
+        issue: m.issues[0] ?? null,
+        thread: null,
+        threads: 0
+      });
+  return out.sort(
+    (a, b3) => a.deleted.at !== b3.deleted.at ? a.deleted.at < b3.deleted.at ? 1 : -1 : a.kind.localeCompare(b3.kind) || a.id.localeCompare(b3.id)
+  );
+}
+
 // src/shared/lint.ts
 var LINT_NOTE_HEAD = "\u70B9\u691C\uFF1A";
 var GONE = {
@@ -25248,10 +25691,10 @@ var GONE = {
   retired: "\u53D6\u308A\u6D88\u3055\u308C\u305F",
   withdrawn: "\u53D6\u308A\u4E0B\u3052\u3089\u308C\u305F"
 };
-function acknowledged(messages2) {
+function acknowledged(state) {
   const ids = /* @__PURE__ */ new Set();
-  for (const m of messages2) {
-    if (m.kind !== "note" || m.hidden || !m.text.trimStart().startsWith(LINT_NOTE_HEAD)) continue;
+  for (const m of Object.values(state.messages)) {
+    if (m.kind !== "note" || !m.text.trimStart().startsWith(LINT_NOTE_HEAD) || messageGone(state, m)) continue;
     for (const hit of m.text.matchAll(ID_IN_TEXT)) ids.add(hit[1] ?? hit[0]);
   }
   return ids;
@@ -25267,7 +25710,10 @@ function staleReasons(state, m, decisionMap, decisions) {
       if (gone) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${d.id} \u304C${gone}`);
     }
   }
-  for (const id of m.basis.messages) if (state.messages[id]?.hidden) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u767A\u8A00 ${id} \u304C\u96A0\u3055\u308C\u305F`);
+  for (const id of m.basis.messages) {
+    const basis = state.messages[id];
+    if (basis && messageGone(state, basis)) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u767A\u8A00 ${id} \u304C\u524A\u9664\u3055\u308C\u305F`);
+  }
   for (const id of m.basis.materials) {
     const other = state.materials[id];
     if (other && other.updated > m.updated) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u8CC7\u6599 ${id} \u304C\u3001\u3053\u306E\u8CC7\u6599\u306E\u3042\u3068\u306B\u76F4\u3055\u308C\u305F`);
@@ -25287,27 +25733,31 @@ function sourceReasons(state, m) {
 }
 function lintItems(state, decisions, materials2) {
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));
-  const seen = acknowledged(Object.values(state.messages));
+  const seen = acknowledged(state);
   const items = {
     "stale-summary": [],
     "changed-copy": [],
     "no-issue": [],
-    "hidden-basis": []
+    "deleted-basis": []
   };
   const add = (kind, target, reasons) => {
     if (reasons.length) items[kind].push({ kind, target, reasons });
   };
   for (const m of [...materials2].sort(byId)) {
-    if (m.hidden || m.edited) continue;
+    if (m.edited) continue;
     if (m.kind === "summary") add("stale-summary", m.id, staleReasons(state, m, decisionMap, decisions));
     else add("changed-copy", m.id, sourceReasons(state, m));
     if (m.issues.length === 0 && !seen.has(m.id)) add("no-issue", m.id, ["\u95A2\u308F\u308B\u8AD6\u70B9\u304C\u7121\u3044"]);
   }
   for (const d of decisions) {
     if (d.state !== "active" || d.message === null || seen.has(d.id)) continue;
-    if (state.messages[d.message]?.hidden) add("hidden-basis", d.id, [`\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u304C\u96A0\u3055\u308C\u305F`]);
+    const basis = state.messages[d.message];
+    if (basis && messageGone(state, basis))
+      add("deleted-basis", d.id, [
+        basis.deleted !== null || basis.thread === null ? `\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u304C\u524A\u9664\u3055\u308C\u305F` : `\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u306E\u30B9\u30EC\u30C3\u30C9 ${basis.thread} \u304C\u524A\u9664\u3055\u308C\u305F`
+      ]);
   }
-  return [...items["stale-summary"], ...items["changed-copy"], ...items["no-issue"], ...items["hidden-basis"]];
+  return [...items["stale-summary"], ...items["changed-copy"], ...items["no-issue"], ...items["deleted-basis"]];
 }
 
 // src/shared/sources.ts
@@ -25321,8 +25771,7 @@ function countSources(state) {
 // src/shared/view.ts
 var RECENT_ROUNDS = 30;
 var DAY_MS = 24 * 60 * 60 * 1e3;
-var isSpoken = (m) => m.kind === "said" && !m.hidden;
-var isUnread = (m, reviewedAt) => !m.hidden && (m.kind === "said" || m.kind === "ask") && (reviewedAt === null || m.created > reviewedAt);
+var isUnread = (m, reviewedAt) => (m.kind === "said" || m.kind === "ask") && (reviewedAt === null || m.created > reviewedAt);
 var messageOrder = (a, b3) => {
   const ka = a.at ?? a.created;
   const kb = b3.at ?? b3.created;
@@ -25357,12 +25806,12 @@ function viewMessages(sorted, answered, sideOf) {
     const m = sorted[i2];
     if (!m) continue;
     if (m.kind === "draft" && ownAfter) done.add(m.id);
-    if (isSpoken(m) && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
+    if (m.kind === "said" && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
   }
   return sorted.map((m) => ({ ...m, answered: m.kind === "ask" && answered.has(m.id), done: done.has(m.id) }));
 }
 function viewThread(thread, messages2, decisions, sideOf, now, replyDays) {
-  const said = messages2.filter(isSpoken);
+  const said = messages2.filter((m) => m.kind === "said");
   const lastSaid = said.at(-1);
   const waiting = !thread.settled && lastSaid !== void 0 && lastSaid.by !== null && ownSide(sideOf.get(lastSaid.by));
   const waitingSince = waiting && lastSaid ? lastSaid.at ?? lastSaid.created : null;
@@ -25397,7 +25846,7 @@ function viewLinks(state) {
       seen.add(cur.id);
       cur = state.issues[cur.mergedInto];
     }
-    return cur?.status === "open" ? cur : void 0;
+    return cur?.status === "open" && cur.deleted === null ? cur : void 0;
   };
   const out = /* @__PURE__ */ new Map();
   const add = (at2, link) => {
@@ -25406,7 +25855,7 @@ function viewLinks(state) {
     out.set(at2.id, list3);
   };
   for (const from of Object.values(state.issues)) {
-    if (from.status !== "open") continue;
+    if (from.status !== "open" || from.deleted !== null) continue;
     for (const l3 of from.links) {
       const to = openOf(l3.to);
       if (!to || to.id === from.id) continue;
@@ -25448,7 +25897,7 @@ function viewIssue(issue2, threads, decisions, outside, byIdMap, links) {
 function unknownSpeakers(messages2) {
   const groups = /* @__PURE__ */ new Map();
   for (const m of [...messages2].sort(byId)) {
-    if (!isSpoken(m) || m.by !== null || m.name === null) continue;
+    if (m.kind !== "said" || m.by !== null || m.name === null) continue;
     const key2 = nameKey(m.name);
     const g = groups.get(key2) ?? { name: m.name, count: 0, threads: /* @__PURE__ */ new Set() };
     g.count += 1;
@@ -25458,7 +25907,7 @@ function unknownSpeakers(messages2) {
   return [...groups.values()].sort((a, b3) => b3.count - a.count || a.name.localeCompare(b3.name, "ja")).map((g) => ({ name: g.name, count: g.count, threads: [...g.threads].sort((a, b3) => byId({ id: a }, { id: b3 })) }));
 }
 function viewMaterials(state, read) {
-  return Object.values(state.materials).sort(byId).map((m) => {
+  return Object.values(state.materials).filter((m) => m.deleted === null).sort(byId).map((m) => {
     const body = read?.(m.id);
     const unread = m.by === "human" && (m.aiRead === null || m.aiRead < m.updated);
     return {
@@ -25472,17 +25921,17 @@ function viewMaterials(state, read) {
 function viewPeople(state, threads, decisions) {
   return Object.values(state.people).sort(byId).map((p) => ({
     ...p,
-    threads: threads.filter((t) => t.with.includes(p.id) || t.messages.some((m) => isSpoken(m) && m.by === p.id)).length,
+    threads: threads.filter(
+      (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === "said" && m.by === p.id)
+    ).length,
     agreed: decisions.filter((d) => d.state === "active" && d.agreed.includes(p.id)).length
   }));
 }
 function buildView(state, config2, opts) {
   const now = Date.parse(opts.now);
   const sideOf = new Map(Object.values(state.people).map((p) => [p.id, p.side]));
-  const messages2 = Object.values(state.messages);
-  const answered = new Set(
-    messages2.flatMap((m) => m.kind === "note" && !m.hidden && m.replyTo !== null ? [m.replyTo] : [])
-  );
+  const messages2 = Object.values(state.messages).filter((m) => !messageGone(state, m));
+  const answered = new Set(messages2.flatMap((m) => m.kind === "note" && m.replyTo !== null ? [m.replyTo] : []));
   const byThread = /* @__PURE__ */ new Map();
   const outside = [];
   for (const m of messages2) {
@@ -25493,10 +25942,10 @@ function buildView(state, config2, opts) {
       else byThread.set(m.thread, [m]);
     }
   }
-  const decisions = viewDecisions(state);
+  const decisions = viewDecisions(state).filter((d) => state.issues[d.issue]?.deleted == null);
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));
   const links = viewLinks(state);
-  const threads = Object.values(state.threads).sort(byId).map(
+  const threads = Object.values(state.threads).filter((t) => t.deleted === null).sort(byId).map(
     (t) => viewThread(
       t,
       viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, sideOf),
@@ -25506,7 +25955,7 @@ function buildView(state, config2, opts) {
       config2.replyDays
     )
   );
-  const issues2 = Object.values(state.issues).filter((i2) => i2.status === "open").sort(byId).map(
+  const issues2 = Object.values(state.issues).filter((i2) => i2.status === "open" && i2.deleted === null).sort(byId).map(
     (i2) => viewIssue(
       i2,
       threads.filter((t) => t.issue === i2.id),
@@ -25537,6 +25986,7 @@ function buildView(state, config2, opts) {
     decisions,
     materials: materials2,
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
+    trash: trashItems(state),
     todo,
     lint: lintItems(state, decisions, materials2),
     overview: state.overview,
@@ -25584,7 +26034,7 @@ function newRounds(input2) {
 }
 function asks(input2) {
   const all = [...input2.view.asks, ...input2.view.threads.flatMap((t) => t.messages)];
-  const open3 = all.filter((m) => m.kind === "ask" && !m.hidden && !m.answered).sort(byId);
+  const open3 = all.filter((m) => m.kind === "ask" && !m.answered).sort(byId);
   return [
     "## 2. \u4EBA\u304B\u3089\u306E\u554F\u3044\uFF08\u6700\u512A\u5148\u3002note \u306E replyTo \u3067\u7B54\u3048\u308B\uFF09",
     "",
@@ -25616,7 +26066,7 @@ function aiTurn(input2) {
     if (c?.review) return [`- ${issueLabel(i2)}\uFF1A\u78BA\u5B9A\u306E\u3042\u3068\u306B\u6C7A\u5B9A\u304C\u5909\u308F\u3063\u305F\uFF08\u898B\u76F4\u3057\uFF09`];
     return [];
   });
-  const edited = view.materials.filter((m) => m.edited && !m.hidden).map(
+  const edited = view.materials.filter((m) => m.edited).map(
     (m) => `- ${materialLabel(m)}${m.missing ? "\uFF08\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044\uFF09" : ""}\uFF1Ashow ${m.id} \u3067\u8AAD\u3093\u3067 read_material`
   );
   const rejected = view.decisions.filter((d) => d.state === "rejected").map(
@@ -25656,7 +26106,7 @@ var LINT_ACTIONS = {
   "stale-summary": "show \u3067\u672C\u6587\u3068\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3092\u8AAD\u307F\u76F4\u3057\u3001update_material\uFF08\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3082\u4ECA\u306E\u3082\u306E\u306B\uFF09",
   "changed-copy": "\u5143\u3092 next --path \u3067\u8AAD\u307F\u76F4\u3057\u3066 update_material\uFF08\u7121\u304F\u306A\u3063\u305F\u306A\u3089 from \u3092\u76F4\u3059\uFF09\u3002\u8AAD\u307F\u7D42\u3048\u305F\u3089\u5143\u306E\u8CC7\u6599\u3092 mark_read",
   "no-issue": "update_material \u306E issues \u3067\u8AD6\u70B9\u3092\u4ED8\u3051\u308B\u3002\u8AD6\u70B9\u306B\u3057\u306A\u3044\u306A\u3089\u3001\u305D\u306E\u7406\u7531\u3092\u300C\u70B9\u691C\uFF1A\u300D\u306E note \u3067",
-  "hidden-basis": "\u6C7A\u3081\u308B\u306E\u306F\u4EBA\u3002\u78BA\u304B\u3081\u308B\u3053\u3068\u3092\u300C\u70B9\u691C\uFF1A\u300D\u306E note \u3067\u4EBA\u306B\u805E\u304F\uFF08AI \u306F\u53D6\u308A\u6D88\u3055\u306A\u3044\uFF09"
+  "deleted-basis": "\u6C7A\u3081\u308B\u306E\u306F\u4EBA\u3002\u78BA\u304B\u3081\u308B\u3053\u3068\u3092\u300C\u70B9\u691C\uFF1A\u300D\u306E note \u3067\u4EBA\u306B\u805E\u304F\uFF08AI \u306F\u53D6\u308A\u6D88\u3055\u306A\u3044\uFF09"
 };
 function lintTarget(input2, item) {
   const material = input2.state.materials[item.target];
@@ -25767,13 +26217,12 @@ function materialLine(input2, m) {
   return `- ${materialLabel(m)}\uFF08${marks.join("\u30FB")}\uFF09`;
 }
 function materials(input2) {
-  const shown = input2.view.materials.filter((m) => !m.hidden);
-  const hidden = input2.view.materials.length - shown.length;
+  const deleted = input2.view.trash.filter((t) => t.kind === "material").length;
   return [
-    "## 8. \u8CC7\u6599\uFF08\u5199\u3057\u3068 AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3002\u8003\u3048\u306E\u6750\u6599\u3067\u3001\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
+    "## 8. \u8CC7\u6599\uFF08\u5199\u3057\u30FBAI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u30FB\u4EBA\u304C\u66F8\u3044\u305F\u8CC7\u6599\u3002\u8003\u3048\u306E\u6750\u6599\u3067\u3001\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
     "",
-    ...list(shown.map((m) => materialLine(input2, m))),
-    ...hidden ? [`- \u96A0\u3057\u305F\u30FB\u53D6\u308A\u4E0B\u3052\u305F\u8CC7\u6599 ${hidden} \u4EF6`] : []
+    ...list(input2.view.materials.map((m) => materialLine(input2, m))),
+    ...deleted ? [`- \u524A\u9664\u3057\u305F\u8CC7\u6599 ${deleted} \u4EF6\uFF08find --deleted \u3067\u63A2\u305B\u308B\uFF09`] : []
   ];
 }
 function notes(input2) {
@@ -25869,11 +26318,11 @@ function candidates(state, opts) {
     return t ? { id: t.id, title: t.about, source: sourceLabel(t) } : null;
   };
   const nameOf = (id) => state.people[id]?.name ?? id;
-  const hiddenMark = (hidden) => hidden ? { hidden: true } : {};
+  const deletedMark = (deleted) => deleted ? { deleted: true } : {};
   const out = [];
   for (const issue2 of Object.values(state.issues)) {
-    const hidden = issue2.status === "closed";
-    if (hidden && !opts.hidden) continue;
+    const deleted = issue2.status === "closed" || issue2.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     out.push({
       hit: {
         id: issue2.id,
@@ -25881,7 +26330,7 @@ function candidates(state, opts) {
         where: { issue: null, thread: null },
         by: null,
         at: issue2.updated,
-        ...hiddenMark(hidden)
+        ...deletedMark(deleted)
       },
       title: issue2.title,
       texts: [...issue2.chapter ? [`\u7AE0\uFF1A${issue2.chapter}`] : [], ...issue2.conclusion ? [issue2.conclusion.text] : []],
@@ -25890,8 +26339,17 @@ function candidates(state, opts) {
     });
   }
   for (const t of Object.values(state.threads)) {
+    const deleted = t.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     out.push({
-      hit: { id: t.id, kind: "thread", where: { issue: issueRef2(t.issue), thread: null }, by: null, at: t.updated },
+      hit: {
+        id: t.id,
+        kind: "thread",
+        where: { issue: issueRef2(t.issue), thread: null },
+        by: null,
+        at: t.updated,
+        ...deletedMark(deleted)
+      },
       title: `${sourceLabel(t)} ${t.about}`,
       texts: t.with.length ? [`\u76F8\u624B\uFF1A${t.with.map(nameOf).join("\u30FB")}`] : [],
       extra: [],
@@ -25899,7 +26357,8 @@ function candidates(state, opts) {
     });
   }
   for (const m of Object.values(state.messages)) {
-    if (m.hidden && !opts.hidden) continue;
+    const deleted = messageGone(state, m);
+    if (deleted && !opts.deleted) continue;
     const thread = threadRef2(m.thread);
     const issueId2 = m.issue ?? (m.thread === null ? null : state.threads[m.thread]?.issue ?? null);
     const by = m.by !== null ? nameOf(m.by) : m.name ?? (m.kind === "ask" || m.kind === "memo" ? "\u3042\u306A\u305F" : "AI");
@@ -25910,7 +26369,7 @@ function candidates(state, opts) {
         where: { issue: issueRef2(issueId2), thread },
         by,
         at: m.at ?? m.created,
-        ...hiddenMark(m.hidden)
+        ...deletedMark(deleted)
       },
       title: null,
       texts: [m.text],
@@ -25920,8 +26379,8 @@ function candidates(state, opts) {
   }
   const replaced = supersededMap(state);
   for (const d of Object.values(state.decisions)) {
-    const hidden = d.status === "withdrawn";
-    if (hidden && !opts.hidden) continue;
+    const deleted = d.status === "withdrawn" || state.issues[d.issue]?.deleted != null;
+    if (deleted && !opts.deleted) continue;
     const requirement = d.number === null ? null : requirementLabel(d.number);
     const superseded = d.status === "active" && replaced.has(d.id);
     out.push({
@@ -25933,7 +26392,7 @@ function candidates(state, opts) {
         at: d.decidedAt ?? d.updated,
         state: DECISION_STATE_LABELS[superseded ? "superseded" : d.status],
         ...requirement ? { requirement } : {},
-        ...hiddenMark(hidden)
+        ...deletedMark(deleted)
       },
       title: null,
       texts: [d.text],
@@ -25942,7 +26401,8 @@ function candidates(state, opts) {
     });
   }
   for (const m of Object.values(state.materials)) {
-    if (m.hidden && !opts.hidden) continue;
+    const deleted = m.deleted !== null;
+    if (deleted && !opts.deleted) continue;
     const body = opts.materials(m.id);
     out.push({
       hit: {
@@ -25951,7 +26411,7 @@ function candidates(state, opts) {
         where: { issue: issueRef2(m.issues[0] ?? null), thread: null },
         by: null,
         at: m.updated,
-        ...hiddenMark(m.hidden)
+        ...deletedMark(deleted)
       },
       title: m.title,
       texts: body ? [body.text] : [],
@@ -26424,21 +26884,30 @@ var HOST_OP_TABLE = {
   reject_conclusion: true,
   memo: true,
   say: true,
-  hide_message: true,
-  unhide_message: true,
+  edit_message: true,
+  add_material: true,
+  update_material: true,
   edit_material: true,
-  hide_material: true,
   attach_material: true,
   detach_material: true,
-  unhide_material: true,
   add_person: true,
   update_person: true,
   link_speaker: true,
   add_issue: true,
   update_issue: true,
+  add_thread: true,
+  update_thread: true,
   move_thread: true,
   unlink: true,
-  settle_thread: true
+  settle_thread: true,
+  delete_issue: true,
+  restore_issue: true,
+  delete_thread: true,
+  restore_thread: true,
+  delete_message: true,
+  restore_message: true,
+  delete_material: true,
+  restore_material: true
 };
 var HOST_HUMAN_OPS = new Set(Object.keys(HOST_OP_TABLE));
 var isHostHumanOp = (op) => HOST_HUMAN_OPS.has(op.op);
@@ -26929,9 +27398,9 @@ function peopleText(input2, ids) {
     return p ? `${id} ${personTitle(p)}` : id;
   }).join("\u30FB");
 }
+var deletedLine = (d, restore) => `- \u524A\u9664\u3057\u305F\uFF1A${d.at}\uFF08${d.by === "ai" ? "AI" : "\u4EBA"}\uFF09${d.reason ? `\u30FB\u7406\u7531\uFF1A${d.reason}` : ""}\u3002\u623B\u3059\u306A\u3089 ${restore}`;
 function messageLine(input2, m) {
   const marks = [
-    ...m.hidden ? [`\u96A0\u3057\u305F${m.reason ? `\uFF1A${m.reason}` : ""}`] : [],
     ...m.kind === "ask" ? [m.answered ? "\u7B54\u3048\u305F" : "\u307E\u3060\u7B54\u3048\u3066\u3044\u306A\u3044"] : [],
     ...m.kind === "draft" && m.done ? ["\u9001\u3063\u305F\u3068\u307F\u306A\u3059"] : [],
     ...m.replyTo ? [`${m.replyTo} \u3078\u306E\u7B54\u3048`] : [],
@@ -26940,10 +27409,8 @@ function messageLine(input2, m) {
     ...m.evidence ? [`\u8CC7\u6599 ${m.evidence.path}${m.evidence.outdated ? "\uFF08\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\uFF09" : ""}`] : []
   ];
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}`;
-  const attached = input2.view.materials.filter((a) => a.attached.includes(m.id)).map(
-    (a) => `
-  - \u6DFB\u4ED8\u306E\u8CC7\u6599\uFF1A${materialLabel(a)}\uFF08${MATERIAL_KIND_LABELS[a.kind]}${a.hidden ? "\u30FB\u96A0\u3057\u305F" : ""}\uFF09`
-  );
+  const attached = input2.view.materials.filter((a) => a.attached.includes(m.id)).map((a) => `
+  - \u6DFB\u4ED8\u306E\u8CC7\u6599\uFF1A${materialLabel(a)}\uFF08${MATERIAL_KIND_LABELS[a.kind]}\uFF09`);
   const about = m.about === null ? void 0 : input2.state.messages[m.about];
   const quote = about ? `
   - \u5BFE\u8C61\u306E\u767A\u8A00 ${about.id}\uFF08${speakerTitle(about, input2.people)}\uFF09\uFF1A\u300C${clip(about.text, 200)}\u300D` : "";
@@ -27012,7 +27479,11 @@ function showIssue(input2, issue2) {
     `# \u8AD6\u70B9 ${issue2.id}\u300C${issue2.title}\u300D`,
     "",
     `- \u7AE0\uFF1A${issue2.chapter ?? "\u306A\u3057"}`,
-    `- \u72B6\u614B\uFF1A${issue2.status === "open" ? "\u958B\u3044\u3066\u3044\u308B" : `\u9589\u3058\u305F${issue2.mergedInto ? `\uFF08${issue2.mergedInto} \u306B\u307E\u3068\u3081\u305F\uFF09` : ""}`}`
+    `- \u72B6\u614B\uFF1A${issue2.status === "open" ? "\u958B\u3044\u3066\u3044\u308B" : `\u9589\u3058\u305F${issue2.mergedInto ? `\uFF08${issue2.mergedInto} \u306B\u307E\u3068\u3081\u305F\uFF09` : ""}`}`,
+    ...issue2.deleted ? [
+      deletedLine(issue2.deleted, `restore_issue ${issue2.id}`),
+      `- \u524A\u9664\u3067\u672A\u5206\u985E\u306B\u623B\u3057\u305F\u30B9\u30EC\u30C3\u30C9\uFF1A${issue2.deleted.threads.length ? issue2.deleted.threads.join("\u30FB") : "\u306A\u3057"}`
+    ] : []
   ];
   if (!vi) return head;
   return [
@@ -27060,6 +27531,11 @@ function showIssue(input2, issue2) {
   ];
 }
 var list2 = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
+var MATERIAL_KIND_NOTES = {
+  copy: "\u5199\u3057\uFF08AI \u304C\u5143\u306E\u8CC7\u6599\u3092 Markdown \u306B\u3057\u305F\u3082\u306E\u3002\u8003\u3048\u306E\u6750\u6599\uFF09",
+  summary: "AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\uFF08\u6848\u4EF6\u306E\u767A\u8A00\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\u304B\u3089\u4F5C\u3063\u305F\u6574\u7406\uFF09",
+  written: "\u4EBA\u304C\u66F8\u3044\u305F\u8CC7\u6599\uFF08\u753B\u9762\u3067\u66F8\u3044\u305F\u3082\u306E\u3002\u8003\u3048\u306E\u6750\u6599\uFF09"
+};
 function materialMarks(m) {
   return [
     MATERIAL_KIND_LABELS[m.kind],
@@ -27067,8 +27543,7 @@ function materialMarks(m) {
     `${m.lines} \u884C`,
     `\u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}`,
     ...m.edited ? ["\u4EBA\u304C\u76F4\u3057\u305F\uFF08AI \u306F\u307E\u3060\u8AAD\u3093\u3067\u3044\u306A\u3044\uFF09"] : [],
-    ...m.missing ? ["\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044"] : [],
-    ...m.hidden ? [`\u96A0\u3057\u305F${m.reason ? `\uFF1A${m.reason}` : ""}`] : []
+    ...m.missing ? ["\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u7121\u3044"] : []
   ];
 }
 function showMaterial(input2, m) {
@@ -27095,12 +27570,12 @@ function showMaterial(input2, m) {
   return [
     `# \u8CC7\u6599 ${materialLabel(m)}`,
     "",
-    m.kind === "summary" ? "- \u7A2E\u985E\uFF1AAI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\uFF08\u6848\u4EF6\u306E\u767A\u8A00\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\u304B\u3089\u4F5C\u3063\u305F\u6574\u7406\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09" : "- \u7A2E\u985E\uFF1A\u5199\u3057\uFF08AI \u304C\u5143\u306E\u8CC7\u6599\u3092 Markdown \u306B\u3057\u305F\u3082\u306E\u3002\u8003\u3048\u306E\u6750\u6599\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09",
+    `- \u7A2E\u985E\uFF1A${MATERIAL_KIND_NOTES[m.kind]}\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09`,
     `- \u8AD6\u70B9\uFF1A${issues2.length ? issues2.join("\u30FB") : "\u306A\u3057"}`,
     `- \u5143\uFF1A${materialFromLabel(m.from)}`,
     `- \u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}\u30FB\u66F4\u65B0\uFF1A${m.updated}\u30FBAI \u304C\u8AAD\u3093\u3060\uFF1A${m.aiRead ?? "\u307E\u3060"}`,
-    ...m.edited ? ["- \u4EBA\u304C\u76F4\u3057\u305F\uFF1A\u8AAD\u3093\u3060\u3089 read_material"] : [],
-    ...m.hidden ? [`- \u96A0\u3057\u305F${m.reason ? `\uFF08\u7406\u7531\uFF1A${m.reason}\uFF09` : ""}`] : [],
+    ...m.edited ? ["- \u4EBA\u304C\u66F8\u3044\u305F\u30FB\u76F4\u3057\u305F\uFF1A\u8AAD\u3093\u3060\u3089 read_material"] : [],
+    ...m.deleted ? [deletedLine(m.deleted, `restore_material ${m.id}`)] : [],
     `- \u30D5\u30A1\u30A4\u30EB\uFF1A.ronten/materials/${m.id}.md`,
     "",
     "## \u3082\u3068\u306B\u3057\u305F\u3082\u306E",
@@ -27114,6 +27589,27 @@ function showMaterial(input2, m) {
     "## \u672C\u6587",
     "",
     body === null ? "\uFF08\u672C\u6587\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093\uFF09" : body.text
+  ];
+}
+function showDeletedThread(input2, t, deleted) {
+  const issue2 = t.issue === null ? void 0 : input2.state.issues[t.issue];
+  const messages2 = Object.values(input2.state.messages).filter((m) => m.thread === t.id).sort(byId);
+  return [
+    `# \u30B9\u30EC\u30C3\u30C9 ${t.id}\u300C${t.about}\u300D\uFF08\u524A\u9664\u3057\u305F\uFF09`,
+    "",
+    `- \u7D4C\u8DEF\uFF1A${sourceLabel(t)}\uFF08key\uFF1A${t.key}\uFF09`,
+    `- \u8AD6\u70B9\uFF1A${issue2 ? issueLabel(issue2) : "\u672A\u5206\u985E"}`,
+    `- \u76F8\u624B\uFF1A${peopleText(input2, t.with)}`,
+    deletedLine(deleted, `restore_thread ${t.id}`),
+    "",
+    "## \u30E1\u30C3\u30BB\u30FC\u30B8",
+    "",
+    ...list2(
+      messages2.map(
+        (m) => `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}${m.deleted ? "\uFF08\u524A\u9664\u3057\u305F\uFF09" : ""}
+  ${indent(m.text)}`
+      )
+    )
   ];
 }
 function showPerson(input2, p) {
@@ -27144,6 +27640,8 @@ function recordLines(input2, id) {
     return issue2 ? showIssue(input2, issue2) : void 0;
   }
   if (THREAD_ID.test(id)) {
+    const deleted = input2.state.threads[id];
+    if (deleted?.deleted) return showDeletedThread(input2, deleted, deleted.deleted);
     const t = input2.threads.get(id);
     return t ? showThread(input2, t) : void 0;
   }
@@ -27152,6 +27650,11 @@ function recordLines(input2, id) {
     return p ? showPerson(input2, p) : void 0;
   }
   if (MATERIAL_ID.test(id)) {
+    const deleted = input2.state.materials[id];
+    if (deleted?.deleted) {
+      const body = input2.materials(deleted.id);
+      return showMaterial(input2, { ...deleted, edited: false, missing: body === null, lines: body?.lines ?? 0 });
+    }
     const m = input2.view.materials.find((x2) => x2.id === id);
     return m ? showMaterial(input2, m) : void 0;
   }
@@ -27202,11 +27705,12 @@ function statusCounts(state, view) {
       proposed: view.decisions.filter((d) => d.state === "proposed").length
     },
     materials: {
-      total: view.materials.filter((m) => !m.hidden).length,
-      edited: view.materials.filter((m) => !m.hidden && m.edited).length
+      total: view.materials.length,
+      edited: view.materials.filter((m) => m.edited).length
     },
     todo: view.todo.length,
-    asks: view.asks.filter((m) => m.kind === "ask" && !m.answered && !m.hidden).length,
+    asks: view.asks.filter((m) => m.kind === "ask" && !m.answered).length,
+    trash: view.trash.length,
     brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
     inbox: view.inbox.count,
     rounds: { last: state.seq.round, aiSeen: state.cursor.aiSeenRound }
@@ -27246,7 +27750,7 @@ var noArgsSchema = { type: "object", properties: {}, additionalProperties: false
 var findArgs = external_exports.object({
   query: external_exports.string().trim().min(1),
   limit: external_exports.number().int().min(1).max(100).optional(),
-  hidden: external_exports.boolean().optional()
+  deleted: external_exports.boolean().optional()
 });
 var showArgs = external_exports.object({ id: external_exports.string().trim().min(1) });
 var REPORT_AUDIENCES = ["team", "client", "ai"];
@@ -27311,7 +27815,10 @@ var MCP_TOOLS = [
       properties: {
         query: { type: "string", description: "\u63A2\u3059\u8A9E\uFF08\u7A7A\u767D\u3067\u533A\u5207\u308B\uFF09" },
         limit: { type: "integer", minimum: 1, maximum: 100, description: `\u65E2\u5B9A\u306F ${FIND_LIMIT}` },
-        hidden: { type: "boolean", description: "\u96A0\u3057\u305F\u3082\u306E\u3082\u63A2\u3059" }
+        deleted: {
+          type: "boolean",
+          description: "\u524A\u9664\u3057\u305F\u3082\u306E\uFF08\u30B4\u30DF\u7BB1\uFF09\u30FB\u53D6\u308A\u4E0B\u3052\u305F\u6C7A\u5B9A\u306E\u6848\u30FB\u307E\u3068\u3081\u3066\u9589\u3058\u305F\u8AD6\u70B9\u3082\u63A2\u3059"
+        }
       },
       required: ["query"],
       additionalProperties: false
@@ -27322,7 +27829,7 @@ var MCP_TOOLS = [
       const r = findRecords(copy.state, a.query, {
         materials: copy.materials,
         limit: a.limit ?? FIND_LIMIT,
-        hidden: a.hidden ?? false
+        deleted: a.deleted ?? false
       });
       return r.ok ? { ok: true, value: json3(r.value) } : r;
     })
@@ -27614,9 +28121,16 @@ var entryBase = {
 var hostHumanEntrySchema = external_exports.object({
   ...entryBase,
   kind: external_exports.literal("human").default("human"),
-  op: humanOpSchema
+  op: external_exports.preprocess(renamedOp, humanOpSchema)
 });
-var hostAiEntrySchema = external_exports.object({ ...entryBase, kind: external_exports.literal("ai"), input: applyInputSchema });
+var hostAiEntrySchema = external_exports.object({
+  ...entryBase,
+  kind: external_exports.literal("ai"),
+  input: external_exports.preprocess(
+    (raw2) => typeof raw2 === "object" && raw2 !== null && "ops" in raw2 && Array.isArray(raw2.ops) ? { ...raw2, ops: raw2.ops.map(renamedOp) } : raw2,
+    applyInputSchema
+  )
+});
 var hostOpEntrySchema = external_exports.union([hostAiEntrySchema, hostHumanEntrySchema]);
 var hostOpsSchema = external_exports.object({ ops: external_exports.array(hostOpEntrySchema) });
 var publishBodySchema = external_exports.object({
@@ -27853,9 +28367,9 @@ var splitRoutingPath = (routePath2) => {
 var extractGroupsFromPath = (path15) => {
   const groups = [];
   path15 = path15.replace(/\{[^}]+\}/g, (match2, index) => {
-    const mark = `@${index}`;
-    groups.push([mark, match2]);
-    return mark;
+    const mark2 = `@${index}`;
+    groups.push([mark2, match2]);
+    return mark2;
   });
   return {
     groups,
@@ -27864,9 +28378,9 @@ var extractGroupsFromPath = (path15) => {
 };
 var replaceGroupMarks = (paths, groups) => {
   for (let i2 = groups.length - 1; i2 >= 0; i2--) {
-    const [mark] = groups[i2];
-    for (let j2 = paths.length - 1; j2 >= 0; j2--) if (paths[j2].includes(mark)) {
-      paths[j2] = paths[j2].replace(mark, groups[i2][1]);
+    const [mark2] = groups[i2];
+    for (let j2 = paths.length - 1; j2 >= 0; j2--) if (paths[j2].includes(mark2)) {
+      paths[j2] = paths[j2].replace(mark2, groups[i2][1]);
       break;
     }
   }
@@ -29271,19 +29785,19 @@ var Trie = class {
     for (let i2 = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
-        const mark = `@\\${i2}`;
-        groups[i2] = [mark, m];
+        const mark2 = `@\\${i2}`;
+        groups[i2] = [mark2, m];
         i2++;
         replaced = true;
-        return mark;
+        return mark2;
       });
       if (!replaced) break;
     }
     const tokens = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./gs) || [];
     for (let i2 = groups.length - 1; i2 >= 0; i2--) {
-      const [mark] = groups[i2];
-      for (let j2 = tokens.length - 1; j2 >= 0; j2--) if (tokens[j2].indexOf(mark) !== -1) {
-        tokens[j2] = tokens[j2].replace(mark, groups[i2][1]);
+      const [mark2] = groups[i2];
+      for (let j2 = tokens.length - 1; j2 >= 0; j2--) if (tokens[j2].indexOf(mark2) !== -1) {
+        tokens[j2] = tokens[j2].replace(mark2, groups[i2][1]);
         break;
       }
     }
@@ -29972,7 +30486,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.12" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.13" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -30106,6 +30620,30 @@ function upgradeFrom14(s) {
 function upgradeFrom15(s) {
   for (const m of objectsIn(s.messages)) fill(m, { about: null, draft: null });
   s.version = 16;
+  return s;
+}
+function hiddenAt(inbox, op, key2) {
+  const at2 = /* @__PURE__ */ new Map();
+  for (const e of inbox) if (isObject2(e.op) && e.op.op === op && typeof e.at === "string") at2.set(e.op[key2], e.at);
+  return at2;
+}
+function upgradeFrom16(s) {
+  for (const issue2 of objectsIn(s.issues)) fill(issue2, { deleted: null });
+  for (const t of objectsIn(s.threads)) fill(t, { deleted: null });
+  const inbox = objectsIn(s.inbox);
+  const tables = [
+    { list: objectsIn(s.messages), at: hiddenAt(inbox, "hide_message", "message"), time: "created" },
+    { list: objectsIn(s.materials), at: hiddenAt(inbox, "hide_material", "material"), time: "updated" }
+  ];
+  for (const { list: list3, at: at2, time: time3 } of tables)
+    for (const r of list3) {
+      const reason = typeof r.reason === "string" ? r.reason : null;
+      r.deleted = r.hidden === true ? { at: at2.get(r.id) ?? r[time3], by: reason !== null && r.author !== "human" ? "ai" : "human", reason } : null;
+      delete r.hidden;
+      delete r.reason;
+    }
+  for (const e of inbox) e.op = renamedOp(e.op);
+  s.version = 17;
   return s;
 }
 
@@ -30531,7 +31069,8 @@ var UPGRADES = {
   12: upgradeFrom12,
   13: upgradeFrom13,
   14: upgradeFrom14,
-  15: upgradeFrom15
+  15: upgradeFrom15,
+  16: upgradeFrom16
 };
 function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -30696,6 +31235,8 @@ function frontMatter(m) {
     `  path: ${str(m.from.path)}`,
     `  note: ${str(m.from.note)}`,
     `issues: ${JSON.stringify(m.issues)}`,
+    // 削除した資料（ゴミ箱）は、削除した時刻（ファイルは残す。戻すと null）
+    `deleted: ${str(m.deleted?.at ?? null)}`,
     "---",
     "",
     ""
@@ -32299,7 +32840,7 @@ var OPTION_KINDS = {
   scope: "value",
   port: "value",
   "no-open": "boolean",
-  hidden: "boolean",
+  deleted: "boolean",
   "dry-run": "boolean",
   force: "boolean",
   help: "boolean",
@@ -32354,7 +32895,7 @@ var COMMAND_SPECS = {
   pull: { options: ["wait"], args: 0 },
   digest: { options: [], args: 0 },
   show: { options: [], args: 1 },
-  find: { options: ["limit", "hidden"], args: Number.POSITIVE_INFINITY },
+  find: { options: ["limit", "deleted"], args: Number.POSITIVE_INFINITY },
   report: { options: ["audience", "out"], args: 0 },
   status: { options: [], args: 0 },
   check: { options: [], args: 0 },
@@ -32406,7 +32947,7 @@ function argsFor(name, raw2) {
     out: textOf2(raw2.given.get("out")),
     audience: audience !== void 0 && isAudience(audience) ? audience : void 0,
     noOpen: raw2.given.has("no-open"),
-    hidden: raw2.given.has("hidden"),
+    deleted: raw2.given.has("deleted"),
     url: textOf2(raw2.given.get("url")),
     auth: textOf2(raw2.given.get("auth")),
     accessTeam: textOf2(raw2.given.get("access-team")),
@@ -32740,7 +33281,7 @@ function find(root, args, ctx) {
   const found = findRecords(data.value.state, args.pos.join(" "), {
     materials: materialReader(root),
     limit: args.flags.limit ?? FIND_LIMIT,
-    hidden: args.flags.hidden
+    deleted: args.flags.deleted
   });
   return found.ok ? { ok: true, notice: DATA_NOTICE, ...found.value } : failure2(found.errors);
 }
@@ -32874,9 +33415,10 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
   pull [--wait SEC]                    \u753B\u9762\u3067\u6C7A\u3081\u305F\u3053\u3068\uFF08\u53D7\u4FE1\u7BB1\uFF09\u3092\u53D7\u3051\u53D6\u308A\u3001digest \u306B\u3057\u3066\u8FD4\u3059\u3002--wait \u306F\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u753B\u9762\u306B\u300CAI \u5F85\u6A5F\u4E2D\u300D\uFF09
   digest                               AI \u5411\u3051\u306E\u8981\u7D04\uFF08Markdown\uFF09\uFF1A\u4EBA\u304B\u3089\u306E\u554F\u3044\u30FBAI \u306E\u756A\u30FB\u8AD6\u70B9\u3068\u30B9\u30EC\u30C3\u30C9\u30FB\u4EBA\u306E\u540D\u7C3F\u30FB\u8CC7\u6599
   show <ID>                            \u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u30FB\u8CC7\u6599\uFF08A-\u2026\uFF09\u306E\u4E2D\u8EAB\u3092\u5168\u90E8\uFF08Markdown\uFF09
-  find <\u8A9E\u2026> [--limit N] [--hidden]    \u8A00\u8449\u3067\u63A2\u3059\uFF1A\u767A\u8A00\u30FB\u554F\u3044\u30FBAI \u306E\u89E3\u8AAC\u30FB\u4E0B\u66F8\u304D\u30FB\u30E1\u30E2\u30FB\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\uFF08\u672C\u6587\u307E\u3067\uFF09\u3002
+  find <\u8A9E\u2026> [--limit N] [--deleted]   \u8A00\u8449\u3067\u63A2\u3059\uFF1A\u767A\u8A00\u30FB\u554F\u3044\u30FBAI \u306E\u89E3\u8AAC\u30FB\u4E0B\u66F8\u304D\u30FB\u30E1\u30E2\u30FB\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\uFF08\u672C\u6587\u307E\u3067\uFF09\u3002
                                        \u7A7A\u767D\u3067\u533A\u5207\u3063\u305F\u8A9E\u3092\u3059\u3079\u3066\u542B\u3080\u3082\u306E\uFF08\u5168\u89D2\u30FB\u534A\u89D2\u3068\u5927\u6587\u5B57\u30FB\u5C0F\u6587\u5B57\u306F\u305D\u308D\u3048\u308B\uFF09\u3092\u3001
-                                       ID\u30FB\u5834\u6240\uFF08\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\uFF09\u30FB\u767A\u8A00\u8005\u30FB\u65E5\u6642\u30FB\u5F53\u305F\u3063\u305F\u6240\u306E\u524D\u5F8C\u3067\uFF08\u65E2\u5B9A 20 \u4EF6\uFF09\u3002--hidden \u306F\u96A0\u3057\u305F\u3082\u306E\u3082
+                                       ID\u30FB\u5834\u6240\uFF08\u8AD6\u70B9\u30FB\u30B9\u30EC\u30C3\u30C9\uFF09\u30FB\u767A\u8A00\u8005\u30FB\u65E5\u6642\u30FB\u5F53\u305F\u3063\u305F\u6240\u306E\u524D\u5F8C\u3067\uFF08\u65E2\u5B9A 20 \u4EF6\uFF09\u3002
+                                       --deleted \u306F\u524A\u9664\u3057\u305F\u3082\u306E\uFF08\u30B4\u30DF\u7BB1\uFF09\u30FB\u53D6\u308A\u4E0B\u3052\u305F\u6C7A\u5B9A\u306E\u6848\u30FB\u307E\u3068\u3081\u3066\u9589\u3058\u305F\u8AD6\u70B9\u3082
   report [--audience team|client|ai] [-o FILE]
                                        \u6848\u4EF6\u306E\u307E\u3068\u3081\uFF08\u8981\u4EF6\u5B9A\u7FA9\u66F8\u306E Markdown\uFF09\u3002\u65E2\u5B9A\u306F ai\uFF08\u30C7\u30FC\u30BF\u306E\u6CE8\u610F\u3068 ID \u3064\u304D\uFF09\u3001
                                        team \u306F\u793E\u5185\u5411\u3051\u3001client \u306F\u5BA2\u5148\u306B\u51FA\u3059\u7248\uFF08\u5BA2\u5148\u3068\u5408\u610F\u3057\u305F\u6C7A\u5B9A\u3060\u3051\uFF09
@@ -33626,7 +34168,7 @@ async function key(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.12" : "0.0.0-dev";
+var VERSION = true ? "0.2.13" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json4 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

@@ -22,7 +22,7 @@ describe('チャット', () => {
     expect(chatMessages(t).map((m) => m.text)).toEqual(['発言', '解説', 'メモ']);
   });
 
-  it('続けて同じ人の発言は 1 つにまとめる。間にほかのメッセージ・隠した発言が入ると分ける。名簿に無い人は名前で', () => {
+  it('続けて同じ人の発言は 1 つにまとめる。間にほかのメッセージが入ると分ける。名簿に無い人は名前で', () => {
     const said = (n: number, by: typeof P1 | null, extra = {}) =>
       message(n, S1, I1, 'said', `発言 ${n}`, { by, ...extra });
     const runs = runsOf([
@@ -31,7 +31,6 @@ describe('チャット', () => {
       said(3, P2),
       message(4, S1, I1, 'note', '解説'),
       said(5, P2),
-      said(6, P2, { hidden: true }),
       said(7, P2),
       said(8, null, { name: 'lib-support' }),
       said(9, null, { name: 'lib-support' }),
@@ -41,9 +40,7 @@ describe('チャット', () => {
       ['発言 1', '発言 2'],
       ['発言 3'],
       '解説',
-      ['発言 5'],
-      '発言 6',
-      ['発言 7'],
+      ['発言 5', '発言 7'],
       ['発言 8', '発言 9'],
       ['発言 10'],
     ]);

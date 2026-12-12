@@ -3,7 +3,7 @@
 //   人 4 人（あなた・社内・客先 2 人（決裁者 1 人））／論点 3 つ（結論の案・確定・無し）／スレッド 5 つ（未分類 1 つ・返事が遅れている 1 つ）／
 //   決定（確定・案・次期）／送る文の下書き／全体の問いと答え／だれか分からない発言者／
 //   論点の関連 2 つ（予約の連絡手段 → データ移行：前提、延滞の扱い → 予約の連絡手段：関連。相手の側には入る向きで）／
-//   資料 3 つ（図・表・数式・脚注・コードを含む打合せ資料、人が直した試算、隠した古い画面案。本文は SAMPLE_MATERIAL_TEXTS）。
+//   資料 3 つ（図・表・数式・脚注・コードを含む打合せ資料、人が直した試算、削除した古い画面案（削除したもの）。本文は SAMPLE_MATERIAL_TEXTS）。
 // 純粋なモジュールのテストは、作り物の最小の view（emptyView に message・thread・decision・material・issue で要るものだけ）を使う。
 import { decisionId, issueId, materialId, messageId, personId, threadId } from '../../src/shared/ids';
 import type {
@@ -53,7 +53,7 @@ export const M_ASK = messageId(10);
 export const M_ANSWER = messageId(11);
 
 /**
- * 資料：打合せ資料（図・表・数式・脚注・コード）・人が直した試算（Slack の発言に添付）・隠した古い画面案・
+ * 資料：打合せ資料（図・表・数式・脚注・コード）・人が直した試算（Slack の発言に添付）・削除した古い画面案（削除したものに入る）・
  * AI がまとめた整理（draw.io の図。もとにした発言・決定・資料つき）
  */
 export const A_FLOW = materialId(1);
@@ -193,8 +193,7 @@ export function message(
     draft: null,
     material: null,
     author: 'ai',
-    hidden: false,
-    reason: null,
+    deleted: null,
     created: AT,
     answered: false,
     done: false,
@@ -211,7 +210,7 @@ export function thread(
   messages: readonly ViewMessage[],
   extra: Partial<ViewThread> = {},
 ): ViewThread {
-  const said = messages.filter((m) => m.kind === 'said' && !m.hidden);
+  const said = messages.filter((m) => m.kind === 'said');
   const last = said.at(-1);
   return {
     id: threadId(n),
@@ -225,6 +224,7 @@ export function thread(
     path: null,
     settled: false,
     reviewedAt: AT,
+    deleted: null,
     created: AT,
     updated: AT,
     state: 'open',
@@ -288,8 +288,7 @@ export function material(
     by: 'ai',
     hash: `sample-${n}`,
     aiRead: AT,
-    hidden: false,
-    reason: null,
+    deleted: null,
     created: AT,
     updated: AT,
     edited: false,
@@ -316,6 +315,7 @@ export function issue(n: number, title: string, extra: Partial<ViewIssue> = {}):
     decisions: [],
     links: [],
     counts: counts(),
+    deleted: null,
     created: AT,
     updated: AT,
     activity: AT,
@@ -337,6 +337,7 @@ export function emptyView(extra: Partial<View> = {}): View {
     decisions: [],
     materials: [],
     asks: [],
+    trash: [],
     todo: [],
     lint: [],
     overview: null,
@@ -511,6 +512,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       chapter: '予約',
       status: 'open',
       mergedInto: null,
+      deleted: null,
       conclusion: {
         text: '予約の知らせはメールで送る。SMS は次期に回す。',
         agreed: [YAMADA, SATO],
@@ -539,6 +541,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       chapter: '貸出',
       status: 'open',
       mergedInto: null,
+      deleted: null,
       conclusion: {
         text: '延滞料は今回は入れない。',
         agreed: [YAMADA],
@@ -564,6 +567,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       chapter: null,
       status: 'open',
       mergedInto: null,
+      deleted: null,
       conclusion: null,
       threads: [S_MAIL],
       decisions: [],
@@ -597,11 +601,6 @@ export function sampleView(mode: View['mode'] = 'live'): View {
         edited: true,
         updated: '2026-11-30T09:00:00.000Z',
       }),
-      material(3, '古い画面案', [], {
-        from: { path: 'docs/画面案.pptx', note: null },
-        hidden: true,
-        reason: '新しい版に置き換えた',
-      }),
       material(4, '予約の知らせの整理', [I_NOTICE], {
         kind: 'summary',
         from: { path: null, note: '私に頼まれて AI がまとめた' },
@@ -616,6 +615,17 @@ export function sampleView(mode: View['mode'] = 'live'): View {
         answered: true,
       }),
       message(11, null, null, 'note', '**データ移行**の範囲がまだ決まっていません。', { replyTo: M_ASK }),
+    ],
+    trash: [
+      {
+        kind: 'material',
+        id: A_OLD,
+        title: '古い画面案',
+        deleted: { at: '2026-11-28T09:00:00.000Z', by: 'ai', reason: '新しい版に置き換えた' },
+        issue: null,
+        thread: null,
+        threads: 0,
+      },
     ],
     todo: [
       { kind: 'conclusion', issue: I_NOTICE, thread: null, decision: null, name: null },

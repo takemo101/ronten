@@ -21,7 +21,7 @@ type ValueOption =
   | 'scope'
   | 'port';
 /** 値を取らないオプション（help・version は、どのコマンドの前後にも書ける） */
-type BooleanOption = 'no-open' | 'hidden' | 'dry-run' | 'force' | 'help' | 'version';
+type BooleanOption = 'no-open' | 'deleted' | 'dry-run' | 'force' | 'help' | 'version';
 type OptionName = ValueOption | BooleanOption;
 
 const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
@@ -41,7 +41,7 @@ const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
   scope: 'value',
   port: 'value',
   'no-open': 'boolean',
-  hidden: 'boolean',
+  deleted: 'boolean',
   'dry-run': 'boolean',
   force: 'boolean',
   help: 'boolean',
@@ -119,7 +119,7 @@ const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   pull: { options: ['wait'], args: 0 },
   digest: { options: [], args: 0 },
   show: { options: [], args: 1 },
-  find: { options: ['limit', 'hidden'], args: Number.POSITIVE_INFINITY },
+  find: { options: ['limit', 'deleted'], args: Number.POSITIVE_INFINITY },
   report: { options: ['audience', 'out'], args: 0 },
   status: { options: [], args: 0 },
   check: { options: [], args: 0 },
@@ -144,8 +144,8 @@ export interface Flags {
   /** report：だれに出すか（省くと ai） */
   readonly audience?: ReportAudience;
   readonly noOpen: boolean;
-  /** find：隠したものも */
-  readonly hidden: boolean;
+  /** find：削除したものも */
+  readonly deleted: boolean;
   /** host：ホストの URL（https。手元の 127.0.0.1・localhost だけ http） */
   readonly url?: string;
   /** host：認証の方式（basic か access。検査は host のコマンド） */
@@ -219,7 +219,7 @@ export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
     out: textOf(raw.given.get('out')),
     audience: audience !== undefined && isAudience(audience) ? audience : undefined,
     noOpen: raw.given.has('no-open'),
-    hidden: raw.given.has('hidden'),
+    deleted: raw.given.has('deleted'),
     url: textOf(raw.given.get('url')),
     auth: textOf(raw.given.get('auth')),
     accessTeam: textOf(raw.given.get('access-team')),

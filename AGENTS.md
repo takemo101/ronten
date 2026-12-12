@@ -25,7 +25,7 @@ ronten は、客先とのやり取り（QA表・Backlog・Slack・メール・�
 | 書くもの | 書く場所 |
 |---|---|
 | 要件（何ができるか）・未決事項・利用者の判断 | `SPEC.md` |
-| 形・op・画面の構成・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 16`）を上げ、移行を `app/src/store/migrate/`（入口は `upgradeState` の 1 か所）に置き、`app/test/fixtures/` に前の版の実物（`state-v15.json` など）を足す**（設計原則 7） |
+| 形・op・画面の構成・CLI・HTTP の契約 | `docs/design.md` と `app/src/shared/model/`（領域ごとのファイル。同じ変更で）。**状態の形を変えるときは版（今は `version: 17`）を上げ、移行を `app/src/store/migrate/`（入口は `upgradeState` の 1 か所）に置き、`app/test/fixtures/` に前の版の実物（`state-v16.json` など）を足す**（設計原則 7） |
 | 設計の理由・採らなかった案 | `docs/decisions.md`（原則と違う判断をしたときも、ここに理由） |
 | 設計原則・用語 | `docs/design-principles.md` |
 | AI への手順・CLI の使い方 | `skills/ronten/SKILL.md`・`references/` |

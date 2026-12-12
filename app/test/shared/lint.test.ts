@@ -121,29 +121,38 @@ describe('点検：古いかもしれないまとめた資料', () => {
     ]);
   });
 
-  test('隠した・人が直したまとめは出さない（人が直したものは AI の番の「人が直した資料」に出る）', () => {
+  test('削除した・人が直したまとめは出さない（人が直したものは AI の番の「人が直した資料」に出る）', () => {
     const s = human(withSummary(), { op: 'retire_decision', decision: 'D-0001', reason: null }, T3);
-    expect(lintOf(human(s, { op: 'hide_material', material: 'A-001' }, T3))).toEqual([]);
+    expect(lintOf(human(s, { op: 'delete_material', material: 'A-001' }, T3))).toEqual([]);
     expect(lintOf(human(s, { op: 'edit_material', material: 'A-001', text: '# 直した\n' }, T3))).toEqual([]);
   });
 });
 
-describe('点検：根拠の発言が隠された決定', () => {
-  test('有効な決定の根拠の発言を隠すと出る（もとにしたまとめも）。戻すと消える', () => {
-    const hidden = human(withSummary(), { op: 'hide_message', message: 'M-0001' }, T3);
-    expect(lintOf(hidden)).toEqual([
-      { kind: 'stale-summary', target: 'A-001', reasons: ['もとにした発言 M-0001 が隠された'] },
-      { kind: 'hidden-basis', target: 'D-0001', reasons: ['根拠の発言 M-0001 が隠された'] },
+describe('点検：根拠の発言が削除された決定', () => {
+  test('有効な決定の根拠の発言を削除すると出る（もとにしたまとめも）。戻すと消える', () => {
+    const deleted = human(withSummary(), { op: 'delete_message', message: 'M-0001' }, T3);
+    expect(lintOf(deleted)).toEqual([
+      { kind: 'stale-summary', target: 'A-001', reasons: ['もとにした発言 M-0001 が削除された'] },
+      { kind: 'deleted-basis', target: 'D-0001', reasons: ['根拠の発言 M-0001 が削除された'] },
     ]);
-    expect(lintOf(human(hidden, { op: 'unhide_message', message: 'M-0001' }, T4))).toEqual([]);
+    expect(lintOf(human(deleted, { op: 'restore_message', message: 'M-0001' }, T4))).toEqual([]);
+  });
+
+  test('根拠の発言のスレッドを削除しても出る（決定は残る）', () => {
+    const deleted = human(withSummary(), { op: 'delete_thread', thread: 'S-001' }, T3);
+    expect(lintOf(deleted).find((l) => l.kind === 'deleted-basis')).toEqual({
+      kind: 'deleted-basis',
+      target: 'D-0001',
+      reasons: ['根拠の発言 M-0001 のスレッド S-001 が削除された'],
+    });
   });
 
   test('AI が「点検：」の note でその決定を挙げたら、人に確かめたとして出さない（ほかの note では消えない）', () => {
     let t = human(ai(seeded(), [propose()]), { op: 'confirm_decision', decision: 'D-0001' }, NOW);
-    t = human(t, { op: 'hide_message', message: 'M-0001' }, LATER);
-    expect(lintOf(t).map((l) => l.kind)).toEqual(['hidden-basis']);
-    expect(lintOf(ai(t, [{ op: 'note', issue: 'I-001', text: 'D-0001 の根拠が隠されています。' }]))).toHaveLength(1);
-    t = ai(t, [{ op: 'note', issue: 'I-001', text: '点検：D-0001 の根拠の発言が隠されました。決定を残しますか？' }]);
+    t = human(t, { op: 'delete_message', message: 'M-0001' }, LATER);
+    expect(lintOf(t).map((l) => l.kind)).toEqual(['deleted-basis']);
+    expect(lintOf(ai(t, [{ op: 'note', issue: 'I-001', text: 'D-0001 の根拠が削除されています。' }]))).toHaveLength(1);
+    t = ai(t, [{ op: 'note', issue: 'I-001', text: '点検：D-0001 の根拠の発言が削除されました。決定を残しますか？' }]);
     expect(lintOf(t)).toEqual([]);
   });
 });

@@ -48,7 +48,7 @@ export function AiStatus({ view }: { readonly view: View }) {
   const wrap = useRef<HTMLDivElement>(null);
   const { kind, text } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
-  const asks = allMessages(view).filter((m) => m.kind === 'ask' && !m.answered && !m.hidden);
+  const asks = allMessages(view).filter((m) => m.kind === 'ask' && !m.answered);
   // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
   const stopped = kind === 'off' || kind === 'quiet';
   const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;

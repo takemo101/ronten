@@ -27,6 +27,7 @@ import type { MaterialReader } from './ops/context';
 import { sentDrafts } from './ops/message';
 import { meOf, nameKey } from './people';
 import { countSources } from './sources';
+import { messageGone, trashItems } from './trash';
 
 export interface ViewOptions {
   readonly mode: View['mode'];
@@ -48,12 +49,11 @@ export const RECENT_ROUNDS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 隠していない発言（said）か。スレッドの状態・最後の発言・人の関わり・だれか分からない発言者は、これだけを数える */
-const isSpoken = (m: Pick<Message, 'kind' | 'hidden'>): boolean => m.kind === 'said' && !m.hidden;
+// 削除したもの（ゴミ箱）は、ここで外す（スレッドの状態・最後の発言・人の関わり・だれか分からない発言者・未読も数えない）
 
-/** AI が読んでいないメッセージか：reviewedAt より後に入った、隠していない発言・問い（view と digest の共通の規則） */
-export const isUnread = (m: Pick<Message, 'kind' | 'hidden' | 'created'>, reviewedAt: string | null): boolean =>
-  !m.hidden && (m.kind === 'said' || m.kind === 'ask') && (reviewedAt === null || m.created > reviewedAt);
+/** AI が読んでいないメッセージか：reviewedAt より後に入った発言・問い（view と digest の共通の規則。view のメッセージに使う） */
+export const isUnread = (m: Pick<Message, 'kind' | 'created'>, reviewedAt: string | null): boolean =>
+  (m.kind === 'said' || m.kind === 'ask') && (reviewedAt === null || m.created > reviewedAt);
 
 /** メッセージの並び：発言の日時（無ければ入った時刻）の順。同じなら ID の順 */
 const messageOrder = (a: Message, b: Message): number => {
@@ -105,7 +105,7 @@ function viewMessages(
     const m = sorted[i];
     if (!m) continue;
     if (m.kind === 'draft' && ownAfter) done.add(m.id);
-    if (isSpoken(m) && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
+    if (m.kind === 'said' && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
   }
   return sorted.map((m) => ({ ...m, answered: m.kind === 'ask' && answered.has(m.id), done: done.has(m.id) }));
 }
@@ -118,7 +118,7 @@ function viewThread(
   now: number,
   replyDays: number,
 ): ViewThread {
-  const said = messages.filter(isSpoken);
+  const said = messages.filter((m) => m.kind === 'said');
   const lastSaid = said.at(-1);
   const waiting = !thread.settled && lastSaid !== undefined && lastSaid.by !== null && ownSide(sideOf.get(lastSaid.by));
   const waitingSince = waiting && lastSaid ? (lastSaid.at ?? lastSaid.created) : null;
@@ -167,7 +167,7 @@ function viewLinks(state: State): Map<IssueId, ViewLink[]> {
       seen.add(cur.id);
       cur = state.issues[cur.mergedInto];
     }
-    return cur?.status === 'open' ? cur : undefined;
+    return cur?.status === 'open' && cur.deleted === null ? cur : undefined;
   };
   const out = new Map<IssueId, ViewLink[]>();
   const add = (at: Issue, link: ViewLink): void => {
@@ -176,7 +176,7 @@ function viewLinks(state: State): Map<IssueId, ViewLink[]> {
     out.set(at.id, list);
   };
   for (const from of Object.values(state.issues)) {
-    if (from.status !== 'open') continue;
+    if (from.status !== 'open' || from.deleted !== null) continue;
     for (const l of from.links) {
       const to = openOf(l.to);
       if (!to || to.id === from.id) continue;
@@ -229,11 +229,11 @@ function viewIssue(
   };
 }
 
-/** だれか分からない発言者：名簿に無い名前の、隠していない発言（名前の照らし合わせの形で束ねる。件数の多い順） */
+/** だれか分からない発言者：名簿に無い名前の発言（削除したものを除いた。名前の照らし合わせの形で束ねる。件数の多い順） */
 function unknownSpeakers(messages: readonly Message[]): View['unknownSpeakers'] {
   const groups = new Map<string, { name: string; count: number; threads: Set<ThreadId> }>();
   for (const m of [...messages].sort(byId)) {
-    if (!isSpoken(m) || m.by !== null || m.name === null) continue;
+    if (m.kind !== 'said' || m.by !== null || m.name === null) continue;
     const key = nameKey(m.name);
     const g = groups.get(key) ?? { name: m.name, count: 0, threads: new Set<ThreadId>() };
     g.count += 1;
@@ -246,11 +246,12 @@ function unknownSpeakers(messages: readonly Message[]): View['unknownSpeakers'] 
 }
 
 /**
- * 資料（ID の順。隠したものも）。edited：人が直したあと AI が読んでいない（by が human で aiRead が updated より前）か、
+ * 資料（ID の順。削除したものは除く）。edited：人が書いた・直したあと AI が読んでいない（by が human で aiRead が updated より前）か、
  * ファイルの本文のハッシュが hash と違う（外で直した）
  */
 function viewMaterials(state: State, read: MaterialReader | undefined): ViewMaterial[] {
   return Object.values(state.materials)
+    .filter((m) => m.deleted === null)
     .sort(byId)
     .map((m) => {
       const body = read?.(m.id);
@@ -269,8 +270,9 @@ function viewPeople(state: State, threads: readonly ViewThread[], decisions: rea
     .sort(byId)
     .map((p) => ({
       ...p,
-      threads: threads.filter((t) => t.with.includes(p.id) || t.messages.some((m) => isSpoken(m) && m.by === p.id))
-        .length,
+      threads: threads.filter(
+        (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && m.by === p.id),
+      ).length,
       agreed: decisions.filter((d) => d.state === 'active' && d.agreed.includes(p.id)).length,
     }));
 }
@@ -278,10 +280,8 @@ function viewPeople(state: State, threads: readonly ViewThread[], decisions: rea
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
   const now = Date.parse(opts.now);
   const sideOf = new Map<string, PersonSide>(Object.values(state.people).map((p) => [p.id, p.side]));
-  const messages = Object.values(state.messages);
-  const answered = new Set(
-    messages.flatMap((m) => (m.kind === 'note' && !m.hidden && m.replyTo !== null ? [m.replyTo] : [])),
-  );
+  const messages = Object.values(state.messages).filter((m) => !messageGone(state, m));
+  const answered = new Set(messages.flatMap((m) => (m.kind === 'note' && m.replyTo !== null ? [m.replyTo] : [])));
   const byThread = new Map<string, Message[]>();
   const outside: Message[] = [];
   for (const m of messages) {
@@ -292,10 +292,12 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       else byThread.set(m.thread, [m]);
     }
   }
-  const decisions = viewDecisions(state);
+  // 削除した論点の決定は、論点と一緒にゴミ箱
+  const decisions = viewDecisions(state).filter((d) => state.issues[d.issue]?.deleted == null);
   const decisionMap = new Map(decisions.map((d) => [d.id, d]));
   const links = viewLinks(state);
   const threads = Object.values(state.threads)
+    .filter((t) => t.deleted === null)
     .sort(byId)
     .map((t) =>
       viewThread(
@@ -308,7 +310,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       ),
     );
   const issues = Object.values(state.issues)
-    .filter((i) => i.status === 'open')
+    .filter((i) => i.status === 'open' && i.deleted === null)
     .sort(byId)
     .map((i) =>
       viewIssue(
@@ -345,6 +347,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     decisions,
     materials,
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
+    trash: trashItems(state),
     todo,
     lint: lintItems(state, decisions, materials),
     overview: state.overview,

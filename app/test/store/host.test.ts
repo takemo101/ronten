@@ -85,7 +85,7 @@ describe('importHostOps', () => {
         at: '2026-04-02T10:01:00.000Z',
         by: 'sato',
         kind: 'human',
-        op: humanOpSchema.parse({ op: 'hide_message', message: 'M-0003' }),
+        op: humanOpSchema.parse({ op: 'delete_message', message: 'M-0003' }),
         created: NO_CREATED_IDS,
       },
       {
@@ -101,7 +101,7 @@ describe('importHostOps', () => {
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value.skipped.map((x) => [x.seq, x.op])).toEqual([
       [1, 'say'],
-      [2, 'hide_message'],
+      [2, 'delete_message'],
     ]);
     expect(r.value.skipped[1]?.reason).toContain('M-0003');
     expect(r.value.applied.map((a) => a.seq)).toEqual([3]);
@@ -205,7 +205,7 @@ describe('importHostOps', () => {
         at: '2026-04-02T11:02:00.000Z',
         by: 'リモートの AI',
         kind: 'ai',
-        input: applyInputSchema.parse({ ops: [{ op: 'withdraw_message', message: 'M-0003', reason: '古い' }] }),
+        input: applyInputSchema.parse({ ops: [{ op: 'delete_message', message: 'M-0003', reason: '古い' }] }),
         created: NO_CREATED_IDS,
       },
     ];
@@ -213,7 +213,7 @@ describe('importHostOps', () => {
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value.skipped.map((x) => [x.seq, x.kind, x.op])).toEqual([
       [1, 'ai', 'note'],
-      [3, 'ai', 'withdraw_message'],
+      [3, 'ai', 'delete_message'],
     ]);
     expect(r.value.skipped[1]?.reason).toContain('M-0003');
     expect(r.value.applied.map((a) => a.seq)).toEqual([2]);

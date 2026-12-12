@@ -77,7 +77,7 @@ export function AttachedMaterials({
 }
 
 /**
- * 発言に資料を添付する（発言の「…」の「資料を添付」）：添付できる資料（隠したもの・付けてあるものは除く。発言の論点の資料を先に）を
+ * 発言に資料を添付する（発言の「…」の「資料を添付」）：添付できる資料（付けてあるものは除く。発言の論点の資料を先に）を
  * 選ぶと attach_material（元に戻せる）
  */
 export function AttachDialog({
@@ -94,7 +94,7 @@ export function AttachDialog({
   const issue = threadOf(view, message.thread)?.issue ?? null;
   const words = query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
   const choices = view.materials
-    .filter((m) => !m.hidden && !m.attached.includes(message.id))
+    .filter((m) => !m.attached.includes(message.id))
     .filter((m) => words.every((w) => `${m.title} ${fromText(m)}`.toLowerCase().includes(w)))
     .sort(
       (a, b) =>

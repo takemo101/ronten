@@ -17,12 +17,12 @@ export interface BellItem {
   readonly about: MessageId | null;
 }
 
-/** AI から（新しい順）。隠した・取り下げた文は入れない */
+/** AI から（新しい順）。削除した文は view に無い */
 export function aiItems(view: View): BellItem[] {
   const all = allMessages(view);
   const aboutOf = new Map(all.flatMap((m) => (m.kind === 'ask' && m.about !== null ? [[m.id, m.about] as const] : [])));
   const notes = all.flatMap((m): BellItem[] =>
-    m.kind === 'note' && m.author === 'ai' && !m.hidden
+    m.kind === 'note' && m.author === 'ai'
       ? [
           {
             key: m.id,

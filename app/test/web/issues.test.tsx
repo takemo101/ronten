@@ -83,7 +83,7 @@ describe('論点とスレッド', () => {
     expect(within(mid()).getByRole('heading', { level: 2 })).toHaveTextContent('予約の連絡手段');
     expect(within(mid()).getByRole('region', { name: '論点の結論' })).toHaveTextContent('SMS は次期に回す');
     const threads = within(mid()).getByRole('region', { name: 'この論点のスレッド' });
-    expect(within(threads).getAllByRole('button')).toHaveLength(2);
+    expect(within(within(threads).getByRole('list')).getAllByRole('button')).toHaveLength(2);
     expect(chat()).toHaveAttribute('title', S_BACKLOG);
     expect(within(chat()).getByRole('heading', { level: 3 })).toHaveTextContent('予約の連絡手段');
     // だれとのやり取り：名前・所属・役割・決裁者
@@ -199,7 +199,7 @@ describe('論点とスレッド', () => {
     expect(within(chat()).getAllByText('今日')).toHaveLength(1);
   });
 
-  it('送る文の下書きの「送った」：カードの中の記録の欄（本文は下書き・日付は今日・だれは自分の側で既定はあなた）→ say（draft つき。今日でない日付は日付だけ）→ 元に戻すは発言を隠す', async () => {
+  it('送る文の下書きの「送った」：カードの中の記録の欄（本文は下書き・日付は今日・だれは自分の側で既定はあなた）→ say（draft つき。今日でない日付は日付だけ）→ 元に戻すは発言を削除', async () => {
     const user = userEvent.setup();
     const { server, store } = openIssues();
     act(() => store.getState().openThread(S_BACKLOG));
@@ -264,7 +264,7 @@ describe('論点とスレッド', () => {
     expect(done).toHaveTextContent('送った');
     expect(within(done).queryByRole('button', { name: '送った' })).toBeNull();
     await user.click(screen.getByRole('button', { name: '元に戻す' }));
-    expect(server.ops.at(-1)).toEqual({ op: 'hide_message', message: said.id });
+    expect(server.ops.at(-1)).toEqual({ op: 'delete_message', message: said.id, reason: null });
   });
 
   it('添付された資料：吹き出しの下のカード（題・種類の印）。押すと読む画面、「…」で添付を外す（元に戻せる）', async () => {
@@ -389,7 +389,9 @@ describe('論点とスレッド', () => {
     const user = userEvent.setup();
     openIssues();
     await user.click(within(list()).getByRole('button', { name: /予約の連絡手段/u }));
-    const cards = within(within(mid()).getByRole('region', { name: 'この論点のスレッド' })).getAllByRole('button');
+    const cards = within(
+      within(within(mid()).getByRole('region', { name: 'この論点のスレッド' })).getByRole('list'),
+    ).getAllByRole('button');
     // Backlog（11/30）が QA表（11/25）より上
     expect(cards.map((c) => c.getAttribute('title'))).toEqual([S_BACKLOG, S_QA]);
     expect(cards[0]).toHaveAttribute('aria-current', 'true');

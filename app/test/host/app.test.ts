@@ -53,6 +53,31 @@ describe('publish → 画面の op → ops → ack', () => {
     expect(((await (await h.call('/api/host/ops?after=0')).json()) as { ops: unknown[] }).ops).toEqual([]);
   });
 
+  test('画面の人の削除・戻す・スレッドを足す op も受け、列に積む（論点の削除で中のスレッドは未分類へ）', async () => {
+    const h = await published();
+    const del = await h.call('/api/op', { json: { op: 'delete_issue', issue: 'I-001', reason: null } });
+    expect(del.status).toBe(200);
+    const deleted = ((await del.json()) as { view: View }).view;
+    expect(deleted.issues).toEqual([]);
+    expect(deleted.threads.map((t) => [t.id, t.issue])).toEqual([['S-001', null]]);
+    expect(deleted.trash).toMatchObject([{ kind: 'issue', id: 'I-001', deleted: { by: 'human' }, threads: 1 }]);
+    const add = await h.call('/api/op', {
+      json: { op: 'add_thread', issue: null, channel: 'meeting', label: '定例', about: '通知の文面', with: [] },
+    });
+    expect(add.status).toBe(200);
+    const restored = await h.call('/api/op', { json: { op: 'restore_issue', issue: 'I-001' } });
+    expect(((await restored.json()) as { view: View }).view.threads.map((t) => [t.id, t.issue])).toEqual([
+      ['S-001', 'I-001'],
+      ['S-002', null],
+    ]);
+    const ops = (await (await h.call('/api/host/ops?after=0')).json()) as { ops: unknown[] };
+    expect(ops.ops).toMatchObject([
+      { seq: 1, op: { op: 'delete_issue' } },
+      { seq: 2, op: { op: 'add_thread' }, created: { thread: ['S-002'] } },
+      { seq: 3, op: { op: 'restore_issue' } },
+    ]);
+  });
+
   test('ask_ai は受けない（400。写しも列も変えない）', async () => {
     const h = await published();
     const res = await h.call('/api/op', { json: { op: 'ask_ai', thread: null, issue: 'I-001', text: '要点は？' } });

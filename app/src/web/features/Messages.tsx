@@ -1,10 +1,10 @@
 // スレッドのやり取り（チャット）：日付の区切り・自分の側（あなた・社内）は右・客先とだれか分からない人は左の吹き出し・
 // 発言者の頭文字の印（立場の色）・続けて同じ人の発言は 1 つにまとめる（名前と所属・役割・決裁者の札は最初の 1 回）・
-// 時刻は吹き出しの横に小さく・「…」（隠す・資料を添付・この発言について AI に聞く（live だけ））も横に・
+// 時刻は吹き出しの横に小さく・「…」（資料を添付・この発言について AI に聞く（live だけ）・直す（人が入れたもの）・削除）も横に・
 // 添付された資料のカードと決定のカードは発言の吹き出しの下・
 // 資料の読む画面から開いた発言は目立たせる・AI の解説は真ん中の点線のカード・
 // 送る文の下書き（コピー・「送った」：記録の欄で、自分の側の発言として記録する（say の draft））・
-// 人のメモ（付箋のカード。「メモ」の札・時刻・「…」で隠す）・隠した発言（畳む。人が隠したものは「戻す」）。
+// 人のメモ（付箋のカード。「メモ」の札・時刻・「…」で直す・削除）。削除したものはここに出さない（「表示」の「削除したもの」から戻す）。
 // AI への問いと答えは「AI に聞く」の欄で見る（ここには出さない）。
 // 常設の入力は置かない（チャット風の入力は AI に聞く欄だけ）。ログの最後の控えめな「＋ 発言を記録」から、記録のカードの形のフォーム
 // （だれの発言（必須）・日付・本文。相手には送られない）で、会議・電話で言われたことを残す（say）。
@@ -22,6 +22,7 @@ import { AiText } from './AiText';
 import { AttachDialog, AttachedMaterials } from './Attachments';
 import { CopyButton } from './Copy';
 import { DecisionCard } from './Decision';
+import { Dialog } from './Dialog';
 import { Crumb, Who } from './Marks';
 import { Menu } from './Menu';
 
@@ -167,7 +168,7 @@ function SaidGroup({
   );
 }
 
-/** 解説（真ん中の点線のカード）・送る文の下書き・メモ・隠した発言 */
+/** 解説（真ん中の点線のカード）・送る文の下書き・メモ */
 function OtherMessage({
   view,
   thread,
@@ -177,7 +178,6 @@ function OtherMessage({
   readonly thread: ViewThread;
   readonly message: ViewMessage;
 }) {
-  if (m.hidden) return <HiddenMessage message={m} />;
   if (m.kind === 'draft') return <DraftCard view={view} thread={thread} message={m} />;
   if (m.kind === 'memo') return <MemoCard message={m} />;
   return (
@@ -191,7 +191,7 @@ function OtherMessage({
   );
 }
 
-/** 人のメモ（付箋のカード）：「メモ」の札・書いた時刻・「…」で隠す。AI には送らない覚え書き */
+/** 人のメモ（付箋のカード）：「メモ」の札・書いた時刻・「…」で直す・削除。AI には送らない覚え書き */
 export function MemoCard({ message: m }: { readonly message: ViewMessage }) {
   return (
     <article className="memo-card" aria-label="メモ">
@@ -212,7 +212,7 @@ export function MemoCard({ message: m }: { readonly message: ViewMessage }) {
 
 /**
  * 発言・メモの「…」：資料を添付（発言だけ。onAttach を渡したとき）・この発言について AI に聞く（onAsk を渡したとき）・
- * 隠す（元に戻せる）
+ * 直す（人が入れたものだけ）・削除（元に戻せる）
  */
 function MessageMenu({
   message,
@@ -227,60 +227,88 @@ function MessageMenu({
 }) {
   const store = useRontenStore();
   const can = useCanAct();
+  const [editing, setEditing] = useState(false);
   if (!can) return null;
-  const hide = {
-    key: 'hide',
-    label: '隠す',
+  const remove = {
+    key: 'delete',
+    label: '削除',
     onSelect: () =>
       void store
         .getState()
         .act(
-          { op: 'hide_message', message: message.id },
-          { text: '隠しました', about: message.text, ops: [{ op: 'unhide_message', message: message.id }] },
+          { op: 'delete_message', message: message.id, reason: null },
+          { text: '削除しました', about: message.text, ops: [{ op: 'restore_message', message: message.id }] },
         ),
   };
   return (
-    <Menu
-      label={label}
-      className="icon-btn small-icon"
-      button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
-      choices={[
-        ...(onAttach ? [{ key: 'attach', label: '資料を添付', onSelect: onAttach }] : []),
-        ...(onAsk ? [{ key: 'ask', label: 'この発言について AI に聞く', onSelect: onAsk }] : []),
-        hide,
-      ]}
-    />
+    <>
+      <Menu
+        label={label}
+        className="icon-btn small-icon"
+        button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+        choices={[
+          ...(onAttach ? [{ key: 'attach', label: '資料を添付', onSelect: onAttach }] : []),
+          ...(onAsk ? [{ key: 'ask', label: 'この発言について AI に聞く', onSelect: onAsk }] : []),
+          // 直せるのは画面で入れた発言とメモだけ（取り込んだ発言・AI のもの・問いは直さない）
+          ...(message.author === 'human' && (message.kind === 'said' || message.kind === 'memo')
+            ? [{ key: 'edit', label: '直す', onSelect: () => setEditing(true) }]
+            : []),
+          remove,
+        ]}
+      />
+      {editing ? <MessageDialog message={message} onClose={() => setEditing(false)} /> : null}
+    </>
   );
 }
 
-/** 隠した発言・メモ・AI が取り下げた文：畳んで 1 行。人が隠したものは「戻す」 */
-export function HiddenMessage({ message: m }: { readonly message: ViewMessage }) {
+/** 人が入れた発言・メモを直す（本文。発言は日付も） */
+function MessageDialog({ message: m, onClose }: { readonly message: ViewMessage; readonly onClose: () => void }) {
   const store = useRontenStore();
-  const can = useCanAct();
-  const withdrawn = m.author === 'ai' && m.reason !== null;
+  const pending = useRonten((s) => s.pending > 0);
+  const [text, setText] = useState(m.text);
+  const [at, setAt] = useState(m.at === null ? '' : m.at.slice(0, 10));
+  const said = m.kind === 'said';
+  const name = said ? '発言を直す' : 'メモを直す';
+  const ok = text.trim() !== '' && !pending;
+  const save = async () => {
+    // 日付を変えたときだけ送る（時刻つきの発言の時刻を、日付だけにしない）
+    const day = said && at !== '' && at !== m.at?.slice(0, 10) ? { at } : {};
+    if (await store.getState().run({ op: 'edit_message', message: m.id, text: text.trim(), ...day })) onClose();
+  };
   return (
-    <details className="msg-hidden" title={m.id}>
-      <summary>
-        {withdrawn ? `AI が取り下げた文（${m.reason}）` : m.kind === 'memo' ? '隠したメモ' : '隠した発言'}
-      </summary>
-      <p className="pre small muted">{m.text}</p>
-      {can && !withdrawn ? (
-        <button
-          type="button"
-          className="btn quiet compact"
-          onClick={() => void store.getState().run({ op: 'unhide_message', message: m.id })}
-        >
-          戻す
-        </button>
-      ) : null}
-    </details>
+    <Dialog title={name} onClose={onClose}>
+      <form
+        className="sub-form"
+        aria-label={name}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) void save();
+        }}
+      >
+        {said ? (
+          <label className="field">
+            <span>日付</span>
+            <input type="date" value={at} onChange={(e) => setAt(e.target.value)} />
+          </label>
+        ) : null}
+        <label className="field">
+          <span>本文</span>
+          <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <div className="actions">
+          <button type="submit" className="btn primary" disabled={!ok}>
+            直す
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
 /**
  * 送る文の下書き：宛先・本文（文字のまま）・コピー・「送った」。きょうでは頭にパンくず。送ったもの（done）は薄く「送った」の印。
  * 「送った」は、カードの中に記録の欄（本文は下書きの文で直せる・日付は今日・だれの発言は自分の側の人で既定はあなた）。
- * 記録すると say（draft つき）。「元に戻す」はその発言を隠す
+ * 記録すると say（draft つき）。「元に戻す」はその発言を削除する
  */
 export function DraftCard({
   view,
@@ -311,9 +339,13 @@ export function DraftCard({
       .act({ op: 'say', thread: t.id, by, text: body, ...(at === '' ? {} : { at }), draft: m.id }, (v) => {
         const said = v.threads
           .find((x) => x.id === t.id)
-          ?.messages.findLast((x) => x.kind === 'said' && x.draft === m.id && !x.hidden);
+          ?.messages.findLast((x) => x.kind === 'said' && x.draft === m.id);
         return said
-          ? { text: '送ったとして記録しました', about: body, ops: [{ op: 'hide_message', message: said.id }] }
+          ? {
+              text: '送ったとして記録しました',
+              about: body,
+              ops: [{ op: 'delete_message', message: said.id, reason: null }],
+            }
           : null;
       });
     if (done) close();

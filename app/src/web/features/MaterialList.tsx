@@ -1,23 +1,39 @@
-// 資料の一覧（資料のタブの左）：論点と文字で絞る・隠したものは下に畳む。資料のカードは論点の欄の「資料」の節でも使う。
-import { FileText, Search } from 'lucide-react';
+// 資料の一覧（資料のタブの左）：頭に「＋ 資料を書く」・論点と文字で絞る。資料のカードは論点の欄の「資料」の節でも使う。
+import { FileText, Plus, Search } from 'lucide-react';
 import type { LintKind, View, ViewMaterial } from '../../shared/model';
-import { useRonten, useRontenStore } from '../context';
+import { useCanAct, useRonten, useRontenStore } from '../context';
 import { filterMaterials, fromText, materialIssues } from '../materials';
 import { issueOf, titledText } from '../names';
 import { formatDay } from '../when';
 import { KindMark } from './Attachments';
 
-export function MaterialList({ view, current }: { readonly view: View; readonly current: string | null }) {
+export function MaterialList({
+  view,
+  current,
+  onWrite,
+}: {
+  readonly view: View;
+  readonly current: string | null;
+  /** 「＋ 資料を書く」を押した */
+  readonly onWrite: () => void;
+}) {
   const store = useRontenStore();
+  const can = useCanAct();
   const filter = useRonten((s) => s.materialFilter);
-  const { shown, hidden } = filterMaterials(view, filter);
+  const shown = filterMaterials(view, filter);
   const issues = materialIssues(view);
   return (
     <aside className="mat-side" aria-label="資料の一覧">
       <div className="mat-side-head">
         <h2 className="side-title">
-          資料 <span className="num muted">{view.materials.filter((m) => !m.hidden).length}</span>
+          資料 <span className="num muted">{view.materials.length}</span>
         </h2>
+        {can ? (
+          <button type="button" className="btn quiet compact" onClick={onWrite}>
+            <Plus className="ic-s" aria-hidden="true" />
+            資料を書く
+          </button>
+        ) : null}
       </div>
       <div className="side-filter">
         <label className="search">
@@ -72,25 +88,6 @@ export function MaterialList({ view, current }: { readonly view: View; readonly 
             </li>
           ))}
         </ul>
-        {hidden.length > 0 ? (
-          <details className="fold mat-hidden">
-            <summary>
-              隠した資料 <span className="num">{hidden.length}</span>
-            </summary>
-            <ul className="plain-list tight">
-              {hidden.map((m) => (
-                <li key={m.id}>
-                  <MaterialCard
-                    view={view}
-                    material={m}
-                    current={m.id === current}
-                    onOpen={() => store.getState().openMaterial(m.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
       </div>
     </aside>
   );
@@ -145,7 +142,6 @@ export function MaterialCard({
       type="button"
       className="mat-card"
       aria-current={current ? 'true' : undefined}
-      data-hidden={m.hidden ? '' : undefined}
       title={m.id}
       onClick={onOpen}
     >
@@ -157,7 +153,7 @@ export function MaterialCard({
       <span className="mat-meta small">
         <KindMark kind={m.kind} />
         {issues && titles.length > 0 ? <span className="mat-issues">{titles.join('・')}</span> : null}
-        {m.edited ? (
+        {m.edited && m.kind !== 'written' ? (
           <span className="mat-mark" data-mark="edited" title="人が直したあと、AI はまだ読み直していません">
             人が直した
           </span>

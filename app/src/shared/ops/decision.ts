@@ -27,7 +27,7 @@ import {
 } from './refs';
 import type { AiSteps, HumanRun, HumanSteps, Step } from './run';
 
-/** 根拠の発言：そのスレッドの、隠していない said */
+/** 根拠の発言：そのスレッドの、削除していない said */
 function basisOf(
   s: State,
   thread: Thread,
@@ -38,7 +38,6 @@ function basisOf(
   if (!m.ok) return m;
   if (m.value.thread !== thread.id) return fail(`${m.value.id} は ${thread.id} のメッセージではありません`);
   if (m.value.kind !== 'said') return fail(`${m.value.id} は発言（said）ではありません（決定の根拠は発言だけ）`);
-  if (m.value.hidden) return fail(`${m.value.id} は隠れています（根拠にしない）`);
   return ok(m.value);
 }
 

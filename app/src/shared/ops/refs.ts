@@ -37,7 +37,12 @@ export function defineRef(refs: Map<string, string>, ref: string | undefined, id
   return ok(null);
 }
 
-/** 論点を引く。まとめて閉じた論点はエラー（まとめた先を案内する） */
+// 削除したもの（ゴミ箱）は、新しい op から指せない（戻す op だけ。findDeleted）。
+// 削除したスレッドの中・削除した論点のスレッドの外のメッセージも、一緒に削除されたものとして扱う。
+
+const deletedText = (what: string, op: string): string => `${what}は削除されています（戻すなら ${op}）`;
+
+/** 論点を引く。まとめて閉じた論点・削除した論点はエラー（まとめた先・戻し方を案内する） */
 export function findIssue(s: State, id: string, refs: ReadonlyMap<string, string> = NO_REFS): Result<Issue, string> {
   const real = realId(id, refs, 'issue');
   if (!real.ok) return real;
@@ -45,6 +50,7 @@ export function findIssue(s: State, id: string, refs: ReadonlyMap<string, string
   if (!issue) return fail(`論点 ${real.value} がありません`);
   if (issue.status === 'closed')
     return fail(`論点 ${issue.id} は${issue.mergedInto ? ` ${issue.mergedInto} にまとめられて` : ''}閉じています`);
+  if (issue.deleted) return fail(deletedText(`論点 ${issue.id} `, 'restore_issue'));
   return ok(issue);
 }
 
@@ -52,7 +58,19 @@ export function findThread(s: State, id: string, refs: ReadonlyMap<string, strin
   const real = realId(id, refs, 'thread');
   if (!real.ok) return real;
   const thread = s.threads[real.value];
-  return thread ? ok(thread) : fail(`スレッド ${real.value} がありません`);
+  if (!thread) return fail(`スレッド ${real.value} がありません`);
+  return thread.deleted ? fail(deletedText(`スレッド ${thread.id} `, 'restore_thread')) : ok(thread);
+}
+
+/** メッセージを一緒に隠している削除（削除したスレッドか、スレッドの外のメッセージの削除した論点）と、その戻し方。無ければ null */
+function containerDeleted(s: State, m: Message): { readonly what: string; readonly op: string } | null {
+  if (m.thread !== null)
+    return s.threads[m.thread]?.deleted
+      ? { what: `${m.id} のスレッド ${m.thread} ごと`, op: `restore_thread ${m.thread}` }
+      : null;
+  if (m.issue !== null && s.issues[m.issue]?.deleted)
+    return { what: `${m.id} の論点 ${m.issue} ごと`, op: `restore_issue ${m.issue}` };
+  return null;
 }
 
 export function findMessage(
@@ -63,9 +81,13 @@ export function findMessage(
   const real = realId(id, refs, 'message');
   if (!real.ok) return real;
   const message = s.messages[real.value];
-  return message ? ok(message) : fail(`メッセージ ${real.value} がありません`);
+  if (!message) return fail(`メッセージ ${real.value} がありません`);
+  if (message.deleted) return fail(deletedText(`メッセージ ${message.id} `, 'restore_message'));
+  const container = containerDeleted(s, message);
+  return container === null ? ok(message) : fail(deletedText(container.what, container.op));
 }
 
+/** 決定を引く。削除した論点の決定はエラー（論点と一緒にゴミ箱） */
 export function findDecision(
   s: State,
   id: string,
@@ -74,7 +96,10 @@ export function findDecision(
   const real = realId(id, refs, 'decision');
   if (!real.ok) return real;
   const decision = s.decisions[real.value];
-  return decision ? ok(decision) : fail(`決定 ${real.value} がありません`);
+  if (!decision) return fail(`決定 ${real.value} がありません`);
+  if (s.issues[decision.issue]?.deleted)
+    return fail(deletedText(`${decision.id} の論点 ${decision.issue} ごと`, `restore_issue ${decision.issue}`));
+  return ok(decision);
 }
 
 export function findMaterial(
@@ -85,8 +110,38 @@ export function findMaterial(
   const real = realId(id, refs, 'material');
   if (!real.ok) return real;
   const material = s.materials[real.value];
-  return material ? ok(material) : fail(`資料 ${real.value} がありません`);
+  if (!material) return fail(`資料 ${real.value} がありません`);
+  return material.deleted ? fail(deletedText(`資料 ${material.id} `, 'restore_material')) : ok(material);
 }
+
+/** 戻す op の対象：在る・削除した記録（戻せるのは削除したものだけ） */
+export function findDeleted<K extends 'issue' | 'thread' | 'message' | 'material'>(
+  s: State,
+  kind: K,
+  id: string,
+  refs: ReadonlyMap<string, string> = NO_REFS,
+): Result<TrashRecord[K], string> {
+  const real = realId(id, refs, kind);
+  if (!real.ok) return real;
+  const what = ID_KINDS[kind].label;
+  const record = (s[TRASH_TABLES[kind]] as Readonly<Record<string, TrashRecord[K]>>)[real.value];
+  if (!record) return fail(`${what} ${real.value} がありません`);
+  if (record.deleted === null) return fail(`${what} ${record.id} は削除されていません`);
+  if (kind === 'message') {
+    const container = containerDeleted(s, record as Message);
+    if (container !== null) return fail(`${container.what}削除されています（先に ${container.op} で戻す）`);
+  }
+  return ok(record);
+}
+
+interface TrashRecord {
+  readonly issue: Issue;
+  readonly thread: Thread;
+  readonly message: Message;
+  readonly material: Material;
+}
+
+const TRASH_TABLES = { issue: 'issues', thread: 'threads', message: 'messages', material: 'materials' } as const;
 
 export function findPerson(s: State, id: string): Result<Person, string> {
   const person = s.people[id];

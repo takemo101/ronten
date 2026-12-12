@@ -13,12 +13,15 @@ export type SourceKind = (typeof SOURCE_KINDS)[number];
 export const SOURCE_STATUSES = ['unread', 'read', 'changed', 'missing'] as const;
 export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
-/** 資料（A-001）の種類：copy＝元の資料の写し、summary＝AI がまとめた資料 */
-export const MATERIAL_KINDS = ['copy', 'summary'] as const;
+/** 資料（A-001）の種類：copy＝元の資料の写し、summary＝AI がまとめた資料、written＝人が書いた資料 */
+export const MATERIAL_KINDS = ['copy', 'summary', 'written'] as const;
 export type MaterialKind = (typeof MATERIAL_KINDS)[number];
+/** AI が足す資料の種類（人が書いた資料は人の op だけ） */
+export const AI_MATERIAL_KINDS = ['copy', 'summary'] as const;
 export const MATERIAL_KIND_LABELS: Readonly<Record<MaterialKind, string>> = {
   copy: '写し',
   summary: 'AI がまとめた資料',
+  written: '人が書いた資料',
 };
 
 // ---------- 人 ----------
@@ -103,6 +106,18 @@ export const DECISION_KINDS = ['今回対応', '前提', '次期', '対象外'] 
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 export type Actor = 'ai' | 'human';
+
+// ---------- 削除（ゴミ箱） ----------
+
+/** 削除できるもの（人は対象外） */
+export const TRASH_KINDS = ['issue', 'thread', 'message', 'material'] as const;
+export type TrashKind = (typeof TRASH_KINDS)[number];
+export const TRASH_KIND_LABELS: Readonly<Record<TrashKind, string>> = {
+  issue: '論点',
+  thread: 'スレッド',
+  message: 'メッセージ',
+  material: '資料',
+};
 
 // ---------- ID（形は ids.ts） ----------
 

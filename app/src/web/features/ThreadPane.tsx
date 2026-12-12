@@ -1,15 +1,17 @@
 // スレッド（論点の画面の右の列。残りの幅をすべて使う）：頭（← ・経路・題・状態・原文を開く・だれとのやり取り（名前・所属・役割・
-// 決裁者）・決着の切り替え・論点を移す）、やり取り（チャット。Messages.tsx）、ログの最後に「＋ 発言を記録」（常設の入力は置かない）。
+// 決裁者）・決着の切り替え・論点を移す・「…」（スレッドを直す・削除））、やり取り（チャット。Messages.tsx）、ログの最後に「＋ 発言を記録」（常設の入力は置かない）。
 // 開いたら最新へ送り、新しい発言が来たら、下の方を見ていれば最新へ送る。資料の読む画面から発言を開いたら、その発言へ送る。
-import { ArrowLeft, ExternalLink } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
+import { ArrowLeft, ExternalLink, MoreHorizontal } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { View, ViewThread } from '../../shared/model';
 import { chatMessages, threadDecisions } from '../chat';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import { issueOf } from '../names';
 import { DecisionCard } from './Decision';
 import { ChannelMark, StateMark, Who } from './Marks';
+import { Menu } from './Menu';
 import { ChatLog, SayRecord } from './Messages';
+import { ThreadDialog } from './ThreadDialog';
 
 /** 下の方を見ているとみなす余り（px） */
 const BOTTOM_SLACK = 80;
@@ -25,6 +27,8 @@ export function ThreadPane({
   readonly primary: string | null;
 }) {
   const store = useRontenStore();
+  const can = useCanAct();
+  const [editing, setEditing] = useState(false);
   const focus = useRonten((s) => s.focus);
   const body = useRef<HTMLDivElement>(null);
   const near = useRef(true);
@@ -68,6 +72,29 @@ export function ThreadPane({
               <ExternalLink className="ic-s" aria-hidden="true" />
             </a>
           ) : null}
+          {can ? (
+            <Menu
+              label="スレッドの操作"
+              className="icon-btn small-icon"
+              button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
+              choices={[
+                { key: 'edit', label: 'スレッドを直す', onSelect: () => setEditing(true) },
+                {
+                  key: 'delete',
+                  label: '削除',
+                  onSelect: () =>
+                    void store.getState().act(
+                      { op: 'delete_thread', thread: t.id, reason: null },
+                      {
+                        text: 'スレッドを削除しました',
+                        about: t.about,
+                        ops: [{ op: 'restore_thread', thread: t.id }],
+                      },
+                    ),
+                },
+              ]}
+            />
+          ) : null}
         </div>
         <h3 className="chat-title">{t.about}</h3>
         {t.with.length > 0 ? (
@@ -101,6 +128,7 @@ export function ThreadPane({
           <SayRecord key={t.id} view={view} thread={t.id} />
         </div>
       </div>
+      {editing ? <ThreadDialog view={view} thread={t} onClose={() => setEditing(false)} /> : null}
     </section>
   );
 }
@@ -108,8 +136,7 @@ export function ThreadPane({
 /** 決着の切り替えと、論点を移す（どちらも元に戻せる） */
 function ThreadTools({ view, thread: t }: { readonly view: View; readonly thread: ViewThread }) {
   const store = useRontenStore();
-  const can = useCanAct();
-  if (!can) return null;
+  if (!useCanAct()) return null;
   const from = issueOf(view, t.issue);
   return (
     <div className="chat-tools">
