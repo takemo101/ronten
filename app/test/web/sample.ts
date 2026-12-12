@@ -189,6 +189,8 @@ export function message(
     url: null,
     evidence: null,
     replyTo: null,
+    about: null,
+    draft: null,
     material: null,
     author: 'ai',
     hidden: false,

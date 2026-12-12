@@ -8,6 +8,8 @@
 // 定型の頼み（押すと入力に入る）・Cmd/Ctrl+Enter で送る・幅のつまみ（覚える）。新しい答えが来たら、その答えの頭へ送る
 // （上の古いやり取りを読んでいる間は動かさず「新しい答え ↓」）。
 // AI の答えのカードに「資料にする」（塗らない小さなボタン。同じ対象の ask_ai。頼んだら「資料にするよう頼みました」）。
+// 発言の「…」の「この発言について AI に聞く」：対象は「このスレッド」、入力の上にその発言の引用（だれ・日付・文の頭。× で外す）。
+// 送ると ask_ai の message。対象を替えたら外す。問いの吹き出しには、その引用（押すとその発言へ）。
 import { ArrowUp, Bot, FileText, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
@@ -20,6 +22,7 @@ import type { AiScope } from '../store';
 import { formatSaid } from '../when';
 import { AiText } from './AiText';
 import { Handle } from './Handle';
+import { SaidQuote } from './Marks';
 
 const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
   thread: 'このスレッド',
@@ -63,6 +66,7 @@ export function AiPanel({
   const focus = useRonten((s) => s.aiFocus);
   const saved = useRonten((s) => s.side.ai);
   const pending = useRonten((s) => s.pending > 0);
+  const aboutId = useRonten((s) => s.aiAbout);
   const sendHint = enterKeyHint('送る');
   const subject = aiSubject(chosen, { thread, issue, material });
   const {
@@ -76,6 +80,11 @@ export function AiPanel({
     material: reading,
   } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
+  // 引用は、対象のスレッドの隠していない発言のときだけ
+  const quoted =
+    aboutId === null
+      ? null
+      : (target?.messages.find((m) => m.id === aboutId && m.kind === 'said' && !m.hidden)?.id ?? null);
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
@@ -143,8 +152,10 @@ export function AiPanel({
     const op: HumanOp =
       kind === 'memo'
         ? { op: 'memo', thread, issue: issueOfAsk, text: body }
-        : { op: 'ask_ai', thread, issue: issueOfAsk, material: reading?.id ?? null, text: body };
-    if (await store.getState().run(op)) setText('');
+        : { op: 'ask_ai', thread, issue: issueOfAsk, material: reading?.id ?? null, message: quoted, text: body };
+    if (!(await store.getState().run(op))) return;
+    setText('');
+    if (kind === 'ask_ai' && quoted !== null) store.getState().dropAiAbout();
   };
   const pick = (preset: string) => {
     setText(preset);
@@ -292,6 +303,20 @@ export function AiPanel({
           }}
         >
           {list.length === 0 ? null : chips}
+          {quoted ? (
+            <fieldset className="ai-quote" aria-label="聞く発言">
+              <SaidQuote view={view} message={quoted} />
+              <button
+                type="button"
+                className="icon-btn small-icon"
+                aria-label="引用を外す"
+                title="引用を外す"
+                onClick={() => store.getState().dropAiAbout()}
+              >
+                <X className="ic-s" aria-hidden="true" />
+              </button>
+            </fieldset>
+          ) : null}
           <div className="ai-box">
             <textarea
               ref={area}
@@ -363,6 +388,7 @@ function AskPair({
     <li className="ai-pair" title={ask.id}>
       <article className="ai-msg" data-side="me" aria-label="あなたの問い">
         <p className="ai-who">あなた{ask.at ? <span className="num">・{formatSaid(ask.at, now)}</span> : null}</p>
+        {ask.about ? <SaidQuote view={view} message={ask.about} go /> : null}
         <p className="pre">{titledText(view, ask.text)}</p>
       </article>
       {answers.length > 0 ? (

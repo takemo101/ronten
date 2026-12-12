@@ -63,6 +63,8 @@ function aiDrafts(view: View, text: string, to = T_MAIL): View {
     url: null,
     evidence: null,
     replyTo: null,
+    about: null,
+    draft: null,
     material: null,
     author: 'ai',
     hidden: false,

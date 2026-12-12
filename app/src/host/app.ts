@@ -10,7 +10,7 @@
 //     GET  /assets/:file        画面の重い部品（図・数式の chunk とフォント）
 //     GET  /api/host/status・GET /api/host/ops?after=・POST /api/host/publish・POST /api/host/ack
 //     POST・GET /api/host/keys・DELETE /api/host/keys/:id
-//   MCP（API キー。Basic・Access は受けない）：POST /mcp（Bearer rtk_…。読むだけ）
+//   MCP（API キー。Basic・Access は受けない）：POST /mcp（Bearer rtk_…。read は読むだけ、write は AI の op も写しに書く）
 //
 // 守り：どの応答にも no-store・nosniff・Referrer-Policy: same-origin。書き込みは Origin があれば自分のオリジンだけ、
 // `/api/` の書き込みは `X-Requested-With: ronten` も要る。認証の設定が欠けていれば、すべて 503。
@@ -23,6 +23,7 @@ import {
   accessUserName,
   ackBodySchema,
   ackOps,
+  applyHostAiInput,
   applyHostOp,
   authenticateApiKey,
   authenticateBasic,
@@ -50,6 +51,7 @@ import {
   parseHostInput,
   publishBodySchema,
   publishCopy,
+  pullOnHost,
   type Result,
   renderPage,
   SUPPORTED_VERSIONS,
@@ -167,7 +169,8 @@ export function createHostApp(deps: HostDeps): HostApp {
   });
 
   /* ---------- MCP（API キー。Basic・Access は受けない） ---------- */
-  // POST だけ。認証は Bearer rtk_…（無い・不正・期限切れ・削除済みは区別せず 401）。CORS は開けない
+  // POST だけ。認証は Bearer rtk_…（無い・不正・期限切れ・削除済みは区別せず 401）。CORS は開けない。
+  // 権限（read・write）はツールで分ける（write のツールは write のキーだけ）
   app.all('/mcp', async (c) => {
     if (c.req.method !== 'POST') return c.text('Method Not Allowed\n', 405, { allow: 'POST' });
     const key = await authenticateApiKey(core, c.req.header('authorization'), ipOf(c));
@@ -185,7 +188,7 @@ export function createHostApp(deps: HostDeps): HostApp {
       );
     let body: unknown;
     try {
-      body = await readJson(c, LIMITS.small);
+      body = await readJson(c, LIMITS.op);
     } catch (e) {
       // 本文が JSON でない：JSON-RPC の parse error で伝える（上限を超えたものは onError の 413）
       if (!(e instanceof HttpError) || e.status !== 400) throw e;
@@ -196,15 +199,24 @@ export function createHostApp(deps: HostDeps): HostApp {
       reply = await handleRpc(
         {
           version: deps.version ?? '0.0.0-dev',
+          scope: key.value.scope,
           copy: async () => {
             const opened = await openCopy(core);
             if (!opened.ok) return opened;
             const { state, config } = opened.value.copy;
             return {
               ok: true,
-              value: { state, config, materials: await hostMaterialReader(core), now: core.clock.now() },
+              value: {
+                state,
+                config,
+                materials: await hostMaterialReader(core),
+                now: core.clock.now(),
+                host: await hostStatus(core),
+              },
             };
           },
+          pull: () => pullOnHost(core),
+          apply: (input) => applyHostAiInput(core, input, key.value.name),
         },
         body,
       );

@@ -1,15 +1,15 @@
 // メッセージの op：AI の注記・送る文の下書き・取り下げ（AI）、AI に聞く・メモを残す・発言を足す・隠す（人）。
 // スレッドの中のメッセージの論点は、スレッドの論点にそろえる（スレッドを移すと一緒に移る）。
-import { type IssueId, messageId, type ThreadId } from '../ids';
+import { type IssueId, type MessageId, messageId, type ThreadId } from '../ids';
 import type { Message, State } from '../model';
 import { meOf } from '../people';
 import { fail, ok, type Result } from '../result';
-import { issueText, materialText, personText, quoted, quotedPlain, threadText } from './changes';
+import { issueText, materialText, messageText, personText, quoted, quotedPlain, threadText } from './changes';
 import { defineRef, findIssue, findMaterial, findMessage, findPerson, findThread, mustMessage } from './refs';
 import type { AiSteps, HumanSteps, Step } from './run';
 
 type NewMessage = Pick<Message, 'thread' | 'issue' | 'kind' | 'by' | 'text' | 'author'> &
-  Partial<Pick<Message, 'replyTo' | 'at' | 'material'>>;
+  Partial<Pick<Message, 'replyTo' | 'at' | 'material' | 'about' | 'draft'>>;
 
 function addMessage(s: State, m: NewMessage, now: string): Message {
   s.seq.message += 1;
@@ -21,6 +21,8 @@ function addMessage(s: State, m: NewMessage, now: string): Message {
     url: null,
     evidence: null,
     replyTo: null,
+    about: null,
+    draft: null,
     material: null,
     hidden: false,
     reason: null,
@@ -33,6 +35,42 @@ function addMessage(s: State, m: NewMessage, now: string): Message {
   const issue = message.issue === null ? undefined : s.issues[message.issue];
   if (issue) issue.updated = now;
   return message;
+}
+
+/**
+ * 送った下書き → 送った発言（人が下書きを「送った」にして足した、隠していない発言の draft）。
+ * 送った下書きは、並びによらず送ったとみなし（view）、AI は取り下げない（人が送ったものは人のもの）
+ */
+export function sentDrafts(messages: Iterable<Message>): Map<MessageId, MessageId> {
+  const sent = new Map<MessageId, MessageId>();
+  for (const m of messages) if (m.kind === 'said' && !m.hidden && m.draft !== null) sent.set(m.draft, m.id);
+  return sent;
+}
+
+/** 問いの対象の発言：在る・隠していない・スレッドの発言（said）。thread を書くなら、その発言のスレッドと同じ */
+function aboutOf(s: State, id: string, thread: string | null): Result<Message, string> {
+  const m = findMessage(s, id);
+  if (!m.ok) return m;
+  const msg = m.value;
+  if (msg.kind !== 'said' || msg.thread === null)
+    return fail(`${msg.id} はスレッドの発言ではありません（AI に聞けるのは、スレッドの発言について）`);
+  if (msg.hidden) return fail(`${msg.id} は隠した発言です（戻してから聞いてください）`);
+  if (thread !== null && thread !== msg.thread) return fail(`${msg.id} は ${thread} ではなく ${msg.thread} の発言です`);
+  return ok(msg);
+}
+
+/** 「送った」にする下書き：在る・同じスレッドの、取り下げていない・まだ送っていない下書き */
+function draftOf(s: State, id: string, thread: ThreadId): Result<Message, string> {
+  const m = findMessage(s, id);
+  if (!m.ok) return m;
+  const msg = m.value;
+  if (msg.kind !== 'draft') return fail(`${msg.id} は送る文の下書きではありません`);
+  if (msg.thread !== thread)
+    return fail(`${msg.id} は ${thread} ではなく ${msg.thread ?? 'スレッドの外'} の下書きです`);
+  if (msg.hidden) return fail(`${msg.id} は取り下げた・隠した下書きです`);
+  const sent = sentDrafts(Object.values(s.messages)).get(msg.id);
+  if (sent !== undefined) return fail(`${msg.id} の下書きは、もう送っています（${sent}）`);
+  return ok(msg);
 }
 
 /** メッセージの場所の文（スレッド・論点・案件の全体） */
@@ -113,6 +151,9 @@ export const messageAiSteps: Pick<AiSteps, 'note' | 'draft' | 'withdraw_message'
     if (msg.author !== 'ai' || (msg.kind !== 'note' && msg.kind !== 'draft'))
       return fail(`${msg.id} は AI が書いた注記・下書きではありません（取り下げられるのは AI の注記・下書きだけ）`);
     if (msg.hidden) return fail(`${msg.id} は、もう隠れています`);
+    const sent = msg.kind === 'draft' ? sentDrafts(Object.values(run.s.messages)).get(msg.id) : undefined;
+    if (sent !== undefined)
+      return fail(`${msg.id} の下書きは、人が送りました（${sent} の発言にした）。人が送ったものは取り下げません`);
     msg.hidden = true;
     msg.reason = op.reason;
     return ok([
@@ -130,7 +171,12 @@ const hideText = (s: State, id: string, hidden: boolean): string => {
 export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hide_message' | 'unhide_message'> = {
   ask_ai: {
     apply: (run, op) => {
-      const place = placeOf(run.s, op.thread, op.issue);
+      if (op.message !== null && op.material !== null)
+        return fail('発言についての問いと資料についての問いは、一緒にできません（message か material のどちらか）');
+      // 発言について聞くなら、場所はその発言のスレッド
+      const about = op.message === null ? ok(null) : aboutOf(run.s, op.message, op.thread);
+      if (!about.ok) return about;
+      const place = placeOf(run.s, about.value?.thread ?? op.thread, op.issue);
       const material = op.material === null ? ok(null) : findMaterial(run.s, op.material);
       if (!place.ok || !material.ok)
         return fail(...(place.ok ? [] : place.errors), ...(material.ok ? [] : material.errors));
@@ -143,6 +189,7 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hi
           by: me?.id ?? null,
           text: op.text,
           author: 'human',
+          about: about.value?.id ?? null,
           material: material.value?.id ?? null,
         },
         run.ctx.now,
@@ -151,11 +198,19 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hi
     },
     describe: (s, op) => {
       if (op.material !== null) return `${materialText(s, op.material)}について AI に聞いた${quoted(op.text)}`;
+      if (op.message !== null) {
+        const about = mustMessage(s, op.message);
+        return `${about.thread === null ? '' : `${threadText(s, about.thread)}の `}${messageText(s, about)}について AI に聞いた${quoted(op.text)}`;
+      }
       const place = placeOf(s, op.thread, op.issue);
       return `${place.ok ? placeText(s, place.value) : '案件の全体'}について AI に聞いた${quoted(op.text)}`;
     },
     issues: (s, op) => [
-      op.thread === null ? op.issue : (s.threads[op.thread]?.issue ?? null),
+      op.message !== null
+        ? (s.messages[op.message]?.issue ?? null)
+        : op.thread === null
+          ? op.issue
+          : (s.threads[op.thread]?.issue ?? null),
       ...(op.material === null ? [] : (s.materials[op.material]?.issues ?? [])),
     ],
   },
@@ -185,6 +240,15 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hi
       const person = findPerson(run.s, op.by);
       if (!thread.ok || !person.ok)
         return fail(...(thread.ok ? [] : thread.errors), ...(person.ok ? [] : person.errors));
+      if (op.draft !== null) {
+        // 下書きを「送った」にする：送ったのは自分の側（あなた・社内）の人
+        const draft = draftOf(run.s, op.draft, thread.value.id);
+        if (!draft.ok) return draft;
+        if (person.value.side !== 'me' && person.value.side !== 'us')
+          return fail(
+            `${person.value.id}「${person.value.name}」は自分の側の人ではありません（下書きを送るのは、あなたか社内の人）`,
+          );
+      }
       addMessage(
         run.s,
         {
@@ -195,12 +259,20 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'hi
           text: op.text,
           author: 'human',
           at: op.at ?? null,
+          draft: op.draft,
         },
         run.ctx.now,
       );
       return ok(null);
     },
-    describe: (s, op) => `${threadText(s, op.thread)}に ${personText(s, op.by)}の発言${quoted(op.text)}を足した`,
+    describe: (s, op) => {
+      if (op.draft === null)
+        return `${threadText(s, op.thread)}に ${personText(s, op.by)}の発言${quoted(op.text)}を足した`;
+      const draft = mustMessage(s, op.draft);
+      // 直して送ったなら、送った文も引く
+      const sent = op.text === draft.text ? '' : quoted(op.text);
+      return `${threadText(s, op.thread)}で、下書き${quotedPlain(draft.text)}を送った（${personText(s, op.by)}の発言${sent}にした）`;
+    },
     issues: (s, op) => [s.threads[op.thread]?.issue ?? null],
   },
   hide_message: {

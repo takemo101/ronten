@@ -10,6 +10,7 @@ import {
   materialLabel,
   personTitle,
   sourceLabel,
+  speakerTitle,
   threadLabel,
 } from './labels';
 import { plainOf } from './markdown';
@@ -98,7 +99,16 @@ function asks(input: DigestInput): string[] {
   return [
     '## 2. 人からの問い（最優先。note の replyTo で答える）',
     '',
-    ...list(open.map((m) => `- ${m.id}（${placeOf(input, m)}）：${m.text}`)),
+    ...list(
+      open.map((m) => {
+        // 発言についての問いは、対象の発言を原文で添える（長ければ切る）
+        const about = m.about === null ? undefined : input.state.messages[m.about];
+        const quote = about
+          ? `\n  - 対象の発言 ${about.id}（${speakerTitle(about, input.people)}・${about.at ?? about.created}）：「${clip(about.text, 200)}」`
+          : '';
+        return `- ${m.id}（${placeOf(input, m)}）：${m.text}${quote}`;
+      }),
+    ),
   ];
 }
 

@@ -3,6 +3,7 @@
 import { DECISION_ID, ISSUE_ID, MATERIAL_ID, PERSON_ID, THREAD_ID } from './ids';
 import {
   CONCLUSION_STATE_LABELS,
+  clip,
   DECISION_STATE_LABELS,
   issueLabel,
   MESSAGE_KIND_LABELS,
@@ -61,6 +62,7 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
     ...(m.kind === 'ask' ? [m.answered ? '答えた' : 'まだ答えていない'] : []),
     ...(m.kind === 'draft' && m.done ? ['送ったとみなす'] : []),
     ...(m.replyTo ? [`${m.replyTo} への答え`] : []),
+    ...(m.draft ? [`下書き ${m.draft} を送った`] : []),
     ...(m.material ? [`資料 ${m.material} について`] : []),
     ...(m.evidence ? [`資料 ${m.evidence.path}${m.evidence.outdated ? '（資料が変わった）' : ''}`] : []),
   ];
@@ -70,7 +72,12 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
     .map(
       (a) => `\n  - 添付の資料：${materialLabel(a)}（${MATERIAL_KIND_LABELS[a.kind]}${a.hidden ? '・隠した' : ''}）`,
     );
-  return `- ${head}${marks.length ? `（${marks.join('・')}）` : ''}\n  ${indent(m.text)}${attached.join('')}`;
+  // 発言についての問いは、対象の発言を原文で添える（長ければ切る）
+  const about = m.about === null ? undefined : input.state.messages[m.about];
+  const quote = about
+    ? `\n  - 対象の発言 ${about.id}（${speakerTitle(about, input.people)}）：「${clip(about.text, 200)}」`
+    : '';
+  return `- ${head}${marks.length ? `（${marks.join('・')}）` : ''}\n  ${indent(m.text)}${quote}${attached.join('')}`;
 }
 
 function decisionLine(d: ViewDecision): string {

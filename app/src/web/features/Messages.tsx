@@ -1,17 +1,19 @@
 // スレッドのやり取り（チャット）：日付の区切り・自分の側（あなた・社内）は右・客先とだれか分からない人は左の吹き出し・
 // 発言者の頭文字の印（立場の色）・続けて同じ人の発言は 1 つにまとめる（名前と所属・役割・決裁者の札は最初の 1 回）・
-// 時刻は吹き出しの横に小さく・「…」（隠す・資料を添付）も横に・添付された資料のカードと決定のカードは発言の吹き出しの下・
+// 時刻は吹き出しの横に小さく・「…」（隠す・資料を添付・この発言について AI に聞く（live だけ））も横に・
+// 添付された資料のカードと決定のカードは発言の吹き出しの下・
 // 資料の読む画面から開いた発言は目立たせる・AI の解説は真ん中の点線のカード・
-// 送る文の下書き（コピー）・人のメモ（付箋のカード。「メモ」の札・時刻・「…」で隠す）・隠した発言（畳む。人が隠したものは「戻す」）。
+// 送る文の下書き（コピー・「送った」：記録の欄で、自分の側の発言として記録する（say の draft））・
+// 人のメモ（付箋のカード。「メモ」の札・時刻・「…」で隠す）・隠した発言（畳む。人が隠したものは「戻す」）。
 // AI への問いと答えは「AI に聞く」の欄で見る（ここには出さない）。
 // 常設の入力は置かない（チャット風の入力は AI に聞く欄だけ）。ログの最後の控えめな「＋ 発言を記録」から、記録のカードの形のフォーム
 // （だれの発言（必須）・日付・本文。相手には送られない）で、会議・電話で言われたことを残す（say）。
 import { ExternalLink, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonId, ThreadId } from '../../shared/ids';
-import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
+import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewPerson, ViewThread } from '../../shared/model';
 import { chatMessages, runsOf } from '../chat';
-import { useCanAct, useRonten, useRontenStore } from '../context';
+import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
 import { enterKeyHint } from '../keyHint';
 import { attachedByMessage } from '../materials';
 import { personOf, sideOf, withText } from '../names';
@@ -46,14 +48,13 @@ export function ChatLog({
   const attached = attachedByMessage(view);
   return (
     <>
-      {byDay(list, (m) => m.at, new Date()).map((d, n) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 日付の無い頭のまとまりもあるので、並びの位置で区別する
-        <section key={`${d.day}:${n}`} className="chat-day" aria-label={d.day === '' ? '日付の無い発言' : d.day}>
-          {d.day === '' ? null : (
-            <p className="day-sep">
-              <span>{d.day}</span>
-            </p>
-          )}
+      {/* 日付の区切り：時刻の無いもの（AI の下書き・解説など）は ronten に入った時刻で。並びは view のまま（見出しは日が変わったときだけ） */}
+      {byDay(list, (m) => m.at ?? m.created, new Date()).map((d, n) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 並びと日付の区切りが食い違うと、同じ日が離れて 2 度出ることがあるので、並びの位置で区別する
+        <section key={`${d.day}:${n}`} className="chat-day" aria-label={d.day}>
+          <p className="day-sep">
+            <span>{d.day}</span>
+          </p>
           {runsOf(d.list).map((run) =>
             run.kind === 'said' ? (
               <SaidGroup
@@ -92,7 +93,9 @@ function SaidGroup({
   readonly attached: ReadonlyMap<string, readonly ViewMaterial[]>;
   readonly primary: string | null;
 }) {
+  const store = useRontenStore();
   const focus = useRonten((s) => s.focus);
+  const askable = useAiReach() === 'ask';
   const [attaching, setAttaching] = useState<ViewMessage | null>(null);
   const first = list[0];
   if (!first) return null;
@@ -142,7 +145,12 @@ function SaidGroup({
                     原文 <ExternalLink className="ic-s" aria-hidden="true" />
                   </a>
                 ) : null}
-                <MessageMenu message={m} label="発言の操作" onAttach={() => setAttaching(m)} />
+                <MessageMenu
+                  message={m}
+                  label="発言の操作"
+                  onAttach={() => setAttaching(m)}
+                  onAsk={askable ? () => store.getState().askAbout(m.id) : undefined}
+                />
               </span>
             </div>
             <AttachedMaterials view={view} message={m} list={attached.get(m.id) ?? []} />
@@ -202,15 +210,20 @@ export function MemoCard({ message: m }: { readonly message: ViewMessage }) {
   );
 }
 
-/** 発言・メモの「…」：資料を添付（発言だけ。onAttach を渡したとき）・隠す（元に戻せる） */
+/**
+ * 発言・メモの「…」：資料を添付（発言だけ。onAttach を渡したとき）・この発言について AI に聞く（onAsk を渡したとき）・
+ * 隠す（元に戻せる）
+ */
 function MessageMenu({
   message,
   label,
   onAttach,
+  onAsk,
 }: {
   readonly message: ViewMessage;
   readonly label: string;
-  readonly onAttach?: () => void;
+  readonly onAttach?: (() => void) | undefined;
+  readonly onAsk?: (() => void) | undefined;
 }) {
   const store = useRontenStore();
   const can = useCanAct();
@@ -231,7 +244,11 @@ function MessageMenu({
       label={label}
       className="icon-btn small-icon"
       button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
-      choices={onAttach ? [{ key: 'attach', label: '資料を添付', onSelect: onAttach }, hide] : [hide]}
+      choices={[
+        ...(onAttach ? [{ key: 'attach', label: '資料を添付', onSelect: onAttach }] : []),
+        ...(onAsk ? [{ key: 'ask', label: 'この発言について AI に聞く', onSelect: onAsk }] : []),
+        hide,
+      ]}
     />
   );
 }
@@ -260,7 +277,11 @@ export function HiddenMessage({ message: m }: { readonly message: ViewMessage })
   );
 }
 
-/** 送る文の下書き：宛先・本文（文字のまま）・コピー。きょうでは頭にパンくず。送ったとみなしたもの（done）は薄く */
+/**
+ * 送る文の下書き：宛先・本文（文字のまま）・コピー・「送った」。きょうでは頭にパンくず。送ったもの（done）は薄く「送った」の印。
+ * 「送った」は、カードの中に記録の欄（本文は下書きの文で直せる・日付は今日・だれの発言は自分の側の人で既定はあなた）。
+ * 記録すると say（draft つき）。「元に戻す」はその発言を隠す
+ */
 export function DraftCard({
   view,
   thread,
@@ -272,20 +293,71 @@ export function DraftCard({
   readonly message: ViewMessage;
   readonly context?: boolean;
 }) {
+  const store = useRontenStore();
+  const can = useCanAct();
+  const [sending, setSending] = useState(false);
+  const [text, setText] = useState(m.text);
   const t = thread ?? view.threads.find((x) => x.id === m.thread) ?? null;
   const to = t ? withText(view, t) : '';
+  const ours = view.people.filter((p) => p.side === 'me' || p.side === 'us');
+  const close = () => {
+    setSending(false);
+    setText(m.text);
+  };
+  const record = async (by: PersonId, at: string, body: string): Promise<boolean> => {
+    if (!t) return false;
+    const done = await store
+      .getState()
+      .act({ op: 'say', thread: t.id, by, text: body, ...(at === '' ? {} : { at }), draft: m.id }, (v) => {
+        const said = v.threads
+          .find((x) => x.id === t.id)
+          ?.messages.findLast((x) => x.kind === 'said' && x.draft === m.id && !x.hidden);
+        return said
+          ? { text: '送ったとして記録しました', about: body, ops: [{ op: 'hide_message', message: said.id }] }
+          : null;
+      });
+    if (done) close();
+    return done;
+  };
   return (
     <article className="draft" data-done={m.done ? '' : undefined} aria-label="送る文の下書き" title={m.id}>
       {context ? <Crumb view={view} issue={t?.issue ?? m.issue} thread={t?.id ?? null} /> : null}
       <p className="ai-note-head">
         <Who view={view} by={null} ai />
-        <span>送る文の下書き{m.done ? '（送り済み）' : ''}</span>
+        <span>送る文の下書き</span>
+        {m.done ? <span className="draft-sent">送った</span> : null}
         {to === '' ? null : <span>宛先：{to}</span>}
       </p>
-      <div className="draft-body pre">{m.text}</div>
-      {m.done ? null : (
+      {/* 記録の欄を開いている間は、本文は欄の中（直せる）だけに出す */}
+      {sending && !m.done ? null : <div className="draft-body pre">{m.text}</div>}
+      {m.done ? null : sending ? (
+        <RecordForm
+          title="送ったとして記録"
+          note="相手に送った文を、自分の側の発言としてこのスレッドに記録します"
+          people={ours}
+          initialBy={ours.find((p) => p.side === 'me')?.id ?? ''}
+          text={text}
+          onText={setText}
+          placeholder="送った文"
+          submit="送ったとして記録"
+          focus="text"
+          stampToday
+          onRecord={record}
+          onCancel={close}
+        />
+      ) : (
         <div className="actions">
           <CopyButton text={m.text} label="コピー" name="下書きをコピー" />
+          {can && t ? (
+            <button
+              type="button"
+              className="btn quiet compact"
+              title="相手に送った：自分の側の発言として記録する"
+              onClick={() => setSending(true)}
+            >
+              送った
+            </button>
+          ) : null}
           <span className="small muted">相手の道具に貼って送ると、次の取り込みでこのスレッドに入ります</span>
         </div>
       )}
@@ -302,23 +374,8 @@ export function SayRecord({ view, thread }: { readonly view: View; readonly thre
   const can = useCanAct();
   const key = `say:${thread}`;
   const [text, setText] = useState(() => store.getState().draftOf(key));
-  const [open, setOpen] = useState(text !== '');
-  const today = dateKey(new Date());
-  const [by, setBy] = useState<PersonId | ''>('');
-  const [at, setAt] = useState(today);
-  const pending = useRonten((s) => s.pending > 0);
-  const form = useRef<HTMLFormElement>(null);
-  const mounted = useRef(false);
-  // 押して開いたら、フォームを見える所へ送り、だれの発言を選ぶ欄へ（書きかけで開いて始めたときは動かさない）
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    if (!open) return;
-    form.current?.scrollIntoView({ block: 'nearest' });
-    form.current?.querySelector('select')?.focus();
-  }, [open]);
+  // 書きかけがあれば開いて始める（フォーカスは動かさない）。押して開いたら、だれの発言を選ぶ欄へ
+  const [open, setOpen] = useState<'closed' | 'resumed' | 'clicked'>(text !== '' ? 'resumed' : 'closed');
   if (!can) return null;
   const write = (next: string) => {
     setText(next);
@@ -326,57 +383,121 @@ export function SayRecord({ view, thread }: { readonly view: View; readonly thre
   };
   const close = () => {
     write('');
-    setBy('');
-    setAt(today);
-    setOpen(false);
+    setOpen('closed');
   };
-  if (!open) {
+  if (open === 'closed') {
     return (
       <p className="record-open">
-        <button type="button" className="btn quiet compact" onClick={() => setOpen(true)}>
+        <button type="button" className="btn quiet compact" onClick={() => setOpen('clicked')}>
           <Plus className="ic-s" aria-hidden="true" />
           発言を記録
         </button>
       </p>
     );
   }
-  const ok = text.trim() !== '' && by !== '' && !pending;
-  const record = async () => {
-    if (!ok || by === '') return;
-    const done = await store.getState().run({ op: 'say', thread, by, text: text.trim(), ...(at === '' ? {} : { at }) });
+  const record = async (by: PersonId, at: string, body: string): Promise<boolean> => {
+    const done = await store
+      .getState()
+      .run({ op: 'say', thread, by, text: body, ...(at === '' ? {} : { at }), draft: null });
     if (done) close();
+    return done;
+  };
+  return (
+    <RecordForm
+      title="発言を記録"
+      note="相手には送られません。会議・電話で言われたことを記録します"
+      people={view.people}
+      initialBy=""
+      text={text}
+      onText={write}
+      placeholder="言われたこと（会議・電話など）"
+      submit="記録する"
+      focus={open === 'clicked' ? 'who' : null}
+      onRecord={record}
+      onCancel={close}
+    />
+  );
+}
+
+/**
+ * 記録のカードの形のフォーム（発言を記録・下書きを送ったとして記録で同じ部品）：だれの発言（必須）・日付（今日）・本文・
+ * 記録のボタン（⌘/Ctrl+Enter でも）・やめる。開いたとき focus の欄へ（見える所へ送る）。
+ * stampToday：日付が今日のままなら、今の時刻つき（ISO）で記録する（送った文は、今送ったので下書きの下に並ぶ）。
+ * 発言を記録（会議・電話）は、言われた時刻が分からないので日付だけ
+ */
+function RecordForm({
+  title,
+  note,
+  people,
+  initialBy,
+  text,
+  onText,
+  placeholder,
+  submit,
+  focus,
+  stampToday = false,
+  onRecord,
+  onCancel,
+}: {
+  /** フォームの名前と頭の題 */
+  readonly title: string;
+  readonly note: string;
+  /** だれの発言で選べる人 */
+  readonly people: readonly ViewPerson[];
+  readonly initialBy: PersonId | '';
+  readonly text: string;
+  readonly onText: (text: string) => void;
+  readonly placeholder: string;
+  readonly submit: string;
+  /** 開いたときにフォーカスする欄（null は動かさない） */
+  readonly focus: 'who' | 'text' | null;
+  readonly stampToday?: boolean;
+  /** 記録する（本文は前後の空白を除いたもの。日付は空なら日付なし）。できたら true */
+  readonly onRecord: (by: PersonId, at: string, text: string) => Promise<boolean>;
+  readonly onCancel: () => void;
+}) {
+  const [by, setBy] = useState<PersonId | ''>(initialBy);
+  const [today] = useState(() => dateKey(new Date()));
+  const [at, setAt] = useState(today);
+  const pending = useRonten((s) => s.pending > 0);
+  const form = useRef<HTMLFormElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 開いたときだけ動かす
+  useEffect(() => {
+    if (focus === null) return;
+    form.current?.scrollIntoView({ block: 'nearest' });
+    form.current?.querySelector<HTMLElement>(focus === 'who' ? 'select' : 'textarea')?.focus();
+  }, []);
+  const ok = text.trim() !== '' && by !== '' && !pending;
+  const record = () => {
+    if (ok && by !== '') void onRecord(by, stampToday && at === today ? new Date().toISOString() : at, text.trim());
   };
   const hint = enterKeyHint('記録');
   return (
     <form
       ref={form}
       className="record-card"
-      aria-label="発言を記録"
+      aria-label={title}
       onSubmit={(e) => {
         e.preventDefault();
-        void record();
+        record();
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
-          void record();
+          record();
         }
       }}
     >
       <p className="record-head">
-        <span className="record-title">発言を記録</span>
-        <span className="small muted">相手には送られません。会議・電話で言われたことを記録します</span>
+        <span className="record-title">{title}</span>
+        <span className="small muted">{note}</span>
       </p>
       <div className="record-fields">
         <label className="field">
           <span>だれの発言</span>
-          <select
-            required
-            value={by}
-            onChange={(e) => setBy(view.people.find((p) => p.id === e.target.value)?.id ?? '')}
-          >
+          <select required value={by} onChange={(e) => setBy(people.find((p) => p.id === e.target.value)?.id ?? '')}>
             <option value="">選ぶ</option>
-            {view.people.map((p) => (
+            {people.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
                 {p.org === '' ? '' : `（${p.org}）`}
@@ -391,18 +512,13 @@ export function SayRecord({ view, thread }: { readonly view: View; readonly thre
       </div>
       <label className="field">
         <span>本文</span>
-        <textarea
-          rows={3}
-          value={text}
-          placeholder="言われたこと（会議・電話など）"
-          onChange={(e) => write(e.target.value)}
-        />
+        <textarea rows={3} value={text} placeholder={placeholder} onChange={(e) => onText(e.target.value)} />
       </label>
       <div className="actions">
         <button type="submit" className="btn second compact" disabled={!ok}>
-          記録する
+          {submit}
         </button>
-        <button type="button" className="btn quiet compact" onClick={close}>
+        <button type="button" className="btn quiet compact" onClick={onCancel}>
           やめる
         </button>
         {hint === '' ? null : <span className="small muted">{hint}</span>}

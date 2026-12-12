@@ -259,12 +259,24 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     issue: issueIdSchema.nullable(),
     /** 資料について聞く（AI に聞く欄の対象が「この資料」。issue は資料の最初の論点か null） */
     material: materialIdSchema.nullable().default(null),
+    /** 発言について聞く（発言の「…」の「この発言について AI に聞く」）。thread はその発言のスレッド */
+    message: messageIdSchema.nullable().default(null),
     text,
   }),
   /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
   z.object({ op: z.literal('memo'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
-  /** 人がスレッドに発言を足す（だれの発言かを選ぶ） */
-  z.object({ op: z.literal('say'), thread: threadIdSchema, by: personIdSchema, text, at: whenSchema.optional() }),
+  /**
+   * 人がスレッドに発言を足す（だれの発言かを選ぶ）。draft は、送る文の下書きを「送った」にするとき
+   * （その下書き。同じスレッドの、取り下げていない下書き。by は自分の側の人）
+   */
+  z.object({
+    op: z.literal('say'),
+    thread: threadIdSchema,
+    by: personIdSchema,
+    text,
+    at: whenSchema.optional(),
+    draft: messageIdSchema.nullable().default(null),
+  }),
   z.object({ op: z.literal('hide_message'), message: messageIdSchema }),
   z.object({ op: z.literal('unhide_message'), message: messageIdSchema }),
   // ---------- 資料 ----------

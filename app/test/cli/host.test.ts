@@ -126,6 +126,42 @@ describe('host key', () => {
     expect(again.code).toBe(1);
     expect((await run(['host', 'key', 'add', '--name', 'x'])).out.errors).toEqual([expect.stringContaining('--out')]);
   });
+
+  test('--scope は既定 read。write で作れる。read・write のほかと、add の外の --scope はキーを作らずエラー', async () => {
+    const { root, host, run } = await setup();
+    const out = (name: string) => path.join(root, 'secret', `${name}.txt`);
+    expect((await run(['host', 'key', 'add', '--name', 'r', '--out', out('r'), '--url', URL_A])).code).toBe(0);
+    expect((await run(['host', 'key', 'add', '--name', 'w', '--scope', 'write', '--out', out('w')])).code).toBe(0);
+    expect(host.keys.map((k) => [k.name, k.scope])).toEqual([
+      ['r', 'read'],
+      ['w', 'write'],
+    ]);
+    const bad = await run(['host', 'key', 'add', '--name', 'x', '--scope', 'admin', '--out', out('x')]);
+    expect(bad.out.errors).toEqual([expect.stringContaining('--scope は read か write')]);
+    expect((await run(['host', 'key', 'list', '--scope', 'write'])).code).toBe(1);
+    expect(host.keys).toHaveLength(2);
+  });
+});
+
+describe('host pull（ホストの MCP の AI の op）', () => {
+  test('AI の op は手元の AI の往復になり（受信箱には入らない）、人の op の案内は出さない', async () => {
+    const { root, host, run } = await setup();
+    expect((await run(['host', 'publish', '--url', URL_A])).code).toBe(0);
+    host.aiOp({ ops: [{ op: 'add_issue', title: 'リモートで足した論点', chapter: null }] }, 'リモートの AI');
+    const pulled = await run(['host', 'pull']);
+    expect(pulled.out).toMatchObject({
+      ok: true,
+      pulled: 1,
+      skipped: [],
+      applied: [{ seq: 1, kind: 'ai', by: 'リモートの AI' }],
+    });
+    expect(pulled.out.next).toBeUndefined();
+    expect(host.acked).toBe(1);
+    const data = readProject(root, '2026-04-03T00:00:00.000Z');
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(Object.values(data.value.state.issues).map((i) => i.title)).toContain('リモートで足した論点');
+    expect(data.value.state.inbox).toEqual([]);
+  });
 });
 
 describe('host init・deploy', () => {

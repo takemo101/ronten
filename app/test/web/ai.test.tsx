@@ -2,11 +2,11 @@
 // AI に聞く欄：論点の画面では列に常設（対象の切り替え・定型の頼み・送る op・問いと答えの会話・答え待ち・幅を覚える）、
 // ほかの画面ではヘッダの「AI に聞く」で開くシート（対象は全体だけ）。
 import { act, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
-import { A_FLOW, I_NOTICE, M_ANSWER, M_ASK, ME, S_BACKLOG, sampleView } from './sample';
+import { A_FLOW, I_NOTICE, M_ANSWER, M_ASK, ME, message, S_BACKLOG, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, memoryLayout, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -27,6 +27,18 @@ function withIssueAsk(view: View): View {
     ],
   };
 }
+
+/** 山田さんの発言（S_BACKLOG の 2 つ目） */
+const M_YAMADA = messageId(2);
+
+/** スレッドの発言の「…」の「この発言について AI に聞く」 */
+async function askAbout(user: UserEvent, id = M_YAMADA) {
+  const item = screen.getByRole('region', { name: 'スレッド' }).querySelector(`[data-message="${id}"]`) as HTMLElement;
+  await user.click(within(item).getByRole('button', { name: '発言の操作' }));
+  await user.click(screen.getByRole('menuitem', { name: 'この発言について AI に聞く' }));
+}
+
+const quote = () => within(panel()).queryByRole('group', { name: '聞く発言' });
 
 async function openNotice(view = sampleView()) {
   const user = userEvent.setup();
@@ -49,7 +61,14 @@ describe('AI に聞く（論点の画面）', () => {
     expect(within(panel()).queryByRole('group', { name: '定型の頼み' })).toBeNull();
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, material: null, text: '相手に何を聞けばいい？' },
+      {
+        op: 'ask_ai',
+        thread: S_BACKLOG,
+        issue: I_NOTICE,
+        material: null,
+        message: null,
+        text: '相手に何を聞けばいい？',
+      },
     ]);
     expect(box()).toHaveValue('');
   });
@@ -65,7 +84,7 @@ describe('AI に聞く（論点の画面）', () => {
     await user.click(within(panel()).getByRole('button', { name: 'この論点の資料を作って' }));
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, text: 'この論点の資料を作って' },
+      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, message: null, text: 'この論点の資料を作って' },
     ]);
 
     act(() => store.getState().openMaterial(A_FLOW));
@@ -79,6 +98,7 @@ describe('AI に聞く（論点の画面）', () => {
       thread: null,
       issue: I_NOTICE,
       material: A_FLOW,
+      message: null,
       text: '図にして',
     });
   });
@@ -90,7 +110,7 @@ describe('AI に聞く（論点の画面）', () => {
     await user.type(box(), 'SMS の費用は？');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, text: 'SMS の費用は？' },
+      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, message: null, text: 'SMS の費用は？' },
     ]);
 
     await user.click(scope('全体'));
@@ -110,6 +130,7 @@ describe('AI に聞く（論点の画面）', () => {
       thread: null,
       issue: null,
       material: null,
+      message: null,
       text: '次にすることは？',
     });
   });
@@ -163,7 +184,7 @@ describe('AI に聞く（論点の画面）', () => {
     expect(keep).not.toHaveClass('primary');
     await user.click(keep);
     const text = `この答えを資料にしてください（${M_ANSWER}）。`;
-    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, material: null, text }]);
+    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, material: null, message: null, text }]);
 
     const ask = server.view.asks[0];
     if (!ask) throw new Error('見本に問いが無い');
@@ -185,7 +206,9 @@ describe('AI に聞く（論点の画面）', () => {
     await user.click(scope('全体'));
     await user.click(within(panel()).getByRole('button', { name: '点検して' }));
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
-    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, material: null, text: '点検して' }]);
+    expect(server.ops).toEqual([
+      { op: 'ask_ai', thread: null, issue: null, material: null, message: null, text: '点検して' },
+    ]);
   });
 
   it('見るだけの画面：問いと答えは読めるが、入力は無い', () => {
@@ -195,6 +218,89 @@ describe('AI に聞く（論点の画面）', () => {
     act(() => store.getState().setAiScope('all'));
     expect(within(panel()).getByRole('article', { name: 'AI の答え' })).toBeInTheDocument();
     expect(within(panel()).queryByRole('textbox')).toBeNull();
+  });
+});
+
+describe('発言について AI に聞く', () => {
+  it('発言の「…」から：対象はこのスレッド、入力の上に引用（だれ・日付・文の頭）・入力へ。送ると ask_ai の message、引用は外れる', async () => {
+    const { user, server, store } = await openNotice();
+    act(() => store.getState().setAiScope('issue'));
+    await askAbout(user);
+    expect(scope('このスレッド')).toHaveAttribute('aria-pressed', 'true');
+    expect(quote()).toHaveTextContent('山田');
+    expect(quote()).toHaveTextContent('11/30');
+    expect(quote()).toHaveTextContent('SMS は今回は見送ります。');
+    expect(box()).toHaveFocus();
+    await user.type(box(), '来年度に入れる約束ですか？');
+    await user.click(within(panel()).getByRole('button', { name: '聞く' }));
+    expect(server.ops).toEqual([
+      {
+        op: 'ask_ai',
+        thread: S_BACKLOG,
+        issue: I_NOTICE,
+        material: null,
+        message: M_YAMADA,
+        text: '来年度に入れる約束ですか？',
+      },
+    ]);
+    expect(quote()).toBeNull();
+  });
+
+  it('× で引用を外すと message は付かない。対象を替えても外れる', async () => {
+    const { user, server } = await openNotice();
+    await askAbout(user);
+    await user.click(within(panel()).getByRole('button', { name: '引用を外す' }));
+    expect(quote()).toBeNull();
+    await user.type(box(), 'このスレッドの要点は？');
+    await user.click(within(panel()).getByRole('button', { name: '聞く' }));
+    expect(server.ops).toEqual([
+      {
+        op: 'ask_ai',
+        thread: S_BACKLOG,
+        issue: I_NOTICE,
+        material: null,
+        message: null,
+        text: 'このスレッドの要点は？',
+      },
+    ]);
+
+    await askAbout(user);
+    expect(quote()).not.toBeNull();
+    await user.click(scope('この論点'));
+    await user.click(scope('このスレッド'));
+    expect(quote()).toBeNull();
+  });
+
+  it('発言について聞いた問いの吹き出しとベルの答えに、その発言の引用。押すとその発言へ', async () => {
+    const view = sampleView();
+    const ask = message(31, S_BACKLOG, I_NOTICE, 'ask', '来年度に入れる約束ですか？', {
+      author: 'human',
+      by: ME,
+      about: M_YAMADA,
+      answered: true,
+    });
+    const answer = message(32, S_BACKLOG, I_NOTICE, 'note', '約束ではなく、予算しだいです。', {
+      replyTo: ask.id,
+      created: '2026-12-02T00:00:00.000Z',
+    });
+    const asked: View = {
+      ...view,
+      threads: view.threads.map((t) => (t.id === S_BACKLOG ? { ...t, messages: [...t.messages, ask, answer] } : t)),
+    };
+    const { user, store } = await openNotice(asked);
+    const pair = within(panel()).getByRole('article', { name: 'あなたの問い' });
+    await user.click(within(pair).getByRole('button', { name: /SMS は今回は見送ります/u }));
+    expect(store.getState().focus).toBe(M_YAMADA);
+
+    await user.click(screen.getByRole('button', { name: /お知らせ/u }));
+    const bell = screen.getByRole('dialog', { name: 'お知らせ' });
+    const entry = within(bell).getByText('約束ではなく、予算しだいです。').closest('li') as HTMLElement;
+    expect(entry).toHaveTextContent('この発言について：');
+    act(() => store.getState().openIssue(I_NOTICE));
+    expect(store.getState().focus).toBeNull();
+    await user.click(within(entry).getByRole('button', { name: /SMS は今回は見送ります/u }));
+    expect(store.getState().focus).toBe(M_YAMADA);
+    expect(screen.queryByRole('dialog', { name: 'お知らせ' })).toBeNull();
   });
 });
 
@@ -212,7 +318,7 @@ describe('AI に聞く（ほかの画面）', () => {
     await user.type(box(), 'まだ決まっていないことは？');
     await user.click(within(panel()).getByRole('button', { name: '聞く' }));
     expect(server.ops).toEqual([
-      { op: 'ask_ai', thread: null, issue: null, material: null, text: 'まだ決まっていないことは？' },
+      { op: 'ask_ai', thread: null, issue: null, material: null, message: null, text: 'まだ決まっていないことは？' },
     ]);
     await user.click(within(panel()).getByRole('button', { name: 'AI に聞く欄を閉じる' }));
     expect(screen.queryByRole('complementary', { name: 'AI に聞く' })).toBeNull();

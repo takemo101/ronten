@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { applyInputSchema, type HostOpEntry, humanOpSchema, NO_CREATED_IDS, STATE_VERSION } from '../../src/shared';
 import { importHostOps, readHostConfig, saveHostTarget } from '../../src/store/host';
 import { applyAi, pullHumanRounds, readProject } from '../../src/store/project';
+import { readRounds } from '../../src/store/repository';
 import { fakeHost, seededProject } from '../support/host';
 
 const URL_A = 'https://ronten-sample.example.workers.dev';
@@ -75,6 +76,7 @@ describe('importHostOps', () => {
         seq: 1,
         at: '2026-04-02T10:00:00.000Z',
         by: 'sato',
+        kind: 'human',
         op: humanOpSchema.parse({ op: 'say', thread: 'S-009', by: 'P-001', text: '無いスレッドへの発言' }),
         created: { ...NO_CREATED_IDS, message: ['M-0003'] },
       },
@@ -82,6 +84,7 @@ describe('importHostOps', () => {
         seq: 2,
         at: '2026-04-02T10:01:00.000Z',
         by: 'sato',
+        kind: 'human',
         op: humanOpSchema.parse({ op: 'hide_message', message: 'M-0003' }),
         created: NO_CREATED_IDS,
       },
@@ -89,6 +92,7 @@ describe('importHostOps', () => {
         seq: 3,
         at: '2026-04-02T10:02:00.000Z',
         by: 'tanaka@example.com',
+        kind: 'human',
         op: humanOpSchema.parse({ op: 'settle_thread', thread: 'S-001', settled: true }),
         created: NO_CREATED_IDS,
       },
@@ -129,6 +133,91 @@ describe('importHostOps', () => {
     if (!pulled.ok || pulled.value === null) throw new Error('受け取れません');
     expect(pulled.value.digest).toContain('（sato・ホストで）');
     expect(pulled.value.digest.match(/ホストで）/g)).toHaveLength(1);
+  });
+
+  test('ホストの MCP の AI の op は、ID を付け替えて手元の AI の往復として適用し、往復の記録にキーの名前を残す（受信箱には入れない）', async () => {
+    const { root, clock, host } = await published();
+    // 写しのあとに、手元の AI が I-002 を使った
+    const local = await applyAi(
+      root,
+      applyInputSchema.parse({ ops: [{ op: 'add_issue', title: '手元で先に足した論点', chapter: null }] }),
+      clock,
+    );
+    if (!local.ok) throw new Error(local.errors.join('\n'));
+    // ホストでは人が I-002 を足し、リモートの AI がそこに note を書いてスレッドを移した
+    host.hostOp({ op: 'add_issue', title: 'ホストで足した論点', chapter: null }, 'sato');
+    host.aiOp(
+      {
+        ops: [
+          { op: 'note', issue: 'I-002', text: '先に客先へ確かめる' },
+          { op: 'update_thread', thread: 'S-001', issue: 'I-002' },
+        ],
+        message: '朝の見直し',
+      },
+      'リモートの AI',
+    );
+    expect(host.ops[1]?.created.message).toEqual(['M-0003']);
+
+    const r = await importHostOps(root, host.ops, clock);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    expect(r.value.skipped).toEqual([]);
+    expect(r.value.applied.map((a) => [a.seq, a.kind, a.by, a.round])).toEqual([
+      [1, 'human', 'sato', undefined],
+      [2, 'ai', 'リモートの AI', local.value.round + 1],
+    ]);
+    const s = stateOf(root);
+    expect(s.threads['S-001']?.issue).toBe('I-003');
+    expect(Object.values(s.messages).find((m) => m.kind === 'note')).toMatchObject({
+      issue: 'I-003',
+      text: '先に客先へ確かめる',
+      created: '2026-04-02T11:00:00.000Z',
+    });
+    // 受信箱は人の op だけ
+    expect(s.inbox.map((e) => e.by)).toEqual(['sato']);
+    const rounds = readRounds(root, local.value.round);
+    expect(rounds).toMatchObject({
+      ok: true,
+      value: [{ by: 'ai', at: '2026-04-02T11:00:00.000Z', message: '（リモートの AI・ホストの MCP で） 朝の見直し' }],
+    });
+  });
+
+  test('手元で通らない AI の op の列は飛ばし（理由つき）、その列で写しにできた ID を指す後ろの項目も飛ばす', async () => {
+    const { root, clock } = await published();
+    const entries: HostOpEntry[] = [
+      {
+        seq: 1,
+        at: '2026-04-02T11:00:00.000Z',
+        by: 'リモートの AI',
+        kind: 'ai',
+        input: applyInputSchema.parse({ ops: [{ op: 'note', thread: 'S-009', text: '無いスレッド' }] }),
+        created: { ...NO_CREATED_IDS, message: ['M-0003'] },
+      },
+      {
+        seq: 2,
+        at: '2026-04-02T11:01:00.000Z',
+        by: 'sato',
+        kind: 'human',
+        op: humanOpSchema.parse({ op: 'memo', thread: null, issue: 'I-001', text: 'M-0003 を見る' }),
+        created: { ...NO_CREATED_IDS, message: ['M-0004'] },
+      },
+      {
+        seq: 3,
+        at: '2026-04-02T11:02:00.000Z',
+        by: 'リモートの AI',
+        kind: 'ai',
+        input: applyInputSchema.parse({ ops: [{ op: 'withdraw_message', message: 'M-0003', reason: '古い' }] }),
+        created: NO_CREATED_IDS,
+      },
+    ];
+    const r = await importHostOps(root, entries, clock);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    expect(r.value.skipped.map((x) => [x.seq, x.kind, x.op])).toEqual([
+      [1, 'ai', 'note'],
+      [3, 'ai', 'withdraw_message'],
+    ]);
+    expect(r.value.skipped[1]?.reason).toContain('M-0003');
+    expect(r.value.applied.map((a) => a.seq)).toEqual([2]);
+    expect(r.value.pulled).toBe(3);
   });
 
   test('host.json が無ければ取り込まない', async () => {

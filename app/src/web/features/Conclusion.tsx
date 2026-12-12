@@ -44,7 +44,7 @@ export function ConclusionCard({
       m.kind === 'ask' && !m.answered && !m.hidden && m.thread === null && m.material === null && m.issue === issue.id,
   );
   const askAi = (text: string) =>
-    void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, material: null, text });
+    void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, material: null, message: null, text });
   const confirm = (text?: string) =>
     store
       .getState()

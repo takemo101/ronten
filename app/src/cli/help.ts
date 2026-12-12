@@ -68,11 +68,12 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   host publish [--url URL] [--auth basic|access]
                                        ホストの人の op を取り込んでから、手元の状態・設定・資料の本文をホストに写す
   host pull [--url URL] [--auth basic|access]
-                                       ホストで受けた人の op を手元の受信箱に取り込む（だれの op かつき。通らない op は skipped）
+                                       ホストで受けた op を取り込む：人の op は受信箱へ（だれの op かつき）、ホストの MCP の AI の op は
+                                       手元の AI の往復に（キーの名前つき）。通らない op は skipped
   host status [--url URL] [--auth basic|access]
                                        ホストの写しの時刻・版・まだ取り込んでいない op の数
-  host key add --name NAME --out FILE [--force] | host key list | host key delete <ID>
-                                       MCP（読むだけ）の API キー。秘密は --out のファイル（600）にだけ書く
+  host key add --name NAME [--scope read|write] --out FILE [--force] | host key list | host key delete <ID>
+                                       MCP の API キー（read＝読むだけ（既定）・write＝AI の op も書ける）。秘密は --out のファイル（600）にだけ書く
                                        ホストの認証は環境変数：basic は RONTEN_HOST_USER・RONTEN_HOST_PASSWORD、
                                        access は RONTEN_HOST_ACCESS_CLIENT_ID・RONTEN_HOST_ACCESS_CLIENT_SECRET。
                                        接続先は .ronten/host.json（deploy か --url で書く）

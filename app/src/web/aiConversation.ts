@@ -64,6 +64,7 @@ export const materialAsk = (ask: ViewMessage, answer: ViewMessage): HumanOp => (
   thread: ask.thread,
   issue: ask.issue,
   material: ask.material,
+  message: null,
   text: `${MATERIAL_ASK_HEAD}${answer.id}）。`,
 });
 

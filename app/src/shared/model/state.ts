@@ -149,6 +149,10 @@ const messageSchema = z.object({
   evidence: evidenceSchema.nullable(),
   /** AI の答え（note）が答えた問い（ask） */
   replyTo: messageIdSchema.nullable(),
+  /** 人が「この発言について AI に聞く」で聞いた問い（ask）の、対象の発言（同じスレッドの発言）。ほかは null */
+  about: messageIdSchema.nullable(),
+  /** 人が送る文の下書きを「送った」にして足した発言（said）の、もとの下書き（draft）。ほかは null */
+  draft: messageIdSchema.nullable(),
   /** 資料についての問い・答え（AI に聞く欄の対象が「この資料」）。ほかは null */
   material: materialIdSchema.nullable(),
   /** だれが ronten に入れたか（取り込み・AI の文は ai、画面で足した発言・問い・メモは human） */
@@ -243,7 +247,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/migrate/（入口は index.ts の upgradeState）に足す */
-export const STATE_VERSION = 15;
+export const STATE_VERSION = 16;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),

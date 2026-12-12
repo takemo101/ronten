@@ -12,11 +12,11 @@ export class HttpError extends Error {
 
 /** 本文の上限（バイト） */
 export const LIMITS = {
-  /** 画面の op（手元のサーバーと同じ） */
+  /** 画面の op（手元のサーバーと同じ）・MCP（ronten_apply の op の列） */
   op: 1024 * 1024,
   /** publish（状態・資料の本文の全部） */
   publish: 64 * 1024 * 1024,
-  /** そのほか（ack・キー・MCP） */
+  /** そのほか（ack・キー） */
   small: 256 * 1024,
 } as const;
 

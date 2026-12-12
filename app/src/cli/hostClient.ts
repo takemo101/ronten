@@ -13,6 +13,7 @@ import {
   hostOpsSchema,
   hostStatusSchema,
   type KeyCreated,
+  type KeyScope,
   keyCreatedSchema,
   keyListSchema,
   ok,
@@ -151,8 +152,8 @@ export class HostClient {
     return this.#call('POST', '/api/host/ack', ackResultSchema, { through });
   }
 
-  addKey(name: string): Api<KeyCreated> {
-    return this.#call('POST', '/api/host/keys', keyCreatedSchema, { name, expiresAt: null });
+  addKey(name: string, scope: KeyScope): Api<KeyCreated> {
+    return this.#call('POST', '/api/host/keys', keyCreatedSchema, { name, scope, expiresAt: null });
   }
 
   async listKeys(): Api<readonly HostKey[]> {

@@ -1,4 +1,4 @@
-// 前の版の状態（0.1・0.2.0〜0.2.5 の実物の fixtures）を、今の版（STATE_VERSION。今は 15）で読む。
+// 前の版の状態（0.1・0.2.0〜0.2.5 の実物の fixtures）を、今の版（STATE_VERSION。今は 16）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -204,14 +204,26 @@ describe('0.2.0（版 10）からの移行', () => {
   });
 });
 
-/** 版 13 で足した欄（資料の採番・一覧・メッセージの資料）を外す */
+/** 版 16 で足した欄（メッセージの問いの対象・もとの下書き）を外す */
+function withoutAboutDraft(s: State): Omit<State, 'messages'> & { messages: Record<string, unknown> } {
+  return {
+    ...s,
+    messages: Object.fromEntries(
+      Object.entries(s.messages).map(([id, { about: _a, draft: _d, ...m }]) => [id, m] as const),
+    ),
+  };
+}
+
+/** 版 13 で足した欄（資料の採番・一覧・メッセージの資料）と、版 16 で足した欄を外す */
 function withoutMaterials(s: State): Record<string, unknown> {
   const { materials: _materials, seq, messages, ...rest } = s;
   const { material: _seq, ...oldSeq } = seq;
   return {
     ...rest,
     seq: oldSeq,
-    messages: Object.fromEntries(Object.entries(messages).map(([id, { material: _m, ...m }]) => [id, m] as const)),
+    messages: Object.fromEntries(
+      Object.entries(messages).map(([id, { material: _m, about: _a, draft: _d, ...m }]) => [id, m] as const),
+    ),
   };
 }
 
@@ -268,7 +280,7 @@ describe('0.2.4（版 13）からの移行', () => {
     const strip = Object.fromEntries(
       Object.entries(s.materials).map(([id, { kind: _k, basis: _b, attached: _a, ...m }]) => [id, m] as const),
     );
-    expect({ ...s, materials: strip, version: raw.version }).toEqual(raw);
+    expect({ ...withoutAboutDraft(s), materials: strip, version: raw.version }).toEqual(raw);
   });
 
   test('state.json の版 13 を読み、参照がそろう（資料のファイルは無い）', () => {
@@ -290,12 +302,37 @@ describe('版 14 からの移行', () => {
     expect(s.version).toBe(STATE_VERSION);
     expect(s.inbox.length).toBeGreaterThan(0);
     expect(s.inbox.every((e) => e.by === undefined)).toBe(true);
-    expect({ ...s, version: raw.version }).toEqual(raw);
+    expect({ ...withoutAboutDraft(s), version: raw.version }).toEqual(raw);
   });
 
   test('state.json の版 14 を読み、参照がそろう', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v14.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('版 15 からの移行', () => {
+  test('メッセージの問いの対象・もとの下書きは null。受信箱の op は既定で埋まり、ホストのだれも残る。ほかは変えない', () => {
+    const raw = fixture('state-v15.json');
+    expect(raw.version).toBe(15);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    expect(Object.values(s.messages).every((m) => m.about === null && m.draft === null)).toBe(true);
+    const hosted = s.inbox.find((e) => e.by !== undefined);
+    expect(hosted).toMatchObject({ by: 'suzuki@example.jp', op: { op: 'say', thread: 'S-011', draft: null } });
+    const { inbox: _inbox, ...rest } = withoutAboutDraft(s);
+    const { inbox: _rawInbox, ...rawRest } = raw;
+    expect({ ...rest, version: raw.version }).toEqual(rawRest);
+  });
+
+  test('state.json の版 15 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v15.json')));
     const data = readProject(root, NOW);
     if (!data.ok) throw new Error(data.errors.join('\n'));
     expect(data.value.state.version).toBe(STATE_VERSION);

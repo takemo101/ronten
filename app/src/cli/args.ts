@@ -18,6 +18,7 @@ type ValueOption =
   | 'access-aud'
   | 'users-file'
   | 'name'
+  | 'scope'
   | 'port';
 /** 値を取らないオプション（help・version は、どのコマンドの前後にも書ける） */
 type BooleanOption = 'no-open' | 'hidden' | 'dry-run' | 'force' | 'help' | 'version';
@@ -37,6 +38,7 @@ const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
   'access-aud': 'value',
   'users-file': 'value',
   name: 'value',
+  scope: 'value',
   port: 'value',
   'no-open': 'boolean',
   hidden: 'boolean',
@@ -104,7 +106,7 @@ export const HOST_SUB_OPTIONS = {
   publish: ['url', 'auth'],
   pull: ['url', 'auth'],
   status: ['url', 'auth'],
-  key: ['url', 'auth', 'name', 'out', 'force'],
+  key: ['url', 'auth', 'name', 'scope', 'out', 'force'],
 } as const satisfies Readonly<Record<string, readonly CommandOption[]>>;
 export type HostSub = keyof typeof HOST_SUB_OPTIONS;
 
@@ -154,6 +156,8 @@ export interface Flags {
   readonly usersFile?: string;
   /** host init：Worker の名前。host key add：キーの名前 */
   readonly name?: string;
+  /** host key add：キーの権限（read か write。検査は host のコマンド） */
+  readonly scope?: string;
   /** host dev：待ち受けるポート（0 は空いているポート） */
   readonly port?: number;
   readonly dryRun: boolean;
@@ -222,6 +226,7 @@ export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
     accessAud: textOf(raw.given.get('access-aud')),
     usersFile: textOf(raw.given.get('users-file')),
     name: textOf(raw.given.get('name')),
+    scope: textOf(raw.given.get('scope')),
     port: portOf(raw.given.get('port'), errors),
     dryRun: raw.given.has('dry-run'),
     force: raw.given.has('force'),

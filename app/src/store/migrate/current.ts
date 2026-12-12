@@ -1,4 +1,4 @@
-// 版 10〜15（0.2）の移行：0.2 の形の中で、欄を足して埋める。
+// 版 10〜16（0.2）の移行：0.2 の形の中で、欄を足して埋める。
 import { fill, isObject, type JsonObject, objectsIn } from './json';
 
 /** 版 10 → 11：論点に関連（links）を足す（0.2.0 の論点は関連を持たない。版 9 からの移行は先に持つ） */
@@ -35,5 +35,15 @@ export function upgradeFrom13(s: JsonObject): JsonObject {
 /** 版 14 → 15：受信箱の 1 件に任意の by（ホストで受けた op のだれ）を足した。前の受信箱はすべて手元の op なので、形は変えない */
 export function upgradeFrom14(s: JsonObject): JsonObject {
   s.version = 15;
+  return s;
+}
+
+/**
+ * 版 15 → 16：メッセージに、問いの対象の発言（about）と、送った発言のもとの下書き（draft）を足す。
+ * 前の問いは発言についてのものではなく、前の発言は下書きから送ったものではない（受信箱の op の欄は、読むときに既定で埋まる）
+ */
+export function upgradeFrom15(s: JsonObject): JsonObject {
+  for (const m of objectsIn(s.messages)) fill(m, { about: null, draft: null });
+  s.version = 16;
   return s;
 }

@@ -4,7 +4,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { View } from '../../src/shared/model';
-import { A_SUMMARY, D_SMS, I_NOTICE, M_DRAFT, SATO, sampleView, YAMADA } from './sample';
+import { dateKey } from '../../src/web/when';
+import { A_SUMMARY, D_SMS, I_NOTICE, M_DRAFT, ME, S_BACKLOG, SATO, sampleView, YAMADA } from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -97,6 +98,32 @@ describe('きょう', () => {
     await user.click(within(draft).getByRole('button', { name: '下書きをコピー' }));
     expect(await navigator.clipboard.readText()).toBe('承知しました。SMS は次期の検討として記録しておきます。');
     expect(within(draft).getByRole('button', { name: '下書きをコピー' })).toHaveTextContent('コピーしました');
+  });
+
+  it('送る文の下書きの「送った」：そのスレッドへの say（draft つき・あなた）。日付が今日のままなら今の時刻つき（下書きの下に並ぶ）', async () => {
+    const user = userEvent.setup();
+    const server = fakeServer(sampleView());
+    renderApp({ view: server.view, server });
+    const draft = within(within(main()).getByRole('region', { name: '送る文の下書き' })).getByRole('article', {
+      name: '送る文の下書き',
+    });
+    await user.click(within(draft).getByRole('button', { name: '送った' }));
+    await user.click(within(draft).getByRole('button', { name: '送ったとして記録' }));
+    expect(server.ops).toEqual([
+      {
+        op: 'say',
+        thread: S_BACKLOG,
+        by: ME,
+        text: '承知しました。SMS は次期の検討として記録しておきます。',
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u),
+        draft: M_DRAFT,
+      },
+    ]);
+    const op = server.ops[0];
+    if (op?.op !== 'say' || op.at === undefined || op.at === null) throw new Error('say に日時が無い');
+    // 今日の今の時刻（下書きを書いた時刻より後）
+    expect(dateKey(new Date(op.at))).toBe(dateKey(new Date()));
+    expect(Date.now() - Date.parse(op.at)).toBeLessThan(60_000);
   });
 
   it('返事が遅れているスレッド・最近動いたスレッド：押すとそのスレッドを開く', async () => {

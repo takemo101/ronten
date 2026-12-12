@@ -1,9 +1,11 @@
 // 人・経路・状態の札と、パンくず・引用の印：人の札（立場の色）・合意した人・経路の印・スレッドの状態・パンくず（論点 › スレッド）・
-// 決定の根拠の文の印。
-import type { PersonId } from '../../shared/ids';
+// 決定の根拠の文の印・発言の引用（だれ・日付・文の頭）。
+import type { MessageId, PersonId } from '../../shared/ids';
+import { clip } from '../../shared/labels';
 import { CHANNEL_LABELS, type Channel, THREAD_STATE_LABELS, type ThreadState, type View } from '../../shared/model';
 import { useRontenStore } from '../context';
-import { issueOf, personDetail, personOf, SIDE_TEXT, sideOf, withText } from '../names';
+import { issueOf, messagePlace, personDetail, personOf, SIDE_TEXT, sideOf, withText } from '../names';
+import { formatSaid } from '../when';
 
 /**
  * 人の札：立場の色の点と名前（`detail` で所属・役割・決裁者も）。名簿に無い発言者は灰色で、取り込んだ名前のまま。
@@ -124,6 +126,55 @@ export function Crumb({
         </>
       ) : null}
     </p>
+  );
+}
+
+/**
+ * スレッドの発言の引用：だれ・日付・文の頭（文字のまま）。go なら押せて、その発言へ送る（スレッドを開いて目立たせる）。
+ * 見つからない発言は出さない
+ */
+export function SaidQuote({
+  view,
+  message,
+  go = false,
+  onLeave,
+}: {
+  readonly view: View;
+  readonly message: MessageId;
+  readonly go?: boolean;
+  /** 発言へ送ったあと（ベルのシートを閉じるなど） */
+  readonly onLeave?: () => void;
+}) {
+  const store = useRontenStore();
+  const place = messagePlace(view, message);
+  if (!place) return null;
+  const { message: m, thread } = place;
+  const body = (
+    <>
+      <Who view={view} by={m.by} name={m.name} />
+      {m.at ? <span className="num muted">{formatSaid(m.at, new Date())}</span> : null}
+      <span className="said-quote-text">{clip(m.text, 60)}</span>
+    </>
+  );
+  if (!go) {
+    return (
+      <span className="said-quote" title={m.id}>
+        {body}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="said-quote"
+      title={`${m.id}：この発言へ`}
+      onClick={() => {
+        store.getState().openThread(thread.id, m.id);
+        onLeave?.();
+      }}
+    >
+      {body}
+    </button>
   );
 }
 

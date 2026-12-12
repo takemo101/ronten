@@ -1,7 +1,7 @@
 // 変更の文（往復の記録・画面の受信箱に出る、人と AI が読む短い文）の部品。
 import { clip, issueLabel, materialLabel, personLabel, threadLabel } from '../labels';
 import { plainOf } from '../markdown';
-import type { State } from '../model';
+import type { Message, State } from '../model';
 import { mustIssue, mustMaterial, mustPerson, mustThread } from './refs';
 
 /** 変更の文に引く論点（null は未分類） */
@@ -13,6 +13,10 @@ export const threadText = (s: State, id: string): string => threadLabel(mustThre
 export const personText = (s: State, id: string): string => personLabel(mustPerson(s, id));
 
 export const materialText = (s: State, id: string): string => `資料 ${materialLabel(mustMaterial(s, id))}`;
+
+/** 変更の文に引く発言（`M-0016（小林「一覧は、電話した…」）`。発言者は名簿の人・名簿に無い名前・どちらも無ければ AI） */
+export const messageText = (s: State, m: Pick<Message, 'id' | 'by' | 'name' | 'text'>): string =>
+  `${m.id}（${m.by !== null ? mustPerson(s, m.by).name : (m.name ?? 'AI')}${quotedPlain(m.text, 30)}）`;
 
 /** 人の列（`P-002「山田」・P-003「佐藤」`） */
 export const peopleText = (s: State, ids: readonly string[]): string => ids.map((id) => personText(s, id)).join('・');

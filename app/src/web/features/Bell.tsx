@@ -1,5 +1,6 @@
 // ベル（お知らせ）：ヘッダの右。右から出るシートで「AI から｜最近の変化」を切り替える（既定は AI から。新しいものがあれば数の札）。
 //   AI から：AI の解説・問いへの答え・きょうの報告（新しい順・日ごと）。押すと全文、「開く ›」でその論点・スレッド（報告は きょう）へ。
+//   発言について聞いた問いへの答えは、全文の頭にその発言の引用（押すとその発言へ）。
 //   最近の変化：往復ごとの変化の文（新しい順・日ごと。だれ・時刻）。
 // 開くと既読にする（ブラウザに覚える。状態には書かない）。この回は、開いたときに新しかったものに「新しい」の印を残す。
 // live なら、頭に知らせ方（音・通知）の設定を畳んで置く。host は AI に聞く欄が無いので、答えの「開く ›」はその論点・スレッドだけ（場所の無い答えは開く先が無い）。
@@ -15,6 +16,7 @@ import type { BellMark } from '../seen';
 import { byDay, formatClock, formatWhen } from '../when';
 import { AiText, PlainText } from './AiText';
 import { Dialog } from './Dialog';
+import { SaidQuote } from './Marks';
 import { NotifySetup } from './Notify';
 
 /** 一度に見せる数。一覧の最後の「さらに n 件」で、次の分を足す */
@@ -189,6 +191,12 @@ function BellEntry({
           {shown ? null : <span className="bell-preview">{clip(titledText(view, plainOf(item.text)), 120)}</span>}
         </summary>
         <div className="bell-body">
+          {item.about ? (
+            <p className="bell-about small">
+              <span className="muted">この発言について：</span>
+              <SaidQuote view={view} message={item.about} go onLeave={onLeave} />
+            </p>
+          ) : null}
           <AiText view={view} text={item.text} />
           {nowhere ? null : (
             <button type="button" className="jump" onClick={go}>

@@ -1,6 +1,6 @@
 // 小さなメニュー（押すと選択肢を重ねて出す。見出しつきのまとまりに分けてもよい）と、外を押す・Esc で閉じる決まり（メニュー・AI の状態の重ね表示）。
 import { Check } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /** 開いている間、外（`ref` の外）を押す・Esc で閉じる（`setOpen(false)`）。小さなメニュー・重ね表示 */
 export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, setOpen: (open: boolean) => void): void {
@@ -29,6 +29,49 @@ interface MenuChoice {
   /** まとまりの見出し（続けて同じ見出しの選択肢を 1 つのまとまりに。表示の「色のモード」「表示の密度」など） */
   readonly group?: string;
   readonly onSelect: () => void;
+}
+
+/** メニューの出し方：既定はボタンの右端にそろえて下へ。はみ出すなら左端にそろえる（start）・上へ（up） */
+interface MenuPlace {
+  readonly start: boolean;
+  readonly up: boolean;
+}
+const PLACE_DEFAULT: MenuPlace = { start: false, up: false };
+/** はみ出しを見るときの余白（px） */
+const EDGE = 4;
+
+/** 画面の座標の矩形（px） */
+interface Bounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** el を切り取る範囲：画面と、overflow が visible でない祖先の矩形の重なり */
+function clipBounds(el: HTMLElement): Bounds {
+  const b: Bounds = { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight };
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+    const r = p.getBoundingClientRect();
+    b.left = Math.max(b.left, r.left);
+    b.right = Math.min(b.right, r.right);
+    b.top = Math.max(b.top, r.top);
+    b.bottom = Math.min(b.bottom, r.bottom);
+  }
+  return b;
+}
+
+/** 既定の出し方で測った矩形から、はみ出さない出し方を決める（両方へはみ出すなら、広い方へ） */
+function placeOf(menu: DOMRect, button: DOMRect, b: Readonly<Bounds>): MenuPlace {
+  const roomLeft = button.right - b.left;
+  const roomRight = b.right - button.left;
+  const start = menu.left < b.left + EDGE && roomRight > roomLeft;
+  const roomBelow = b.bottom - button.bottom;
+  const roomAbove = button.top - b.top;
+  const up = menu.bottom > b.bottom - EDGE && roomAbove > roomBelow;
+  return { start, up };
 }
 
 interface MenuRun {
@@ -63,8 +106,21 @@ export function Menu({
   readonly disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<MenuPlace>(PLACE_DEFAULT);
   const wrap = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   useDismiss(wrap, open, setOpen);
+  // 開いたら既定の出し方で測り、列や画面の外へはみ出すなら向きを変える（狭い列の右寄せの吹き出しの「…」など）
+  useLayoutEffect(() => {
+    if (!open) {
+      setPlace(PLACE_DEFAULT);
+      return;
+    }
+    const menu = pop.current;
+    const button = wrap.current;
+    if (!menu || !button) return;
+    setPlace(placeOf(menu.getBoundingClientRect(), button.getBoundingClientRect(), clipBounds(menu)));
+  }, [open]);
   const item = (c: MenuChoice) => {
     const select = () => {
       setOpen(false);
@@ -106,7 +162,14 @@ export function Menu({
         {button}
       </button>
       {open ? (
-        <div className="menu" role="menu" aria-label={label}>
+        <div
+          ref={pop}
+          className="menu"
+          role="menu"
+          aria-label={label}
+          data-start={place.start ? '' : undefined}
+          data-up={place.up ? '' : undefined}
+        >
           {runsOf(choices).map((run) =>
             run.group === undefined ? (
               run.choices.map(item)

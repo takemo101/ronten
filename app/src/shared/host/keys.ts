@@ -1,5 +1,6 @@
 // API キー：`/mcp` に入る鍵。形は `rtk_` ＋ 32 バイトの乱数の base64url（43 文字）。保存するのは SHA-256 のハッシュだけ
-// （平文は作った応答だけ）。権限は read だけ（MCP は読むだけ）。期限つき（無期限もある）。削除すると、すぐ使えなくなる。
+// （平文は作った応答だけ）。権限は read（読むツールだけ）か write（読む＋AI の op。人の決める op は無い）。
+// 期限つき（無期限もある）。削除すると、すぐ使えなくなる。
 // 秘密・ハッシュは、ログ・エラーに出さない。
 import { fail, invariant, ok, type Result } from '../result';
 import { sha256Hex } from '../sha256';
@@ -64,7 +65,7 @@ export function createKey(core: HostCore, body: KeyAddBody): Promise<Result<KeyC
       name: body.name,
       keyHash: hashApiKey(secret),
       prefix: secret.slice(0, SECRET_PREFIX.length + 6),
-      scope: 'read',
+      scope: body.scope,
       createdAt: now,
       expiresAt,
       lastUsedAt: null,
