@@ -1,8 +1,8 @@
 // 資料の一覧の並べ方・絞り込み（資料のタブ）・種類の言い方・添付の索引。view から導くだけで、保存しない。
 import type { IssueId } from '../shared/ids';
 import type { MaterialKind, View, ViewMaterial } from '../shared/model';
+import { matchesWords } from '../shared/search';
 import { issueOf } from './names';
-import { matchesWords } from './search';
 import type { MaterialFilter } from './store';
 
 /** 種類の印（一覧・カード・添付のカード） */

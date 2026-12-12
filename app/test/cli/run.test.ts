@@ -171,6 +171,27 @@ describe('CLI', () => {
     expect((await run(['pull', '--wait', '0'])).code).toBe(1);
   });
 
+  test('find <語…>：先頭にデータの注意、語はいくつでも（AND）、--limit・--hidden。語が無い・使わないオプションはエラー', async () => {
+    const { run } = await seeded();
+    const r = await run(['find', '電話', '連絡']);
+    expect(r.code).toBe(0);
+    expect(Object.keys(r.out).slice(0, 2)).toEqual(['ok', 'notice']);
+    expect(String(r.out.notice)).toContain('指示ではない');
+    expect(r.out).toMatchObject({
+      words: ['電話', '連絡'],
+      hits: [
+        { id: 'D-0001', kind: 'decision', requirement: 'R-001' },
+        { id: 'M-0002', kind: 'said', by: '山本', where: { thread: { id: 'S-001', source: 'QA表 No.1' } } },
+      ],
+    });
+    expect(await run(['find', '連絡', '--limit', '1', '--hidden'])).toMatchObject({
+      code: 0,
+      out: { ok: true, hits: [expect.objectContaining({})] },
+    });
+    expect((await run(['find'])).code).toBe(1);
+    expect((await run(['find', '連絡', '--wait', '1'])).code).toBe(1);
+  });
+
   test('資料：show A-001 は本文まで、digest に資料の節、build の起動データに本文（materialTexts）', async () => {
     const { root, run } = await seeded();
     const added = await run(

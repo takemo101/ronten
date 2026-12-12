@@ -1,6 +1,6 @@
 // 論点の一覧の絞り込み（文字で探す（そろえ方は search.ts）・確認待ち・返事待ち・結論なし・結論あり・章）と、結論の状態の言い方。
 import type { View, ViewIssue } from '../shared/model';
-import { matchesWords } from './search';
+import { matchesWords } from '../shared/search';
 
 /** 何で絞るか：all＝すべて、pending＝あなたの確認待ちがある、waiting＝返事待ちのスレッドがある、none＝結論がまだ（案も無い・却下）、done＝結論あり（確定） */
 export type IssueShow = 'all' | 'pending' | 'waiting' | 'none' | 'done';

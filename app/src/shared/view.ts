@@ -67,7 +67,7 @@ const latest = (times: readonly (string | null)[]): string =>
 const ownSide = (side: PersonSide | undefined): boolean => side === 'me' || side === 'us';
 
 /** 置き換え済み：有効な決定の replaces に入っている決定 → 置き換えた決定（いちばん若い ID） */
-function supersededMap(state: State): Map<string, DecisionId> {
+export function supersededMap(state: State): Map<string, DecisionId> {
   const map = new Map<string, DecisionId>();
   for (const d of Object.values(state.decisions).sort(byId))
     if (d.status === 'active') for (const old of d.replaces) if (!map.has(old)) map.set(old, d.id);

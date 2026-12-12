@@ -6,7 +6,7 @@ import type { CommandName } from './help';
 /** 値を取るオプション（`--` の後ろの名前） */
 type ValueOption = 'root' | 'limit' | 'path' | 'from' | 'wait' | 'out' | 'audience';
 /** 値を取らないオプション（help・version は、どのコマンドの前後にも書ける） */
-type BooleanOption = 'no-open' | 'help' | 'version';
+type BooleanOption = 'no-open' | 'hidden' | 'help' | 'version';
 type OptionName = ValueOption | BooleanOption;
 
 const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
@@ -18,6 +18,7 @@ const OPTION_KINDS: Readonly<Record<OptionName, 'value' | 'boolean'>> = {
   out: 'value',
   audience: 'value',
   'no-open': 'boolean',
+  hidden: 'boolean',
   help: 'boolean',
   version: 'boolean',
 };
@@ -63,7 +64,7 @@ export function readArgv(argv: readonly string[]): Result<RawArgs, string> {
   return ok({ pos, given });
 }
 
-/** コマンドが受けるもの：オプション（--root はどのコマンドも）と、位置の引数の数の上限 */
+/** コマンドが受けるもの：オプション（--root はどのコマンドも）と、位置の引数の数の上限（find の語はいくつでも） */
 interface CommandSpec {
   readonly options: readonly Exclude<OptionName, 'root' | 'help' | 'version'>[];
   readonly args: number;
@@ -78,6 +79,7 @@ export const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   pull: { options: ['wait'], args: 0 },
   digest: { options: [], args: 0 },
   show: { options: [], args: 1 },
+  find: { options: ['limit', 'hidden'], args: Number.POSITIVE_INFINITY },
   report: { options: ['audience', 'out'], args: 0 },
   status: { options: [], args: 0 },
   check: { options: [], args: 0 },
@@ -89,7 +91,7 @@ export const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
 
 export interface Flags {
   readonly root?: string;
-  /** next：一度に読む資料の数 */
+  /** next：一度に読む資料の数。find：出す数 */
   readonly limit?: number;
   readonly path?: string;
   /** next：この行から（--path と一緒に） */
@@ -100,6 +102,8 @@ export interface Flags {
   /** report：だれに出すか（省くと ai） */
   readonly audience?: ReportAudience;
   readonly noOpen: boolean;
+  /** find：隠したものも */
+  readonly hidden: boolean;
 }
 
 export interface Args {
@@ -144,6 +148,7 @@ export function argsFor(name: CommandName, raw: RawArgs): Result<Args, string> {
     out: textOf(raw.given.get('out')),
     audience: audience !== undefined && isAudience(audience) ? audience : undefined,
     noOpen: raw.given.has('no-open'),
+    hidden: raw.given.has('hidden'),
   };
   return errors.length ? fail(...errors) : ok({ pos, flags });
 }

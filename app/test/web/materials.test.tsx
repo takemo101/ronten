@@ -2,7 +2,7 @@
 // 資料：タブの一覧（題・元・論点・種類の印・人が直した印・隠したものは畳む）・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
 // GET /api/material/:id、static は起動データ。種類の注記・もとにしたもの・添付されたメッセージ）・
 // 直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
-// AI に聞く欄の「この資料」・きょうのカードの長い結論の畳み。
+// AI に聞く欄の「この資料」・きょうのカードの長い結論の畳み・AI の文の中の ID（資料は読む画面、発言はスレッドのその発言、決定は根拠の発言へ）。
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -354,5 +354,31 @@ describe('文の中の資料の ID', () => {
     await user.click(link);
     await waitFor(() => expect(store.getState().material).toBe(A_FLOW));
     expect(store.getState().page).toBe('materials');
+  });
+});
+
+describe('文の中の発言・決定の ID', () => {
+  it('AI の文の M-… はスレッドを開いてその発言に、D-… は根拠の発言に送り、枠で示す', async () => {
+    const user = userEvent.setup();
+    const view = sampleView();
+    const answer = view.asks[1];
+    if (!answer) throw new Error('見本に答えが無い');
+    const changed: View = {
+      ...view,
+      asks: [view.asks[0] ?? answer, { ...answer, text: `${M_FEE_SAID} と ${D_MAIL_OK} で話しています。` }],
+    };
+    const { store } = renderApp({ view: changed, server: fakeServer(changed) });
+    act(() => store.getState().openAi('all'));
+    const panel = () => screen.getByRole('complementary', { name: 'AI に聞く' });
+    await user.click(within(panel()).getByRole('link', { name: /延滞料は今回は入れない方向で/u }));
+    expect(store.getState().thread).toBe(S_SLACK);
+    expect(store.getState().focus).toBe(M_FEE_SAID);
+    expect(document.querySelector(`[data-message="${M_FEE_SAID}"]`)).toHaveAttribute('data-focus');
+
+    act(() => store.getState().openAi('all'));
+    await user.click(within(panel()).getByRole('link', { name: /予約の確保の知らせはメールで送る/u }));
+    expect(store.getState().thread).toBe(S_QA);
+    expect(store.getState().focus).toBe(messageId(3));
+    expect(document.querySelector(`[data-message="${messageId(3)}"]`)).toHaveAttribute('data-focus');
   });
 });

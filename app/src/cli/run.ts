@@ -33,6 +33,8 @@ async function dispatch(name: CommandName, root: string, args: Args, ctx: CliCon
       return json(cmd.digest(root, ctx));
     case 'show':
       return json(cmd.show(root, args, ctx));
+    case 'find':
+      return json(cmd.find(root, args, ctx));
     case 'report':
       return json(cmd.report(root, args, ctx));
     case 'status':

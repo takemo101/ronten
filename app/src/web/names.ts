@@ -1,7 +1,7 @@
 // 画面の言い方：ID を名前・題に読み替える（人・論点・スレッド・決定・メッセージ・資料）。ID は画面の文に出さず、title にだけ残す。
 // 文の中の ID（AI の文・変更の文）は ID_IN_TEXT で見つけて、人が読む言い方に替える。
 
-import { ID_IN_TEXT } from '../shared/ids';
+import { ID_IN_TEXT, type MessageId } from '../shared/ids';
 import { clip } from '../shared/labels';
 import {
   CHANNEL_LABELS,
@@ -91,10 +91,10 @@ export function idLabel(view: View, id: string): string | null {
   }
 }
 
-/** ID を押したときに開く先 */
+/** ID を押したときに開く先（スレッドは、送る発言と一緒に：メッセージはその発言、決定は根拠の発言） */
 export type IdTarget =
   | { readonly kind: 'issue'; readonly issue: string }
-  | { readonly kind: 'thread'; readonly thread: string }
+  | { readonly kind: 'thread'; readonly thread: string; readonly message: MessageId | null }
   | { readonly kind: 'material'; readonly material: string }
   | { readonly kind: 'people' };
 
@@ -105,16 +105,18 @@ export function idTarget(view: View, id: string): IdTarget | null {
     case 'I':
       return issueOf(view, id) ? { kind: 'issue', issue: id } : null;
     case 'S':
-      return threadOf(view, id) ? { kind: 'thread', thread: id } : null;
+      return threadOf(view, id) ? { kind: 'thread', thread: id, message: null } : null;
     case 'D': {
       const d = decisionOf(view, id);
       if (!d) return null;
-      return d.thread === null ? { kind: 'issue', issue: d.issue } : { kind: 'thread', thread: d.thread };
+      return d.thread === null
+        ? { kind: 'issue', issue: d.issue }
+        : { kind: 'thread', thread: d.thread, message: d.message };
     }
     case 'M': {
       const m = allMessages(view).find((x) => x.id === id);
       if (!m) return null;
-      if (m.thread !== null) return { kind: 'thread', thread: m.thread };
+      if (m.thread !== null) return { kind: 'thread', thread: m.thread, message: m.id };
       return m.issue === null ? null : { kind: 'issue', issue: m.issue };
     }
     case 'A':
