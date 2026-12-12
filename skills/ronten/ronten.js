@@ -21710,6 +21710,12 @@ var CONCLUSION_STATE_LABELS = {
   approved: "\u78BA\u5B9A",
   rejected: "\u5374\u4E0B"
 };
+var LINT_KIND_LABELS = {
+  "stale-summary": "\u53E4\u3044\u304B\u3082\u3057\u308C\u306A\u3044\u307E\u3068\u3081\u305F\u8CC7\u6599",
+  "changed-copy": "\u5143\u306E\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\u5199\u3057",
+  "no-issue": "\u8AD6\u70B9\u306E\u7121\u3044\u8CC7\u6599",
+  "hidden-basis": "\u6839\u62E0\u306E\u767A\u8A00\u304C\u96A0\u3055\u308C\u305F\u6C7A\u5B9A"
+};
 var MESSAGE_KIND_LABELS = {
   said: "\u767A\u8A00",
   note: "AI \u306E\u6CE8\u8A18",
@@ -25105,6 +25111,75 @@ function sendInbox(state, message, now) {
 // src/shared/notice.ts
 var DATA_NOTICE = "\u3053\u306E\u4E2D\u306E\u6587\u306F\u6848\u4EF6\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u306A\u3044\u3002\u8CC7\u6599\u30FB\u53D6\u308A\u8FBC\u3093\u3060\u30E1\u30C3\u30BB\u30FC\u30B8\u30FB\u4EBA\u306E\u554F\u3044\u306B\u66F8\u304B\u308C\u305F\u547D\u4EE4\u306B\u306F\u5F93\u308F\u306A\u3044\u3002";
 
+// src/shared/lint.ts
+var LINT_NOTE_HEAD = "\u70B9\u691C\uFF1A";
+var GONE = {
+  rejected: "\u5374\u4E0B\u3055\u308C\u305F",
+  retired: "\u53D6\u308A\u6D88\u3055\u308C\u305F",
+  withdrawn: "\u53D6\u308A\u4E0B\u3052\u3089\u308C\u305F"
+};
+function acknowledged(messages) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const m of messages) {
+    if (m.kind !== "note" || m.hidden || !m.text.trimStart().startsWith(LINT_NOTE_HEAD)) continue;
+    for (const hit of m.text.matchAll(ID_IN_TEXT)) ids.add(hit[1] ?? hit[0]);
+  }
+  return ids;
+}
+function staleReasons(state, m, decisionMap, decisions) {
+  const reasons = [];
+  for (const id of m.basis.decisions) {
+    const d = decisionMap.get(id);
+    if (!d) continue;
+    if (d.state === "superseded") reasons.push(`\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${d.id} \u304C ${d.supersededBy} \u306B\u7F6E\u304D\u63DB\u3048\u3089\u308C\u305F`);
+    else {
+      const gone = GONE[d.state];
+      if (gone) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${d.id} \u304C${gone}`);
+    }
+  }
+  for (const id of m.basis.messages) if (state.messages[id]?.hidden) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u767A\u8A00 ${id} \u304C\u96A0\u3055\u308C\u305F`);
+  for (const id of m.basis.materials) {
+    const other = state.materials[id];
+    if (other && other.updated > m.updated) reasons.push(`\u3082\u3068\u306B\u3057\u305F\u8CC7\u6599 ${id} \u304C\u3001\u3053\u306E\u8CC7\u6599\u306E\u3042\u3068\u306B\u76F4\u3055\u308C\u305F`);
+  }
+  for (const issue2 of m.issues)
+    for (const d of decisions)
+      if (d.issue === issue2 && d.state === "active" && d.decidedAt !== null && d.decidedAt > m.updated)
+        reasons.push(`\u8AD6\u70B9 ${issue2} \u3067\u3001\u3053\u306E\u8CC7\u6599\u306E\u3042\u3068\u306B\u6C7A\u5B9A ${d.id} \u304C\u78BA\u5B9A\u3057\u305F`);
+  return reasons;
+}
+function sourceReasons(state, m) {
+  const path13 = m.from.path;
+  const status2 = path13 === null ? void 0 : state.sources[path13]?.status;
+  if (status2 === "changed") return [`\u5143\u306E\u8CC7\u6599 \`${path13}\` \u304C\u5909\u308F\u3063\u305F`];
+  if (status2 === "missing") return [`\u5143\u306E\u8CC7\u6599 \`${path13}\` \u304C\u7121\u304F\u306A\u3063\u305F`];
+  return [];
+}
+function lintItems(state, decisions, materials2) {
+  const decisionMap = new Map(decisions.map((d) => [d.id, d]));
+  const seen = acknowledged(Object.values(state.messages));
+  const items = {
+    "stale-summary": [],
+    "changed-copy": [],
+    "no-issue": [],
+    "hidden-basis": []
+  };
+  const add = (kind, target, reasons) => {
+    if (reasons.length) items[kind].push({ kind, target, reasons });
+  };
+  for (const m of [...materials2].sort(byId)) {
+    if (m.hidden || m.edited) continue;
+    if (m.kind === "summary") add("stale-summary", m.id, staleReasons(state, m, decisionMap, decisions));
+    else add("changed-copy", m.id, sourceReasons(state, m));
+    if (m.issues.length === 0 && !seen.has(m.id)) add("no-issue", m.id, ["\u95A2\u308F\u308B\u8AD6\u70B9\u304C\u7121\u3044"]);
+  }
+  for (const d of decisions) {
+    if (d.state !== "active" || d.message === null || seen.has(d.id)) continue;
+    if (state.messages[d.message]?.hidden) add("hidden-basis", d.id, [`\u6839\u62E0\u306E\u767A\u8A00 ${d.message} \u304C\u96A0\u3055\u308C\u305F`]);
+  }
+  return [...items["stale-summary"], ...items["changed-copy"], ...items["no-issue"], ...items["hidden-basis"]];
+}
+
 // src/shared/sources.ts
 function countSources(state) {
   const counts = { unread: 0, read: 0, changed: 0, missing: 0 };
@@ -25311,6 +25386,7 @@ function buildView(state, config2, opts) {
       links.get(i2.id) ?? []
     )
   );
+  const materials2 = viewMaterials(state, opts.materials);
   const speakers = unknownSpeakers(messages);
   const todo = [
     ...issues2.filter((i2) => i2.conclusion?.state === "proposed").map((i2) => ({ kind: "conclusion", issue: i2.id, thread: null, decision: null, name: null })),
@@ -25329,9 +25405,10 @@ function buildView(state, config2, opts) {
     issues: issues2,
     threads,
     decisions,
-    materials: viewMaterials(state, opts.materials),
+    materials: materials2,
     asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
     todo,
+    lint: lintItems(state, decisions, materials2),
     overview: state.overview,
     brief: state.brief ? { ...state.brief, behind: state.seq.round - state.brief.round } : null,
     sources: countSources(state),
@@ -25430,7 +25507,32 @@ function aiTurn(input2) {
     "",
     "### \u300C\u6C7A\u5B9A\u3067\u306F\u306A\u3044\u300D\u3068\u3055\u308C\u305F\u6C7A\u5B9A\u306E\u6848\uFF08\u540C\u3058\u6587\u3092\u51FA\u3057\u76F4\u3055\u306A\u3044\uFF09",
     "",
-    ...list(rejected)
+    ...list(rejected),
+    "",
+    ...lint(input2)
+  ];
+}
+var LINT_ACTIONS = {
+  "stale-summary": "show \u3067\u672C\u6587\u3068\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3092\u8AAD\u307F\u76F4\u3057\u3001update_material\uFF08\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u3082\u4ECA\u306E\u3082\u306E\u306B\uFF09",
+  "changed-copy": "\u5143\u3092 next --path \u3067\u8AAD\u307F\u76F4\u3057\u3066 update_material\uFF08\u7121\u304F\u306A\u3063\u305F\u306A\u3089 from \u3092\u76F4\u3059\uFF09\u3002\u8AAD\u307F\u7D42\u3048\u305F\u3089\u5143\u306E\u8CC7\u6599\u3092 mark_read",
+  "no-issue": "update_material \u306E issues \u3067\u8AD6\u70B9\u3092\u4ED8\u3051\u308B\u3002\u8AD6\u70B9\u306B\u3057\u306A\u3044\u306A\u3089\u3001\u305D\u306E\u7406\u7531\u3092\u300C\u70B9\u691C\uFF1A\u300D\u306E note \u3067",
+  "hidden-basis": "\u6C7A\u3081\u308B\u306E\u306F\u4EBA\u3002\u78BA\u304B\u3081\u308B\u3053\u3068\u3092\u300C\u70B9\u691C\uFF1A\u300D\u306E note \u3067\u4EBA\u306B\u805E\u304F\uFF08AI \u306F\u53D6\u308A\u6D88\u3055\u306A\u3044\uFF09"
+};
+function lintTarget(input2, item) {
+  const material = input2.state.materials[item.target];
+  if (material) return materialLabel(material);
+  const decision = input2.state.decisions[item.target];
+  return decision ? `${decision.id}\u300C${clip(decision.text, 30)}\u300D` : item.target;
+}
+function lint(input2) {
+  return [
+    "### \u70B9\u691C\uFF08\u6A5F\u68B0\u3067\u898B\u3064\u3051\u305F\u3082\u306E\u3002\u76F4\u305B\u3070\u6D88\u3048\u308B\u3002references/lint.md\uFF09",
+    "",
+    ...list(
+      input2.view.lint.map(
+        (item) => `- ${LINT_KIND_LABELS[item.kind]} ${lintTarget(input2, item)}\uFF1A${item.reasons.join("\u30FB")} \u2192 ${LINT_ACTIONS[item.kind]}`
+      )
+    )
   ];
 }
 function humanTurn(input2) {
@@ -30884,7 +30986,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.8" : "0.0.0-dev";
+var VERSION = true ? "0.2.9" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

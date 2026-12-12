@@ -1,5 +1,5 @@
 // 画面へ渡す形（view）と、案件のまとめ（要件定義書）の形。保存しない（状態から毎回作る）。
-import type { DecisionId, IssueId, PersonId, ThreadId } from '../ids';
+import type { DecisionId, IssueId, MaterialId, PersonId, ThreadId } from '../ids';
 import type { Conclusion, Decision, Issue, Material, Message, Note, Person, Thread } from './state';
 import type { Actor, DecisionKind, DecisionState, LinkType, ThreadState } from './vocab';
 
@@ -108,6 +108,20 @@ export interface ViewTodo {
   readonly name: string | null;
 }
 
+/**
+ * 点検の種類（機械で分かるもの。shared/lint.ts で導く）：stale-summary＝古いかもしれないまとめた資料、
+ * changed-copy＝元の資料が変わった・無くなった写し、no-issue＝論点の無い資料、hidden-basis＝根拠の発言が隠された有効な決定
+ */
+export const LINT_KINDS = ['stale-summary', 'changed-copy', 'no-issue', 'hidden-basis'] as const;
+export type LintKind = (typeof LINT_KINDS)[number];
+
+/** 点検の 1 項目：種類・対象（資料 A-… か決定 D-…）・理由（短い文。指す先の ID を含む。画面は題・文の頭に読み替える） */
+export interface ViewLint {
+  readonly kind: LintKind;
+  readonly target: MaterialId | DecisionId;
+  readonly reasons: readonly string[];
+}
+
 export interface ViewRound {
   readonly n: number;
   readonly by: Actor;
@@ -141,6 +155,8 @@ export interface View {
   /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順） */
   readonly asks: readonly ViewMessage[];
   readonly todo: readonly ViewTodo[];
+  /** 点検（機械で分かるもの。種類の順。直せば消える） */
+  readonly lint: readonly ViewLint[];
   readonly overview: Note | null;
   /** きょうの報告と、書いたあとの往復の数（0 なら最新） */
   readonly brief: (Note & { readonly behind: number }) | null;

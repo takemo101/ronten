@@ -66,6 +66,18 @@ describe('資料のタブ', () => {
     expect(within(reader()).getByText('一覧から資料を選んでください。')).toBeInTheDocument();
   });
 
+  it('点検の印：古いかもしれないまとめに「古いかも」（理由は title に。ID は題に読み替える）。読む画面の頭にも', async () => {
+    const { user } = await openTab();
+    const summary = within(list()).getByRole('button', { name: /予約の知らせの整理/u });
+    const mark = within(summary).getByText('古いかも');
+    expect(mark.getAttribute('title')).toBe(
+      '論点 予約の連絡手段 で、この資料のあとに決定 「予約の確保の知らせはメールで送る。」 が確定した',
+    );
+    expect(within(list()).getByRole('button', { name: /延滞料の試算/u })).not.toHaveTextContent('古いかも');
+    await user.click(summary);
+    expect(within(reader()).getByText('古いかも')).toBeInTheDocument();
+  });
+
   it('論点と文字で絞り込む', async () => {
     const { user } = await openTab();
     await user.selectOptions(within(list()).getByRole('combobox', { name: '論点で絞る' }), I_LATE_FEE);

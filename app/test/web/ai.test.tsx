@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
-import { A_FLOW, I_NOTICE, ME, S_BACKLOG, sampleView } from './sample';
+import { A_FLOW, I_NOTICE, M_ANSWER, M_ASK, ME, S_BACKLOG, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, memoryLayout, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -146,6 +146,46 @@ describe('AI に聞く（論点の画面）', () => {
     await user.click(screen.getByRole('button', { name: 'AI に聞く' }));
     expect(layout.saved.aiHidden).toBe(false);
     expect(box()).toHaveFocus();
+  });
+
+  it('答えの「資料にする」：同じ対象への ask_ai（文に答えの ID）。頼んだ問いがあれば「資料にするよう頼みました」で、問いの ID は文の頭に読み替える（答えの中の ID も）', async () => {
+    const base = sampleView();
+    const view: View = {
+      ...base,
+      asks: base.asks.map((m) =>
+        m.id === M_ANSWER ? { ...m, text: `**${I_NOTICE}** の SMS（${M_ASK}）がまだです。` } : m,
+      ),
+    };
+    const { user, server, store } = await openNotice(view);
+    await user.click(scope('全体'));
+    const answer = within(panel()).getByRole('article', { name: 'AI の答え' });
+    const keep = within(answer).getByRole('button', { name: '資料にする' });
+    expect(keep).not.toHaveClass('primary');
+    await user.click(keep);
+    const text = `この答えを資料にしてください（${M_ANSWER}）。`;
+    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, material: null, text }]);
+
+    const ask = server.view.asks[0];
+    if (!ask) throw new Error('見本に問いが無い');
+    server.view = { ...server.view, asks: [...server.view.asks, { ...ask, id: messageId(40), text, answered: false }] };
+    await act(() => store.getState().refresh());
+    expect(within(panel()).getAllByRole('article', { name: 'AI の答え' })[0]).toHaveTextContent(
+      '資料にするよう頼みました',
+    );
+    expect(within(panel()).queryByRole('button', { name: '資料にする' })).toBeNull();
+    const asks = within(panel()).getAllByRole('article', { name: 'あなたの問い' });
+    expect(asks.at(-1)).toHaveTextContent(
+      'この答えを資料にしてください（「予約の連絡手段 の SMS（発言）がまだです。」）。',
+    );
+    expect(panel().textContent).not.toMatch(/\b[ISDMPA]-\d+/u);
+  });
+
+  it('全体の定型の頼みに「点検して」', async () => {
+    const { user, server } = await openNotice();
+    await user.click(scope('全体'));
+    await user.click(within(panel()).getByRole('button', { name: '点検して' }));
+    await user.click(within(panel()).getByRole('button', { name: '聞く' }));
+    expect(server.ops).toEqual([{ op: 'ask_ai', thread: null, issue: null, material: null, text: '点検して' }]);
   });
 
   it('見るだけの画面：問いと答えは読めるが、入力は無い', () => {

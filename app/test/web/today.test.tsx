@@ -4,7 +4,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { View } from '../../src/shared/model';
-import { D_SMS, I_NOTICE, M_DRAFT, SATO, sampleView, YAMADA } from './sample';
+import { A_SUMMARY, D_SMS, I_NOTICE, M_DRAFT, SATO, sampleView, YAMADA } from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -126,6 +126,25 @@ describe('きょう', () => {
     await user.click(within(start).getByRole('button', { name: '『QA表と Slack から取り込んで』をコピー' }));
     expect(await navigator.clipboard.readText()).toBe('QA表と Slack から取り込んで');
     expect(within(main()).queryByText('確かめることはありません。')).toBeNull();
+  });
+
+  it('点検：あなたの確認の下に、種類と理由（指す先は題に読み替えたリンク）。押すとその資料を開く。人のボタンは無い。無ければ出さない', async () => {
+    const user = userEvent.setup();
+    const { store } = renderApp({ view: sampleView() });
+    const lint = within(main()).getByRole('region', { name: '点検' });
+    expect(lint.previousElementSibling).toHaveAttribute('aria-label', 'あなたの確認');
+    const card = within(lint).getByRole('article', { name: '古いかもしれないまとめた資料' });
+    expect(card).toHaveTextContent('資料「予約の知らせの整理」：論点 予約の連絡手段 で、この資料のあとに決定');
+    expect(within(lint).queryAllByRole('button')).toEqual([]);
+    expect(lint.textContent).not.toMatch(/\b(I|S|D|M|P|A)-\d+/u);
+    await user.click(within(card).getByRole('link', { name: '資料「予約の知らせの整理」' }));
+    expect(store.getState().material).toBe(A_SUMMARY);
+    expect(store.getState().page).toBe('materials');
+  });
+
+  it('点検の項目が無ければ、点検の節は出さない', () => {
+    renderApp({ view: { ...sampleView(), lint: [] } });
+    expect(within(main()).queryByRole('region', { name: '点検' })).toBeNull();
   });
 
   it('見るだけの画面：決めるボタンは出さない', () => {

@@ -4,6 +4,7 @@ import type {
   ConclusionState,
   DecisionState,
   Issue,
+  LintKind,
   Material,
   Message,
   MessageKind,
@@ -25,6 +26,14 @@ export const CONCLUSION_STATE_LABELS: Readonly<Record<ConclusionState, string>> 
   proposed: '案',
   approved: '確定',
   rejected: '却下',
+};
+
+/** 点検の種類の言い方（digest の項目の頭・画面のカードの頭） */
+export const LINT_KIND_LABELS: Readonly<Record<LintKind, string>> = {
+  'stale-summary': '古いかもしれないまとめた資料',
+  'changed-copy': '元の資料が変わった写し',
+  'no-issue': '論点の無い資料',
+  'hidden-basis': '根拠の発言が隠された決定',
 };
 
 export const MESSAGE_KIND_LABELS: Readonly<Record<MessageKind, string>> = {

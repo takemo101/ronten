@@ -7,13 +7,15 @@
 // 欄は AI の色（地・左の境の線・頭の印）で、ほかの欄と分ける。空のときは真ん中に AI の印・何を聞けるか・定型の頼み。
 // 定型の頼み（押すと入力に入る）・Cmd/Ctrl+Enter で送る・幅のつまみ（覚える）。新しい答えが来たら、その答えの頭へ送る
 // （上の古いやり取りを読んでいる間は動かさず「新しい答え ↓」）。
-import { ArrowUp, Bot, NotebookPen, PanelRightClose, X } from 'lucide-react';
+// AI の答えのカードに「資料にする」（塗らない小さなボタン。同じ対象の ask_ai。頼んだら「資料にするよう頼みました」）。
+import { ArrowUp, Bot, FileText, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
-import { aiSubject, exchanges } from '../aiConversation';
+import { aiSubject, askedIds, exchanges, isMaterialAsk, materialAsk } from '../aiConversation';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
 import { enterKeyHint } from '../keyHint';
 import { AI_DEFAULT, clampAi } from '../layout';
+import { titledText } from '../names';
 import type { AiScope } from '../store';
 import { formatSaid } from '../when';
 import { AiText } from './AiText';
@@ -28,13 +30,14 @@ const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
 
 /**
  * 定型の頼み（押すと入力に入る）。対象ごとに、同じ場所・同じ形で出す。
- * 「この論点の資料を作って」「図にして」「要点をまとめて」は、AI がまとめた資料（kind: summary）を作る頼み
+ * 「この論点の資料を作って」「図にして」「要点をまとめて」は、AI がまとめた資料（kind: summary）を作る頼み。
+ * 全体の「点検して」は、AI が考えてする点検（references/lint.md）の頼み
  */
 const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
   thread: ['この返事から決まったことは？', '相手に何を聞けばいい？'],
   issue: ['この論点の結論の案を書いて', '足りない合意は？', 'この論点の資料を作って', '図にして'],
   material: ['要点をまとめて', '図にして', 'この資料から論点に足すことは？'],
-  all: ['まだ決まっていないことは？', '次にすることは？'],
+  all: ['まだ決まっていないことは？', '次にすることは？', '点検して'],
 };
 
 export function AiPanel({
@@ -77,6 +80,7 @@ export function AiPanel({
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const list = exchanges(view, subject);
+  const asked = askedIds(view);
   const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
 
   // 対象が変わったら、その書きかけに替える
@@ -259,7 +263,15 @@ export function AiPanel({
               </article>
             </li>
           ) : (
-            <AskPair key={e.ask.id} view={view} ask={e.ask} answers={e.answers} working={working} now={now} />
+            <AskPair
+              key={e.ask.id}
+              view={view}
+              ask={e.ask}
+              answers={e.answers}
+              asked={asked}
+              working={working}
+              now={now}
+            />
           ),
         )}
         {fresh ? (
@@ -324,25 +336,34 @@ export function AiPanel({
   );
 }
 
-/** 問い 1 つと、その答え（答え待ちは「AI が作業中」か「AI の番」） */
+/**
+ * 問い 1 つと、その答え（答え待ちは「AI が作業中」か「AI の番」）。問いの文の ID（「資料にする」の頼み）は題・文の頭に読み替える。
+ * asked は問いに出てくる ID（その答えを資料にするよう、もう頼んだか）
+ */
 function AskPair({
   view,
   ask,
   answers,
+  asked,
   working,
   now,
 }: {
   readonly view: View;
   readonly ask: ViewMessage;
   readonly answers: readonly ViewMessage[];
+  readonly asked: ReadonlySet<string>;
   readonly working: boolean;
   readonly now: Date;
 }) {
+  const store = useRontenStore();
+  const can = useCanAct();
+  const pending = useRonten((s) => s.pending > 0);
+  const keepable = can && !isMaterialAsk(ask);
   return (
     <li className="ai-pair" title={ask.id}>
       <article className="ai-msg" data-side="me" aria-label="あなたの問い">
         <p className="ai-who">あなた{ask.at ? <span className="num">・{formatSaid(ask.at, now)}</span> : null}</p>
-        <p className="pre">{ask.text}</p>
+        <p className="pre">{titledText(view, ask.text)}</p>
       </article>
       {answers.length > 0 ? (
         answers.map((a) => (
@@ -352,6 +373,24 @@ function AskPair({
               AI
             </p>
             <AiText view={view} text={a.text} />
+            {keepable ? (
+              <p className="ai-answer-act">
+                {asked.has(a.id) ? (
+                  <span className="small muted">資料にするよう頼みました</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn second compact"
+                    title="この答えを、AI がまとめた資料にするよう頼む"
+                    disabled={pending}
+                    onClick={() => void store.getState().run(materialAsk(ask, a))}
+                  >
+                    <FileText className="ic-s" aria-hidden="true" />
+                    資料にする
+                  </button>
+                )}
+              </p>
+            ) : null}
           </article>
         ))
       ) : (

@@ -1,8 +1,10 @@
 // きょう（ホーム）：AI から（きょうの報告。古ければ添え書き）→ あなたの確認（結論の案・決定の案・だれか分からない発言者のカード）→
+// 点検（機械で見つけたもの。AI が直すので人のボタンは置かない。無ければ出さない）→
 // 送る文の下書き → 返事が遅れているスレッド → 最近動いたスレッド。主ボタン（塗り）は先頭のカードの 1 つだけ。
 // まだ何も取り込んでいなければ、エージェントに言うこと（コピーできる）。
 import { X } from 'lucide-react';
-import type { View, ViewTodo } from '../../shared/model';
+import { LINT_KIND_LABELS } from '../../shared/labels';
+import type { View, ViewLint, ViewTodo } from '../../shared/model';
 import { useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import { daysSince, lateThreads, pendingDrafts, recentThreads } from '../today';
@@ -49,6 +51,21 @@ export function HomePage({ view }: { readonly view: View }) {
           <p className="muted">確かめることはありません。</p>
         ) : null}
       </section>
+      {view.lint.length > 0 ? (
+        <section className="part" aria-label="点検">
+          <h2 className="part-h">
+            点検 <span className="num muted">{view.lint.length}</span>
+          </h2>
+          <p className="small muted">AI が次の往復で読み直して直します。決めることがあれば、AI が聞きます。</p>
+          <ul className="plain-list tight">
+            {view.lint.map((l) => (
+              <li key={`${l.kind}:${l.target}`}>
+                <LintCard view={view} item={l} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {view.threads.length === 0 ? <Start /> : null}
       {drafts.length > 0 ? (
         <section className="part" aria-label="送る文の下書き">
@@ -146,6 +163,16 @@ function TodoCard({
       </p>
       <p className="small muted">名簿の人に結ぶと、その名前の発言がその人の発言になります（別名に足します）。</p>
       <SpeakerActions view={view} name={todo.name ?? ''} primary={primary} />
+    </article>
+  );
+}
+
+/** 点検の 1 項目：種類と、対象（押すとその資料・決定の根拠の発言へ）・理由（指す先は押せる） */
+function LintCard({ view, item }: { readonly view: View; readonly item: ViewLint }) {
+  return (
+    <article className="card lint-card" aria-label={LINT_KIND_LABELS[item.kind]}>
+      <p className="card-head">{LINT_KIND_LABELS[item.kind]}</p>
+      <AiText view={view} text={`${item.target}：${item.reasons.join('・')}`} />
     </article>
   );
 }

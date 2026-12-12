@@ -13,6 +13,7 @@ import { KindMark, MessageLink } from './Attachments';
 import { DocTitleContext } from './Embeds';
 import { MaterialBody } from './MaterialBody';
 import { MaterialEditor } from './MaterialEditor';
+import { LintMarks } from './MaterialList';
 import { Menu } from './Menu';
 
 /** 本文を読む（資料が直されたら読み直す。読み直している間は前の本文を出したまま） */
@@ -179,6 +180,7 @@ export function MaterialReader({
                   AI はまだ読み直していません
                 </span>
               ) : null}
+              <LintMarks view={view} material={m} />
             </dd>
           </div>
         </dl>

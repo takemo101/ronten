@@ -336,6 +336,7 @@ export function emptyView(extra: Partial<View> = {}): View {
     materials: [],
     asks: [],
     todo: [],
+    lint: [],
     overview: null,
     brief: null,
     sources: { total: 0, unread: 0, changed: 0, missing: 0 },
@@ -618,6 +619,13 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       { kind: 'conclusion', issue: I_NOTICE, thread: null, decision: null, name: null },
       { kind: 'decision', issue: I_NOTICE, thread: S_BACKLOG, decision: D_SMS, name: null },
       { kind: 'speaker', issue: null, thread: null, decision: null, name: 'lib-support' },
+    ],
+    lint: [
+      {
+        kind: 'stale-summary',
+        target: A_SUMMARY,
+        reasons: [`論点 ${I_NOTICE} で、この資料のあとに決定 ${D_MAIL_OK} が確定した`],
+      },
     ],
     overview: { text: '市の図書館の貸出予約システムを更新する。', at: AT, round: 2 },
     brief: {

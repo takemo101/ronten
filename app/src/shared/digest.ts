@@ -5,6 +5,7 @@ import {
   CONCLUSION_STATE_LABELS,
   clip,
   issueLabel,
+  LINT_KIND_LABELS,
   materialFromLabel,
   materialLabel,
   personTitle,
@@ -15,12 +16,14 @@ import { plainOf } from './markdown';
 import {
   type Config,
   LINK_LABELS,
+  type LintKind,
   MATERIAL_KIND_LABELS,
   PERSON_SIDE_LABELS,
   type RoundRecord,
   type State,
   THREAD_STATE_LABELS,
   type View,
+  type ViewLint,
   type ViewMaterial,
   type ViewMessage,
   type ViewPerson,
@@ -152,6 +155,38 @@ function aiTurn(input: DigestInput): string[] {
     '### 「決定ではない」とされた決定の案（同じ文を出し直さない）',
     '',
     ...list(rejected),
+    '',
+    ...lint(input),
+  ];
+}
+
+/** 点検の項目ごとに AI がすること（references/lint.md） */
+const LINT_ACTIONS: Readonly<Record<LintKind, string>> = {
+  'stale-summary': 'show で本文ともとにしたものを読み直し、update_material（もとにしたものも今のものに）',
+  'changed-copy':
+    '元を next --path で読み直して update_material（無くなったなら from を直す）。読み終えたら元の資料を mark_read',
+  'no-issue': 'update_material の issues で論点を付ける。論点にしないなら、その理由を「点検：」の note で',
+  'hidden-basis': '決めるのは人。確かめることを「点検：」の note で人に聞く（AI は取り消さない）',
+};
+
+/** 点検の対象（資料は `A-001「題」`、決定は `D-0001「文の頭」`） */
+function lintTarget(input: DigestInput, item: ViewLint): string {
+  const material = input.state.materials[item.target];
+  if (material) return materialLabel(material);
+  const decision = input.state.decisions[item.target];
+  return decision ? `${decision.id}「${clip(decision.text, 30)}」` : item.target;
+}
+
+function lint(input: DigestInput): string[] {
+  return [
+    '### 点検（機械で見つけたもの。直せば消える。references/lint.md）',
+    '',
+    ...list(
+      input.view.lint.map(
+        (item) =>
+          `- ${LINT_KIND_LABELS[item.kind]} ${lintTarget(input, item)}：${item.reasons.join('・')} → ${LINT_ACTIONS[item.kind]}`,
+      ),
+    ),
   ];
 }
 
