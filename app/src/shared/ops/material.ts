@@ -1,12 +1,21 @@
 // 資料（A-001。AI が Markdown にした写し）の op：足す・直す・取り下げる・読んだ（AI）、本文を直す・隠す・戻す（人）。
 // 本文は状態に入れず、run.writes に積む（store が排他の中で、検査がすべて通ったあとに `.ronten/materials/<ID>.md` に書く）。
 // 資料は考えの材料・参考で、決定の根拠にはしない（根拠は発言と、元の資料の照合だけ）。
-import { type IssueId, type MaterialId, materialId } from '../ids';
+import { type IssueId, type MaterialId, type MessageId, materialId } from '../ids';
 import type { Issue, Material, State } from '../model';
 import { fail, ok, type Result } from '../result';
 import { issueText, materialText, quotedPlain } from './changes';
 import type { AiApplyContext } from './context';
-import { defineRef, findIssue, findMaterial, mustMaterial } from './refs';
+import {
+  defineRef,
+  findDecision,
+  findIssue,
+  findMaterial,
+  findMessage,
+  mustMaterial,
+  mustMessage,
+  mustThread,
+} from './refs';
 import type { AiSteps, HumanSteps, Step } from './run';
 
 /** ronten の置き場（元の資料にしない） */
@@ -47,6 +56,64 @@ function issuesOf(s: State, list: readonly string[], refs: ReadonlyMap<string, s
   return errors.length ? fail(...errors) : ok(out);
 }
 
+/** もとにしたもの（在る発言・決定・資料。`@ref` も。自分自身の資料は不可。重ねない） */
+function basisOf(
+  s: State,
+  basis: { messages: readonly string[]; decisions: readonly string[]; materials: readonly string[] },
+  refs: ReadonlyMap<string, string>,
+  self: MaterialId,
+): Result<Material['basis'], string> {
+  const out: Material['basis'] = { messages: [], decisions: [], materials: [] };
+  const errors: string[] = [];
+  for (const id of basis.messages) {
+    const r = findMessage(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.messages.includes(r.value.id)) out.messages.push(r.value.id);
+  }
+  for (const id of basis.decisions) {
+    const r = findDecision(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.decisions.includes(r.value.id)) out.decisions.push(r.value.id);
+  }
+  for (const id of basis.materials) {
+    const r = findMaterial(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (r.value.id === self) errors.push(`もとにしたものに、その資料自身（${self}）は書けません`);
+    else if (!out.materials.includes(r.value.id)) out.materials.push(r.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+
+const basisSize = (b: Material['basis']): number => b.messages.length + b.decisions.length + b.materials.length;
+
+/** 添付できるメッセージ（在る発言 said だけ） */
+function attachable(s: State, id: string, refs?: ReadonlyMap<string, string>): Result<MessageId, string> {
+  const r = findMessage(s, id, refs);
+  if (!r.ok) return r;
+  if (r.value.kind !== 'said')
+    return fail(
+      `${r.value.id} は発言ではありません（資料は発言にだけ添付できます。AI の文・問い・メモには付けません）`,
+    );
+  return ok(r.value.id);
+}
+
+function attachOf(s: State, list: readonly string[], refs: ReadonlyMap<string, string>): Result<MessageId[], string> {
+  const out: MessageId[] = [];
+  const errors: string[] = [];
+  for (const id of list) {
+    const r = attachable(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.includes(r.value)) out.push(r.value);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+
+/** メッセージの論点（スレッドの論点か、メッセージの論点） */
+function messageIssue(s: State, id: string): IssueId | null {
+  const m = mustMessage(s, id);
+  return m.thread !== null ? mustThread(s, m.thread).issue : m.issue;
+}
+
 const errorsOf = (...rs: readonly Result<unknown, string>[]): string[] => rs.flatMap((r) => (r.ok ? [] : r.errors));
 
 /** 変更の文に添える論点（`（論点 I-001「…」・I-002「…」）`） */
@@ -84,13 +151,23 @@ export const materialAiSteps: Pick<
     const { s, ctx } = run;
     const issues = issuesOf(s, op.issues, run.refs);
     const from = fromOf(ctx, op.from);
-    if (!issues.ok || !from.ok) return fail(...errorsOf(issues, from));
+    const id = materialId(s.seq.material + 1);
+    const basis = basisOf(s, op.basis ?? { messages: [], decisions: [], materials: [] }, run.refs, id);
+    const attached = attachOf(s, op.attach, run.refs);
+    if (!issues.ok || !from.ok || !basis.ok || !attached.ok) return fail(...errorsOf(issues, from, basis, attached));
+    if (op.kind === 'summary' && basisSize(basis.value) === 0)
+      return fail(
+        'AI がまとめた資料（kind: summary）には、もとにしたもの（basis の発言・決定・資料）が 1 つ以上要ります',
+      );
     s.seq.material += 1;
     const m: Material = {
-      id: materialId(s.seq.material),
+      id,
       title: op.title,
+      kind: op.kind,
       issues: issues.value,
       from: from.value,
+      basis: basis.value,
+      attached: attached.value,
       by: 'ai',
       hash: ctx.hash(op.text),
       aiRead: ctx.now,
@@ -109,11 +186,22 @@ export const materialAiSteps: Pick<
     const found = findMaterial(s, op.material, run.refs);
     if (!found.ok) return found;
     const m = found.value;
-    if (op.title === undefined && op.issues === undefined && op.from === undefined && op.text === undefined)
-      return fail(`${m.id} の直すもの（title・issues・from・text）がありません`);
+    if (
+      op.title === undefined &&
+      op.issues === undefined &&
+      op.from === undefined &&
+      op.basis === undefined &&
+      op.attach === undefined &&
+      op.text === undefined
+    )
+      return fail(`${m.id} の直すもの（title・issues・from・basis・attach・text）がありません`);
     const issues = op.issues === undefined ? ok(undefined) : issuesOf(s, op.issues, run.refs);
     const from = op.from === undefined ? ok(undefined) : fromOf(ctx, op.from);
-    if (!issues.ok || !from.ok) return fail(...errorsOf(issues, from));
+    const basis = op.basis === undefined ? ok(undefined) : basisOf(s, op.basis, run.refs, m.id);
+    const attached = op.attach === undefined ? ok(undefined) : attachOf(s, op.attach, run.refs);
+    if (!issues.ok || !from.ok || !basis.ok || !attached.ok) return fail(...errorsOf(issues, from, basis, attached));
+    if (m.kind === 'summary' && basis.value !== undefined && basisSize(basis.value) === 0)
+      return fail(`${m.id} は AI がまとめた資料です。もとにしたもの（basis）を空にはできません`);
     // 本文を読んだあとの直し（題・論点・元だけ）は、読んだままにする
     const upToDate = m.aiRead !== null && m.aiRead >= m.updated;
     const parts: string[] = [];
@@ -128,6 +216,14 @@ export const materialAiSteps: Pick<
     if (from.value !== undefined) {
       m.from = from.value;
       parts.push('元');
+    }
+    if (basis.value !== undefined) {
+      m.basis = basis.value;
+      parts.push('もとにしたもの');
+    }
+    if (attached.value !== undefined) {
+      m.attached = attached.value;
+      parts.push('添付');
     }
     m.updated = ctx.now;
     if (op.text !== undefined) {
@@ -177,7 +273,49 @@ export const materialAiSteps: Pick<
   },
 };
 
-export const materialHumanSteps: Pick<HumanSteps, 'edit_material' | 'hide_material' | 'unhide_material'> = {
+/** 資料と添付先の論点（重ねない） */
+const attachIssues = (s: State, material: string, message: string): IssueId[] => {
+  const ids = [...mustMaterial(s, material).issues];
+  const issue = messageIssue(s, message);
+  if (issue !== null && !ids.includes(issue)) ids.push(issue);
+  return ids;
+};
+
+const messageHead = (s: State, id: string): string => quotedPlain(mustMessage(s, id).text, 20);
+
+export const materialHumanSteps: Pick<
+  HumanSteps,
+  'edit_material' | 'hide_material' | 'unhide_material' | 'attach_material' | 'detach_material'
+> = {
+  attach_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (m.hidden) return fail(`${m.id} は隠れています（戻してから添付してください）`);
+      const msg = attachable(run.s, op.message);
+      if (!msg.ok) return msg;
+      if (m.attached.includes(msg.value)) return fail(`${m.id} は、もう ${msg.value} に添付されています`);
+      m.attached.push(msg.value);
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}を発言${messageHead(s, op.message)}に添付した`,
+    issues: (s, op) => attachIssues(s, op.material, op.message),
+  },
+  detach_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (!m.attached.includes(op.message)) return fail(`${m.id} は ${op.message} に添付されていません`);
+      m.attached = m.attached.filter((id) => id !== op.message);
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}を発言${messageHead(s, op.message)}から外した`,
+    issues: (s, op) => attachIssues(s, op.material, op.message),
+  },
   edit_material: {
     apply: (run, op) => {
       const found = findMaterial(run.s, op.material);

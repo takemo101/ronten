@@ -1,18 +1,21 @@
-// Markdown の中の図（```mermaid）と数式（`$…$`・`$$…$$`・```math）。描く部品（Mermaid・KaTeX）は重いので別のビルドの chunk
-// （markdown/diagramChunk.ts・mathChunk.ts → skills/ronten/public/assets/。vite.assets.config.ts）にし、図・数式が画面に出たときだけ、
+// Markdown の中の図（```mermaid・```drawio）と数式（`$…$`・`$$…$$`・```math）。描く部品（Mermaid・draw.io・KaTeX）は別のビルドの chunk
+// （markdown/diagramChunk.ts・drawioChunk.ts・mathChunk.ts → skills/ronten/public/assets/。vite.assets.config.ts）にし、図・数式が画面に出たときだけ、
 // その URL（画面の HTML からの相対 `./assets/…`。サーバーが配る）を動的 import で読む。KaTeX の CSS は <link> で足す。
 // 開発（vite の dev）とテストでは src を直に読む（本番のビルドでは、その枝ごと消え、本体に Mermaid・KaTeX が入らない）。
-// 描いたもの（無害化した DocumentFragment）は ref の要素に付ける（React はその要素の中身を持たない。dangerouslySetInnerHTML は使わない）。
+// 描いたもの（無害化した DocumentFragment・DOM で組んだ draw.io の SVG）は ref の要素に付ける（React はその要素の中身を持たない。
+// dangerouslySetInnerHTML は使わない）。
 // chunk を読めない画面（build の単体 HTML）では読まず、図はコード・数式は書いた文字のまま出す（useChunks）。
 import { Maximize2 } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useChunks } from '../context';
 import type * as DiagramModule from '../markdown/diagramChunk';
+import type * as DrawioModule from '../markdown/drawioChunk';
 import type * as MathModule from '../markdown/mathChunk';
-import { DiagramZoom, naturalSize } from './DiagramZoom';
+import { type DiagramLang, DiagramZoom, naturalSize } from './DiagramZoom';
 import { ScrollBox } from './ScrollBox';
 
 type DiagramChunk = typeof DiagramModule;
+type DrawioChunk = typeof DrawioModule;
 type MathChunk = typeof MathModule;
 
 /** chunk を 1 度だけ読む（失敗したら、次に描くときに読み直す） */
@@ -52,6 +55,34 @@ const loadDiagram = loader<DiagramChunk>(() =>
     ? import('../markdown/diagramChunk')
     : (import(/* @vite-ignore */ assetUrl('diagramChunk.js')) as Promise<DiagramChunk>),
 );
+const loadDrawio = loader<DrawioChunk>(() =>
+  import.meta.env.DEV
+    ? import('../markdown/drawioChunk')
+    : (import(/* @vite-ignore */ assetUrl('drawioChunk.js')) as Promise<DrawioChunk>),
+);
+
+/** 描いた図：置く物と、図の下に添える注記（draw.io の代用・無視した指定） */
+interface Picture {
+  readonly node: Node;
+  readonly notes: readonly string[];
+}
+
+/** 図を描く（描けなければ reject。draw.io は理由つきの DrawioError） */
+function drawPicture(lang: DiagramLang, code: string, dark: boolean): Promise<Picture> {
+  if (lang === 'drawio')
+    return loadDrawio()
+      .then((m) => m.renderDrawio(code, dark))
+      .then((d) => ({ node: d.svg, notes: d.notes }));
+  return loadDiagram()
+    .then((m) => m.renderDiagram(code, dark))
+    .then((frag) => ({ node: frag, notes: [] }));
+}
+
+/** 描けなかった図のソースの見せる長さ（draw.io の XML は長い） */
+const SOURCE_SHOWN = 3000;
+
+/** 図の言葉の名前（拡大のソース・失敗の表示） */
+const LANG_NAMES: Readonly<Record<DiagramLang, string>> = { mermaid: 'Mermaid', drawio: 'draw.io' };
 const loadMath = loader<MathChunk>(() =>
   import.meta.env.DEV
     ? import('../markdown/mathChunk')
@@ -104,14 +135,16 @@ function atNaturalSize(svg: SVGSVGElement | null): void {
 }
 
 /**
- * 図（Mermaid）。元の大きさで置き（欄より広ければ横にスクロール）、右上の「拡大」で全画面の拡大・移動（DiagramZoom）。
- * 描けなければ「図を描けませんでした」とコード
+ * 図（Mermaid・draw.io）。元の大きさで置き（欄より広ければ横にスクロール）、右上の「拡大」で全画面の拡大・移動（DiagramZoom。両方で共用）。
+ * 描けなければ「図を描けませんでした」（draw.io は「（draw.io）：理由」）とソース
  */
 export function Diagram({
   code: typed,
+  lang = 'mermaid',
   heading = null,
 }: {
   readonly code: string;
+  readonly lang?: DiagramLang;
   /** 図の直前の見出し（拡大の頭の題。無ければ「図」） */
   readonly heading?: string | null;
 }) {
@@ -121,6 +154,7 @@ export function Diagram({
   const docTitle = useContext(DocTitleContext);
   const out = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState<Drawn>({ kind: 'wait' });
+  const [notes, setNotes] = useState<readonly string[]>([]);
   const [zoom, setZoom] = useState<SVGSVGElement | null>(null);
   /** 描いた回（測り直す・写しを作り直す目印） */
   const [round, setRound] = useState(0);
@@ -128,27 +162,32 @@ export function Diagram({
     if (!chunks) return;
     let live = true;
     setDrawn({ kind: 'wait' });
-    loadDiagram()
-      .then((m) => m.renderDiagram(code, dark))
-      .then(
-        (frag) => {
-          if (!live) return;
-          out.current?.replaceChildren(frag);
-          atNaturalSize(out.current?.querySelector('svg') ?? null);
-          setDrawn({ kind: 'ok' });
-          setRound((n) => n + 1);
-        },
-        () => {
-          if (live) setDrawn({ kind: 'error', reason: '' });
-        },
-      );
+    drawPicture(lang, code, dark).then(
+      (picture) => {
+        if (!live) return;
+        out.current?.replaceChildren(picture.node);
+        atNaturalSize(out.current?.querySelector('svg') ?? null);
+        setNotes(picture.notes);
+        setDrawn({ kind: 'ok' });
+        setRound((n) => n + 1);
+      },
+      (fault: unknown) => {
+        // 理由を持つのは draw.io の DrawioError だけ（Mermaid は理由を出さない）
+        const reason = fault instanceof Error && fault.name === 'DrawioError' ? fault.message : '';
+        if (live) setDrawn({ kind: 'error', reason });
+      },
+    );
     return () => {
       live = false;
     };
-  }, [code, dark, chunks]);
+  }, [lang, code, dark, chunks]);
   const failed = drawn.kind === 'error';
+  const failure =
+    lang === 'drawio'
+      ? `図を描けませんでした（draw.io）${failed && drawn.reason !== '' ? `：${drawn.reason}` : ''}`
+      : '図を描けませんでした';
   return (
-    <figure className="md-diagram" data-state={chunks ? drawn.kind : 'code'} aria-label="図">
+    <figure className="md-diagram" data-lang={lang} data-state={chunks ? drawn.kind : 'code'} aria-label="図">
       {chunks && !failed ? (
         <ScrollBox
           frame="md-diagram-frame"
@@ -171,13 +210,25 @@ export function Diagram({
         />
       ) : null}
       {zoom ? (
-        <DiagramZoom svg={zoom} code={code} title={heading || '図'} subtitle={docTitle} onClose={() => setZoom(null)} />
+        <DiagramZoom
+          svg={zoom}
+          code={code}
+          lang={LANG_NAMES[lang]}
+          title={heading || '図'}
+          subtitle={docTitle}
+          onClose={() => setZoom(null)}
+        />
       ) : null}
-      {failed ? <p className="md-embed-error">図を描けませんでした</p> : null}
+      {drawn.kind === 'ok' && notes.length > 0 ? (
+        <p className="md-diagram-note small muted">※ {notes.join('／')}</p>
+      ) : null}
+      {failed ? <p className="md-embed-error">{failure}</p> : null}
       {chunks && drawn.kind === 'wait' ? <p className="md-embed-wait small muted">図を描いています…</p> : null}
       {!chunks || failed ? (
         <pre className="md-code">
-          <code>{code}</code>
+          <code>
+            {lang === 'drawio' && code.length > SOURCE_SHOWN ? `${code.slice(0, SOURCE_SHOWN)}\n…（以下省略）` : code}
+          </code>
         </pre>
       ) : null}
     </figure>

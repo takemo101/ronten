@@ -17,6 +17,7 @@ import {
   type Config,
   type Issue,
   LINK_LABELS,
+  MATERIAL_KIND_LABELS,
   PERSON_SIDE_LABELS,
   type State,
   THREAD_STATE_LABELS,
@@ -28,6 +29,7 @@ import {
   type ViewThread,
 } from './model';
 import { DATA_NOTICE } from './notice';
+import { quotedPlain } from './ops/changes';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
 import { buildView } from './view';
@@ -63,7 +65,12 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
     ...(m.evidence ? [`資料 ${m.evidence.path}${m.evidence.outdated ? '（資料が変わった）' : ''}`] : []),
   ];
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}`;
-  return `- ${head}${marks.length ? `（${marks.join('・')}）` : ''}\n  ${indent(m.text)}`;
+  const attached = input.view.materials
+    .filter((a) => a.attached.includes(m.id))
+    .map(
+      (a) => `\n  - 添付の資料：${materialLabel(a)}（${MATERIAL_KIND_LABELS[a.kind]}${a.hidden ? '・隠した' : ''}）`,
+    );
+  return `- ${head}${marks.length ? `（${marks.join('・')}）` : ''}\n  ${indent(m.text)}${attached.join('')}`;
 }
 
 function decisionLine(d: ViewDecision): string {
@@ -182,7 +189,7 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
         )
       : ['（なし）']),
     '',
-    '## 資料（Markdown にした写し。本文は show A-…）',
+    '## 資料（写しと AI がまとめた資料。本文は show A-…）',
     '',
     ...list(
       input.view.materials
@@ -199,6 +206,7 @@ const list = (lines: readonly string[]): string[] => (lines.length ? [...lines] 
 /** 資料の印（元・行数・だれが書いたか・人が直した・無い・隠した） */
 function materialMarks(m: ViewMaterial): string[] {
   return [
+    MATERIAL_KIND_LABELS[m.kind],
     `元：${materialFromLabel(m.from)}`,
     `${m.lines} 行`,
     `最後に書いた：${m.by === 'ai' ? 'AI' : '人'}`,
@@ -214,16 +222,41 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
     const issue = input.state.issues[id];
     return issue ? issueLabel(issue) : id;
   });
+  const message = (id: string): string => {
+    const msg = input.state.messages[id];
+    if (!msg) return `- ${id}（ありません）`;
+    const t = msg.thread === null ? undefined : input.state.threads[msg.thread];
+    return `- ${id}（${t ? `スレッド ${t.id}「${t.about}」` : 'スレッドなし'}）${quotedPlain(msg.text)}`;
+  };
+  const decision = (id: string): string => {
+    const d = input.decisions.get(id);
+    return d ? decisionLine(d) : `- ${id}（ありません）`;
+  };
+  const other = (id: string): string => {
+    const a = input.state.materials[id];
+    return `- ${a ? materialLabel(a) : `${id}（ありません）`}`;
+  };
+  const basis = [...m.basis.messages.map(message), ...m.basis.decisions.map(decision), ...m.basis.materials.map(other)];
   return [
     `# 資料 ${materialLabel(m)}`,
     '',
-    '- 資料は Markdown にした写し（考えの材料）。決定の根拠にはしない（根拠は発言と、元の資料の照合）',
+    m.kind === 'summary'
+      ? '- 種類：AI がまとめた資料（案件の発言・決定・資料から作った整理）。決定の根拠にはしない（根拠は発言と、元の資料の照合）'
+      : '- 種類：写し（AI が元の資料を Markdown にしたもの。考えの材料）。決定の根拠にはしない（根拠は発言と、元の資料の照合）',
     `- 論点：${issues.length ? issues.join('・') : 'なし'}`,
     `- 元：${materialFromLabel(m.from)}`,
     `- 最後に書いた：${m.by === 'ai' ? 'AI' : '人'}・更新：${m.updated}・AI が読んだ：${m.aiRead ?? 'まだ'}`,
     ...(m.edited ? ['- 人が直した：読んだら read_material'] : []),
     ...(m.hidden ? [`- 隠した${m.reason ? `（理由：${m.reason}）` : ''}`] : []),
     `- ファイル：.ronten/materials/${m.id}.md`,
+    '',
+    '## もとにしたもの',
+    '',
+    ...list(basis),
+    '',
+    '## 添付されたメッセージ',
+    '',
+    ...list(m.attached.map(message)),
     '',
     '## 本文',
     '',

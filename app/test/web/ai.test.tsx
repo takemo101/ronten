@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
 import { AI_PRESETS } from '../../src/web/features/AiPanel';
-import { I_NOTICE, ME, S_BACKLOG, sampleView } from './sample';
+import { A_FLOW, I_NOTICE, ME, S_BACKLOG, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, memoryLayout, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -53,6 +53,35 @@ describe('AI に聞く（論点の画面）', () => {
       { op: 'ask_ai', thread: S_BACKLOG, issue: I_NOTICE, material: null, text: AI_PRESETS.thread[0] },
     ]);
     expect(box()).toHaveValue('');
+  });
+
+  it('資料を作る頼み：論点は「この論点の資料を作って」「図にして」、資料は「要点をまとめて」「図にして」', async () => {
+    const { user, server, store } = await openNotice();
+    await user.click(scope('この論点'));
+    const presets = () =>
+      within(within(panel()).getByRole('group', { name: '定型の頼み' }))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    expect(presets()).toEqual(expect.arrayContaining(['この論点の資料を作って', '図にして']));
+    await user.click(within(panel()).getByRole('button', { name: 'この論点の資料を作って' }));
+    await user.click(within(panel()).getByRole('button', { name: '聞く' }));
+    expect(server.ops).toEqual([
+      { op: 'ask_ai', thread: null, issue: I_NOTICE, material: null, text: 'この論点の資料を作って' },
+    ]);
+
+    act(() => store.getState().openMaterial(A_FLOW));
+    act(() => store.getState().openAi('material'));
+    expect(scope('この資料')).toHaveAttribute('aria-pressed', 'true');
+    expect(presets()).toEqual(expect.arrayContaining(['要点をまとめて', '図にして']));
+    await user.click(within(panel()).getByRole('button', { name: '図にして' }));
+    await user.click(within(panel()).getByRole('button', { name: '聞く' }));
+    expect(server.ops.at(-1)).toEqual({
+      op: 'ask_ai',
+      thread: null,
+      issue: I_NOTICE,
+      material: A_FLOW,
+      text: '図にして',
+    });
   });
 
   it('この論点・全体に切り替えると、定型の頼みと送る先が替わる。Cmd/Ctrl+Enter で送る', async () => {

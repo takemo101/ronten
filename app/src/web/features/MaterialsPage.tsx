@@ -1,6 +1,9 @@
-// 資料のタブ：論点・人からもらった資料を AI が Markdown にした写し（考えの材料・参考。決定の根拠にはしない）を、一覧で選んで読む。
-//   一覧：題・元（パス／説明）・関わる論点・更新・人が直した印。論点と文字で絞る。隠したものは下に畳む。
-//   読む画面：頭に題・元・論点（押すとその論点へ）・更新とだれが書いたか。見出しが多ければ目次。本文は Markdown（図・表・数式も）。
+// 資料のタブ：論点・人からもらった資料を AI が Markdown にした写しと、AI が案件の発言・決定・資料からまとめた資料（考えの材料・参考。
+// どちらも決定の根拠にはしない）を、一覧で選んで読む。
+//   一覧：題・元（パス／説明）・関わる論点・種類の印（写し・AI がまとめた）・更新・人が直した印。論点と文字で絞る。隠したものは下に畳む。
+//   読む画面：頭に題・元・論点（押すとその論点へ）・更新とだれが書いたか・種類の注記。本文の前に「もとにしたもの」（まとめた資料：
+//   発言・決定・資料。押すとそこへ）と「添付されたメッセージ」（押すとスレッドのその発言へ・外す）。見出しが多ければ目次。
+//   本文は Markdown（図（Mermaid・draw.io）・表・数式も）。
 //   直す：一覧を畳み、エディタとプレビューを並べて同期して見る（MaterialEditor.tsx）。保存で edit_material（AI は次に読み直す）。
 //   隠す・戻す（hide_material・unhide_material）。
 //   論点の欄の「資料」から開いたときは、頭に「← 論点」。
@@ -13,9 +16,10 @@ import type { View, ViewMaterial } from '../../shared/model';
 import type { TextReply } from '../api';
 import { useCanAct, useLive, useRonten, useRontenStore } from '../context';
 import { headingsOf, lexRich } from '../markdown/lex';
-import { filterMaterials, fromText, materialIssues } from '../materials';
-import { issueOf, materialOf } from '../names';
+import { filterMaterials, fromText, KIND_NOTES, materialIssues } from '../materials';
+import { decisionOf, issueOf, materialOf } from '../names';
 import { formatDay } from '../when';
+import { KindMark, MessageLink } from './Attachments';
 import { DocTitleContext } from './Embeds';
 import { MaterialEditor } from './MaterialEditor';
 import { Menu } from './parts';
@@ -97,7 +101,8 @@ function MaterialList({ view, current }: { readonly view: View; readonly current
       <div className="mat-rows">
         {view.materials.length === 0 ? (
           <p className="small muted empty-row">
-            まだ資料はありません。AI が論点の資料・人からもらった資料を Markdown にすると、ここに並びます。
+            まだ資料はありません。AI が論点の資料・人からもらった資料を Markdown
+            にしたり、頼まれて資料をまとめたりすると、ここに並びます。
           </p>
         ) : shown.length === 0 ? (
           <p className="small muted empty-row">合う資料はありません。</p>
@@ -138,7 +143,7 @@ function MaterialList({ view, current }: { readonly view: View; readonly current
   );
 }
 
-/** 資料のカード（一覧と、論点の欄の「資料」の節）：題・元・関わる論点・更新・人が直した印 */
+/** 資料のカード（一覧と、論点の欄の「資料」の節）：題・元・関わる論点・種類の印・更新・人が直した印 */
 export function MaterialCard({
   view,
   material: m,
@@ -169,6 +174,7 @@ export function MaterialCard({
       </span>
       <span className="mat-from small muted">{fromText(m)}</span>
       <span className="mat-meta small">
+        <KindMark kind={m.kind} />
         {issues && titles.length > 0 ? <span className="mat-issues">{titles.join('・')}</span> : null}
         {m.edited ? (
           <span className="mat-mark" data-mark="edited" title="人が直したあと、AI はまだ読み直していません">
@@ -354,7 +360,8 @@ function MaterialReader({
           </div>
         </dl>
         <p className="mat-note small muted">
-          AI が元の資料を写したものです。決定の根拠にはしません（根拠は発言と元の資料）。
+          <KindMark kind={m.kind} />
+          {KIND_NOTES[m.kind]}決定の根拠にはしません（根拠は発言と元の資料）。
         </p>
         {m.hidden ? (
           <p className="mat-hidden-note small">
@@ -364,6 +371,7 @@ function MaterialReader({
         {m.missing ? <p className="small warn-text">本文のファイル（.ronten/materials/）が見つかりません。</p> : null}
       </header>
       <div className="mat-body">
+        <MaterialLinks view={view} material={m} />
         {reply === null ? (
           <p className="muted">読み込んでいます…</p>
         ) : !reply.ok ? (
@@ -377,6 +385,114 @@ function MaterialReader({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * 本文の前の 2 つの畳んだ節：「もとにしたもの」（発言は 論点 › スレッドと発言の頭・決定は文と R 番号・資料は題。押すとそこへ）と
+ * 「添付されたメッセージ」（押すとスレッドのその発言へ・外す）。どちらも無ければ出さない
+ */
+function MaterialLinks({ view, material: m }: { readonly view: View; readonly material: ViewMaterial }) {
+  const store = useRontenStore();
+  const can = useCanAct();
+  const { messages, decisions, materials } = m.basis;
+  const basis = messages.length + decisions.length + materials.length;
+  if (basis === 0 && m.attached.length === 0) return null;
+  return (
+    <div className="mat-links">
+      {basis > 0 ? (
+        <details className="fold mat-basis">
+          <summary>
+            もとにしたもの <span className="num">{basis}</span>
+          </summary>
+          <ul className="plain-list tight" aria-label="もとにしたもの">
+            {messages.map((id) => (
+              <li key={id}>
+                <MessageLink view={view} id={id} />
+              </li>
+            ))}
+            {decisions.map((id) => {
+              const d = decisionOf(view, id);
+              return (
+                <li key={id}>
+                  {d ? (
+                    <button
+                      type="button"
+                      className="ref-row"
+                      title={d.id}
+                      onClick={() => store.getState().openIssue(d.issue)}
+                    >
+                      <span className="ref-crumb small muted">
+                        決定{d.label ? <span className="num">（{d.label}）</span> : null}・
+                        {issueOf(view, d.issue)?.title ?? ''}
+                      </span>
+                      <span className="ref-text">{d.text}</span>
+                    </button>
+                  ) : (
+                    <span className="ref-row small muted">見つからない決定</span>
+                  )}
+                </li>
+              );
+            })}
+            {materials.map((id) => {
+              const a = materialOf(view, id);
+              return (
+                <li key={id}>
+                  {a ? (
+                    <button
+                      type="button"
+                      className="ref-row"
+                      title={a.id}
+                      onClick={() => store.getState().openMaterial(a.id)}
+                    >
+                      <span className="ref-crumb small muted">資料</span>
+                      <span className="ref-text">
+                        {a.title} <KindMark kind={a.kind} />
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="ref-row small muted">見つからない資料</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
+      {m.attached.length > 0 ? (
+        <details className="fold mat-attached" open>
+          <summary>
+            添付されたメッセージ <span className="num">{m.attached.length}</span>
+          </summary>
+          <ul className="plain-list tight" aria-label="添付されたメッセージ">
+            {m.attached.map((id) => (
+              <li key={id} className="ref-item">
+                <MessageLink view={view} id={id} />
+                {can ? (
+                  <button
+                    type="button"
+                    className="btn quiet compact"
+                    aria-label="このメッセージから外す"
+                    onClick={() =>
+                      void store.getState().act(
+                        { op: 'detach_material', material: m.id, message: id },
+                        {
+                          text: '添付を外しました',
+                          about: m.title,
+                          ops: [{ op: 'attach_material', material: m.id, message: id }],
+                        },
+                      )
+                    }
+                  >
+                    外す
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
@@ -423,7 +539,7 @@ export function IssueMaterials({ view, issue }: { readonly view: View; readonly 
     <section className="part" aria-label="資料">
       <p className="part-h">
         資料 <span className="num muted">{list.length}</span>
-        <span className="small muted">AI が Markdown にした写し</span>
+        <span className="small muted">AI が写した・まとめた資料</span>
       </p>
       <ul className="plain-list tight">
         {list.map((m) => (

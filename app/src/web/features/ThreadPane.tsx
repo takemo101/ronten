@@ -1,13 +1,13 @@
 // スレッド（論点の画面の右の列。残りの幅をすべて使う）：頭（← ・経路・題・状態・原文を開く・だれとのやり取り（名前・所属・役割・
-// 決裁者）・決着の切り替え・論点を移す）、やり取り（チャット。Messages.tsx）、下に「発言を足す」。開いたら最新へ送り、
-// 新しい発言が来たら、下の方を見ていれば最新へ送る。
+// 決裁者）・決着の切り替え・論点を移す）、やり取り（チャット。Messages.tsx）、ログの最後に「＋ 発言を記録」（常設の入力は置かない）。
+// 開いたら最新へ送り、新しい発言が来たら、下の方を見ていれば最新へ送る。資料の読む画面から発言を開いたら、その発言へ送る。
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { View, ViewDecision, ViewThread } from '../../shared/model';
-import { useCanAct, useRontenStore } from '../context';
+import { useCanAct, useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import { DecisionCard } from './Decision';
-import { ChatLog, chatMessages, SayComposer } from './Messages';
+import { ChatLog, chatMessages, SayRecord } from './Messages';
 import { ChannelMark, StateMark, Who } from './parts';
 
 /** 下の方を見ているとみなす余り（px） */
@@ -24,6 +24,7 @@ export function ThreadPane({
   readonly primary: string | null;
 }) {
   const store = useRontenStore();
+  const focus = useRonten((s) => s.focus);
   const body = useRef<HTMLDivElement>(null);
   const near = useRef(true);
   const decisions = t.decisions.flatMap((id) => decisionOf(view, id) ?? []);
@@ -43,6 +44,13 @@ export function ThreadPane({
     const el = body.current;
     if (el && near.current) el.scrollTop = el.scrollHeight;
   }, [count]);
+  // 目立たせる発言（資料の「添付されたメッセージ」「もとにしたもの」から開いた）があれば、その発言へ
+  useLayoutEffect(() => {
+    const item = focus === null ? null : body.current?.querySelector(`[data-message="${focus}"]`);
+    if (!item) return;
+    near.current = false;
+    item.scrollIntoView({ block: 'center' });
+  }, [focus]);
 
   return (
     <section className="chat" aria-label="スレッド" title={t.id}>
@@ -96,9 +104,9 @@ export function ThreadPane({
               ))}
             </section>
           ) : null}
+          <SayRecord key={t.id} view={view} thread={t.id} />
         </div>
       </div>
-      <SayComposer key={t.id} view={view} thread={t.id} />
     </section>
   );
 }

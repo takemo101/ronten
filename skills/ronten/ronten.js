@@ -21094,6 +21094,11 @@ function invariant(cond, message) {
 var SOURCE_ROLES = ["material", "settled"];
 var SOURCE_KINDS = ["text", "xlsx", "docx", "pptx", "drawio", "pdf", "binary"];
 var SOURCE_STATUSES = ["unread", "read", "changed", "missing"];
+var MATERIAL_KINDS = ["copy", "summary"];
+var MATERIAL_KIND_LABELS = {
+  copy: "\u5199\u3057",
+  summary: "AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599"
+};
 var PERSON_SIDES = ["me", "us", "client"];
 var PERSON_SIDE_LABELS = { me: "\u3042\u306A\u305F", us: "\u793E\u5185", client: "\u5BA2\u5148" };
 var CHANNELS = ["qa", "backlog", "slack", "mail", "meeting", "chat", "doc", "other"];
@@ -21163,6 +21168,11 @@ var decisionRef = external_exports.string().regex(refPattern("decision"));
 var materialRef = external_exports.string().regex(refPattern("material"));
 var markdown = external_exports.string().refine((s) => s.trim() !== "", "\u672C\u6587\u304C\u7A7A\u3067\u3059");
 var materialFromSchema = external_exports.object({ path: external_exports.string().trim().min(1).optional(), note: external_exports.string().trim().min(1).optional() }).refine((f) => f.path !== void 0 || f.note !== void 0, "\u5143\u306E\u8CC7\u6599\u306E path \u304B note \u306E\u3069\u3061\u3089\u304B\u304C\u8981\u308A\u307E\u3059");
+var materialBasisSchema = external_exports.object({
+  messages: external_exports.array(external_exports.string().regex(refPattern("message"))).default([]),
+  decisions: external_exports.array(external_exports.string().regex(refPattern("decision"))).default([]),
+  materials: external_exports.array(external_exports.string().regex(refPattern("material"))).default([])
+});
 var personRef = external_exports.string().trim().min(1);
 var text = external_exports.string().trim().min(1);
 var ref = external_exports.string().regex(/^[\w-]+$/);
@@ -21307,9 +21317,14 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
   external_exports.object({
     op: external_exports.literal("add_material"),
     ref: ref.optional(),
+    /** copy＝元の資料の写し（既定）、summary＝AI がまとめた資料（basis に、もとにした発言・決定・資料を書く） */
+    kind: external_exports.enum(MATERIAL_KINDS).default("copy"),
     title: text,
     issues: external_exports.array(issueRef).default([]),
     from: materialFromSchema,
+    basis: materialBasisSchema.optional(),
+    /** 添付されたメッセージ（その資料が付いてきた発言。ID か同じ列の @ref） */
+    attach: external_exports.array(messageRef).default([]),
     text: markdown
   }),
   /** 資料を直す（書いたものだけ置き換える。text は本文の全体） */
@@ -21319,6 +21334,9 @@ var aiOpSchema = external_exports.discriminatedUnion("op", [
     title: text.optional(),
     issues: external_exports.array(issueRef).optional(),
     from: materialFromSchema.optional(),
+    basis: materialBasisSchema.optional(),
+    /** 添付されたメッセージを置き換える */
+    attach: external_exports.array(messageRef).optional(),
     text: markdown.optional()
   }),
   /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
@@ -21374,6 +21392,9 @@ var humanOpSchema = external_exports.discriminatedUnion("op", [
   /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
   external_exports.object({ op: external_exports.literal("edit_material"), material: materialIdSchema, text: markdown }),
   external_exports.object({ op: external_exports.literal("hide_material"), material: materialIdSchema }),
+  /** 資料をメッセージに添付する・外す（スレッドの吹き出しの下のカード） */
+  external_exports.object({ op: external_exports.literal("attach_material"), material: materialIdSchema, message: messageIdSchema }),
+  external_exports.object({ op: external_exports.literal("detach_material"), material: materialIdSchema, message: messageIdSchema }),
   external_exports.object({ op: external_exports.literal("unhide_material"), material: materialIdSchema }),
   // ---------- 人 ----------
   external_exports.object({
@@ -21551,10 +21572,20 @@ var sourceEntrySchema = external_exports.object({
 var materialSchema = external_exports.object({
   id: materialIdSchema,
   title: external_exports.string().min(1),
+  /** 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図） */
+  kind: external_exports.enum(MATERIAL_KINDS),
   /** 関わる論点（無くてもよい） */
   issues: external_exports.array(issueIdSchema),
-  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」） */
+  /** 元の資料：案件の中のファイル（root からの相対パス）か、どこから来たかの説明（「山田さんからメールで受け取った PDF」・「伊藤さんに頼まれて AI がまとめた」） */
   from: external_exports.object({ path: external_exports.string().nullable(), note: external_exports.string().nullable() }),
+  /** もとにしたもの（まとめた資料が何から作ったか。写しは空でよい）：発言・決定・ほかの資料 */
+  basis: external_exports.object({
+    messages: external_exports.array(messageIdSchema),
+    decisions: external_exports.array(decisionIdSchema),
+    materials: external_exports.array(materialIdSchema)
+  }),
+  /** 添付されたメッセージ（その資料が付いてきたメール・Slack の発言など。スレッドの吹き出しの下にカードで出す） */
+  attached: external_exports.array(messageIdSchema),
   /** 本文を最後に書いたのはだれか（AI の op か、人の画面の「直す」） */
   by: external_exports.enum(["ai", "human"]),
   hash: external_exports.string(),
@@ -21567,7 +21598,7 @@ var materialSchema = external_exports.object({
   updated: external_exports.string()
 });
 var noteSchema = external_exports.object({ text: external_exports.string().min(1), at: external_exports.string(), round: external_exports.number().int() });
-var STATE_VERSION = 13;
+var STATE_VERSION = 14;
 var stateSchema = external_exports.object({
   version: external_exports.literal(STATE_VERSION),
   seq: external_exports.object({
@@ -23923,6 +23954,51 @@ function issuesOf(s, list3, refs) {
   }
   return errors.length ? fail(...errors) : ok(out);
 }
+function basisOf2(s, basis, refs, self) {
+  const out = { messages: [], decisions: [], materials: [] };
+  const errors = [];
+  for (const id of basis.messages) {
+    const r = findMessage(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.messages.includes(r.value.id)) out.messages.push(r.value.id);
+  }
+  for (const id of basis.decisions) {
+    const r = findDecision(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.decisions.includes(r.value.id)) out.decisions.push(r.value.id);
+  }
+  for (const id of basis.materials) {
+    const r = findMaterial(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (r.value.id === self) errors.push(`\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u306B\u3001\u305D\u306E\u8CC7\u6599\u81EA\u8EAB\uFF08${self}\uFF09\u306F\u66F8\u3051\u307E\u305B\u3093`);
+    else if (!out.materials.includes(r.value.id)) out.materials.push(r.value.id);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+var basisSize = (b3) => b3.messages.length + b3.decisions.length + b3.materials.length;
+function attachable(s, id, refs) {
+  const r = findMessage(s, id, refs);
+  if (!r.ok) return r;
+  if (r.value.kind !== "said")
+    return fail(
+      `${r.value.id} \u306F\u767A\u8A00\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u8CC7\u6599\u306F\u767A\u8A00\u306B\u3060\u3051\u6DFB\u4ED8\u3067\u304D\u307E\u3059\u3002AI \u306E\u6587\u30FB\u554F\u3044\u30FB\u30E1\u30E2\u306B\u306F\u4ED8\u3051\u307E\u305B\u3093\uFF09`
+    );
+  return ok(r.value.id);
+}
+function attachOf(s, list3, refs) {
+  const out = [];
+  const errors = [];
+  for (const id of list3) {
+    const r = attachable(s, id, refs);
+    if (!r.ok) errors.push(...r.errors);
+    else if (!out.includes(r.value)) out.push(r.value);
+  }
+  return errors.length ? fail(...errors) : ok(out);
+}
+function messageIssue(s, id) {
+  const m = mustMessage(s, id);
+  return m.thread !== null ? mustThread(s, m.thread).issue : m.issue;
+}
 var errorsOf = (...rs) => rs.flatMap((r) => r.ok ? [] : r.errors);
 var issuesSuffix = (s, ids) => ids.length ? `\uFF08\u8AD6\u70B9 ${ids.map((id) => issueText(s, id)).join("\u30FB")}\uFF09` : "";
 function moveMaterials(s, from, into) {
@@ -23947,13 +24023,23 @@ var materialAiSteps = {
     const { s, ctx } = run;
     const issues2 = issuesOf(s, op.issues, run.refs);
     const from = fromOf(ctx, op.from);
-    if (!issues2.ok || !from.ok) return fail(...errorsOf(issues2, from));
+    const id = materialId(s.seq.material + 1);
+    const basis = basisOf2(s, op.basis ?? { messages: [], decisions: [], materials: [] }, run.refs, id);
+    const attached = attachOf(s, op.attach, run.refs);
+    if (!issues2.ok || !from.ok || !basis.ok || !attached.ok) return fail(...errorsOf(issues2, from, basis, attached));
+    if (op.kind === "summary" && basisSize(basis.value) === 0)
+      return fail(
+        "AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\uFF08kind: summary\uFF09\u306B\u306F\u3001\u3082\u3068\u306B\u3057\u305F\u3082\u306E\uFF08basis \u306E\u767A\u8A00\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\uFF09\u304C 1 \u3064\u4EE5\u4E0A\u8981\u308A\u307E\u3059"
+      );
     s.seq.material += 1;
     const m = {
-      id: materialId(s.seq.material),
+      id,
       title: op.title,
+      kind: op.kind,
       issues: issues2.value,
       from: from.value,
+      basis: basis.value,
+      attached: attached.value,
       by: "ai",
       hash: ctx.hash(op.text),
       aiRead: ctx.now,
@@ -23972,11 +24058,15 @@ var materialAiSteps = {
     const found = findMaterial(s, op.material, run.refs);
     if (!found.ok) return found;
     const m = found.value;
-    if (op.title === void 0 && op.issues === void 0 && op.from === void 0 && op.text === void 0)
-      return fail(`${m.id} \u306E\u76F4\u3059\u3082\u306E\uFF08title\u30FBissues\u30FBfrom\u30FBtext\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
+    if (op.title === void 0 && op.issues === void 0 && op.from === void 0 && op.basis === void 0 && op.attach === void 0 && op.text === void 0)
+      return fail(`${m.id} \u306E\u76F4\u3059\u3082\u306E\uFF08title\u30FBissues\u30FBfrom\u30FBbasis\u30FBattach\u30FBtext\uFF09\u304C\u3042\u308A\u307E\u305B\u3093`);
     const issues2 = op.issues === void 0 ? ok(void 0) : issuesOf(s, op.issues, run.refs);
     const from = op.from === void 0 ? ok(void 0) : fromOf(ctx, op.from);
-    if (!issues2.ok || !from.ok) return fail(...errorsOf(issues2, from));
+    const basis = op.basis === void 0 ? ok(void 0) : basisOf2(s, op.basis, run.refs, m.id);
+    const attached = op.attach === void 0 ? ok(void 0) : attachOf(s, op.attach, run.refs);
+    if (!issues2.ok || !from.ok || !basis.ok || !attached.ok) return fail(...errorsOf(issues2, from, basis, attached));
+    if (m.kind === "summary" && basis.value !== void 0 && basisSize(basis.value) === 0)
+      return fail(`${m.id} \u306F AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3067\u3059\u3002\u3082\u3068\u306B\u3057\u305F\u3082\u306E\uFF08basis\uFF09\u3092\u7A7A\u306B\u306F\u3067\u304D\u307E\u305B\u3093`);
     const upToDate = m.aiRead !== null && m.aiRead >= m.updated;
     const parts = [];
     if (op.title !== void 0) {
@@ -23990,6 +24080,14 @@ var materialAiSteps = {
     if (from.value !== void 0) {
       m.from = from.value;
       parts.push("\u5143");
+    }
+    if (basis.value !== void 0) {
+      m.basis = basis.value;
+      parts.push("\u3082\u3068\u306B\u3057\u305F\u3082\u306E");
+    }
+    if (attached.value !== void 0) {
+      m.attached = attached.value;
+      parts.push("\u6DFB\u4ED8");
     }
     m.updated = ctx.now;
     if (op.text !== void 0) {
@@ -24038,7 +24136,43 @@ var materialAiSteps = {
     return ok([`${read.map((id) => materialText(s, id)).join("\u30FB")}\u3092\u8AAD\u3093\u3060`]);
   }
 };
+var attachIssues = (s, material, message) => {
+  const ids = [...mustMaterial(s, material).issues];
+  const issue2 = messageIssue(s, message);
+  if (issue2 !== null && !ids.includes(issue2)) ids.push(issue2);
+  return ids;
+};
+var messageHead = (s, id) => quotedPlain(mustMessage(s, id).text, 20);
 var materialHumanSteps = {
+  attach_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (m.hidden) return fail(`${m.id} \u306F\u96A0\u308C\u3066\u3044\u307E\u3059\uFF08\u623B\u3057\u3066\u304B\u3089\u6DFB\u4ED8\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`);
+      const msg = attachable(run.s, op.message);
+      if (!msg.ok) return msg;
+      if (m.attached.includes(msg.value)) return fail(`${m.id} \u306F\u3001\u3082\u3046 ${msg.value} \u306B\u6DFB\u4ED8\u3055\u308C\u3066\u3044\u307E\u3059`);
+      m.attached.push(msg.value);
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u767A\u8A00${messageHead(s, op.message)}\u306B\u6DFB\u4ED8\u3057\u305F`,
+    issues: (s, op) => attachIssues(s, op.material, op.message)
+  },
+  detach_material: {
+    apply: (run, op) => {
+      const found = findMaterial(run.s, op.material);
+      if (!found.ok) return found;
+      const m = found.value;
+      if (!m.attached.includes(op.message)) return fail(`${m.id} \u306F ${op.message} \u306B\u6DFB\u4ED8\u3055\u308C\u3066\u3044\u307E\u305B\u3093`);
+      m.attached = m.attached.filter((id) => id !== op.message);
+      run.writes.set(m.id, null);
+      return ok(null);
+    },
+    describe: (s, op) => `${materialText(s, op.material)}\u3092\u767A\u8A00${messageHead(s, op.message)}\u304B\u3089\u5916\u3057\u305F`,
+    issues: (s, op) => attachIssues(s, op.material, op.message)
+  },
   edit_material: {
     apply: (run, op) => {
       const found = findMaterial(run.s, op.material);
@@ -25169,7 +25303,13 @@ function materialLine(input2, m) {
     const issue2 = input2.state.issues[id];
     return issue2 ? issueLabel(issue2) : id;
   });
+  const attached = m.attached.map((id) => {
+    const msg = input2.state.messages[id];
+    return msg ? `${id}\uFF08${placeOf3(input2, { thread: msg.thread, issue: msg.issue, material: null })}\uFF09` : id;
+  });
   const marks = [
+    MATERIAL_KIND_LABELS[m.kind],
+    ...attached.length ? [`\u6DFB\u4ED8\u5148\uFF1A${attached.join("\u30FB")}`] : [],
     `\u8AD6\u70B9\uFF1A${issues2.length ? issues2.join("\u30FB") : "\u306A\u3057"}`,
     `\u5143\uFF1A${materialFromLabel(m.from)}`,
     `${m.lines} \u884C`,
@@ -25182,7 +25322,7 @@ function materials(input2) {
   const shown = input2.view.materials.filter((m) => !m.hidden);
   const hidden = input2.view.materials.length - shown.length;
   return [
-    "## 8. \u8CC7\u6599\uFF08Markdown \u306B\u3057\u305F\u5199\u3057\u3002\u8003\u3048\u306E\u6750\u6599\u3067\u3001\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
+    "## 8. \u8CC7\u6599\uFF08\u5199\u3057\u3068 AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3002\u8003\u3048\u306E\u6750\u6599\u3067\u3001\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
     "",
     ...list(shown.map((m) => materialLine(input2, m))),
     ...hidden ? [`- \u96A0\u3057\u305F\u30FB\u53D6\u308A\u4E0B\u3052\u305F\u8CC7\u6599 ${hidden} \u4EF6`] : []
@@ -25397,8 +25537,12 @@ function messageLine(input2, m) {
     ...m.evidence ? [`\u8CC7\u6599 ${m.evidence.path}${m.evidence.outdated ? "\uFF08\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\uFF09" : ""}`] : []
   ];
   const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}`;
+  const attached = input2.view.materials.filter((a) => a.attached.includes(m.id)).map(
+    (a) => `
+  - \u6DFB\u4ED8\u306E\u8CC7\u6599\uFF1A${materialLabel(a)}\uFF08${MATERIAL_KIND_LABELS[a.kind]}${a.hidden ? "\u30FB\u96A0\u3057\u305F" : ""}\uFF09`
+  );
   return `- ${head}${marks.length ? `\uFF08${marks.join("\u30FB")}\uFF09` : ""}
-  ${indent(m.text)}`;
+  ${indent(m.text)}${attached.join("")}`;
 }
 function decisionLine(d) {
   return `- ${d.id}${d.label ? ` ${d.label}` : ""}\uFF08${DECISION_STATE_LABELS[d.state]}\u30FB${d.kind}\uFF09\uFF1A${d.text}`;
@@ -25500,7 +25644,7 @@ function showIssue(input2, issue2) {
       (l3) => `- ${issueLabel({ id: l3.issue, title: l3.title })}\uFF08${LINK_LABELS[l3.type]}\u30FB${l3.dir === "out" ? "\u3053\u306E\u8AD6\u70B9\u304B\u3089" : "\u76F8\u624B\u304B\u3089"}\uFF09\uFF1A${l3.note}`
     ) : ["\uFF08\u306A\u3057\uFF09"],
     "",
-    "## \u8CC7\u6599\uFF08Markdown \u306B\u3057\u305F\u5199\u3057\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
+    "## \u8CC7\u6599\uFF08\u5199\u3057\u3068 AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3002\u672C\u6587\u306F show A-\u2026\uFF09",
     "",
     ...list2(
       input2.view.materials.filter((m) => m.issues.includes(id)).map((m) => `- ${materialLabel(m)}\uFF08${materialMarks(m).join("\u30FB")}\uFF09`)
@@ -25512,6 +25656,7 @@ function showIssue(input2, issue2) {
 var list2 = (lines) => lines.length ? [...lines] : ["\uFF08\u306A\u3057\uFF09"];
 function materialMarks(m) {
   return [
+    MATERIAL_KIND_LABELS[m.kind],
     `\u5143\uFF1A${materialFromLabel(m.from)}`,
     `${m.lines} \u884C`,
     `\u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}`,
@@ -25526,16 +25671,39 @@ function showMaterial(input2, m) {
     const issue2 = input2.state.issues[id];
     return issue2 ? issueLabel(issue2) : id;
   });
+  const message = (id) => {
+    const msg = input2.state.messages[id];
+    if (!msg) return `- ${id}\uFF08\u3042\u308A\u307E\u305B\u3093\uFF09`;
+    const t = msg.thread === null ? void 0 : input2.state.threads[msg.thread];
+    return `- ${id}\uFF08${t ? `\u30B9\u30EC\u30C3\u30C9 ${t.id}\u300C${t.about}\u300D` : "\u30B9\u30EC\u30C3\u30C9\u306A\u3057"}\uFF09${quotedPlain(msg.text)}`;
+  };
+  const decision = (id) => {
+    const d = input2.decisions.get(id);
+    return d ? decisionLine(d) : `- ${id}\uFF08\u3042\u308A\u307E\u305B\u3093\uFF09`;
+  };
+  const other = (id) => {
+    const a = input2.state.materials[id];
+    return `- ${a ? materialLabel(a) : `${id}\uFF08\u3042\u308A\u307E\u305B\u3093\uFF09`}`;
+  };
+  const basis = [...m.basis.messages.map(message), ...m.basis.decisions.map(decision), ...m.basis.materials.map(other)];
   return [
     `# \u8CC7\u6599 ${materialLabel(m)}`,
     "",
-    "- \u8CC7\u6599\u306F Markdown \u306B\u3057\u305F\u5199\u3057\uFF08\u8003\u3048\u306E\u6750\u6599\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09",
+    m.kind === "summary" ? "- \u7A2E\u985E\uFF1AAI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\uFF08\u6848\u4EF6\u306E\u767A\u8A00\u30FB\u6C7A\u5B9A\u30FB\u8CC7\u6599\u304B\u3089\u4F5C\u3063\u305F\u6574\u7406\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09" : "- \u7A2E\u985E\uFF1A\u5199\u3057\uFF08AI \u304C\u5143\u306E\u8CC7\u6599\u3092 Markdown \u306B\u3057\u305F\u3082\u306E\u3002\u8003\u3048\u306E\u6750\u6599\uFF09\u3002\u6C7A\u5B9A\u306E\u6839\u62E0\u306B\u306F\u3057\u306A\u3044\uFF08\u6839\u62E0\u306F\u767A\u8A00\u3068\u3001\u5143\u306E\u8CC7\u6599\u306E\u7167\u5408\uFF09",
     `- \u8AD6\u70B9\uFF1A${issues2.length ? issues2.join("\u30FB") : "\u306A\u3057"}`,
     `- \u5143\uFF1A${materialFromLabel(m.from)}`,
     `- \u6700\u5F8C\u306B\u66F8\u3044\u305F\uFF1A${m.by === "ai" ? "AI" : "\u4EBA"}\u30FB\u66F4\u65B0\uFF1A${m.updated}\u30FBAI \u304C\u8AAD\u3093\u3060\uFF1A${m.aiRead ?? "\u307E\u3060"}`,
     ...m.edited ? ["- \u4EBA\u304C\u76F4\u3057\u305F\uFF1A\u8AAD\u3093\u3060\u3089 read_material"] : [],
     ...m.hidden ? [`- \u96A0\u3057\u305F${m.reason ? `\uFF08\u7406\u7531\uFF1A${m.reason}\uFF09` : ""}`] : [],
     `- \u30D5\u30A1\u30A4\u30EB\uFF1A.ronten/materials/${m.id}.md`,
+    "",
+    "## \u3082\u3068\u306B\u3057\u305F\u3082\u306E",
+    "",
+    ...list2(basis),
+    "",
+    "## \u6DFB\u4ED8\u3055\u308C\u305F\u30E1\u30C3\u30BB\u30FC\u30B8",
+    "",
+    ...list2(m.attached.map(message)),
     "",
     "## \u672C\u6587",
     "",
@@ -26086,6 +26254,12 @@ function upgradeFrom12(s) {
   s.version = 13;
   return s;
 }
+function upgradeFrom13(s) {
+  for (const m of objectsIn(s.materials))
+    fill(m, { kind: "copy", basis: { messages: [], decisions: [], materials: [] }, attached: [] });
+  s.version = 14;
+  return s;
+}
 var UPGRADES = {
   2: upgradeFrom2,
   3: upgradeFrom3,
@@ -26097,7 +26271,8 @@ var UPGRADES = {
   9: upgradeFrom9,
   10: upgradeFrom10,
   11: upgradeFrom11,
-  12: upgradeFrom12
+  12: upgradeFrom12,
+  13: upgradeFrom13
 };
 function upgradeState(raw2, now) {
   const given = isObject2(raw2) ? raw2.version : void 0;
@@ -28081,6 +28256,7 @@ function frontMatter(m) {
     "---",
     `id: ${m.id}`,
     `title: ${str(m.title)}`,
+    `kind: ${m.kind}`,
     "from:",
     `  path: ${str(m.from.path)}`,
     `  note: ${str(m.from.note)}`,
@@ -29356,6 +29532,19 @@ function checkProject(root, now) {
   const material = materialReader(root);
   for (const m of Object.values(state.materials)) {
     for (const id of m.issues) liveIssue(m.id, id);
+    for (const id of m.basis.messages)
+      if (!state.messages[id]) errors.push(`${m.id} \u306E\u3082\u3068\u306B\u3057\u305F\u767A\u8A00 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    for (const id of m.basis.decisions)
+      if (!state.decisions[id]) errors.push(`${m.id} \u306E\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    for (const id of m.basis.materials)
+      if (id === m.id || !state.materials[id]) errors.push(`${m.id} \u306E\u3082\u3068\u306B\u3057\u305F\u8CC7\u6599 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+    if (m.kind === "summary" && m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0)
+      warnings.push(`${m.id} \u306F AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3067\u3059\u304C\u3001\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u304C\u3042\u308A\u307E\u305B\u3093`);
+    for (const id of m.attached) {
+      const msg = state.messages[id];
+      if (!msg) errors.push(`${m.id} \u306E\u6DFB\u4ED8\u5148\u306E\u30E1\u30C3\u30BB\u30FC\u30B8 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      else if (msg.kind !== "said") errors.push(`${m.id} \u306E\u6DFB\u4ED8\u5148 ${id} \u306F\u767A\u8A00\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+    }
     if (m.from.path !== null && !fileExists(m.from.path))
       warnings.push(`${m.id} \u306E\u5143\u306E\u8CC7\u6599 ${m.from.path} \u304C\u3042\u308A\u307E\u305B\u3093`);
     const body = material(m.id);
@@ -30129,7 +30318,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.4" : "0.0.0-dev";
+var VERSION = true ? "0.2.5" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

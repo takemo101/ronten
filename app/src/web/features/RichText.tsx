@@ -3,7 +3,7 @@
 // （HTML の文字列は作らない・dangerouslySetInnerHTML は使わない。文字は文字として描く）。
 // - 対応：見出し・段落・改行（1 つの改行も改行）・強調・斜体・取り消し線・リンク・自動リンク・箇条書き（入れ子・番号・タスク（表示だけ））・
 //   表・引用・注意書き（`> [!NOTE]` など）・コード（言語ごとの色分け：markdown/highlight.ts）・インラインコード・区切り線・脚注・
-//   数式（`$…$`・`$$…$$`・```math）・図（```mermaid）。図・数式は Embeds.tsx（ライブラリの出力を無害化して ref に付ける。ここだけが例外）。
+//   数式（`$…$`・`$$…$$`・```math）・図（```mermaid・```drawio）。図・数式は Embeds.tsx（ライブラリの出力を無害化して ref に付ける。ここだけが例外）。
 // - リンクは http・https だけ（別タブ・rel="noopener noreferrer"）。ほかのスキーム（javascript: など）は書いた文字のまま。
 // - 画像は読み込まない（説明の文字と URL を文字で出す）。HTML（`<b>`・`<script>` など）は文字のまま。知らないトークンも書いた文字のまま。
 // - 見出しは、ふつうは画面の小さめの見出し（h4〜h6）。資料の本文（`outline` を渡す）は 1 段大きく（h3〜h6）、目次の飛び先の id を付ける。
@@ -212,7 +212,8 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
 
   const code = (t: Tokens.Code, key: string): ReactNode => {
     const name = lang(t);
-    if (name === 'mermaid') return <Diagram key={key} code={t.text} heading={lastHeading} />;
+    if (name === 'mermaid' || name === 'drawio')
+      return <Diagram key={key} code={t.text} lang={name} heading={lastHeading} />;
     if (name === 'math') return <MathView key={key} tex={t.text} raw={t.text} display />;
     return (
       <pre key={key} className="md-code" data-lang={name || undefined}>

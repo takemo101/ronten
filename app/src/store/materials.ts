@@ -21,6 +21,7 @@ function frontMatter(m: Material): string {
     '---',
     `id: ${m.id}`,
     `title: ${str(m.title)}`,
+    `kind: ${m.kind}`,
     'from:',
     `  path: ${str(m.from.path)}`,
     `  note: ${str(m.from.note)}`,

@@ -186,8 +186,20 @@ JSON
 ], "message": "人が直した資料を読み、取り下げた"}
 ```
 
+AI がまとめた資料（頼まれたとき）と、添付（資料がメッセージと一緒に来たとき）：
+
+```json
+{"ops": [
+  {"op": "add_material", "ref": "hikaku", "kind": "summary", "title": "予約の上限の比較（AI のまとめ）", "issues": ["I-001"], "from": {"note": "2026-12-12 に田中さんに頼まれて、予約の論点の決定と発言から AI がまとめた"}, "basis": {"messages": ["M-004", "M-007"], "decisions": ["D-002"], "materials": ["A-001"]}, "text": "# 予約の上限の比較\n\n| 案 | 上限 | 出どころ |\n|---|---|---|\n| 今の運用 | 10 冊 | 手引き |\n| 山田さんの案 | 5 冊（推測：児童書だけか未確認） | 定例の発言 |\n"},
+  {"op": "add_material", "title": "体制図（発注元）", "from": {"note": "山田さんのメールの添付"}, "attach": ["M-012"], "text": "# 体制図（発注元）\n\n| 役割 | 名前 |\n|---|---|\n| 課長 | 山田 |\n"},
+  {"op": "update_material", "material": "A-001", "attach": ["M-003", "M-012"]}
+], "message": "予約の上限の比較をまとめ、体制図をメールに添付した"}
+```
+
 - `add_material`：`title`・`from`・`text` は必須。`from` は `path`（root からの相対パス。在るファイル。`.ronten/` の中は不可）か `note` の少なくとも 1 つ。`issues` は開いている論点（`@ref` も）。
-- `update_material`：`material` は `A-…` か `@ref`。書いた欄だけ置き換える（`issues` も置き換え）。
+- `add_material` の `kind`：`copy`（元の資料の写し。既定）か `summary`（AI がまとめた資料。`basis` に発言・決定・ほかの資料を 1 つ以上。在るもの・`@ref` 可・自分自身は不可）。`from.note` に「〜に頼まれて AI がまとめた」。
+- `attach`：添付されたメッセージ（`M-…` か `@ref`。在る発言 `said` だけ。AI の文・問い・メモには付けない）。
+- `update_material`：`material` は `A-…` か `@ref`。書いた欄だけ置き換える（`issues`・`basis`・`attach` も置き換え）。
 - `withdraw_material`：隠す（`reason` 必須。ファイルは残る）。`material` は `A-…`。
 - `read_material`：人が直した資料を読み直した印（digest の「人が直した資料」から外れる）。
 - 資料は決定の根拠にしない（`propose_decision` の `message` は発言だけ）。

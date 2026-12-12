@@ -1,7 +1,8 @@
-// 画面の重い部品（図の Mermaid・数式の KaTeX）のビルド。出力は skills/ronten/public/assets/（127.0.0.1 のサーバーが GET /assets/:file で配る）。
+// 画面の重い部品（図の Mermaid・draw.io・数式の KaTeX）のビルド。出力は skills/ronten/public/assets/（127.0.0.1 のサーバーが GET /assets/:file で配る）。
 // 本体（vite.config.ts の app.html）とは別のビルドにする：同じビルドで分けると、chunk が本体（埋め込んで消えるファイル）から共通の部品を
 // import してしまう。ここの chunk は本体に頼らず、互いの間だけで import する。
-// - 入口：diagramChunk.js（markdown/diagramChunk.ts）・mathChunk.js（markdown/mathChunk.ts）と、KaTeX の CSS（mathChunk.css。画面が <link> で読む）・
+// - 入口：diagramChunk.js（markdown/diagramChunk.ts）・drawioChunk.js（markdown/drawioChunk.ts。依存なし。rikai から移した描画）・
+//   mathChunk.js（markdown/mathChunk.ts）と、KaTeX の CSS（mathChunk.css。画面が <link> で読む）・
 //   フォント（woff2 だけ）。Mermaid の図の種類ごとの chunk は、図を描くときに Mermaid が読む。
 // - 名前に内容のハッシュを付けない（コミットする public/ の差分を、変わったファイルだけにする）。古いものは scripts/build-web.ts が消す。
 // - 流すのは scripts/build-web.ts（本体のあとに、ライセンスを集める plugin を付けて）。
@@ -46,8 +47,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 3000,
     modulePreload: false,
     rolldownOptions: {
-      input: { diagramChunk: path.join(markdown, 'diagramChunk.ts'), mathChunk: path.join(markdown, 'mathChunk.ts') },
-      // 入口の export（renderDiagram・renderMath・MathError）を残す（画面が読む）
+      input: {
+        diagramChunk: path.join(markdown, 'diagramChunk.ts'),
+        drawioChunk: path.join(markdown, 'drawioChunk.ts'),
+        mathChunk: path.join(markdown, 'mathChunk.ts'),
+      },
+      // 入口の export（renderDiagram・renderDrawio・DrawioError・renderMath・MathError）を残す（画面が読む）
       preserveEntrySignatures: 'strict',
       output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', assetFileNames: '[name][extname]' },
     },

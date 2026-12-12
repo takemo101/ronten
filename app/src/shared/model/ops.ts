@@ -9,6 +9,7 @@ import {
   issueIdSchema,
   LINK_TYPES,
   linesSchema,
+  MATERIAL_KINDS,
   materialIdSchema,
   messageIdSchema,
   PERSON_SIDES,
@@ -35,6 +36,12 @@ const markdown = z.string().refine((s) => s.trim() !== '', '本文が空です')
 const materialFromSchema = z
   .object({ path: z.string().trim().min(1).optional(), note: z.string().trim().min(1).optional() })
   .refine((f) => f.path !== undefined || f.note !== undefined, '元の資料の path か note のどちらかが要ります');
+/** まとめた資料のもとにしたもの（発言・決定・ほかの資料。ID か同じ列の @ref） */
+const materialBasisSchema = z.object({
+  messages: z.array(z.string().regex(refPattern('message'))).default([]),
+  decisions: z.array(z.string().regex(refPattern('decision'))).default([]),
+  materials: z.array(z.string().regex(refPattern('material'))).default([]),
+});
 /** 人：P-… か @ref か、名前・別名（名簿と照らす。知らない名前はエラー。取り込みの発言者だけは、知らない名前を名前のまま残す） */
 const personRef = z.string().trim().min(1);
 const text = z.string().trim().min(1);
@@ -188,9 +195,14 @@ export const aiOpSchema = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('add_material'),
     ref: ref.optional(),
+    /** copy＝元の資料の写し（既定）、summary＝AI がまとめた資料（basis に、もとにした発言・決定・資料を書く） */
+    kind: z.enum(MATERIAL_KINDS).default('copy'),
     title: text,
     issues: z.array(issueRef).default([]),
     from: materialFromSchema,
+    basis: materialBasisSchema.optional(),
+    /** 添付されたメッセージ（その資料が付いてきた発言。ID か同じ列の @ref） */
+    attach: z.array(messageRef).default([]),
     text: markdown,
   }),
   /** 資料を直す（書いたものだけ置き換える。text は本文の全体） */
@@ -200,6 +212,9 @@ export const aiOpSchema = z.discriminatedUnion('op', [
     title: text.optional(),
     issues: z.array(issueRef).optional(),
     from: materialFromSchema.optional(),
+    basis: materialBasisSchema.optional(),
+    /** 添付されたメッセージを置き換える */
+    attach: z.array(messageRef).optional(),
     text: markdown.optional(),
   }),
   /** 資料を取り下げる（隠す。ファイルは残す。理由は必須） */
@@ -257,6 +272,9 @@ export const humanOpSchema = z.discriminatedUnion('op', [
   /** 資料の本文を直す（本文の全体。題・論点・元は AI が直す） */
   z.object({ op: z.literal('edit_material'), material: materialIdSchema, text: markdown }),
   z.object({ op: z.literal('hide_material'), material: materialIdSchema }),
+  /** 資料をメッセージに添付する・外す（スレッドの吹き出しの下のカード） */
+  z.object({ op: z.literal('attach_material'), material: materialIdSchema, message: messageIdSchema }),
+  z.object({ op: z.literal('detach_material'), material: materialIdSchema, message: messageIdSchema }),
   z.object({ op: z.literal('unhide_material'), material: materialIdSchema }),
   // ---------- 人 ----------
   z.object({

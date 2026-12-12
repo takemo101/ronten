@@ -2,7 +2,7 @@
 // 公開するのは意図を表す操作（開く・絞る・色を選ぶ・op を送る・元に戻す）。AI へ渡すのはエージェントの pull（画面は受信箱に積むだけ）。
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { clip } from '../shared';
-import type { IssueId, MaterialId, ThreadId } from '../shared/ids';
+import type { IssueId, MaterialId, MessageId, ThreadId } from '../shared/ids';
 import type { HumanOp, ReportAudience, View } from '../shared/model';
 import type { Reply, RontenApi, TextReply } from './api';
 import { bellMarkOf } from './bell';
@@ -69,6 +69,8 @@ export interface RontenState {
   readonly pane: Pane;
   /** 開いているスレッド（null は、論点の最初のスレッドを見せる） */
   readonly thread: ThreadId | null;
+  /** スレッドで目立たせる発言（資料の「添付されたメッセージ」「もとにしたもの」から開いた。そこまで送る） */
+  readonly focus: MessageId | null;
   /** 論点の一覧を文字で探す */
   readonly query: string;
   readonly filter: IssueFilter;
@@ -118,8 +120,8 @@ export interface RontenState {
   /** 論点を開く（thread を渡すと、そのスレッドも開いて見せる） */
   openIssue(id: IssueId, thread?: ThreadId | null): void;
   openUnsorted(): void;
-  /** スレッドを開く（その論点か未分類も開く） */
-  openThread(id: ThreadId): void;
+  /** スレッドを開く（その論点か未分類も開く）。message を渡すと、その発言まで送って目立たせる */
+  openThread(id: ThreadId, message?: MessageId | null): void;
   /** 狭い幅の ←：スレッド → 論点 → 一覧（見せ方がボードなら、論点からはボードへ） */
   back(): void;
   setQuery(query: string): void;
@@ -160,7 +162,7 @@ export interface RontenState {
   closeNotifyHint(): void;
   closeIntro(): void;
   clearError(): void;
-  /** 書きかけ（発言を足す・AI に聞く。対象ごとの鍵）。覚えたもの（無ければ空） */
+  /** 書きかけ（発言を記録・AI に聞く。対象ごとの鍵）。覚えたもの（無ければ空） */
   draftOf(key: string): string;
   setDraft(key: string, text: string): void;
   /** サーバーから読み直す（op を送っている間は、読まない） */
@@ -287,8 +289,8 @@ export function createRontenStore(options: {
 
     const since = options.view ? notice(options.view) : undefined;
     const side = layoutMemory?.recall() ?? DEFAULT_LAYOUT;
-    /** 論点・スレッドを開いたときに閉じるもの（ボード・一覧の引き出し・AI のシート） */
-    const opening = { page: 'issues', board: false, listOpen: false, aiOpen: false } as const;
+    /** 論点・スレッドを開いたときに閉じるもの（ボード・一覧の引き出し・AI のシート・目立たせる発言） */
+    const opening = { page: 'issues', board: false, listOpen: false, aiOpen: false, focus: null } as const;
     return {
       mode: options.mode,
       view: options.view,
@@ -296,6 +298,7 @@ export function createRontenStore(options: {
       opened: null,
       pane: 'list',
       thread: null,
+      focus: null,
       query: '',
       filter: NO_FILTER,
       material: null,
@@ -335,12 +338,13 @@ export function createRontenStore(options: {
       openIssue: (id, thread = null) =>
         set({ ...opening, opened: { kind: 'issue', id }, thread, pane: thread ? 'thread' : 'issue' }),
       openUnsorted: () => set({ ...opening, opened: { kind: 'unsorted' }, thread: null, pane: 'issue' }),
-      openThread: (id) => {
+      openThread: (id, message = null) => {
         const issue = get().view?.threads.find((t) => t.id === id)?.issue ?? null;
         set({
           ...opening,
           opened: issue === null ? { kind: 'unsorted' } : { kind: 'issue', id: issue },
           thread: id,
+          focus: message,
           pane: 'thread',
         });
       },

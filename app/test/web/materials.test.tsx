@@ -1,13 +1,27 @@
 // @vitest-environment jsdom
-// 資料：タブの一覧（題・元・論点・人が直した印・隠したものは畳む）・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
-// GET /api/material/:id、static は起動データ）・直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
+// 資料：タブの一覧（題・元・論点・種類の印・人が直した印・隠したものは畳む）・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
+// GET /api/material/:id、static は起動データ。種類の注記・もとにしたもの・添付されたメッセージ）・
+// 直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
 // AI に聞く欄の「この資料」・きょうのカードの長い結論の畳み。
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
-import { A_FEE, A_FLOW, I_LATE_FEE, I_NOTICE, ME, SAMPLE_MATERIAL_TEXTS, sampleView } from './sample';
+import {
+  A_FEE,
+  A_FLOW,
+  A_SUMMARY,
+  D_MAIL_OK,
+  I_LATE_FEE,
+  I_NOTICE,
+  M_FEE_SAID,
+  ME,
+  S_QA,
+  S_SLACK,
+  SAMPLE_MATERIAL_TEXTS,
+  sampleView,
+} from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
@@ -34,11 +48,18 @@ describe('資料のタブ', () => {
   it('一覧：新しく直した順に題・元・論点・人が直した印。隠したものは畳んで下に', async () => {
     await openTab();
     expect(main()).toBeInTheDocument();
-    expect(cardTitles()).toEqual(['延滞料の試算', '予約の知らせの流れ（打合せ資料）']);
+    expect(cardTitles()).toEqual(['予約の知らせの整理', '延滞料の試算', '予約の知らせの流れ（打合せ資料）']);
     const fee = within(list()).getByRole('button', { name: /延滞料の試算/u });
     expect(fee).toHaveTextContent('山田さんからメールで受け取った表');
     expect(fee).toHaveTextContent('延滞の扱い・予約の連絡手段');
     expect(fee).toHaveTextContent('人が直した');
+    // 種類の印：写し・AI がまとめた
+    expect(fee.querySelector('.kind-mark')).toHaveTextContent('写し');
+    expect(
+      within(list())
+        .getByRole('button', { name: /予約の知らせの整理/u })
+        .querySelector('.kind-mark'),
+    ).toHaveTextContent('AI がまとめた');
     const hidden = within(list()).getByText('隠した資料').closest('details');
     expect(hidden).not.toHaveAttribute('open');
     expect(hidden).toHaveTextContent('古い画面案');
@@ -66,6 +87,8 @@ describe('資料のタブ', () => {
     expect(within(reader()).getByRole('heading', { level: 2, name: '予約の知らせの流れ（打合せ資料）' })).toBeVisible();
     expect(reader()).toHaveTextContent('docs/打合せ資料.pdf');
     expect(reader()).toHaveTextContent('AI が書いた');
+    expect(reader()).toHaveTextContent('写しAI が元の資料を写したものです。決定の根拠にはしません');
+    expect(within(reader()).queryByText('もとにしたもの')).toBeNull();
     // 図は、chunk を読まない画面ではコードのまま（「描けませんでした」は出さない）
     const figure = within(reader()).getByRole('figure', { name: '図' });
     expect(figure).toHaveTextContent('flowchart LR');
@@ -146,6 +169,65 @@ describe('資料のタブ', () => {
   });
 });
 
+describe('AI がまとめた資料と添付', () => {
+  it('まとめた資料：注記と「もとにしたもの」（発言は 論点 › スレッドと発言の頭 → その発言へ・決定は文と R 番号 → 論点へ・資料 → 読む画面）', async () => {
+    const { user, store } = await openTab();
+    await user.click(within(list()).getByRole('button', { name: /予約の知らせの整理/u }));
+    expect(reader()).toHaveTextContent(
+      'AI がまとめたAI が案件の発言・決定・資料からまとめたものです。決定の根拠にはしません',
+    );
+    expect(reader()).toHaveTextContent('私に頼まれて AI がまとめた');
+    // 本文の draw.io の図（chunk を読まない画面はソースのまま）
+    expect(await within(reader()).findByRole('figure', { name: '図' })).toHaveAttribute('data-lang', 'drawio');
+    await user.click(within(reader()).getByText('もとにしたもの'));
+    const basis = within(reader()).getByRole('list', { name: 'もとにしたもの' });
+    const rows = within(basis).getAllByRole('button');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      '予約の連絡手段 › QA表 No.14佐藤：確保の知らせはメールで送ってください。',
+      expect.stringContaining('予約の連絡手段 › Backlog LIB-12山田：SMS は今回は見送ります。'),
+      '決定（R-001）・予約の連絡手段予約の確保の知らせはメールで送る。',
+      '決定・予約の連絡手段SMS での知らせは次期に回す。',
+      '資料予約の知らせの流れ（打合せ資料） 写し',
+    ]);
+    // 画面の文に ID を出さない（title にだけ）
+    expect(basis.textContent).not.toMatch(/[MDASIP]-\d{3}/u);
+    expect(rows[2]).toHaveAttribute('title', D_MAIL_OK);
+    await user.click(rows[0] as HTMLElement);
+    expect(store.getState().page).toBe('issues');
+    expect(store.getState().thread).toBe(S_QA);
+    expect(store.getState().focus).toBe(messageId(3));
+
+    act(() => store.getState().openMaterial(A_SUMMARY));
+    await user.click(within(reader()).getByText('もとにしたもの'));
+    await user.click(
+      within(within(reader()).getByRole('list', { name: 'もとにしたもの' })).getByRole('button', { name: /R-001/u }),
+    );
+    expect(store.getState().opened).toEqual({ kind: 'issue', id: I_NOTICE });
+
+    act(() => store.getState().openMaterial(A_SUMMARY));
+    await user.click(within(reader()).getByText('もとにしたもの'));
+    await user.click(
+      within(within(reader()).getByRole('list', { name: 'もとにしたもの' })).getByRole('button', { name: /^資料/u }),
+    );
+    expect(store.getState().material).toBe(A_FLOW);
+  });
+
+  it('添付されたメッセージ：押すとスレッドのその発言へ。「外す」で detach_material（元に戻せる）', async () => {
+    const { user, server, store } = await openTab();
+    await user.click(within(list()).getByRole('button', { name: /延滞料の試算/u }));
+    const attached = within(reader()).getByRole('list', { name: '添付されたメッセージ' });
+    expect(attached).toHaveTextContent('延滞の扱い › Slack #lib-dev鈴木：延滞料は今回は入れない方向で');
+    await user.click(within(attached).getByRole('button', { name: 'このメッセージから外す' }));
+    expect(server.ops).toEqual([{ op: 'detach_material', material: A_FEE, message: M_FEE_SAID }]);
+    await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
+    expect(server.ops.at(-1)).toEqual({ op: 'attach_material', material: A_FEE, message: M_FEE_SAID });
+    await user.click(within(attached).getByRole('button', { name: /延滞料は今回は入れない方向で/u }));
+    expect(store.getState().thread).toBe(S_SLACK);
+    expect(store.getState().focus).toBe(M_FEE_SAID);
+    expect(document.querySelector(`[data-message="${M_FEE_SAID}"]`)).toHaveAttribute('data-focus');
+  });
+});
+
 describe('論点の欄の「資料」', () => {
   it('その論点の資料（隠したものは除く）。押すと資料のタブで読み、「← 論点」で戻る', async () => {
     const user = userEvent.setup();
@@ -157,6 +239,7 @@ describe('論点の欄の「資料」', () => {
     expect(cards.map((c) => c.querySelector('.mat-title')?.textContent)).toEqual([
       '予約の知らせの流れ（打合せ資料）',
       '延滞料の試算',
+      '予約の知らせの整理',
     ]);
     await user.click(within(part).getByRole('button', { name: /予約の知らせの流れ/u }));
     expect(store.getState().page).toBe('materials');

@@ -16,7 +16,7 @@ import { allMessages } from '../names';
 import type { AiScope } from '../store';
 import { formatSaid } from '../when';
 import { Handle } from './Handle';
-import { AiText } from './parts';
+import { AiText, enterKeyHint } from './parts';
 
 const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
   thread: 'このスレッド',
@@ -25,11 +25,14 @@ const SCOPE_LABELS: Readonly<Record<AiScope, string>> = {
   all: '全体',
 };
 
-/** 定型の頼み（押すと入力に入る）。対象ごとに、同じ場所・同じ形で出す */
+/**
+ * 定型の頼み（押すと入力に入る）。対象ごとに、同じ場所・同じ形で出す。
+ * 「この論点の資料を作って」「図にして」「要点をまとめて」は、AI がまとめた資料（kind: summary）を作る頼み
+ */
 export const AI_PRESETS: Readonly<Record<AiScope, readonly string[]>> = {
   thread: ['この返事から決まったことは？', '相手に何を聞けばいい？'],
-  issue: ['この論点の結論の案を書いて', '足りない合意は？'],
-  material: ['この資料の要点は？', 'この資料から論点に足すことは？'],
+  issue: ['この論点の結論の案を書いて', '足りない合意は？', 'この論点の資料を作って', '図にして'],
+  material: ['要点をまとめて', '図にして', 'この資料から論点に足すことは？'],
   all: ['まだ決まっていないことは？', '次にすることは？'],
 };
 
@@ -71,12 +74,6 @@ function exchanges(
   );
 }
 
-/** 送るキーの案内（Mac は ⌘Enter・ほかは Ctrl+Enter。キーボードの無い指の画面では出さない） */
-function sendKeyHint(): string {
-  if (window.matchMedia('(pointer: coarse)').matches) return '';
-  return /Mac|iPhone|iPad/u.test(navigator.userAgent) ? '（⌘Enter で送る）' : '（Ctrl+Enter で送る）';
-}
-
 export function AiPanel({
   view,
   thread,
@@ -100,6 +97,7 @@ export function AiPanel({
   const focus = useRonten((s) => s.aiFocus);
   const saved = useRonten((s) => s.side.ai);
   const pending = useRonten((s) => s.pending > 0);
+  const sendHint = enterKeyHint('送る');
   const scopes: AiScope[] = [
     ...(thread ? (['thread'] as const) : []),
     ...(issue ? (['issue'] as const) : []),
@@ -336,7 +334,7 @@ export function AiPanel({
               ref={area}
               rows={1}
               aria-label="AI に聞くこと"
-              placeholder={`${memoable ? '聞くこと・メモ' : '聞くこと'}を書く${sendKeyHint()}`}
+              placeholder={`${memoable ? '聞くこと・メモ' : '聞くこと'}を書く${sendHint === '' ? '' : `（${sendHint}）`}`}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
