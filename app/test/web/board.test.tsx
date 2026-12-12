@@ -3,46 +3,58 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { View, ViewIssue } from '../../src/shared/model';
+import type { ViewIssue } from '../../src/shared/model';
 import { columnOf } from '../../src/web/board';
-import { I_LATE_FEE, I_MIGRATION, I_NOTICE, sampleView } from './sample';
+import { emptyView, I_NOTICE, issue, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, memoryLayout, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
-/** 見本の論点の 1 つを書き換えた view と、その論点 */
-function issueWith(id: string, patch: (issue: ViewIssue) => Partial<ViewIssue>): { view: View; issue: ViewIssue } {
-  const base = sampleView();
-  const issues = base.issues.map((i) => (i.id === id ? { ...i, ...patch(i) } : i));
-  const issue = issues.find((i) => i.id === id);
-  if (!issue) throw new Error('見本に論点が無い');
-  return { view: { ...base, issues }, issue };
-}
-
 describe('ボードの列', () => {
-  it('結論の案 → あなたの確認 → AI の番 → 返事待ち → 確定 の順に当てる', () => {
-    const view = sampleView();
-    const col = (id: string) => columnOf(view, view.issues.find((i) => i.id === id) as ViewIssue);
-    // 結論の案（決定の案もあるが、結論の案が先）
-    expect(col(I_NOTICE)).toBe('proposed');
-    // AI が読んでいない発言がある（返事待ちより先）
-    expect(col(I_MIGRATION)).toBe('ai');
-    // 確定した結論があるが、返事待ちのスレッドがある
-    expect(col(I_LATE_FEE)).toBe('them');
+  /** スレッドが 1 つある論点の数（足りないところは 0） */
+  const counts = (extra: Partial<ViewIssue['counts']> = {}): ViewIssue['counts'] => ({
+    ...issue(1, '').counts,
+    threads: 1,
+    ...extra,
+  });
+  const conclusion = (
+    state: NonNullable<ViewIssue['conclusion']>['state'],
+    review = false,
+  ): ViewIssue['conclusion'] => ({
+    text: '結論',
+    agreed: [],
+    decisions: [],
+    state,
+    by: 'ai',
+    at: '2026-12-01T09:00:00.000Z',
+    decidedAt: null,
+    reason: null,
+    review,
+  });
+  /** その論点だけの view での列 */
+  const col = (patch: Partial<ViewIssue>): string => {
+    const one = issue(1, '論点', patch);
+    return columnOf(emptyView({ issues: [one] }), one);
+  };
 
-    const settled = issueWith(I_LATE_FEE, (i) => ({ counts: { ...i.counts, waiting: 0, late: 0 } }));
-    expect(columnOf(settled.view, settled.issue)).toBe('settled');
-    const pending = issueWith(I_LATE_FEE, (i) => ({ counts: { ...i.counts, pending: 1 } }));
-    expect(columnOf(pending.view, pending.issue)).toBe('you');
+  it('結論の案 → あなたの確認 → AI の番 → 返事待ち → 確定 の順に当てる', () => {
+    // 結論の案（決定の案もあるが、結論の案が先）
+    expect(col({ conclusion: conclusion('proposed'), counts: counts({ pending: 1 }) })).toBe('proposed');
+    // AI が読んでいない発言がある（返事待ちより先）
+    expect(col({ counts: counts({ unread: 1, waiting: 1 }) })).toBe('ai');
+    // 確定した結論があるが、返事待ちのスレッドがある
+    expect(col({ conclusion: conclusion('approved'), counts: counts({ active: 1, waiting: 1, late: 1 }) })).toBe(
+      'them',
+    );
+    expect(col({ conclusion: conclusion('approved'), counts: counts({ active: 1 }) })).toBe('settled');
+    expect(col({ conclusion: conclusion('approved'), counts: counts({ active: 1, pending: 1, waiting: 1 }) })).toBe(
+      'you',
+    );
     // 有効な決定があるのに結論が無い・却下・見直し・スレッドが無い → AI の番
-    const noConclusion = issueWith(I_LATE_FEE, () => ({ conclusion: null }));
-    expect(columnOf(noConclusion.view, noConclusion.issue)).toBe('ai');
-    const review = issueWith(I_LATE_FEE, (i) => ({
-      conclusion: i.conclusion ? { ...i.conclusion, review: true } : null,
-    }));
-    expect(columnOf(review.view, review.issue)).toBe('ai');
-    const empty = issueWith(I_LATE_FEE, (i) => ({ counts: { ...i.counts, threads: 0, waiting: 0, late: 0 } }));
-    expect(columnOf(empty.view, empty.issue)).toBe('ai');
+    expect(col({ conclusion: null, counts: counts({ active: 1, waiting: 1 }) })).toBe('ai');
+    expect(col({ conclusion: conclusion('rejected'), counts: counts({ waiting: 1 }) })).toBe('ai');
+    expect(col({ conclusion: conclusion('approved', true), counts: counts({ active: 1, waiting: 1 }) })).toBe('ai');
+    expect(col({ conclusion: conclusion('approved'), counts: counts({ active: 1, threads: 0 }) })).toBe('ai');
   });
 });
 

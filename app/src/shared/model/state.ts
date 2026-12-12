@@ -28,7 +28,7 @@ import {
 // ---------- 状態（.ronten/state.json） ----------
 
 /** 資料のファイルと照合した根拠（取り込んだメッセージの原文が、資料のどこにあるか） */
-export const evidenceSchema = z.object({
+const evidenceSchema = z.object({
   path: z.string().min(1),
   /** 資料を行に描いたときの行番号（1 始まり）。読めない資料は null */
   lines: linesSchema.nullable(),
@@ -46,7 +46,7 @@ export type Evidence = z.infer<typeof evidenceSchema>;
  * 人：名前・所属・役割・立場・決裁者か・別名（取り込みで発言者を決めるのに使う：Slack の表示名・QA表の回答者欄・メールの差出人）。
  * 立場が me の人（あなた）は 1 人（初めに P-001「私」を作る）
  */
-export const personSchema = z.object({
+const personSchema = z.object({
   id: personIdSchema,
   name: z.string().min(1),
   /** 所属（`発注元・生涯学習課`・`社内`） */
@@ -66,7 +66,7 @@ export type Person = z.infer<typeof personSchema>;
  * 論点の結論：論点の決定を集約した文。AI が案を出し（proposed）、人が確定する（approved）。
  * agreed は合意した人、decisions はもとにした決定。確定のあとに決定が変わったら「見直し」（導く）
  */
-export const conclusionSchema = z.object({
+const conclusionSchema = z.object({
   text: z.string().min(1),
   agreed: z.array(personIdSchema),
   decisions: z.array(decisionIdSchema),
@@ -81,7 +81,7 @@ export const conclusionSchema = z.object({
 export type Conclusion = z.infer<typeof conclusionSchema>;
 
 /** 論点から別の論点への関連（AI が付ける。人は外せる）。note はなぜ関わるか（1 文） */
-export const linkSchema = z.object({
+const linkSchema = z.object({
   to: issueIdSchema,
   type: z.enum(LINK_TYPES),
   note: z.string().min(1),
@@ -89,7 +89,7 @@ export const linkSchema = z.object({
 });
 export type Link = z.infer<typeof linkSchema>;
 
-export const issueSchema = z.object({
+const issueSchema = z.object({
   id: issueIdSchema,
   title: z.string().min(1),
   /** 要件定義書の章（`予約`・`貸出`・`移行`）。null は「その他」 */
@@ -108,7 +108,7 @@ export type Issue = z.infer<typeof issueSchema>;
  * スレッド：1 つの経路（QA表の 1 行・Backlog の 1 課題・Slack の 1 スレッド・1 通のメールのやり取り）の 1 つの話題。
  * key は出どころの中の印で、取り込みはこれで同じスレッドを探す。issue が null は未分類（AI が論点に振り分ける）
  */
-export const threadSchema = z.object({
+const threadSchema = z.object({
   id: threadIdSchema,
   key: z.string().min(1),
   issue: issueIdSchema.nullable(),
@@ -133,7 +133,7 @@ export type Thread = z.infer<typeof threadSchema>;
  * by は発言者（名簿の人）。名簿に無い発言者は by が null で、name に取り込んだ名前。AI の note・draft は by も name も null。
  * at は発言の日時（出どころの日時。分からなければ null）、created は ronten に入った時刻
  */
-export const messageSchema = z.object({
+const messageSchema = z.object({
   id: messageIdSchema,
   thread: threadIdSchema.nullable(),
   issue: issueIdSchema.nullable(),
@@ -166,7 +166,7 @@ export type Message = z.infer<typeof messageSchema>;
  * AI の案（proposed）を人が確定すると有効（active）になり、要件の番号（number → R-001）を振る（再利用しない）。
  * 置き換えた先は保存しない（ほかの有効な決定の replaces から導く）
  */
-export const decisionSchema = z.object({
+const decisionSchema = z.object({
   id: decisionIdSchema,
   issue: issueIdSchema,
   thread: threadIdSchema.nullable(),
@@ -188,7 +188,7 @@ export const decisionSchema = z.object({
 });
 export type Decision = z.infer<typeof decisionSchema>;
 
-export const sourceEntrySchema = z.object({
+const sourceEntrySchema = z.object({
   hash: z.string(),
   kind: z.enum(SOURCE_KINDS),
   role: z.enum(SOURCE_ROLES),
@@ -206,7 +206,7 @@ export type SourceEntry = z.infer<typeof sourceEntrySchema>;
  * hash は ronten が最後に書いた本文のハッシュ（ファイルを外で直したら、読んだときに違いで分かる）。
  * aiRead は AI が最後に本文を読んだ・書いた時刻（人が直したあとなら、AI は読み直す）
  */
-export const materialSchema = z.object({
+const materialSchema = z.object({
   id: materialIdSchema,
   title: z.string().min(1),
   /** 種類：copy＝元の資料の写し（Markdown にしたもの）、summary＝AI がまとめた資料（案件の発言・決定・資料から作った整理・比較表・図） */
@@ -237,7 +237,7 @@ export const materialSchema = z.object({
 export type Material = z.infer<typeof materialSchema>;
 
 /** AI が書き直す文（案件の概要・きょうの報告）：本文・書いた時刻・往復 */
-export const noteSchema = z.object({ text: z.string().min(1), at: z.string(), round: z.number().int() });
+const noteSchema = z.object({ text: z.string().min(1), at: z.string(), round: z.number().int() });
 export type Note = z.infer<typeof noteSchema>;
 
 // ---------- 状態の全体 ----------

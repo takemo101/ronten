@@ -170,7 +170,7 @@ const STYLE_PROPS: ReadonlySet<string> = new Set([
 const STYLE_VALUE = /^[a-z0-9#%.,\- ]+$/iu;
 
 /** style 属性の値が KaTeX の組版に使うものだけか */
-export function isSafeStyle(value: string): boolean {
+function isSafeStyle(value: string): boolean {
   const decls = value.split(';').filter((d) => d.trim());
   return (
     decls.length > 0 &&

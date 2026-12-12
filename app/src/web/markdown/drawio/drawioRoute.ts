@@ -85,7 +85,7 @@ export function perimeterPoint(r: Rect, shape: ShapeKind, toward: Pt): Pt {
 const same = (a: Pt, b: Pt): boolean => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
 
 /** 同じ点の連続・一直線上の途中の点を、除く */
-export function simplify(pts: readonly Pt[]): Pt[] {
+function simplify(pts: readonly Pt[]): Pt[] {
   const out: Pt[] = [];
   for (const p of pts) {
     const last = out[out.length - 1];
@@ -179,7 +179,7 @@ export function routeOrthogonal(a: Port, b: Port, waypoints: readonly Pt[]): Pt[
 }
 
 /** 経路の長さ */
-export function pathLength(pts: readonly Pt[]): number {
+function pathLength(pts: readonly Pt[]): number {
   let n = 0;
   for (let i = 1; i < pts.length; i++)
     n += Math.hypot((pts[i] as Pt).x - (pts[i - 1] as Pt).x, (pts[i] as Pt).y - (pts[i - 1] as Pt).y);
@@ -187,7 +187,7 @@ export function pathLength(pts: readonly Pt[]): number {
 }
 
 /** 経路の、始点から `dist` の位置の点と、そこでの向き（単位ベクトル） */
-export function pointAlong(pts: readonly Pt[], dist: number): { p: Pt; dir: Pt } {
+function pointAlong(pts: readonly Pt[], dist: number): { p: Pt; dir: Pt } {
   const first = pts[0] ?? { x: 0, y: 0 };
   let left = Math.max(0, dist);
   let dir: Pt = { x: 1, y: 0 };

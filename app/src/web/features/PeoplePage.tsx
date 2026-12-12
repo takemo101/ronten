@@ -156,7 +156,7 @@ const aliasesOf = (text: string): string[] =>
     .filter((s) => s !== '');
 
 /** 人を足す・直すシート */
-export function PersonDialog({
+function PersonDialog({
   view,
   person,
   name = '',

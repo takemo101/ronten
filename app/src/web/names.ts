@@ -64,7 +64,7 @@ export const withText = (view: View, t: ViewThread): string =>
   t.with.flatMap((id) => personOf(view, id)?.name ?? []).join('・');
 
 /** ID を人が読む言い方に。見つからなければ null */
-export function idLabel(view: View, id: string): string | null {
+function idLabel(view: View, id: string): string | null {
   switch (id[0]) {
     case 'P':
       return personOf(view, id)?.name ?? null;

@@ -85,6 +85,16 @@ var FAULT_CODES = {
   EADDRINUSE: true,
   EADDRNOTAVAIL: true
 };
+var Unreadable = class extends Error {
+  name = "Unreadable";
+};
+function readWithLibrary(what, read) {
+  try {
+    return read();
+  } catch (e) {
+    throw new Unreadable(`${what}\uFF08${e instanceof Error ? e.message : String(e)}\uFF09`);
+  }
+}
 var isFault = (e) => {
   if (e instanceof Fault) return true;
   const code = errnoOf(e);
@@ -21089,14 +21099,12 @@ var nth = (kind) => (n) => `${ID_KINDS[kind].prefix}-${String(n).padStart(ID_KIN
 var PERSON_ID = idPattern("person");
 var ISSUE_ID = idPattern("issue");
 var THREAD_ID = idPattern("thread");
-var MESSAGE_ID = idPattern("message");
 var DECISION_ID = idPattern("decision");
 var MATERIAL_ID = idPattern("material");
 var ID_IN_TEXT = new RegExp(
   `\\b(${["issue", "thread", "decision", "message", "person", "material"].map(idSource).join("|")})\\b`,
   "gu"
 );
-var ISSUE_IN_PARENS = new RegExp(`[\uFF08(](${idSource("issue")})[\uFF09)]`, "gu");
 var personId = nth("person");
 var issueId = nth("issue");
 var threadId = nth("thread");
@@ -23332,9 +23340,165 @@ var Yn = O.parseInline;
 var tr = S.parse;
 var nr = y.lex;
 
+// src/shared/mathLex.ts
+var isSpace = (c) => c !== void 0 && /\s/u.test(c);
+var DIGIT = /^\d$/u;
+var hasBlankLine = (s) => /\n[ \t]*\n/u.test(s);
+function codeSpanEnd(src, i2) {
+  let n = 0;
+  while (src[i2 + n] === "`") n++;
+  for (let j2 = src.indexOf("`", i2 + n); j2 >= 0; ) {
+    let m = 0;
+    while (src[j2 + m] === "`") m++;
+    if (m === n) return j2 + m;
+    j2 = src.indexOf("`", j2 + m);
+  }
+  return i2 + n;
+}
+function findUnescaped(src, needle, from) {
+  for (let i2 = from; i2 < src.length; i2++) {
+    const c = src[i2];
+    if (c === "\\") i2++;
+    else if (c === "`") i2 = codeSpanEnd(src, i2) - 1;
+    else if (c === needle[0] && src.startsWith(needle, i2)) return i2;
+  }
+  return -1;
+}
+function matchInlineMath(src) {
+  if (src[0] !== "$") return null;
+  if (src[1] === "`") {
+    const end2 = src.indexOf("`$", 2);
+    if (end2 < 0) return null;
+    const tex2 = src.slice(2, end2);
+    return !tex2.trim() || hasBlankLine(tex2) ? null : { raw: src.slice(0, end2 + 2), tex: tex2 };
+  }
+  if (src[1] === "$") {
+    const end2 = findUnescaped(src, "$$", 2);
+    if (end2 < 0) return null;
+    const tex2 = src.slice(2, end2);
+    return !tex2.trim() || hasBlankLine(tex2) ? null : { raw: src.slice(0, end2 + 2), tex: tex2 };
+  }
+  if (src.length < 3 || isSpace(src[1])) return null;
+  const end = findUnescaped(src, "$", 1);
+  if (end < 0) return null;
+  if (isSpace(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
+  const tex = src.slice(1, end);
+  return hasBlankLine(tex) ? null : { raw: src.slice(0, end + 1), tex };
+}
+var trimEnd = (s) => s.replace(/[ \t\r]+$/u, "");
+function matchBlockMath(src) {
+  const open3 = /^ {0,3}\$\$/u.exec(src);
+  if (!open3) return null;
+  const nl = src.indexOf("\n");
+  const first = trimEnd(src.slice(open3[0].length, nl < 0 ? src.length : nl));
+  if (first.endsWith("$$") && first.length >= 2) {
+    const tex = first.slice(0, -2);
+    return tex.trim() && findUnescaped(tex, "$$", 0) < 0 ? { raw: src.slice(0, nl < 0 ? src.length : nl + 1), tex } : null;
+  }
+  const parts = [first];
+  let pos = nl < 0 ? src.length : nl + 1;
+  while (pos < src.length) {
+    const e = src.indexOf("\n", pos);
+    const line = trimEnd(src.slice(pos, e < 0 ? src.length : e));
+    const next2 = e < 0 ? src.length : e + 1;
+    if (!line.trim()) return null;
+    if (line.endsWith("$$")) {
+      parts.push(line.slice(0, -2));
+      const tex = parts.join("\n");
+      return tex.trim() ? { raw: src.slice(0, next2), tex } : null;
+    }
+    parts.push(line);
+    pos = next2;
+  }
+  return null;
+}
+function createMathLexer() {
+  let docHasDisplay = false;
+  return {
+    noteSource(md) {
+      docHasDisplay = md.includes("$$");
+      return md;
+    },
+    block: {
+      name: "mathBlock",
+      level: "block",
+      start(src) {
+        if (!docHasDisplay) return void 0;
+        for (let i2 = src.indexOf("\n"); i2 >= 0; i2 = src.indexOf("\n", i2 + 1)) {
+          if (/^ {0,3}\$\$/u.test(src.slice(i2 + 1, i2 + 6)) && matchBlockMath(src.slice(i2 + 1))) return i2;
+        }
+        return void 0;
+      },
+      tokenizer(src) {
+        const m = matchBlockMath(src);
+        return m ? { type: "mathBlock", raw: m.raw, text: m.tex } : void 0;
+      }
+    },
+    inline: {
+      name: "mathInline",
+      level: "inline",
+      start(src) {
+        const i2 = src.indexOf("$");
+        return i2 < 0 ? void 0 : i2;
+      },
+      tokenizer(src) {
+        const m = matchInlineMath(src);
+        return m ? { type: "mathInline", raw: m.raw, text: m.tex } : void 0;
+      }
+    }
+  };
+}
+
 // src/shared/markdown.ts
-var marked = new se({ gfm: true, breaks: true });
-var lexMarkdown = (text2) => marked.lexer(text2);
+var FOOTNOTE_HEAD = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*/u;
+function footnoteBody(src) {
+  const head = FOOTNOTE_HEAD.exec(src);
+  if (!head?.[1]) return null;
+  const lines = src.slice(head[0].length).split("\n");
+  const body = [lines[0] ?? ""];
+  let used = 1;
+  while (used < lines.length) {
+    const line = lines[used] ?? "";
+    if (/^(?: {2,}|\t)/u.test(line)) body.push(line.replace(/^(?: {1,4}|\t)/u, ""));
+    else if (line.trim() === "" && /^(?: {2,}|\t)\S/u.test(lines[used + 1] ?? "")) body.push("");
+    else break;
+    used++;
+  }
+  const raw2 = head[0] + lines.slice(0, used).join("\n") + (used < lines.length ? "\n" : "");
+  return { raw: raw2, label: head[1], body: body.join("\n") };
+}
+var footnote = {
+  name: "footnote",
+  level: "block",
+  start(src) {
+    const at2 = src.search(/(?:^|\n) {0,3}\[\^[^\]\s]+\]:/u);
+    return at2 < 0 ? void 0 : at2;
+  },
+  tokenizer(src) {
+    const f = footnoteBody(src);
+    if (!f) return void 0;
+    return { type: "footnote", raw: f.raw, label: f.label, tokens: this.lexer.blockTokens(f.body, []) };
+  }
+};
+var footnoteRef = {
+  name: "footnoteRef",
+  level: "inline",
+  start(src) {
+    const at2 = src.indexOf("[^");
+    return at2 < 0 ? void 0 : at2;
+  },
+  tokenizer(src) {
+    const m = /^\[\^([^\]\s]+)\]/u.exec(src);
+    return m?.[1] ? { type: "footnoteRef", raw: m[0], label: m[1] } : void 0;
+  }
+};
+var math = createMathLexer();
+var marked = new se({
+  gfm: true,
+  breaks: true,
+  extensions: [math.block, math.inline, footnote, footnoteRef]
+});
+var lexMarkdown = (text2) => marked.lexer(math.noteSource(text2));
 var isType = (t, type) => t.type === type;
 var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
 var decode3 = (s) => s.replace(/&(amp|lt|gt|quot|#39|apos);/gu, (whole, e) => ENTITIES[e] ?? whole);
@@ -23350,23 +23514,32 @@ function alertOf(t) {
   const body = more.length > 0 ? [{ ...first, tokens: more }] : [];
   return { type, tokens: [...body, ...rest] };
 }
-function plainParts(tokens) {
+function plainParts(tokens, notes2) {
+  const parts = (list3) => plainParts(list3, notes2);
   return tokens.flatMap((t) => {
-    if (isType(t, "text")) return t.tokens ? plainParts(t.tokens) : [decode3(t.text)];
+    if (t.type === "mathInline") return [t.text];
+    if (t.type === "mathBlock") return [t.text, " "];
+    if (t.type === "footnote") return [];
+    if (t.type === "footnoteRef") return notes2.has(t.label) ? [] : [t.raw];
+    if (isType(t, "text")) return t.tokens ? parts(t.tokens) : [decode3(t.text)];
     if (isType(t, "escape") || isType(t, "codespan")) return [decode3(t.text)];
     if (isType(t, "code")) return [t.text];
     if (isType(t, "br") || isType(t, "space") || isType(t, "hr")) return [" "];
     if (isType(t, "image")) return [decode3(t.text)];
     if (isType(t, "html") || isType(t, "checkbox") || isType(t, "def")) return [];
-    if (isType(t, "strong") || isType(t, "em") || isType(t, "del") || isType(t, "link")) return plainParts(t.tokens);
-    if (isType(t, "list")) return t.items.flatMap((item) => [...plainParts(item.tokens), " "]);
-    if (isType(t, "table")) return [...t.header, ...t.rows.flat()].flatMap((c) => [...plainParts(c.tokens), " "]);
-    if (isType(t, "blockquote")) return plainParts(alertOf(t)?.tokens ?? t.tokens);
-    if (isType(t, "paragraph") || isType(t, "heading")) return [...plainParts(t.tokens), " "];
+    if (isType(t, "strong") || isType(t, "em") || isType(t, "del") || isType(t, "link")) return parts(t.tokens);
+    if (isType(t, "list")) return t.items.flatMap((item) => [...parts(item.tokens), " "]);
+    if (isType(t, "table")) return [...t.header, ...t.rows.flat()].flatMap((c) => [...parts(c.tokens), " "]);
+    if (isType(t, "blockquote")) return parts(alertOf(t)?.tokens ?? t.tokens);
+    if (isType(t, "paragraph") || isType(t, "heading")) return [...parts(t.tokens), " "];
     return [t.raw];
   });
 }
-var plainOf = (markdown2) => plainParts(lexMarkdown(markdown2)).join("").replace(/\s+/gu, " ").trim();
+function plainOf(markdown2) {
+  const tokens = lexMarkdown(markdown2);
+  const notes2 = new Set(tokens.flatMap((t) => t.type === "footnote" ? [t.label] : []));
+  return plainParts(tokens, notes2).join("").replace(/\s+/gu, " ").trim();
+}
 function nestHeadings(markdown2, depth) {
   let fenced = false;
   return markdown2.split("\n").map((line) => {
@@ -29110,16 +29283,21 @@ function unzipSync(data, opts) {
 }
 
 // src/store/ooxml.ts
-function unzip(data, want) {
-  const files = unzipSync(data, { filter: (f) => want(f.name) });
-  return Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, strFromU8(bytes)]));
+function unzip(data, want, required2) {
+  const files = readWithLibrary("zip \u3068\u3057\u3066\u958B\u3051\u307E\u305B\u3093", () => {
+    const parts = unzipSync(data, { filter: (f) => want(f.name) });
+    return Object.fromEntries(Object.entries(parts).map(([name, bytes]) => [name, strFromU8(bytes)]));
+  });
+  if (!Object.hasOwn(files, required2))
+    throw new Unreadable(`${required2} \u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u308B\u304B\u3001\u5225\u306E\u5F62\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u3059\uFF09`);
+  return files;
 }
 var ENTITIES2 = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function decodeXml(s) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, ref2) => {
     if (ref2[0] !== "#") return ENTITIES2[ref2] ?? m;
     const code = ref2[1] === "x" || ref2[1] === "X" ? Number.parseInt(ref2.slice(2), 16) : Number(ref2.slice(1));
-    return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+    return code <= 1114111 ? String.fromCodePoint(code) : m;
   }).replace(/_x([0-9a-f]{4})_/gi, (_m, hex3) => String.fromCharCode(Number.parseInt(hex3, 16)));
 }
 function attrs(tag) {
@@ -29186,7 +29364,11 @@ function parseSheet(xml, shared) {
   return rows;
 }
 function readWorkbook(data) {
-  const files = unzip(data, (n) => n.startsWith("xl/") && (n.endsWith(".xml") || n.endsWith(".rels")));
+  const files = unzip(
+    data,
+    (n) => n.startsWith("xl/") && (n.endsWith(".xml") || n.endsWith(".rels")),
+    "xl/workbook.xml"
+  );
   const shared = [...(files["xl/sharedStrings.xml"] ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map(
     (m) => joinT((m[1] ?? "").replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""))
   );
@@ -29216,7 +29398,7 @@ function renderXlsx(data) {
   return lines;
 }
 function renderDocx(data) {
-  const xml = unzip(data, (n) => n === "word/document.xml")["word/document.xml"] ?? "";
+  const xml = unzip(data, (n) => n === "word/document.xml", "word/document.xml")["word/document.xml"] ?? "";
   const lines = [];
   for (const pm of xml.matchAll(/<w:p\b[^>]*?(?:\/>|>([\s\S]*?)<\/w:p>)/g)) {
     const body = (pm[1] ?? "").replace(/<w:pPr\b[\s\S]*?<\/w:pPr>/g, "");
@@ -29230,7 +29412,11 @@ function renderDocx(data) {
   return lines;
 }
 function renderPptx(data) {
-  const files = unzip(data, (n) => n.startsWith("ppt/") && (n.endsWith(".xml") || n.endsWith(".rels")));
+  const files = unzip(
+    data,
+    (n) => n.startsWith("ppt/") && (n.endsWith(".xml") || n.endsWith(".rels")),
+    "ppt/presentation.xml"
+  );
   const targets = relTargets(files["ppt/_rels/presentation.xml.rels"], "ppt");
   const slides = [...(files["ppt/presentation.xml"] ?? "").matchAll(/<p:sldId\b[^>]*>/g)].map((m) => targets.get(attrs(m[0]).get("r:id") ?? "")).filter((t) => t !== void 0);
   const lines = [];
@@ -29265,8 +29451,10 @@ function labelLines(raw2) {
   return text2.split("\n").map((l3) => l3.trim()).filter((l3) => l3 !== "");
 }
 function inflatePage(body) {
-  const bytes = Uint8Array.from(atob(body.trim()), (c) => c.charCodeAt(0));
-  return decodeURIComponent(strFromU8(inflateSync(bytes)));
+  return readWithLibrary("\u5727\u7E2E\u3055\u308C\u305F\u30DA\u30FC\u30B8\u3092\u5C55\u958B\u3067\u304D\u307E\u305B\u3093", () => {
+    const bytes = Uint8Array.from(atob(body.trim()), (c) => c.charCodeAt(0));
+    return decodeURIComponent(strFromU8(inflateSync(bytes)));
+  });
 }
 function renderDrawio(xml) {
   const lines = [];
@@ -29342,7 +29530,8 @@ function renderFile(file2, kind, data) {
         return { readable: true, lines: renderDrawio(decodeText(bytes)) };
     }
   } catch (e) {
-    return { readable: false, reason: `\u30D5\u30A1\u30A4\u30EB\u3092\u958B\u3051\u307E\u305B\u3093\uFF1A${e instanceof Error ? e.message : String(e)}` };
+    if (e instanceof Unreadable) return { readable: false, reason: `\u30D5\u30A1\u30A4\u30EB\u3092\u958B\u3051\u307E\u305B\u3093\uFF1A${e.message}` };
+    throw e;
   }
 }
 
@@ -30695,7 +30884,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.7" : "0.0.0-dev";
+var VERSION = true ? "0.2.8" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

@@ -65,9 +65,32 @@ describe('資料の描画', () => {
   });
 
   test('壊れた zip・知らない種類は読めない（理由つき）', () => {
-    expect(renderFile('x.xlsx', 'xlsx', new Uint8Array([1, 2, 3])).readable).toBe(false);
+    expect(renderFile('x.xlsx', 'xlsx', new Uint8Array([1, 2, 3]))).toEqual({
+      readable: false,
+      reason: expect.stringContaining('zip として開けません'),
+    });
+    // zip としては開けるが、Word の本文が無い（別の形のファイル）
+    expect(renderFile('x.docx', 'docx', makeXlsx({ 表: [['a']] }))).toEqual({
+      readable: false,
+      reason: expect.stringContaining('word/document.xml がありません'),
+    });
+    // 圧縮されたページがほどけない draw.io
+    const drawio = new TextEncoder().encode('<mxfile><diagram id="p" name="壊れた">!!!</diagram></mxfile>');
+    expect(renderFile('x.drawio', 'drawio', drawio)).toEqual({
+      readable: false,
+      reason: expect.stringContaining('圧縮されたページを展開できません'),
+    });
     expect(kindOf('a.png')).toBe('binary');
     expect(renderFile('a.png', 'binary').readable).toBe(false);
     expect(kindOf('資料/a.MD')).toBe('text');
+  });
+
+  test('壊れた文字参照（文字の範囲の外）は、読めない資料にせず書いた文字のまま', () => {
+    const xml =
+      '<mxfile><diagram id="p" name="図"><mxGraphModel><mxCell id="a" value="参照 &#99999999; の文"/></mxGraphModel></diagram></mxfile>';
+    expect(lines(renderFile('x.drawio', 'drawio', new TextEncoder().encode(xml)))).toEqual([
+      '[page 1] 図',
+      '参照 &#99999999; の文',
+    ]);
   });
 });

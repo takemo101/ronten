@@ -17,7 +17,7 @@ import { Menu } from './Menu';
 
 /** AI に頼む文（ask_ai の本文。AI が読む） */
 export const ASK_CONCLUSION = 'この論点の結論の案を、有効な決定から書いてください。';
-export const ASK_REVIEW = 'この論点の決定が、結論を確定したあとに変わりました。結論を見直してください。';
+const ASK_REVIEW = 'この論点の決定が、結論を確定したあとに変わりました。結論を見直してください。';
 
 export function ConclusionCard({
   view,

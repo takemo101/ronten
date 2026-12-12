@@ -4,8 +4,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lexMarkdown } from '../../src/shared/markdown';
 import { indent } from '../../src/web/editor';
-import { lexRich } from '../../src/web/markdown/lex';
 import { blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../../src/web/markdown/sourceMap';
 import { A_FEE, sampleView } from './sample';
 import { fakeServer, installBrowserFakes, renderApp } from './support';
@@ -81,7 +81,7 @@ async function openEditor(width: number) {
 
 describe('エディタとプレビューの対応（markdown/sourceMap.ts）', () => {
   it('頭の段の塊が始まる行は、トークンの元の文字の行', () => {
-    const tokens = lexRich(DOC);
+    const tokens = lexMarkdown(DOC);
     expect(tokens.map((t) => t.raw).join('')).toBe(DOC);
     const starts = blockStarts(tokens);
     const at = (type: string) => starts[tokens.findIndex((t) => t.type === type)];

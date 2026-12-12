@@ -8,7 +8,7 @@ import { errnoOf, readIfExists } from './files';
 import { lockFile } from './paths';
 import { ensureRontenDir } from './repository';
 
-export const LOCK_WAIT_MS = 10_000;
+const LOCK_WAIT_MS = 10_000;
 const RETRY_MS = 50;
 /** pid が書かれる前に落ちたロック（中身が空）は、これより古ければ取り直す */
 const EMPTY_LOCK_STALE_MS = 5_000;

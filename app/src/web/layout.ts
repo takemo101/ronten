@@ -20,23 +20,23 @@ function pxOf(raw: string | null): number | null {
 const pxText = (n: number | null): string | null => (n === null ? null : String(n));
 
 /** 一覧の幅：既定（画面の 17%。220〜300px。CSS の --side-w と同じ）と最小（最大は画面の幅の 3 分の 1） */
-export const SIDE_MIN = 200;
+const SIDE_MIN = 200;
 export const sideDefault = (): number => Math.min(300, Math.max(220, Math.round(window.innerWidth * 0.17)));
-export const sideMax = (): number => Math.max(SIDE_MIN, Math.floor(window.innerWidth / 3));
+const sideMax = (): number => Math.max(SIDE_MIN, Math.floor(window.innerWidth / 3));
 export const clampSide = (width: number): number => Math.min(sideMax(), Math.max(SIDE_MIN, Math.round(width)));
 
 /** 論点の列（中）の幅：既定（CSS の --mid-w と同じ）・最小・最大（スレッドの列が MID_KEEP 以上残る幅） */
 export const MID_DEFAULT = 360;
-export const MID_MIN = 300;
+const MID_MIN = 300;
 const MID_KEEP = 420;
-export const midMax = (room: number): number => Math.max(MID_MIN, Math.floor(room - MID_KEEP));
+const midMax = (room: number): number => Math.max(MID_MIN, Math.floor(room - MID_KEEP));
 export const clampMid = (width: number, room: number): number =>
   Math.min(midMax(room), Math.max(MID_MIN, Math.round(width)));
 
 /** AI の欄の幅：既定（CSS の --ai-w と同じ）・最小・最大（入れ物の幅の 40%、640px まで） */
 export const AI_DEFAULT = 360;
-export const AI_MIN = 300;
-export const aiMax = (room: number): number => Math.max(AI_MIN, Math.min(640, Math.floor(room * 0.4)));
+const AI_MIN = 300;
+const aiMax = (room: number): number => Math.max(AI_MIN, Math.min(640, Math.floor(room * 0.4)));
 export const clampAi = (width: number, room: number): number =>
   Math.min(aiMax(room), Math.max(AI_MIN, Math.round(width)));
 

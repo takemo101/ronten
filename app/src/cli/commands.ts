@@ -44,7 +44,7 @@ export async function init(root: string, ctx: CliContext): Promise<Output> {
 }
 
 /** 長い一覧は先頭だけを出し、総数を添える（数百件を AI の文脈に流さない） */
-export const LIST_LIMIT = 30;
+const LIST_LIMIT = 30;
 function capLists<T extends object>(value: T, keys: readonly (keyof T & string)[]): Record<string, unknown> {
   const out: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   for (const key of keys) {
