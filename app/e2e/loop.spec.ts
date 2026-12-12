@@ -302,7 +302,8 @@ test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数�
   await expect(figure).toContainText('確保の知らせ');
   // 拡大：全画面のダイアログに図の写し。Esc で閉じる
   await figure.getByRole('button', { name: '図を拡大' }).click();
-  const zoom = page.getByRole('dialog', { name: '図' });
+  // 拡大の題は、図の直前の見出し（ここでは資料の頭の見出し）
+  const zoom = page.getByRole('dialog', { name: '予約の知らせの流れ' });
   await expect(zoom.locator('.zoom-stage svg')).toBeVisible();
   await zoom.getByRole('button', { name: '拡大', exact: true }).click();
   await expect(zoom).toContainText('%');
@@ -312,13 +313,17 @@ test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数�
   await pageDoesNotScroll(page);
   await nothingCutOff(page);
 
-  // 直す：プレビューで確かめて保存 → AI の digest に「人が直した資料」
+  // 直す：エディタと並んだプレビュー（1100px は 2 列）で確かめて保存 → AI の digest に「人が直した資料」
   await reader.getByRole('button', { name: '直す' }).click();
-  const form = reader.getByRole('form', { name: '資料を直す' });
-  await form.getByRole('textbox').fill('# 予約の知らせの流れ\n\n- 確保したらメールで知らせる\n');
-  await form.getByRole('button', { name: 'プレビュー' }).click();
-  await expect(form.getByRole('listitem')).toHaveText('確保したらメールで知らせる');
-  await form.getByRole('button', { name: '保存' }).click();
+  const editor = page.getByRole('region', { name: '資料を直す' });
+  await editor
+    .getByRole('textbox', { name: '本文（Markdown）' })
+    .fill('# 予約の知らせの流れ\n\n- 確保したらメールで知らせる\n');
+  await expect(editor.getByRole('region', { name: 'プレビュー' }).getByRole('listitem')).toHaveText(
+    '確保したらメールで知らせる',
+  );
+  await nothingCutOff(page);
+  await editor.getByRole('button', { name: '保存' }).click();
   await expect(reader.getByRole('listitem')).toHaveText('確保したらメールで知らせる');
   await expect(reader).toContainText('あなたが直した');
 

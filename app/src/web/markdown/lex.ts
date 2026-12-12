@@ -109,7 +109,7 @@ export function footnotesOf(tokens: readonly Token[]): {
 }
 
 /** 見出しの文字（記号を外す） */
-function headingText(tokens: readonly Token[]): string {
+export function headingText(tokens: readonly Token[]): string {
   return tokens
     .map((t) =>
       t.type === 'text' || t.type === 'codespan' || t.type === 'escape'

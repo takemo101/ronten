@@ -5,7 +5,7 @@
 // 描いたもの（無害化した DocumentFragment）は ref の要素に付ける（React はその要素の中身を持たない。dangerouslySetInnerHTML は使わない）。
 // chunk を読めない画面（build の単体 HTML）では読まず、図はコード・数式は書いた文字のまま出す（useChunks）。
 import { Maximize2 } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useChunks } from '../context';
 import type * as DiagramModule from '../markdown/diagramChunk';
 import type * as MathModule from '../markdown/mathChunk';
@@ -70,6 +70,25 @@ function subscribeTheme(change: () => void): () => void {
 const useDark = (): boolean =>
   useSyncExternalStore(subscribeTheme, () => document.documentElement.dataset.theme === 'dark');
 
+/** 文書の題（資料の題。図の拡大の頭に添える）。資料の本文を描く所が渡す */
+export const DocTitleContext = createContext<string | null>(null);
+
+/**
+ * 値が `ms` のあいだ変わらなくなってから返す（最初の値はすぐ）。資料を直している間、打つたびに重い図・数式を描き直さない
+ */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (Object.is(value, settled)) return;
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, settled, ms]);
+  return settled;
+}
+
+/** 図・数式を描き直すまで待つ時間（打ち終わるのを待つ） */
+const SETTLE_MS = 350;
+
 type Drawn = { readonly kind: 'wait' } | { readonly kind: 'ok' } | { readonly kind: 'error'; readonly reason: string };
 
 /**
@@ -88,9 +107,18 @@ function atNaturalSize(svg: SVGSVGElement | null): void {
  * 図（Mermaid）。元の大きさで置き（欄より広ければ横にスクロール）、右上の「拡大」で全画面の拡大・移動（DiagramZoom）。
  * 描けなければ「図を描けませんでした」とコード
  */
-export function Diagram({ code }: { readonly code: string }) {
+export function Diagram({
+  code: typed,
+  heading = null,
+}: {
+  readonly code: string;
+  /** 図の直前の見出し（拡大の頭の題。無ければ「図」） */
+  readonly heading?: string | null;
+}) {
+  const code = useSettled(typed, SETTLE_MS);
   const chunks = useChunks();
   const dark = useDark();
+  const docTitle = useContext(DocTitleContext);
   const out = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState<Drawn>({ kind: 'wait' });
   const [zoom, setZoom] = useState<SVGSVGElement | null>(null);
@@ -142,7 +170,9 @@ export function Diagram({ code }: { readonly code: string }) {
           }
         />
       ) : null}
-      {zoom ? <DiagramZoom svg={zoom} onClose={() => setZoom(null)} /> : null}
+      {zoom ? (
+        <DiagramZoom svg={zoom} code={code} title={heading || '図'} subtitle={docTitle} onClose={() => setZoom(null)} />
+      ) : null}
       {failed ? <p className="md-embed-error">図を描けませんでした</p> : null}
       {chunks && drawn.kind === 'wait' ? <p className="md-embed-wait small muted">図を描いています…</p> : null}
       {!chunks || failed ? (
@@ -156,7 +186,7 @@ export function Diagram({ code }: { readonly code: string }) {
 
 /** 数式（KaTeX）。`display` は別行。描けなければ、別行は理由と TeX、文中は書いた文字のまま（理由は title） */
 export function MathView({
-  tex,
+  tex: typed,
   raw,
   display,
 }: {
@@ -165,6 +195,7 @@ export function MathView({
   readonly raw: string;
   readonly display: boolean;
 }) {
+  const tex = useSettled(typed, SETTLE_MS);
   const chunks = useChunks();
   const out = useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = useState<Drawn>({ kind: 'wait' });

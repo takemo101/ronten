@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 資料：タブの一覧（題・元・論点・人が直した印・隠したものは畳む）・絞り込み（論点・文字）・読む画面（本文は Markdown。live は
-// GET /api/material/:id、static は起動データ）・直す（プレビュー → edit_material）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
+// GET /api/material/:id、static は起動データ）・直す（エディタとプレビュー → edit_material。詳しくは editor.test.tsx）・隠す（元に戻す）・論点の欄の「資料」の節（← 論点）・
 // AI に聞く欄の「この資料」・きょうのカードの長い結論の畳み。
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -95,23 +95,33 @@ describe('資料のタブ', () => {
     expect(within(reader()).getByRole('button', { name: '直す' })).toBeDisabled();
   });
 
-  it('直す：書く｜プレビューを切り替え、保存で edit_material（本文の全体）', async () => {
+  it('直す：一覧を畳み、狭い幅は書く｜プレビューの切り替え。保存（主ボタン）で edit_material（本文の全体）', async () => {
     const { user, server } = await openTab();
     await user.click(within(list()).getByRole('button', { name: /延滞料の試算/u }));
     await within(reader()).findByRole('table');
     await user.click(within(reader()).getByRole('button', { name: '直す' }));
-    const form = within(reader()).getByRole('form', { name: '資料を直す' });
-    const box = within(form).getByRole('textbox', { name: /本文/u });
+    const editor = within(reader()).getByRole('region', { name: '資料を直す' });
+    expect(document.querySelector('.mats')).toHaveAttribute('data-editing');
+    const box = within(editor).getByRole('textbox', { name: '本文（Markdown）' });
     expect(box).toHaveValue(SAMPLE_MATERIAL_TEXTS[A_FEE]);
-    expect(within(form).getByRole('button', { name: '保存' })).toBeDisabled();
+    expect(within(editor).getByRole('button', { name: '保存' })).toBeDisabled();
+    expect(
+      within(within(editor).getByRole('group', { name: '見せ方' }))
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['書く', 'プレビュー']);
     await user.clear(box);
     await user.type(box, '# 延滞料{Enter}{Enter}- **8 日目**から');
-    await user.click(within(form).getByRole('button', { name: 'プレビュー' }));
-    expect(within(form).getByRole('heading', { name: '延滞料' })).toBeInTheDocument();
-    expect(form.querySelector('strong')).toHaveTextContent('8 日目');
-    await user.click(within(form).getByRole('button', { name: '保存' }));
+    expect(within(editor).getByText('未保存')).toBeInTheDocument();
+    await user.click(within(editor).getByRole('button', { name: 'プレビュー' }));
+    const pv = within(editor).getByRole('region', { name: 'プレビュー' });
+    expect(within(pv).getByRole('heading', { name: '延滞料' })).toBeInTheDocument();
+    expect(pv.querySelector('strong')).toHaveTextContent('8 日目');
+    expect(document.querySelectorAll('.btn.primary')).toHaveLength(1);
+    await user.click(within(editor).getByRole('button', { name: '保存' }));
     expect(server.ops).toEqual([{ op: 'edit_material', material: A_FEE, text: '# 延滞料\n\n- **8 日目**から' }]);
-    expect(within(reader()).queryByRole('form', { name: '資料を直す' })).toBeNull();
+    expect(within(reader()).queryByRole('region', { name: '資料を直す' })).toBeNull();
+    expect(document.querySelector('.mats')).not.toHaveAttribute('data-editing');
   });
 
   it('隠す → 元に戻す（unhide_material）', async () => {

@@ -1,10 +1,11 @@
 // 資料のタブ：論点・人からもらった資料を AI が Markdown にした写し（考えの材料・参考。決定の根拠にはしない）を、一覧で選んで読む。
 //   一覧：題・元（パス／説明）・関わる論点・更新・人が直した印。論点と文字で絞る。隠したものは下に畳む。
 //   読む画面：頭に題・元・論点（押すとその論点へ）・更新とだれが書いたか。見出しが多ければ目次。本文は Markdown（図・表・数式も）。
-//   直す：Markdown の入力とプレビューを切り替え、保存で edit_material（AI は次に読み直す）。隠す・戻す（hide_material・unhide_material）。
+//   直す：一覧を畳み、エディタとプレビューを並べて同期して見る（MaterialEditor.tsx）。保存で edit_material（AI は次に読み直す）。
+//   隠す・戻す（hide_material・unhide_material）。
 //   論点の欄の「資料」から開いたときは、頭に「← 論点」。
 // 広い幅では「一覧｜読む画面」の 2 列、狭い幅（〜760px）では 1 つずつ（← で一覧へ）。AI に聞く欄は、ほかの画面と同じシート（対象に「この資料」）。
-// 主ボタン（塗り）は直しているときの「保存」だけ。
+// 主ボタン（塗り）は直しているときの「保存」だけ。図の拡大の頭には、資料の題を添える（DocTitleContext）。
 import { ArrowLeft, Bot, FileText, MoreHorizontal, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { IssueId } from '../../shared/ids';
@@ -15,6 +16,8 @@ import { headingsOf, lexRich } from '../markdown/lex';
 import { filterMaterials, fromText, materialIssues } from '../materials';
 import { issueOf, materialOf } from '../names';
 import { formatDay } from '../when';
+import { DocTitleContext } from './Embeds';
+import { MaterialEditor } from './MaterialEditor';
 import { Menu } from './parts';
 import { headingAnchor, RichText } from './RichText';
 
@@ -24,12 +27,21 @@ const TOC_MIN = 3;
 export function MaterialsPage({ view }: { readonly view: View }) {
   const opened = useRonten((s) => s.material);
   const material = materialOf(view, opened);
+  /** 直している資料（直している間は一覧を畳む） */
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingThis = material !== null && editing === material.id;
   return (
-    <div className="mats" data-pane={material ? 'read' : 'list'}>
+    <div className="mats" data-pane={material ? 'read' : 'list'} data-editing={editingThis ? '' : undefined}>
       <MaterialList view={view} current={material?.id ?? null} />
       <section className="mat-read" aria-label="資料を読む">
         {material ? (
-          <MaterialReader key={material.id} view={view} material={material} />
+          <MaterialReader
+            key={material.id}
+            view={view}
+            material={material}
+            editing={editingThis}
+            setEditing={(on) => setEditing(on ? material.id : null)}
+          />
         ) : (
           <p className="guide">一覧から資料を選んでください。</p>
         )}
@@ -195,13 +207,22 @@ function useMaterialText(m: ViewMaterial): TextReply | null {
   return reply;
 }
 
-function MaterialReader({ view, material: m }: { readonly view: View; readonly material: ViewMaterial }) {
+function MaterialReader({
+  view,
+  material: m,
+  editing,
+  setEditing,
+}: {
+  readonly view: View;
+  readonly material: ViewMaterial;
+  readonly editing: boolean;
+  readonly setEditing: (on: boolean) => void;
+}) {
   const store = useRontenStore();
   const can = useCanAct();
   const live = useLive();
   const from = useRonten((s) => s.materialFrom);
   const reply = useMaterialText(m);
-  const [editing, setEditing] = useState(false);
   const back = from === null ? null : issueOf(view, from);
   const text = reply?.ok ? reply.text : null;
   const outline = `mat-${m.id}`;
@@ -214,6 +235,17 @@ function MaterialReader({ view, material: m }: { readonly view: View; readonly m
         ops: [{ op: 'unhide_material', material: m.id }],
       },
     );
+  if (editing && reply?.ok) {
+    return (
+      <MaterialEditor
+        id={m.id}
+        title={m.title}
+        initial={reply.text}
+        outline={outline}
+        onDone={() => setEditing(false)}
+      />
+    );
+  }
   return (
     <>
       <header className="mat-head">
@@ -252,7 +284,7 @@ function MaterialReader({ view, material: m }: { readonly view: View; readonly m
               AI に聞く
             </button>
           ) : null}
-          {can && !editing ? (
+          {can ? (
             <button
               type="button"
               className="btn second compact"
@@ -338,10 +370,10 @@ function MaterialReader({ view, material: m }: { readonly view: View; readonly m
           <p className="warn-text" role="alert">
             本文を読めません：{reply.error}
           </p>
-        ) : editing ? (
-          <MaterialEditor id={m.id} initial={reply.text} outline={outline} onDone={() => setEditing(false)} />
         ) : (
-          <MaterialBody text={reply.text} outline={outline} />
+          <DocTitleContext value={m.title}>
+            <MaterialBody text={reply.text} outline={outline} />
+          </DocTitleContext>
         )}
       </div>
     </>
@@ -379,70 +411,6 @@ function MaterialBody({ text, outline }: { readonly text: string; readonly outli
       ) : null}
       <RichText text={text} outline={outline} className="mat-text" />
     </>
-  );
-}
-
-/** 直す：Markdown の入力とプレビューを切り替える。保存で edit_material（本文の全体） */
-function MaterialEditor({
-  id,
-  initial,
-  outline,
-  onDone,
-}: {
-  readonly id: ViewMaterial['id'];
-  readonly initial: string;
-  readonly outline: string;
-  readonly onDone: () => void;
-}) {
-  const store = useRontenStore();
-  const pending = useRonten((s) => s.pending > 0);
-  const [text, setText] = useState(initial);
-  const [preview, setPreview] = useState(false);
-  const empty = text.trim() === '';
-  return (
-    <form
-      className="sub-form mat-edit"
-      aria-label="資料を直す"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (empty || pending) return;
-        void store
-          .getState()
-          .run({ op: 'edit_material', material: id, text })
-          .then((ok) => {
-            if (ok) onDone();
-          });
-      }}
-    >
-      <fieldset className="seg" aria-label="書く・プレビュー">
-        <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-          書く
-        </button>
-        <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-          プレビュー
-        </button>
-      </fieldset>
-      {preview ? (
-        <div className="mat-preview">
-          <RichText text={text} outline={`${outline}-preview`} className="mat-text" />
-        </div>
-      ) : (
-        <label className="field">
-          <span className="field-head">
-            本文<span className="field-hint">Markdown で書けます。保存すると AI が読み直します</span>
-          </span>
-          <textarea className="mat-input" value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
-      )}
-      <div className="actions">
-        <button type="submit" className="btn primary" disabled={empty || pending || text === initial}>
-          保存
-        </button>
-        <button type="button" className="btn quiet" onClick={onDone}>
-          やめる
-        </button>
-      </div>
-    </form>
   );
 }
 
