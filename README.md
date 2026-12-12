@@ -177,7 +177,7 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 - **見られるのは社内の人だけ**：Basic 認証（名簿の `名前:パスワード`）か Cloudflare Access（会社の ID でログイン）。客先には見せません（社内の版の画面です）。
 - **ホストの MCP で、AI がリモートで操作できます**：API キーでつなぎ、read のキーは読むだけ（要約・論点の一覧・言葉で探す・1 件を見る・要件定義書・資料の本文など）、write のキー（`ronten host key add --scope write`）は AI の案（論点・関連・解説・下書き・決定と結論の案など）を写しに書けます。書いたものはホストの画面にすぐ出て、`ronten host pull` で手元に入ります（往復の記録に「（キーの名前・ホストの MCP で）」）。**確定・却下・取り消しなど、決めることは AI にはできません**（決めるのは人）。元の資料のファイルとの照合が要る取り込みは、手元の AI で。
 
-**実際の Cloudflare へのデプロイ・本物の Cloudflare Access・実際の MCP のクライアントからの接続は、まだ確かめていません**（手元の `host dev` と偽の wrangler で確かめました）。
+**実際の Cloudflare へのデプロイ・本物の Cloudflare Access・omp の外の実際の MCP のクライアントからの接続は、まだ確かめていません**（手元の `host dev` と偽の wrangler で確かめました）。
 
 ### ホスト型の使い方
 
@@ -205,11 +205,13 @@ ronten host status                                   # 写した時刻・まだ�
 ### MCP をつなぐ
 
 ```bash
-ronten host key add --name "Claude Code" --out key.txt   # API キー（読むだけ）。秘密は key.txt（権限 600）にだけ書かれる
-# AI の案も書かせるなら：ronten host key add --name "Claude Code" --scope write --out key.txt
-export RONTEN_KEY=$(cat key.txt)
-claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_KEY}'
+ronten host key add --name "Claude Code" --days 90 --out key.txt   # API キー（読むだけ・90 日）。秘密は key.txt（権限 600）にだけ書かれる
+# AI の案も書かせるなら --scope write。期限は --days N（1〜3650）か --expires <ISO の時刻>。省くと無期限
+export RONTEN_MCP_AUTH=$(cat key.txt)
+claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_MCP_AUTH}'
 ```
+
+ホストの画面でも作れます：ヘッダの「共有」→「MCP の API キー・接続の設定」で、キーの一覧・足す（権限と、期限：7 日・30 日・90 日・1 年・無期限・日付）・削除ができ、作ったキーはその場で 1 回だけ表示されます。同じシートで、エージェント（omp・Claude Code・Codex・pi・opencode・grok・agy・Cursor・Claude Desktop）を選ぶと、そのホストの URL を入れた設定の例が出てコピーできます（キーの値は例に入らず、環境変数 `RONTEN_MCP_AUTH` から読みます）。実際につないで確かめたのは omp だけです。
 
 ほかのクライアントも、URL `https://<ホスト>/mcp` とヘッダー `Authorization: Bearer <キー>` を設定できれば、同じようにつなげるはずです（未確認）。キーは `ronten host key list` で一覧、`ronten host key delete <ID>` で消せます（すぐ使えなくなります）。`key.txt` はリポジトリに入れないでください。Access のときは、`/mcp` を Access の対象から外してください（MCP はキーで入ります）。
 

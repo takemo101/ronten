@@ -30486,7 +30486,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.14" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.15" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -32838,6 +32838,8 @@ var OPTION_KINDS = {
   "users-file": "value",
   name: "value",
   scope: "value",
+  days: "value",
+  expires: "value",
   port: "value",
   "no-open": "boolean",
   deleted: "boolean",
@@ -32885,7 +32887,7 @@ var HOST_SUB_OPTIONS = {
   publish: ["url", "auth"],
   pull: ["url", "auth"],
   status: ["url", "auth"],
-  key: ["url", "auth", "name", "scope", "out", "force"]
+  key: ["url", "auth", "name", "scope", "days", "expires", "out", "force"]
 };
 var COMMAND_SPECS = {
   init: { options: [], args: 0 },
@@ -32923,6 +32925,14 @@ function portOf(v2, errors) {
   errors.push(`--port \u306F 0\u301C65535 \u306E\u6574\u6570\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${v2}"\uFF09`);
   return void 0;
 }
+var KEY_DAYS_MAX = 3650;
+function daysOf(v2, errors) {
+  if (typeof v2 !== "string") return void 0;
+  const n = Number(v2);
+  if (/^\d+$/.test(v2) && n >= 1 && n <= KEY_DAYS_MAX) return n;
+  errors.push(`--days \u306F 1\u301C${KEY_DAYS_MAX} \u306E\u6574\u6570\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${v2}"\uFF09`);
+  return void 0;
+}
 function argsFor(name, raw2) {
   const spec = COMMAND_SPECS[name];
   const errors = [];
@@ -32955,6 +32965,8 @@ function argsFor(name, raw2) {
     usersFile: textOf2(raw2.given.get("users-file")),
     name: textOf2(raw2.given.get("name")),
     scope: textOf2(raw2.given.get("scope")),
+    days: daysOf(raw2.given.get("days"), errors),
+    expires: textOf2(raw2.given.get("expires")),
     port: portOf(raw2.given.get("port"), errors),
     dryRun: raw2.given.has("dry-run"),
     force: raw2.given.has("force")
@@ -33441,8 +33453,9 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
                                        \u624B\u5143\u306E AI \u306E\u5F80\u5FA9\u306B\uFF08\u30AD\u30FC\u306E\u540D\u524D\u3064\u304D\uFF09\u3002\u901A\u3089\u306A\u3044 op \u306F skipped
   host status [--url URL] [--auth basic|access]
                                        \u30DB\u30B9\u30C8\u306E\u5199\u3057\u306E\u6642\u523B\u30FB\u7248\u30FB\u307E\u3060\u53D6\u308A\u8FBC\u3093\u3067\u3044\u306A\u3044 op \u306E\u6570
-  host key add --name NAME [--scope read|write] --out FILE [--force] | host key list | host key delete <ID>
-                                       MCP \u306E API \u30AD\u30FC\uFF08read\uFF1D\u8AAD\u3080\u3060\u3051\uFF08\u65E2\u5B9A\uFF09\u30FBwrite\uFF1DAI \u306E op \u3082\u66F8\u3051\u308B\uFF09\u3002\u79D8\u5BC6\u306F --out \u306E\u30D5\u30A1\u30A4\u30EB\uFF08600\uFF09\u306B\u3060\u3051\u66F8\u304F
+  host key add --name NAME [--scope read|write] [--days N | --expires ISO] --out FILE [--force] | host key list | host key delete <ID>
+                                       MCP \u306E API \u30AD\u30FC\uFF08read\uFF1D\u8AAD\u3080\u3060\u3051\uFF08\u65E2\u5B9A\uFF09\u30FBwrite\uFF1DAI \u306E op \u3082\u66F8\u3051\u308B\uFF09\u3002\u79D8\u5BC6\u306F --out \u306E\u30D5\u30A1\u30A4\u30EB\uFF08600\uFF09\u306B\u3060\u3051\u66F8\u304F\u3002
+                                       \u671F\u9650\u306F --days\uFF08\u4ECA\u304B\u3089 1\u301C3650 \u65E5\uFF09\u304B --expires\uFF08\u672A\u6765\u306E\u6642\u523B\uFF09\u3002\u7701\u304F\u3068\u7121\u671F\u9650\u3002list \u306F\u671F\u9650\uFF08expiresAt\uFF09\u3068\u72B6\u614B\uFF08active\u30FBexpired\uFF09\u3064\u304D
                                        \u30DB\u30B9\u30C8\u306E\u8A8D\u8A3C\u306F\u74B0\u5883\u5909\u6570\uFF1Abasic \u306F RONTEN_HOST_USER\u30FBRONTEN_HOST_PASSWORD\u3001
                                        access \u306F RONTEN_HOST_ACCESS_CLIENT_ID\u30FBRONTEN_HOST_ACCESS_CLIENT_SECRET\u3002
                                        \u63A5\u7D9A\u5148\u306F .ronten/host.json\uFF08deploy \u304B --url \u3067\u66F8\u304F\uFF09
@@ -33680,8 +33693,9 @@ var HostClient = class {
   ack(through) {
     return this.#call("POST", "/api/host/ack", ackResultSchema, { through });
   }
-  addKey(name, scope) {
-    return this.#call("POST", "/api/host/keys", keyCreatedSchema, { name, scope, expiresAt: null });
+  /** expiresAt：未来の時刻（ISO 8601）か null（無期限） */
+  addKey(name, scope, expiresAt) {
+    return this.#call("POST", "/api/host/keys", keyCreatedSchema, { name, scope, expiresAt });
   }
   async listKeys() {
     const r = await this.#call("GET", "/api/host/keys", keyListSchema);
@@ -34102,6 +34116,27 @@ async function status2(root, args, ctx) {
 }
 var KEY_SUBS = ["add", "list", "delete"];
 var SECRET_MODE = 384;
+var DAY_MS2 = 864e5;
+var isoTime = external_exports.iso.datetime({ offset: true });
+function keyExpiry(args, now, errors) {
+  const { days, expires } = args.flags;
+  if (days !== void 0 && expires !== void 0) {
+    errors.push("--days \u3068 --expires \u306F\u3001\u3069\u3061\u3089\u304B 1 \u3064\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+    return null;
+  }
+  if (days !== void 0) return new Date(Date.parse(now) + days * DAY_MS2).toISOString();
+  if (expires === void 0) return null;
+  if (!isoTime.safeParse(expires.trim()).success) {
+    errors.push(`--expires \u306F ISO 8601 \u306E\u6642\u523B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1A2027-03-31T23:59:59+09:00\u3002"${expires}"\uFF09`);
+    return null;
+  }
+  const ms = Date.parse(expires.trim());
+  if (ms <= Date.parse(now)) {
+    errors.push(`--expires \u306F\u672A\u6765\u306E\u6642\u523B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08"${expires}"\uFF09`);
+    return null;
+  }
+  return new Date(ms).toISOString();
+}
 async function key(root, args, ctx) {
   const sub = KEY_SUBS.find((s) => s === args.pos[1]);
   if (sub === void 0)
@@ -34111,12 +34146,13 @@ async function key(root, args, ctx) {
     ]);
   const id = args.pos[2];
   if (sub !== "delete" && id !== void 0) return failure2([`\u4F59\u5206\u306A\u5F15\u6570\u304C\u3042\u308A\u307E\u3059\uFF1A${id}`]);
-  if (sub !== "add" && (args.flags.name !== void 0 || args.flags.scope !== void 0 || args.flags.out !== void 0 || args.flags.force))
-    return failure2(["--name\u30FB--scope\u30FB--out\u30FB--force \u306F host key add \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059"]);
+  if (sub !== "add" && (args.flags.name !== void 0 || args.flags.scope !== void 0 || args.flags.days !== void 0 || args.flags.expires !== void 0 || args.flags.out !== void 0 || args.flags.force))
+    return failure2(["--name\u30FB--scope\u30FB--days\u30FB--expires\u30FB--out\u30FB--force \u306F host key add \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059"]);
   if (sub === "delete" && id === void 0)
     return failure2(["\u6D88\u3059\u30AD\u30FC\u306E ID \u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF08host key list \u3067\u78BA\u304B\u3081\u308B\uFF09"]);
   let out;
   let scope = "read";
+  let expiresAt = null;
   if (sub === "add") {
     const errors = [];
     const name = args.flags.name?.trim();
@@ -34126,6 +34162,7 @@ async function key(root, args, ctx) {
       if (given === void 0) errors.push(`--scope \u306F read \u304B write \u3067\u3059\uFF08"${args.flags.scope}"\uFF09`);
       else scope = given;
     }
+    expiresAt = keyExpiry(args, ctx.clock.now(), errors);
     if (args.flags.out === void 0)
       errors.push("--out <\u30D5\u30A1\u30A4\u30EB> \u304C\u8981\u308A\u307E\u3059\u3002\u30AD\u30FC\u306E\u79D8\u5BC6\u306F\u753B\u9762\u306B\u51FA\u3055\u305A\u3001\u3053\u306E\u30D5\u30A1\u30A4\u30EB\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304D\u307E\u3059");
     else {
@@ -34147,7 +34184,7 @@ async function key(root, args, ctx) {
       return r.ok ? { ok: true, id, note: "\u30AD\u30FC\u3092\u6D88\u3057\u307E\u3057\u305F\u3002\u3053\u306E\u30AD\u30FC\u3067\u306F\u3082\u3046 MCP \u306B\u5165\u308C\u307E\u305B\u3093" } : failure2(messages(r.errors));
     }
     case "add": {
-      const r = await client.addKey(args.flags.name?.trim() ?? "", scope);
+      const r = await client.addKey(args.flags.name?.trim() ?? "", scope, expiresAt);
       if (!r.ok) return failure2(messages(r.errors));
       const { key: made, secret } = r.value;
       const file2 = out ?? "";
@@ -34158,8 +34195,9 @@ async function key(root, args, ctx) {
       return {
         ok: true,
         key: made,
+        ...made.expiresAt === null ? { unlimited: true } : {},
         out: file2,
-        note: "\u30AD\u30FC\u306E\u79D8\u5BC6\u306F --out \u306E\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\u66F8\u304D\u307E\u3057\u305F\uFF08\u6A29\u9650 600\u3002\u4E8C\u5EA6\u3068\u51FA\u305B\u307E\u305B\u3093\uFF09\u3002MCP \u306B\u306F Authorization: Bearer <\u30AD\u30FC> \u3067\u6E21\u3057\u307E\u3059" + (scope === "write" ? "\u3002write \u306E\u30AD\u30FC\u3067\u66F8\u3044\u305F AI \u306E op \u306F\u3001ronten host pull \u3067\u624B\u5143\u306B\u5165\u308A\u307E\u3059\uFF08\u5F80\u5FA9\u306E\u8A18\u9332\u306B\u30AD\u30FC\u306E\u540D\u524D\uFF09" : "")
+        note: "\u30AD\u30FC\u306E\u79D8\u5BC6\u306F --out \u306E\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\u66F8\u304D\u307E\u3057\u305F\uFF08\u6A29\u9650 600\u3002\u4E8C\u5EA6\u3068\u51FA\u305B\u307E\u305B\u3093\uFF09\u3002MCP \u306B\u306F Authorization: Bearer <\u30AD\u30FC> \u3067\u6E21\u3057\u307E\u3059" + (made.expiresAt === null ? "\u3002\u671F\u9650\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u4F7F\u308F\u306A\u304F\u306A\u3063\u305F\u3089 host key delete \u3067\u6D88\u3057\u3066\u304F\u3060\u3055\u3044\uFF09" : `\u3002\u671F\u9650\u306F ${made.expiresAt} \u307E\u3067`) + (scope === "write" ? "\u3002write \u306E\u30AD\u30FC\u3067\u66F8\u3044\u305F AI \u306E op \u306F\u3001ronten host pull \u3067\u624B\u5143\u306B\u5165\u308A\u307E\u3059\uFF08\u5F80\u5FA9\u306E\u8A18\u9332\u306B\u30AD\u30FC\u306E\u540D\u524D\uFF09" : "")
       };
     }
     default:
@@ -34168,7 +34206,7 @@ async function key(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.14" : "0.0.0-dev";
+var VERSION = true ? "0.2.15" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json4 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

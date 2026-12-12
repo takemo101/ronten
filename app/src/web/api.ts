@@ -2,6 +2,9 @@
 // host（ホスト型）は、POST に `X-Requested-With: ronten` を付ける（ホストは合言葉の Cookie でなく Basic 認証か Access で入る。
 // その POST の合図）。ログインが切れた・入る権限が無い（401・403）は、開き直してログインするよう知らせる。
 // 案件のまとめは、画面が view から組む（shared の requirementsDoc）ので、サーバーには聞かない。
+// host だけ：MCP の API キー（`/api/host/keys`）の一覧・作る・消す（createHostKeysApi。応答は wire の形で 1 回だけ確かめる）。
+import type { ZodType } from 'zod';
+import { type HostKey, type KeyAddBody, type KeyCreated, keyCreatedSchema, keyListSchema } from '../shared/host/wire';
 import type { MaterialId } from '../shared/ids';
 import type { HumanOp, View } from '../shared/model';
 import { isView } from './boot';
@@ -25,17 +28,47 @@ export interface RontenApi {
 export type ApiKind = 'live' | 'host';
 
 export function createHttpApi(kind: ApiKind, base = ''): RontenApi {
-  const call = (url: string, payload: unknown) => callOf(kind, url, payload);
   return {
-    state: () => withView(call(`${base}/api/state`, null), (body) => body),
-    op: (op) => withView(call(`${base}/api/op`, op), viewOf),
+    state: () => withView(callOf(kind, 'GET', `${base}/api/state`), (body) => body),
+    op: (op) => withView(callOf(kind, 'POST', `${base}/api/op`, op), viewOf),
     material: async (id) => {
-      const r = await call(`${base}/api/material/${encodeURIComponent(id)}`, null);
+      const r = await callOf(kind, 'GET', `${base}/api/material/${encodeURIComponent(id)}`);
       if (!r.ok) return r;
       const text = typeof r.body === 'object' && r.body !== null && 'text' in r.body ? r.body.text : undefined;
       return typeof text === 'string' ? { ok: true, text } : { ok: false, error: 'サーバーの応答の形が違います' };
     },
   };
+}
+
+/** 応答の値（失敗は Failed） */
+export type Answer<T> = { readonly ok: true; readonly value: T } | Failed;
+
+/** MCP の API キー（host だけ。ホストの社内の人の認証で入る。秘密は作った応答だけ） */
+export interface HostKeysApi {
+  list(): Promise<Answer<readonly HostKey[]>>;
+  create(body: KeyAddBody): Promise<Answer<KeyCreated>>;
+  remove(id: string): Promise<Answer<true>>;
+}
+
+export function createHostKeysApi(base = ''): HostKeysApi {
+  return {
+    list: async () => {
+      const r = await parsed(callOf('host', 'GET', `${base}/api/host/keys`), keyListSchema);
+      return r.ok ? { ok: true, value: r.value.keys } : r;
+    },
+    create: (body) => parsed(callOf('host', 'POST', `${base}/api/host/keys`, body), keyCreatedSchema),
+    remove: async (id) => {
+      const r = await callOf('host', 'DELETE', `${base}/api/host/keys/${encodeURIComponent(id)}`);
+      return r.ok ? { ok: true, value: true } : r;
+    },
+  };
+}
+
+async function parsed<T>(reply: Promise<Called>, schema: ZodType<T>): Promise<Answer<T>> {
+  const r = await reply;
+  if (!r.ok) return r;
+  const body = schema.safeParse(r.body);
+  return body.success ? { ok: true, value: body.data } : { ok: false, error: 'サーバーの応答の形が違います' };
 }
 
 function viewOf(body: unknown): unknown {
@@ -63,14 +96,20 @@ const OFFLINE: Readonly<Record<ApiKind, string>> = {
   host: 'ホストにつながりません。少し待ってから、画面を開き直してください。',
 };
 
-async function callOf(kind: ApiKind, url: string, payload: unknown): Promise<Called> {
+/** GET の外（POST・DELETE）は、書き込みの頭を付ける。本文は payload があるときだけ */
+async function callOf(
+  kind: ApiKind,
+  method: 'GET' | 'POST' | 'DELETE',
+  url: string,
+  payload?: unknown,
+): Promise<Called> {
   let res: Response;
   try {
     res = await fetch(url, {
-      method: payload === null ? 'GET' : 'POST',
+      method,
       credentials: 'same-origin',
-      headers: payload === null ? undefined : POST_HEADERS[kind],
-      body: payload === null ? undefined : JSON.stringify(payload),
+      headers: method === 'GET' ? undefined : POST_HEADERS[kind],
+      body: payload === undefined ? undefined : JSON.stringify(payload),
     });
   } catch {
     return { ok: false, error: OFFLINE[kind], offline: true };
