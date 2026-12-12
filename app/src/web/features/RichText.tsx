@@ -7,6 +7,7 @@
 // - リンクは http・https だけ（別タブ・rel="noopener noreferrer"）。ほかのスキーム（javascript: など）は書いた文字のまま。
 // - 画像は読み込まない（説明の文字と URL を文字で出す）。HTML（`<b>`・`<script>` など）は文字のまま。知らないトークンも書いた文字のまま。
 // - 見出しは、ふつうは画面の小さめの見出し（h4〜h6）。資料の本文（`outline` を渡す）は 1 段大きく（h3〜h6）、目次の飛び先の id を付ける。
+// - 資料を直す画面のプレビュー（`source` を渡す）は、頭の段の塊を元の行の印（data-line）つきの箱に入れる（エディタとの同期・押すとその行へ）。
 // - 相手に出す文・質問・相手の返事の原文には使わない（コピーして送る物・原文は文字のまま）。
 // - 1 行の要約（一覧の 2 行目・切り詰め）は shared/markdown.ts の `plainOf` で記号を外した平文にする。
 import { Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
@@ -14,8 +15,9 @@ import type { Token, Tokens } from 'marked';
 import { type ReactNode, useId, useMemo } from 'react';
 import { type Alert, alertOf, decode, isType } from '../../shared/markdown';
 import { highlight } from '../markdown/highlight';
-import { type FootnoteRefToken, footnotesOf, lexRich } from '../markdown/lex';
+import { type FootnoteRefToken, footnotesOf, headingText, lexRich } from '../markdown/lex';
 import type { MathBlockToken, MathInlineToken } from '../markdown/mathLex';
+import { blockStarts } from '../markdown/sourceMap';
 import { Diagram, MathView } from './Embeds';
 import { ScrollBox } from './ScrollBox';
 
@@ -61,7 +63,14 @@ const HEADING_TAGS = ['h3', 'h4', 'h5', 'h6'] as const;
 const lang = (t: Tokens.Code): string => (t.lang ?? '').trim().split(/\s+/u)[0]?.toLowerCase() ?? '';
 
 /** トークンから React の要素を組み立てる */
-function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: string | null) {
+/** 資料を直す画面のプレビュー：頭の段の塊を、本文の行と対応させる（data-line）。カーソルのある塊に印、押すとその行へ */
+export interface SourceMap {
+  /** エディタのカーソルのある塊の頭の行（無ければ null） */
+  readonly current: number | null;
+  readonly onPick: (line: number) => void;
+}
+
+function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: string | null, source: SourceMap | null) {
   const { numbers, defs } = footnotesOf(tokens);
   const noteId = (label: string) => `${uid}-fn-${numbers.get(label) ?? 0}`;
   const refId = (label: string) => `${uid}-fnref-${numbers.get(label) ?? 0}`;
@@ -126,9 +135,12 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
     });
 
   let headingIndex = 0;
+  /** いちばん近くに描いた見出し（図の拡大の題） */
+  let lastHeading: string | null = null;
   /** 見出し：ふつうは h4〜h6、資料の本文は h3〜h6（頭の段の見出しに目次の飛び先の id） */
   const heading = (t: Tokens.Heading, key: string, top: boolean): ReactNode => {
     const body = inline(t.tokens);
+    lastHeading = headingText(t.tokens).trim();
     const id = outline !== null && top ? headingAnchor(outline, headingIndex++) : undefined;
     const Tag = HEADING_TAGS[Math.min(6, t.depth + (outline === null ? 3 : 2)) - 3] ?? 'h6';
     return (
@@ -200,7 +212,7 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
 
   const code = (t: Tokens.Code, key: string): ReactNode => {
     const name = lang(t);
-    if (name === 'mermaid') return <Diagram key={key} code={t.text} />;
+    if (name === 'mermaid') return <Diagram key={key} code={t.text} heading={lastHeading} />;
     if (name === 'math') return <MathView key={key} tex={t.text} raw={t.text} display />;
     return (
       <pre key={key} className="md-code" data-lang={name || undefined}>
@@ -263,7 +275,31 @@ function renderer(leaf: Leaf, tokens: readonly Token[], uid: string, outline: st
       );
     });
 
-  const body = blocks(tokens, true, true);
+  const drawn = blocks(tokens, true, true);
+  // 資料を直す画面のプレビュー：頭の段の塊を、元の行の印（data-line）つきの箱に入れる
+  const starts = source ? blockStarts(tokens) : [];
+  const body = source
+    ? drawn.map((node, i) => {
+        const line = starts[i] ?? 0;
+        return node === null ? null : (
+          // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: 押すとエディタのその行へ（キーボードではエディタで行を動かす）
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: 頭の段の塊の並び
+            key={i}
+            className="md-block"
+            data-line={line}
+            data-current={source.current === line ? '' : undefined}
+            onClick={(e) => {
+              // リンク・脚注・図の拡大を押したときは、行へ動かさない
+              if (e.target instanceof Element && e.target.closest('a, button')) return;
+              source.onPick(line);
+            }}
+          >
+            {node}
+          </div>
+        );
+      })
+    : drawn;
   if (defs.size === 0) return body;
   const notes = [...numbers.entries()].sort((a, b) => a[1] - b[1]);
   return [
@@ -302,13 +338,16 @@ export function RichText({
   className,
   leaf = plainLeaf,
   outline = null,
+  source = null,
 }: {
   readonly text: string;
   readonly className?: string;
   readonly leaf?: Leaf;
   readonly outline?: string | null;
+  /** 資料を直す画面のプレビュー（塊と行の対応） */
+  readonly source?: SourceMap | null;
 }) {
   const uid = useId();
   const tokens = useMemo(() => lexRich(text), [text]);
-  return <div className={className ? `md ${className}` : 'md'}>{renderer(leaf, tokens, uid, outline)}</div>;
+  return <div className={className ? `md ${className}` : 'md'}>{renderer(leaf, tokens, uid, outline, source)}</div>;
 }

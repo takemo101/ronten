@@ -30129,7 +30129,7 @@ var HELP = `ronten \u2014 \u5BA2\u5148\u3068\u306E\u3084\u308A\u53D6\u308A\uFF08
 `;
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.3" : "0.0.0-dev";
+var VERSION = true ? "0.2.4" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out) => ({

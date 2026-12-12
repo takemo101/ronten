@@ -9,12 +9,18 @@ import { createPortal } from 'react-dom';
  */
 export function Dialog({
   title,
+  subtitle = null,
+  tools = null,
   onClose,
   children,
   variant = 'center',
   dismissOutside = false,
 }: {
   readonly title: string;
+  /** 題の横に小さく添える文（図の拡大：資料の題） */
+  readonly subtitle?: string | null;
+  /** 頭の道具の列（題と「閉じる」の間。図の拡大の拡大・縮小） */
+  readonly tools?: ReactNode;
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly variant?: 'center' | 'sheet' | 'full';
@@ -47,7 +53,15 @@ export function Dialog({
       }
     >
       <div className="dlg-head">
-        <h2>{title}</h2>
+        {subtitle === null ? (
+          <h2>{title}</h2>
+        ) : (
+          <div className="dlg-titles">
+            <h2>{title}</h2>
+            <span className="dlg-sub">{subtitle}</span>
+          </div>
+        )}
+        {tools}
         <button
           type="button"
           className="icon-btn"

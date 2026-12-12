@@ -5,8 +5,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '../../src/web/context';
+import { contain, fitTransform, openingTransform, overflows } from '../../src/web/features/DiagramZoom';
+import { DocTitleContext } from '../../src/web/features/Embeds';
 import { headingAnchor, RichText } from '../../src/web/features/RichText';
 import { highlight } from '../../src/web/markdown/highlight';
 import { isLocalCss, sanitizeDiagram, sanitizeMath } from '../../src/web/markdown/purify';
@@ -20,7 +22,11 @@ vi.mock('../../src/web/markdown/diagramChunk', () => ({ renderDiagram }));
 // 返り値を返さない（beforeEach が返した関数は、テストのあとに呼ばれる）
 beforeEach(() => {
   installBrowserFakes();
+  localStorage.clear();
   renderDiagram.mockReset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const md = (text: string) => render(<RichText text={text} />).container;
@@ -136,25 +142,102 @@ describe('図・数式（chunk を読める画面）', () => {
     expect(svg).toHaveAttribute('height', '300');
   });
 
-  it('「図を拡大」で全画面のダイアログ：図の写しを置き、拡大・縮小・全体を表示。Esc（閉じる）で閉じる', async () => {
+  it('「図を拡大」：頭の題は図の直前の見出しと資料の題。道具の列（− ％ ＋・全体を表示・100%・ソース）と閉じる', async () => {
     const user = userEvent.setup();
     renderDiagram.mockImplementation(async () =>
       sanitizeDiagram('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300"><text>大きな図</text></svg>'),
     );
+    withChunks(
+      <DocTitleContext value="窓口の予約業務の流れ">
+        <RichText text={'## 予約から受け取りまで\n\n```mermaid\ngraph LR\nA-->B\n```'} />
+      </DocTitleContext>,
+    );
+    await user.click(await screen.findByRole('button', { name: '図を拡大' }));
+    const dialog = screen.getByRole('dialog', { name: '予約から受け取りまで' });
+    expect(dialog).toHaveAttribute('data-variant', 'full');
+    expect(dialog.querySelector('.dlg-sub')).toHaveTextContent('窓口の予約業務の流れ');
+    const bar = within(dialog).getByRole('toolbar', { name: '図の道具' });
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent),
+    ).toEqual(['縮小', '拡大', '全体を表示', '100%', 'Mermaid のソースを見る']);
+    const stage = dialog.querySelector<HTMLElement>('.zoom-stage');
+    expect(stage?.querySelector('svg')).toHaveTextContent('大きな図');
+    await user.click(within(bar).getByRole('button', { name: '拡大' }));
+    expect(within(bar).getByText('125%')).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: '縮小' }));
+    expect(within(bar).getByText('100%', { selector: '.zoom-rate' })).toBeInTheDocument();
+    // ソース（コピーできる）
+    await user.click(within(bar).getByRole('button', { name: 'Mermaid のソースを見る' }));
+    expect(within(dialog).getByRole('region', { name: 'Mermaid のソース' })).toHaveTextContent('graph LR A-->B');
+    await user.click(within(dialog).getByRole('button', { name: '閉じる' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('拡大のキー：+ − 0 F。全体図は図が枠より大きいときだけ。案内は最初の 1 回だけ（覚える）', async () => {
+    const user = userEvent.setup();
+    // 図の枠は 400×300（狭い画面。開くと字が読める倍率で、はみ出す分は全体図）
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const w = this.classList.contains('zoom-port') ? 400 : 0;
+      const h = this.classList.contains('zoom-port') ? 300 : 0;
+      return { x: 0, y: 0, left: 0, top: 0, right: w, bottom: h, width: w, height: h, toJSON: () => ({}) } as DOMRect;
+    });
+    renderDiagram.mockImplementation(async () =>
+      sanitizeDiagram('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300"><text>図</text></svg>'),
+    );
     withChunks(<RichText text={'```mermaid\ngraph LR\nA-->B\n```'} />);
     await user.click(await screen.findByRole('button', { name: '図を拡大' }));
     const dialog = screen.getByRole('dialog', { name: '図' });
-    expect(dialog).toHaveAttribute('data-variant', 'full');
+    const mini = dialog.querySelector('.zoom-mini');
     const stage = dialog.querySelector<HTMLElement>('.zoom-stage');
-    expect(stage?.querySelector('svg')).toHaveTextContent('大きな図');
+    expect(stage?.style.transform).toContain('scale(0.875)');
+    expect(mini).not.toHaveAttribute('hidden');
+    expect(within(dialog).getByText('ドラッグ・ピンチで動かす／拡大')).toBeInTheDocument();
+    await user.keyboard('f');
+    expect(stage?.style.transform).toContain('scale(0.30');
+    expect(mini).toHaveAttribute('hidden');
+    await user.keyboard('0');
+    expect(stage?.style.transform).toContain('scale(1)');
+    expect(mini).not.toHaveAttribute('hidden');
+    expect(within(dialog).queryByText('ドラッグ・ピンチで動かす／拡大')).toBeNull();
+    await user.keyboard('+');
+    expect(stage?.style.transform).toContain('scale(1.25)');
+    await user.keyboard('-');
+    expect(stage?.style.transform).toContain('scale(1)');
     const before = stage?.style.transform;
-    await user.click(within(dialog).getByRole('button', { name: '拡大' }));
+    await user.keyboard('{ArrowRight}');
     expect(stage?.style.transform).not.toBe(before);
-    expect(within(dialog).getByText('125%')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: '縮小' }));
-    expect(within(dialog).getByText('100%')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: '閉じる' }));
-    expect(screen.queryByRole('dialog', { name: '図' })).toBeNull();
+    // 2 度目は案内を出さない
+    await user.click(screen.getByRole('button', { name: '図を拡大' }));
+    expect(screen.queryByText('ドラッグ・ピンチで動かす／拡大')).toBeNull();
+  });
+
+  it('開いたときの見え方：どの幅も「全体」か「字が 14px になる倍率」の大きい方（縦は真ん中・はみ出すなら頭から）', () => {
+    const port = { width: 1400, height: 800 };
+    const wide = { width: 2100, height: 300 };
+    expect(fitTransform(port, wide).k).toBeCloseTo(1368 / 2100, 3);
+    const open = openingTransform(port, wide, 16);
+    expect(open.k).toBeCloseTo(14 / 16, 3);
+    expect(open.x).toBe(16);
+    expect(open.y).toBeCloseTo((800 - 300 * open.k) / 2, 3);
+    // 狭い枠も同じ決まり：字が読める倍率で、縦は真ん中・横は左から（はみ出す分は全体図と動かして見る）
+    const small = openingTransform({ width: 390, height: 700 }, wide, 16);
+    expect(small.k).toBeCloseTo(14 / 16, 3);
+    expect(small.x).toBe(16);
+    expect(small.y).toBeCloseTo((700 - 300 * small.k) / 2, 3);
+    // 全体も上下の空白を均等に
+    const whole = fitTransform({ width: 390, height: 700 }, wide);
+    expect(whole.y).toBeCloseTo((700 - 300 * whole.k) / 2, 3);
+    expect(overflows(port, wide, open)).toBe(true);
+    // 道具で倍率を変えたあと：収まる向きは枠の中、はみ出す向きは枠を埋める
+    const phone = { width: 390, height: 700 };
+    expect(contain(phone, wide, { k: 1, x: 100, y: -120 })).toEqual({ k: 1, x: 16, y: 16 });
+    expect(contain(phone, wide, { k: 1, x: -5000, y: 900 })).toEqual({ k: 1, x: 390 - 2100 - 16, y: 700 - 300 - 16 });
+    expect(overflows(port, { width: 400, height: 200 }, openingTransform(port, { width: 400, height: 200 }, 16))).toBe(
+      false,
+    );
   });
 });
 
