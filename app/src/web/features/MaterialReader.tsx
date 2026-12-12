@@ -5,7 +5,7 @@ import { ArrowLeft, Bot, MoreHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { View, ViewMaterial } from '../../shared/model';
 import type { TextReply } from '../api';
-import { useCanAct, useLive, useRonten, useRontenStore } from '../context';
+import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
 import { KIND_NOTES } from '../materials';
 import { decisionOf, issueOf, materialOf } from '../names';
 import { formatDay } from '../when';
@@ -50,7 +50,7 @@ export function MaterialReader({
 }) {
   const store = useRontenStore();
   const can = useCanAct();
-  const live = useLive();
+  const ask = useAiReach() === 'ask';
   const from = useRonten((s) => s.materialFrom);
   const reply = useMaterialText(m);
   const back = from === null ? null : issueOf(view, from);
@@ -102,7 +102,7 @@ export function MaterialReader({
             </button>
           )}
           <h2 className="mat-head-title">{m.title}</h2>
-          {live ? (
+          {ask ? (
             <button
               type="button"
               className="btn quiet compact"

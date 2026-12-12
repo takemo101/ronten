@@ -1,4 +1,4 @@
-// 前の版の状態（0.1・0.2.0〜0.2.4 の実物の fixtures）を、今の版（STATE_VERSION。今は 14）で読む。
+// 前の版の状態（0.1・0.2.0〜0.2.5 の実物の fixtures）を、今の版（STATE_VERSION。今は 15）で読む。
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -274,6 +274,28 @@ describe('0.2.4（版 13）からの移行', () => {
   test('state.json の版 13 を読み、参照がそろう（資料のファイルは無い）', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v13.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('版 14 からの移行', () => {
+  test('受信箱はそのまま（手元の op なので by は無い）。ほかも変えない', () => {
+    const raw = fixture('state-v14.json');
+    expect(raw.version).toBe(14);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    expect(s.inbox.length).toBeGreaterThan(0);
+    expect(s.inbox.every((e) => e.by === undefined)).toBe(true);
+    expect({ ...s, version: raw.version }).toEqual(raw);
+  });
+
+  test('state.json の版 14 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v14.json')));
     const data = readProject(root, NOW);
     if (!data.ok) throw new Error(data.errors.join('\n'));
     expect(data.value.state.version).toBe(STATE_VERSION);

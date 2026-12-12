@@ -1,11 +1,12 @@
 // きょう（ホーム）：AI から（きょうの報告。古ければ添え書き）→ あなたの確認（結論の案・決定の案・だれか分からない発言者のカード）→
 // 点検（機械で見つけたもの。AI が直すので人のボタンは置かない。無ければ出さない）→
 // 送る文の下書き → 返事が遅れているスレッド → 最近動いたスレッド。主ボタン（塗り）は先頭のカードの 1 つだけ。
-// まだ何も取り込んでいなければ、エージェントに言うこと（コピーできる）。
+// まだ何も取り込んでいなければ、エージェントに言うこと（コピーできる）。host（ホスト型）では、AI とエージェントの話を
+// 「手元で取り込むと AI が受け取ります」の言い方にする（ホストの画面からはエージェントに言えない）。
 import { X } from 'lucide-react';
 import { LINT_KIND_LABELS } from '../../shared/labels';
 import type { View, ViewLint, ViewTodo } from '../../shared/model';
-import { useRonten, useRontenStore } from '../context';
+import { useHost, useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import { daysSince, lateThreads, pendingDrafts, recentThreads } from '../today';
 import { formatWhen } from '../when';
@@ -29,6 +30,7 @@ export function HomePage({ view }: { readonly view: View }) {
   const drafts = pendingDrafts(view);
   const late = lateThreads(view);
   const recent = recentThreads(view);
+  const host = useHost();
   const now = new Date();
   return (
     <div className="page home">
@@ -56,7 +58,11 @@ export function HomePage({ view }: { readonly view: View }) {
           <h2 className="part-h">
             点検 <span className="num muted">{view.lint.length}</span>
           </h2>
-          <p className="small muted">AI が次の往復で読み直して直します。決めることがあれば、AI が聞きます。</p>
+          <p className="small muted">
+            {host
+              ? '手元で取り込むと、AI が次の往復で読み直して直します。'
+              : 'AI が次の往復で読み直して直します。決めることがあれば、AI が聞きます。'}
+          </p>
           <ul className="plain-list tight">
             {view.lint.map((l) => (
               <li key={`${l.kind}:${l.target}`}>
@@ -66,7 +72,7 @@ export function HomePage({ view }: { readonly view: View }) {
           </ul>
         </section>
       ) : null}
-      {view.threads.length === 0 ? <Start /> : null}
+      {view.threads.length === 0 ? host ? <HostStart /> : <Start /> : null}
       {drafts.length > 0 ? (
         <section className="part" aria-label="送る文の下書き">
           <h2 className="part-h">
@@ -195,18 +201,37 @@ function Start() {
   );
 }
 
+/** host：まだ何も写っていない（取り込むのは手元） */
+function HostStart() {
+  return (
+    <section className="card start" aria-label="はじめる">
+      <p className="card-head">まだやり取りがありません</p>
+      <p className="small muted">手元で取り込んで host publish すると、ここに出ます。</p>
+    </section>
+  );
+}
+
 /** はじめに（初めて開いたときだけ。閉じたら二度と出さない） */
 function Intro() {
   const store = useRontenStore();
   const intro = useRonten((s) => s.intro);
+  const host = useHost();
   if (!intro) return null;
   return (
     <section className="intro" aria-label="はじめに">
-      <p>
-        AI
-        が客先とのやり取りを取り込み、決まったことを読み取って案を出します。あなたは「きょう」のカードで確かめるだけです。
-        確かめたことは、エージェントが次に受け取ります。
-      </p>
+      {host ? (
+        <p>
+          チームで共有している写しです。AI
+          が読み取った決定の案・結論の案を「きょう」のカードで確かめ、会議で言われたことを記録できます。
+          したことは共有の写しに入り、手元で取り込むと AI が受け取ります。
+        </p>
+      ) : (
+        <p>
+          AI
+          が客先とのやり取りを取り込み、決まったことを読み取って案を出します。あなたは「きょう」のカードで確かめるだけです。
+          確かめたことは、エージェントが次に受け取ります。
+        </p>
+      )}
       <button
         type="button"
         className="icon-btn"

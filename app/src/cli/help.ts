@@ -15,6 +15,7 @@ const COMMAND_NAMES = [
   'open',
   'stop',
   'serve',
+  'host',
 ] as const;
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
@@ -58,6 +59,23 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   open [--no-open]                     画面のサーバーを裏で起動し、URL を返す
   stop                                 サーバーを止める
   serve                                サーバーを前で動かす（open が使う）
+  host init [--name WORKER] [--force]  ホスト型（Cloudflare Workers）のデプロイの材料を .ronten/host/ に作る。
+                                       --force は worker.js・public/ を新しい版にする（wrangler.jsonc は残す）
+  host deploy [--auth basic|access] [--access-team TEAM] [--access-aud AUD] [--users-file FILE] [--dry-run]
+                                       npx --yes wrangler でデプロイする。ホストに入れる人（RONTEN_USERS）は --users-file か
+                                       環境変数 RONTEN_USERS（basic は 1 行に「名前:パスワード」、access はメールアドレスか token:<ID>）
+  host dev [--port N]                  ホストを手元で動かす（.ronten/host-dev/。127.0.0.1 だけ。環境変数 RONTEN_USERS。Ctrl-C で止まる）
+  host publish [--url URL] [--auth basic|access]
+                                       ホストの人の op を取り込んでから、手元の状態・設定・資料の本文をホストに写す
+  host pull [--url URL] [--auth basic|access]
+                                       ホストで受けた人の op を手元の受信箱に取り込む（だれの op かつき。通らない op は skipped）
+  host status [--url URL] [--auth basic|access]
+                                       ホストの写しの時刻・版・まだ取り込んでいない op の数
+  host key add --name NAME --out FILE [--force] | host key list | host key delete <ID>
+                                       MCP（読むだけ）の API キー。秘密は --out のファイル（600）にだけ書く
+                                       ホストの認証は環境変数：basic は RONTEN_HOST_USER・RONTEN_HOST_PASSWORD、
+                                       access は RONTEN_HOST_ACCESS_CLIENT_ID・RONTEN_HOST_ACCESS_CLIENT_SECRET。
+                                       接続先は .ronten/host.json（deploy か --url で書く）
   version                              版（-v と同じ）
   help                                 この説明（-h と同じ）
 `;

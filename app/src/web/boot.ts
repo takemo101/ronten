@@ -28,8 +28,8 @@ export function readBoot(doc: Document): BootRead {
 function isBoot(raw: unknown): raw is Boot {
   if (typeof raw !== 'object' || raw === null || !('mode' in raw) || !('view' in raw)) return false;
   const { mode, view } = raw;
-  if (mode !== 'static' && mode !== 'live') return false;
-  if (view === null) return mode === 'live'; // live は、最初の view をサーバーから読む
+  if (mode !== 'static' && mode !== 'live' && mode !== 'host') return false;
+  if (view === null) return mode !== 'static'; // live・host は、最初の view をサーバーから読む
   return isView(view);
 }
 

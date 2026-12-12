@@ -1,0 +1,2711 @@
+{
+  "version": 14,
+  "seq": {
+    "person": 7,
+    "issue": 17,
+    "thread": 25,
+    "message": 65,
+    "decision": 17,
+    "material": 2,
+    "requirement": 17,
+    "round": 35
+  },
+  "overview": {
+    "text": "市立図書館の予約・貸出システムの更新。予約・取り置き・延滞・利用者登録・移行（切替）・運用が対象。発注元は生涯学習課（決裁は山田課長、担当は中村さん）、運用は図書館の窓口（中央館の佐藤係長・東分館の高橋さん）。",
+    "at": "2026-12-11T22:24:35.089Z",
+    "round": 2
+  },
+  "brief": {
+    "text": "未分類だった 2 スレッドを振り分けました（検索結果の並び順は新しい論点に、読み上げは「画面の読み上げ」に）。\n- 結論の案を 3 件出しました：貸出の延長・返却ポスト・子どもの登録の同意\n- 「画面の読み上げ」に、中村さんへ送る文の下書きを用意しました\n- 貸出の延長は、延長のあとに予約が入ったときの扱いがまだ返事待ちです（LIB-15）",
+    "at": "2026-12-11T22:30:11.333Z",
+    "round": 8
+  },
+  "sources": {
+    "議事録/20261028_キックオフ.md": {
+      "hash": "29376455c53c2a7d45ca984e193c4855988a5befa795f8ac28efb33692792e94",
+      "kind": "text",
+      "role": "material",
+      "size": 544,
+      "status": "unread",
+      "readHash": null,
+      "firstSeen": "2026-12-11T22:24:12.273Z"
+    },
+    "議事録/20261125_第3回定例.md": {
+      "hash": "452681bae4b4027a947dad123cc752a5fff228b32c78ca36bf7b617eb2dd7484",
+      "kind": "text",
+      "role": "material",
+      "size": 571,
+      "status": "unread",
+      "readHash": null,
+      "firstSeen": "2026-12-11T22:24:12.273Z"
+    }
+  },
+  "people": {
+    "P-001": {
+      "id": "P-001",
+      "name": "伊藤",
+      "org": "開発会社・開発部",
+      "role": "PM",
+      "side": "me",
+      "decider": false,
+      "aliases": [
+        "ito",
+        "伊藤 健",
+        "lib-support"
+      ],
+      "created": "2026-12-11T22:24:12.224Z",
+      "updated": "2026-12-11T22:29:48.092Z"
+    },
+    "P-002": {
+      "id": "P-002",
+      "name": "鈴木",
+      "org": "開発会社・開発部",
+      "role": "開発リーダー",
+      "side": "us",
+      "decider": false,
+      "aliases": [
+        "suzuki.k"
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "P-003": {
+      "id": "P-003",
+      "name": "小林",
+      "org": "開発会社・開発部",
+      "role": "デザイナー",
+      "side": "us",
+      "decider": false,
+      "aliases": [
+        "kobayashi"
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "P-004": {
+      "id": "P-004",
+      "name": "山田",
+      "org": "発注元・生涯学習課",
+      "role": "課長",
+      "side": "client",
+      "decider": true,
+      "aliases": [
+        "山田 太郎",
+        "yamada.t"
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "P-005": {
+      "id": "P-005",
+      "name": "中村",
+      "org": "発注元・生涯学習課",
+      "role": "担当",
+      "side": "client",
+      "decider": false,
+      "aliases": [
+        "中村 美咲"
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "P-006": {
+      "id": "P-006",
+      "name": "佐藤",
+      "org": "図書館の窓口・中央館",
+      "role": "貸出係長",
+      "side": "client",
+      "decider": false,
+      "aliases": [
+        "中央館 佐藤"
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "P-007": {
+      "id": "P-007",
+      "name": "高橋",
+      "org": "図書館の窓口・東分館",
+      "role": "司書",
+      "side": "client",
+      "decider": false,
+      "aliases": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    }
+  },
+  "issues": {
+    "I-001": {
+      "id": "I-001",
+      "title": "予約の上限冊数と取り置き",
+      "chapter": "予約",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "予約は 1 人 10 冊まで、取り置きは用意できた日から 7 日間。",
+        "agreed": [
+          "P-004"
+        ],
+        "decisions": [
+          "D-0001",
+          "D-0002"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.418Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T01:00:00.000Z"
+    },
+    "I-002": {
+      "id": "I-002",
+      "title": "予約の用意ができたときの連絡",
+      "chapter": "予約",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "メールを基本とし、メール未登録の利用者には電話で知らせる。窓口の画面に「電話で知らせる人」の一覧を出す。",
+        "agreed": [
+          "P-004",
+          "P-001"
+        ],
+        "decisions": [
+          "D-0003",
+          "D-0004"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.427Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:15:50.085Z"
+    },
+    "I-003": {
+      "id": "I-003",
+      "title": "延滞中の利用者の予約",
+      "chapter": "予約",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "延滞 2 日目から、延滞している本を返すまで新しい予約をできない。\n\n**決まっている条件**\n\n| 延滞の日数 | 新しい予約 | もとにした決定 |\n|---|---|---|\n| 1 日目 | できる（止めない） | 佐藤さん（QA表 No.8） |\n| 2 日目から | できない（返却するまで） | 同上 |\n\n- 延滞の扱いの細かいところは、窓口の運用に合わせる（前提。山田さん、第 3 回定例）。\n\n**まだ確かめること**（佐藤さんに下書きで聞いている）\n\n- [ ] 延滞が 2 日目になった時点で、すでに入っていた予約を取り消すか、残すか\n- [ ] 返却した日から、すぐに新しい予約を受け付けてよいか",
+        "agreed": [
+          "P-006",
+          "P-004"
+        ],
+        "decisions": [
+          "D-0005",
+          "D-0006"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-12T00:13:26.567Z",
+        "decidedAt": "2026-12-12T00:55:50.655Z",
+        "reason": null
+      },
+      "links": [
+        {
+          "to": "I-001",
+          "type": "premise",
+          "note": "延滞中に止める予約は、予約の上限と取り置きの決まりの上に乗る",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T00:55:50.655Z"
+    },
+    "I-004": {
+      "id": "I-004",
+      "title": "移動図書館での受け取り",
+      "chapter": "予約",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "移動図書館の停留所でも予約本を受け取れる（今回の範囲）。車内に端末が無いので、受け取りの記録は戻ってから窓口で入力する（流れは窓口に確認中）。",
+        "agreed": [
+          "P-006"
+        ],
+        "decisions": [
+          "D-0007"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:33:20.513Z",
+        "decidedAt": "2026-12-11T23:17:43.433Z",
+        "reason": null
+      },
+      "links": [
+        {
+          "to": "I-001",
+          "type": "premise",
+          "note": "停留所での受け取りも、取り置きの日数の決まりに従う",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:17:43.433Z"
+    },
+    "I-005": {
+      "id": "I-005",
+      "title": "貸出の延長",
+      "chapter": "貸出",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "貸出の延長は 1 回だけ、延長した日から 2 週間。\n\n- 回数：1 回まで（2 回目はできない）\n- 期間：**延長した日**から 2 週間（もとの返却日からではない）\n- 延滞との関係は、論点「延滞中の利用者の予約」とつながる（延長した日から数える）\n\n**まだ確かめること**\n\n- [ ] 延長のあとに予約が入ったときに、延長を取り消すか（Backlog LIB-15。中村さんの返事待ち）",
+        "agreed": [
+          "P-005"
+        ],
+        "decisions": [
+          "D-0008"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-12T00:13:26.567Z",
+        "decidedAt": "2026-12-12T02:03:38.579Z",
+        "reason": null
+      },
+      "links": [
+        {
+          "to": "I-003",
+          "type": "relates",
+          "note": "延長と延滞の境目（延長した日から数える）が関わる",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T02:03:38.579Z"
+    },
+    "I-006": {
+      "id": "I-006",
+      "title": "返却ポストの扱い",
+      "chapter": "貸出",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "返却ポストに返された本は、翌開館日に返却とする。",
+        "agreed": [
+          "P-006"
+        ],
+        "decisions": [
+          "D-0009"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:30:11.333Z",
+        "decidedAt": "2026-12-12T02:03:39.670Z",
+        "reason": null
+      },
+      "links": [
+        {
+          "to": "I-003",
+          "type": "relates",
+          "note": "返却ポストの本を翌開館日に返却とすると、延滞の日数に影響する",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T02:03:39.670Z"
+    },
+    "I-007": {
+      "id": "I-007",
+      "title": "督促の方法",
+      "chapter": "貸出",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": null,
+      "links": [
+        {
+          "to": "I-002",
+          "type": "relates",
+          "note": "督促も予約の知らせも、メールと電話の使い分けが同じ",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T00:55:15.999Z"
+    },
+    "I-008": {
+      "id": "I-008",
+      "title": "子どもの利用者登録の同意",
+      "chapter": "登録",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "子どもの利用者登録には保護者の同意を要する。当面は紙の同意書のままとし、Web での同意の取得は次期に回す。",
+        "agreed": [
+          "P-004",
+          "P-006"
+        ],
+        "decisions": [
+          "D-0010",
+          "D-0011",
+          "D-0012"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T23:16:32.827Z",
+        "decidedAt": "2026-12-12T02:03:40.624Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T02:03:40.624Z"
+    },
+    "I-009": {
+      "id": "I-009",
+      "title": "利用者カードの再発行",
+      "chapter": "登録",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "利用者カードの再発行は、1 回目は無料、2 回目から 1 枚 200 円。",
+        "agreed": [
+          "P-005"
+        ],
+        "decisions": [
+          "D-0013"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.433Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.433Z"
+    },
+    "I-010": {
+      "id": "I-010",
+      "title": "貸出履歴の保存期間",
+      "chapter": "登録",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "返却した日の夜に、貸出履歴を消す。",
+        "agreed": [
+          "P-005",
+          "P-001"
+        ],
+        "decisions": [
+          "D-0014"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.435Z",
+        "reason": null
+      },
+      "links": [
+        {
+          "to": "I-015",
+          "type": "premise",
+          "note": "利用統計は、返却した日の夜に消える前の貸出数から作る",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:00:30.400Z"
+    },
+    "I-011": {
+      "id": "I-011",
+      "title": "自動貸出機の台数",
+      "chapter": "機器",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": null,
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.089Z"
+    },
+    "I-012": {
+      "id": "I-012",
+      "title": "切替の日程と休館",
+      "chapter": "移行",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": null,
+      "links": [
+        {
+          "to": "I-013",
+          "type": "relates",
+          "note": "切替の休館日を、開館時間の延長の始まりとずらす必要がある",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:00:30.400Z"
+    },
+    "I-013": {
+      "id": "I-013",
+      "title": "平日の開館時間",
+      "chapter": "運用",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "平日の開館時間は、来年度から 20 時まで。",
+        "agreed": [
+          "P-004"
+        ],
+        "decisions": [
+          "D-0015"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.437Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.437Z"
+    },
+    "I-014": {
+      "id": "I-014",
+      "title": "電子書籍の連携",
+      "chapter": "連携",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "電子書籍の貸出サービスとの連携は次期に回す。",
+        "agreed": [
+          "P-004"
+        ],
+        "decisions": [
+          "D-0016"
+        ],
+        "state": "approved",
+        "by": "ai",
+        "at": "2026-12-11T22:24:35.398Z",
+        "decidedAt": "2026-12-11T22:24:35.438Z",
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.438Z"
+    },
+    "I-015": {
+      "id": "I-015",
+      "title": "利用統計の出力",
+      "chapter": "運用",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": {
+        "text": "利用統計は、月ごとに館別の貸出数を CSV で出す。\n\n- 単位：月ごと・館別（中央館・東分館など）\n- 中身：貸出数\n- 形式：CSV\n\n**関わること**\n\n- 貸出履歴は返却した日の夜に消すので（論点「貸出履歴の保存期間」）、統計は消す前の貸出数から作る必要がある\n\n**まだ確かめること**\n\n- [ ] CSV をだれが・いつ取り出すか（中村さん）",
+        "agreed": [
+          "P-005"
+        ],
+        "decisions": [
+          "D-0017"
+        ],
+        "state": "proposed",
+        "by": "ai",
+        "at": "2026-12-12T02:03:55.470Z",
+        "decidedAt": null,
+        "reason": null
+      },
+      "links": [],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T02:03:55.470Z"
+    },
+    "I-016": {
+      "id": "I-016",
+      "title": "画面の読み上げ",
+      "chapter": "アクセシビリティ",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": null,
+      "links": [
+        {
+          "to": "I-017",
+          "type": "relates",
+          "note": "検索結果の画面も読み上げの対象になりうる",
+          "at": "2026-12-11T23:00:30.400Z"
+        }
+      ],
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:00:30.400Z"
+    },
+    "I-017": {
+      "id": "I-017",
+      "title": "検索結果の並び順",
+      "chapter": "検索",
+      "status": "open",
+      "mergedInto": null,
+      "conclusion": null,
+      "links": [],
+      "created": "2026-12-11T22:30:11.333Z",
+      "updated": "2026-12-11T22:30:11.333Z"
+    }
+  },
+  "threads": {
+    "S-001": {
+      "id": "S-001",
+      "key": "meeting:議事録/20261028_キックオフ.md#予約",
+      "issue": "I-001",
+      "channel": "meeting",
+      "label": "キックオフ 10/28",
+      "about": "予約の上限と取り置き",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": "議事録/20261028_キックオフ.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-002": {
+      "id": "S-002",
+      "key": "meeting:議事録/20261028_キックオフ.md#登録",
+      "issue": "I-008",
+      "channel": "meeting",
+      "label": "キックオフ 10/28",
+      "about": "子どもの登録の同意",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": "議事録/20261028_キックオフ.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-003": {
+      "id": "S-003",
+      "key": "meeting:議事録/20261028_キックオフ.md#督促",
+      "issue": "I-007",
+      "channel": "meeting",
+      "label": "キックオフ 10/28",
+      "about": "督促の電話の件数",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": "議事録/20261028_キックオフ.md",
+      "settled": false,
+      "reviewedAt": "2026-12-12T00:55:15.999Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-12T00:55:15.999Z"
+    },
+    "S-004": {
+      "id": "S-004",
+      "key": "meeting:議事録/20261028_キックオフ.md#履歴",
+      "issue": "I-010",
+      "channel": "meeting",
+      "label": "キックオフ 10/28",
+      "about": "貸出履歴の規程",
+      "with": [
+        "P-005"
+      ],
+      "url": null,
+      "path": "議事録/20261028_キックオフ.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-005": {
+      "id": "S-005",
+      "key": "meeting:議事録/20261125_第3回定例.md#延滞",
+      "issue": "I-003",
+      "channel": "meeting",
+      "label": "第 3 回定例 11/25",
+      "about": "延滞の扱い",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": "議事録/20261125_第3回定例.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-006": {
+      "id": "S-006",
+      "key": "meeting:議事録/20261125_第3回定例.md#開館",
+      "issue": "I-013",
+      "channel": "meeting",
+      "label": "第 3 回定例 11/25",
+      "about": "平日の開館時間",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": "議事録/20261125_第3回定例.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-007": {
+      "id": "S-007",
+      "key": "meeting:議事録/20261125_第3回定例.md#移動図書館",
+      "issue": "I-004",
+      "channel": "meeting",
+      "label": "第 3 回定例 11/25",
+      "about": "停留所での受け取り",
+      "with": [
+        "P-006",
+        "P-007"
+      ],
+      "url": null,
+      "path": "議事録/20261125_第3回定例.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-008": {
+      "id": "S-008",
+      "key": "meeting:議事録/20261125_第3回定例.md#電子書籍",
+      "issue": "I-014",
+      "channel": "meeting",
+      "label": "第 3 回定例 11/25",
+      "about": "電子書籍の連携",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": "議事録/20261125_第3回定例.md",
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-009": {
+      "id": "S-009",
+      "key": "backlog:LIB-12",
+      "issue": "I-002",
+      "channel": "backlog",
+      "label": "LIB-12",
+      "about": "予約の連絡手段",
+      "with": [
+        "P-004"
+      ],
+      "url": "https://example.backlog.com/view/LIB-12",
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.089Z"
+    },
+    "S-010": {
+      "id": "S-010",
+      "key": "qa:要件QA.xlsx#14",
+      "issue": "I-002",
+      "channel": "qa",
+      "label": "No.14",
+      "about": "電話連絡の件数",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T23:15:00.475Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T23:15:50.085Z"
+    },
+    "S-011": {
+      "id": "S-011",
+      "key": "slack:C01/1733390000.1",
+      "issue": "I-002",
+      "channel": "slack",
+      "label": "#lib-dev",
+      "about": "電話連絡の画面",
+      "with": [
+        "P-002"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-012": {
+      "id": "S-012",
+      "key": "qa:要件QA.xlsx#8",
+      "issue": "I-003",
+      "channel": "qa",
+      "label": "No.8",
+      "about": "延滞中の予約を止めるか",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:32:16.881Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:32:16.881Z"
+    },
+    "S-013": {
+      "id": "S-013",
+      "key": "qa:要件QA.xlsx#11",
+      "issue": "I-004",
+      "channel": "qa",
+      "label": "No.11",
+      "about": "停留所での受け取りの流れ",
+      "with": [
+        "P-006",
+        "P-007"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.089Z"
+    },
+    "S-014": {
+      "id": "S-014",
+      "key": "backlog:LIB-15",
+      "issue": "I-005",
+      "channel": "backlog",
+      "label": "LIB-15",
+      "about": "延長の回数と期間",
+      "with": [
+        "P-005"
+      ],
+      "url": "https://example.backlog.com/view/LIB-15",
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-015": {
+      "id": "S-015",
+      "key": "qa:要件QA.xlsx#20",
+      "issue": "I-006",
+      "channel": "qa",
+      "label": "No.20",
+      "about": "返却ポストの本の扱い",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-016": {
+      "id": "S-016",
+      "key": "slack:C02/1733480000.1",
+      "issue": "I-007",
+      "channel": "slack",
+      "label": "#lib-support",
+      "about": "督促の件数",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-017": {
+      "id": "S-017",
+      "key": "qa:要件QA.xlsx#5",
+      "issue": "I-008",
+      "channel": "qa",
+      "label": "No.5",
+      "about": "保護者の同意の取り方",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-018": {
+      "id": "S-018",
+      "key": "mail:再発行/2026-11-30",
+      "issue": "I-009",
+      "channel": "mail",
+      "label": "11/30 のメール",
+      "about": "再発行の手数料",
+      "with": [
+        "P-005"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-019": {
+      "id": "S-019",
+      "key": "mail:個人情報/2026-11-30",
+      "issue": "I-010",
+      "channel": "mail",
+      "label": "11/30 のメール",
+      "about": "個人情報の規程",
+      "with": [
+        "P-005"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-020": {
+      "id": "S-020",
+      "key": "qa:要件QA.xlsx#21",
+      "issue": "I-011",
+      "channel": "qa",
+      "label": "No.21",
+      "about": "各館の台数",
+      "with": [
+        "P-006"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.089Z"
+    },
+    "S-021": {
+      "id": "S-021",
+      "key": "backlog:LIB-20",
+      "issue": "I-011",
+      "channel": "backlog",
+      "label": "LIB-20",
+      "about": "台数と予算",
+      "with": [
+        "P-005",
+        "P-004"
+      ],
+      "url": "https://example.backlog.com/view/LIB-20",
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-022": {
+      "id": "S-022",
+      "key": "mail:切替/2026-12-01",
+      "issue": "I-012",
+      "channel": "mail",
+      "label": "12/1 のメール",
+      "about": "切替の月と休館日数",
+      "with": [
+        "P-004"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:35.089Z"
+    },
+    "S-023": {
+      "id": "S-023",
+      "key": "backlog:LIB-31",
+      "issue": "I-015",
+      "channel": "backlog",
+      "label": "LIB-31",
+      "about": "統計の項目",
+      "with": [
+        "P-005"
+      ],
+      "url": "https://example.backlog.com/view/LIB-31",
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:24:35.089Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:24:12.331Z"
+    },
+    "S-024": {
+      "id": "S-024",
+      "key": "slack:C01/1733600000.1",
+      "issue": "I-017",
+      "channel": "slack",
+      "label": "#lib-dev",
+      "about": "検索結果の並び順",
+      "with": [
+        "P-002"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:30:11.333Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:30:11.333Z"
+    },
+    "S-025": {
+      "id": "S-025",
+      "key": "mail:読み上げ/2026-12-09",
+      "issue": "I-016",
+      "channel": "mail",
+      "label": "12/9 のメール",
+      "about": "読み上げの対応範囲",
+      "with": [
+        "P-005"
+      ],
+      "url": null,
+      "path": null,
+      "settled": false,
+      "reviewedAt": "2026-12-11T22:30:11.333Z",
+      "created": "2026-12-11T22:24:12.331Z",
+      "updated": "2026-12-11T22:30:11.333Z"
+    }
+  },
+  "messages": {
+    "M-0001": {
+      "id": "M-0001",
+      "thread": "S-001",
+      "issue": "I-001",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-10-28",
+      "text": "予約は 1 人 10 冊まで、取り置きは用意できた日から 7 日間とします。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261028_キックオフ.md",
+        "lines": [
+          7,
+          7
+        ],
+        "quote": "予約は 1 人 10 冊まで、取り置きは用意できた日から 7 日間とします。",
+        "hash": "29376455c53c2a7d45ca984e193c4855988a5befa795f8ac28efb33692792e94",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0002": {
+      "id": "M-0002",
+      "thread": "S-002",
+      "issue": "I-008",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-10-28",
+      "text": "子どもの利用者登録には、保護者の同意を要します。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261028_キックオフ.md",
+        "lines": [
+          8,
+          8
+        ],
+        "quote": "子どもの利用者登録には、保護者の同意を要します。",
+        "hash": "29376455c53c2a7d45ca984e193c4855988a5befa795f8ac28efb33692792e94",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0003": {
+      "id": "M-0003",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-10-28",
+      "text": "督促の電話は、今は週に 40 件ほどかけています。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261028_キックオフ.md",
+        "lines": [
+          9,
+          9
+        ],
+        "quote": "督促の電話は、今は週に 40 件ほどかけています。",
+        "hash": "29376455c53c2a7d45ca984e193c4855988a5befa795f8ac28efb33692792e94",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0004": {
+      "id": "M-0004",
+      "thread": "S-004",
+      "issue": "I-010",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-10-28",
+      "text": "貸出履歴をどこまで残すかは、規程を確かめます。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261028_キックオフ.md",
+        "lines": [
+          10,
+          10
+        ],
+        "quote": "貸出履歴をどこまで残すかは、規程を確かめます。",
+        "hash": "29376455c53c2a7d45ca984e193c4855988a5befa795f8ac28efb33692792e94",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0005": {
+      "id": "M-0005",
+      "thread": "S-005",
+      "issue": "I-003",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-11-25",
+      "text": "延滞の扱いは、窓口の運用に合わせてください。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261125_第3回定例.md",
+        "lines": [
+          7,
+          7
+        ],
+        "quote": "延滞の扱いは、窓口の運用に合わせてください。",
+        "hash": "452681bae4b4027a947dad123cc752a5fff228b32c78ca36bf7b617eb2dd7484",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0006": {
+      "id": "M-0006",
+      "thread": "S-006",
+      "issue": "I-013",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-11-25",
+      "text": "平日の開館時間は、来年度から 20 時までに延ばします。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261125_第3回定例.md",
+        "lines": [
+          8,
+          8
+        ],
+        "quote": "平日の開館時間は、来年度から 20 時までに延ばします。",
+        "hash": "452681bae4b4027a947dad123cc752a5fff228b32c78ca36bf7b617eb2dd7484",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0007": {
+      "id": "M-0007",
+      "thread": "S-007",
+      "issue": "I-004",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-11-25",
+      "text": "移動図書館の停留所での受け取りは、今回の範囲に入れてほしいです。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261125_第3回定例.md",
+        "lines": [
+          9,
+          9
+        ],
+        "quote": "移動図書館の停留所での受け取りは、今回の範囲に入れてほしいです。",
+        "hash": "452681bae4b4027a947dad123cc752a5fff228b32c78ca36bf7b617eb2dd7484",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0008": {
+      "id": "M-0008",
+      "thread": "S-008",
+      "issue": "I-014",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-11-25",
+      "text": "電子書籍の連携は、今年度の予算では難しい見込みです。",
+      "key": null,
+      "url": null,
+      "evidence": {
+        "path": "議事録/20261125_第3回定例.md",
+        "lines": [
+          10,
+          10
+        ],
+        "quote": "電子書籍の連携は、今年度の予算では難しい見込みです。",
+        "hash": "452681bae4b4027a947dad123cc752a5fff228b32c78ca36bf7b617eb2dd7484",
+        "verified": true,
+        "outdated": false
+      },
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0009": {
+      "id": "M-0009",
+      "thread": "S-009",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-02T10:12",
+      "text": "予約の用意ができたときの連絡は、メールだけにしてよいでしょうか。",
+      "key": "LIB-12",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0010": {
+      "id": "M-0010",
+      "thread": "S-009",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-12-03T09:40",
+      "text": "電話での連絡は残してください。メールを登録していない方がいます。",
+      "key": "LIB-12#c-1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0011": {
+      "id": "M-0011",
+      "thread": "S-009",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-04T11:05",
+      "text": "承知しました。メール未登録の方だけ電話、でよいですか？",
+      "key": "LIB-12#c-2",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0012": {
+      "id": "M-0012",
+      "thread": "S-009",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-004",
+      "name": null,
+      "at": "2026-12-04T13:20",
+      "text": "はい、それでお願いします。",
+      "key": "LIB-12#c-3",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0013": {
+      "id": "M-0013",
+      "thread": "S-010",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-01T15:00",
+      "text": "メール未登録の方には電話で連絡することになりました。窓口で 1 日に何件までなら電話できますか。",
+      "key": "No.14:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0014": {
+      "id": "M-0014",
+      "thread": "S-011",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-002",
+      "name": null,
+      "at": "2026-12-05T10:30",
+      "text": "電話の連絡は、窓口の画面に「電話で知らせる人」の一覧を出す形でどうでしょう。",
+      "key": "1733390000.1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0015": {
+      "id": "M-0015",
+      "thread": "S-011",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-05T10:41",
+      "text": "それでいきましょう。",
+      "key": "1733390060.2",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0016": {
+      "id": "M-0016",
+      "thread": "S-011",
+      "issue": "I-002",
+      "kind": "said",
+      "by": "P-003",
+      "name": null,
+      "at": "2026-12-05T11:02",
+      "text": "一覧は、電話した・つながらなかったを押せる形にしておきます。",
+      "key": "1733390120.3",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0017": {
+      "id": "M-0017",
+      "thread": "S-012",
+      "issue": "I-003",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-01T09:00",
+      "text": "延滞している利用者の新しい予約は止めますか。",
+      "key": "No.8:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0018": {
+      "id": "M-0018",
+      "thread": "S-012",
+      "issue": "I-003",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-12-06T16:10",
+      "text": "止めてください。ただ、1 日だけの延滞は止めなくてよいです。",
+      "key": "No.8:回答",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0019": {
+      "id": "M-0019",
+      "thread": "S-013",
+      "issue": "I-004",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-02T10:00",
+      "text": "移動図書館の停留所で予約本を受け取るとき、受け取りの記録は車内の端末で付けますか。",
+      "key": "No.11:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0020": {
+      "id": "M-0020",
+      "thread": "S-013",
+      "issue": "I-004",
+      "kind": "said",
+      "by": "P-007",
+      "name": null,
+      "at": "2026-12-04T14:30",
+      "text": "車内の端末はありません。紙に控えて、戻ってから窓口で入力しています。",
+      "key": "No.11:回答",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0021": {
+      "id": "M-0021",
+      "thread": "S-014",
+      "issue": "I-005",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-20T10:00",
+      "text": "貸出の延長は何回まで、何日延ばせますか。",
+      "key": "LIB-15",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0022": {
+      "id": "M-0022",
+      "thread": "S-014",
+      "issue": "I-005",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-11-21T09:15",
+      "text": "1 回だけ、延長した日から 2 週間でお願いします。",
+      "key": "LIB-15#c-1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0023": {
+      "id": "M-0023",
+      "thread": "S-014",
+      "issue": "I-005",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-21T10:00",
+      "text": "延長のあとに予約が入ったときは、延長を取り消しますか。",
+      "key": "LIB-15#c-2",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0024": {
+      "id": "M-0024",
+      "thread": "S-015",
+      "issue": "I-006",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-28T14:00",
+      "text": "返却ポストに返された本は、いつ返却の処理をしていますか。",
+      "key": "No.20:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0025": {
+      "id": "M-0025",
+      "thread": "S-015",
+      "issue": "I-006",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-12-01T11:20",
+      "text": "返却ポストの本は、翌開館日の朝に返却の処理をしています。",
+      "key": "No.20:回答",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0026": {
+      "id": "M-0026",
+      "thread": "S-016",
+      "issue": "I-007",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-07T09:10",
+      "text": "督促の電話は、メールに変えられるなら半分くらいに減らしたいです。",
+      "key": "1733480000.1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0027": {
+      "id": "M-0027",
+      "thread": "S-017",
+      "issue": "I-008",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-28T14:00",
+      "text": "保護者の同意は、今どのように取っていますか。",
+      "key": "No.5:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0028": {
+      "id": "M-0028",
+      "thread": "S-017",
+      "issue": "I-008",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-12-01T11:20",
+      "text": "今は紙の同意書でもらっています。Web で同意を取るなら、保護者の本人確認が要ります。",
+      "key": "No.5:回答",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0029": {
+      "id": "M-0029",
+      "thread": "S-018",
+      "issue": "I-009",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-30T09:00",
+      "text": "利用者カードの再発行に手数料はかかりますか。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0030": {
+      "id": "M-0030",
+      "thread": "S-018",
+      "issue": "I-009",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-11-30T16:40",
+      "text": "1 回目は無料、2 回目から 1 枚 200 円です。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0031": {
+      "id": "M-0031",
+      "thread": "S-019",
+      "issue": "I-010",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-11-30T10:00",
+      "text": "規程では、返却後は貸出履歴を残さないことになっています。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0032": {
+      "id": "M-0032",
+      "thread": "S-020",
+      "issue": "I-011",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-11-28T14:00",
+      "text": "自動貸出機は、各館に何台要りますか。",
+      "key": "No.21:質問",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0033": {
+      "id": "M-0033",
+      "thread": "S-020",
+      "issue": "I-011",
+      "kind": "said",
+      "by": "P-006",
+      "name": null,
+      "at": "2026-12-01T11:20",
+      "text": "中央館は 2 台ほしいです。ほかの館は 1 台で足ります。",
+      "key": "No.21:回答",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0034": {
+      "id": "M-0034",
+      "thread": "S-021",
+      "issue": "I-011",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-05T10:00",
+      "text": "窓口からは中央館 2 台・ほかの館 1 台と聞いています。この台数で見積もってよいでしょうか。",
+      "key": "LIB-20",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0035": {
+      "id": "M-0035",
+      "thread": "S-021",
+      "issue": "I-011",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-12-05T17:30",
+      "text": "課長に確認します。少しお待ちください。",
+      "key": "LIB-20#c-1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0036": {
+      "id": "M-0036",
+      "thread": "S-021",
+      "issue": "I-011",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-06T09:00",
+      "text": "承知しました。お待ちしております。",
+      "key": "LIB-20#c-2",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0037": {
+      "id": "M-0037",
+      "thread": "S-022",
+      "issue": "I-012",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-01T09:30",
+      "text": "新しいシステムへの切替は 2 月と 3 月のどちらにしますか。休館は何日まで取れますか。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0038": {
+      "id": "M-0038",
+      "thread": "S-023",
+      "issue": "I-015",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-12-08T10:00",
+      "text": "利用統計は、月ごとに館別の貸出数を CSV で出してください。",
+      "key": "LIB-31",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0039": {
+      "id": "M-0039",
+      "thread": "S-023",
+      "issue": "I-015",
+      "kind": "said",
+      "by": "P-001",
+      "name": null,
+      "at": "2026-12-08T13:00",
+      "text": "年齢層別の数も要りますか。",
+      "key": "LIB-31#c-1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0040": {
+      "id": "M-0040",
+      "thread": "S-024",
+      "issue": "I-017",
+      "kind": "said",
+      "by": "P-002",
+      "name": null,
+      "at": "2026-12-09T15:00",
+      "text": "検索結果は新着順と書名順を選べるようにしたいのですが、客先に確認済みでしたっけ？",
+      "key": "1733600000.1",
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0041": {
+      "id": "M-0041",
+      "thread": "S-025",
+      "issue": "I-016",
+      "kind": "said",
+      "by": "P-005",
+      "name": null,
+      "at": "2026-12-09T11:00",
+      "text": "視覚に障害のある方から、予約の画面を読み上げで使えるようにしてほしいと要望がありました。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:12.331Z"
+    },
+    "M-0042": {
+      "id": "M-0042",
+      "thread": "S-009",
+      "issue": "I-002",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "要件一覧の「メールで知らせる」と合わなくなりました。要件一覧の直しが要ります（決裁者の山田さんの合意があるので、この決定が優先です）。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0043": {
+      "id": "M-0043",
+      "thread": "S-020",
+      "issue": "I-011",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "窓口の希望です（決定ではありません）。台数と予算を決めるのは、決裁者の山田さんです。Backlog LIB-20 で確かめています。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0044": {
+      "id": "M-0044",
+      "thread": "S-013",
+      "issue": "I-004",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "車内に端末が無いので、停留所で受け取った記録は窓口で後から入力する流れになります。受け取りの記録を紙から入力する画面が要るかもしれません。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0045": {
+      "id": "M-0045",
+      "thread": "S-010",
+      "issue": "I-002",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "先日の電話連絡の件数について、目安だけでも教えていただけますか（例：1 日 20 件まで）。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0046": {
+      "id": "M-0046",
+      "thread": "S-022",
+      "issue": "I-012",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "切替の時期について、2 月と 3 月のどちらがよいか、年間の行事と合わせてご検討いただけますでしょうか。休館の日数の上限もあわせて教えてください。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0047": {
+      "id": "M-0047",
+      "thread": "S-013",
+      "issue": "I-004",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "停留所で受け取った記録は、戻ってから窓口でまとめて入力する形でよろしいでしょうか。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z"
+    },
+    "M-0048": {
+      "id": "M-0048",
+      "thread": "S-024",
+      "issue": "I-017",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "客先にはまだ確かめていません（並び順を話したスレッドはほかにありません）。新着順と書名順を選べる形でよいかを、QA表で中村さんに聞くのがよさそうです。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:30:11.333Z"
+    },
+    "M-0049": {
+      "id": "M-0049",
+      "thread": "S-025",
+      "issue": "I-016",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "視覚に障害のある利用者からの要望です。どの画面まで読み上げに対応するか（予約の画面だけか、すべてか）が決まっていません。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:30:11.333Z"
+    },
+    "M-0050": {
+      "id": "M-0050",
+      "thread": "S-025",
+      "issue": "I-016",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "ご連絡ありがとうございます。読み上げへの対応は、予約の画面だけでよろしいでしょうか。それとも蔵書の検索から予約まで、利用者の画面すべてが対象でしょうか。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:30:11.333Z"
+    },
+    "M-0051": {
+      "id": "M-0051",
+      "thread": "S-012",
+      "issue": "I-003",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "これ佐藤さんへの質問を追加して",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:32:02.815Z"
+    },
+    "M-0052": {
+      "id": "M-0052",
+      "thread": "S-012",
+      "issue": "I-003",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "延滞中の予約について、追加で 2 点教えてください。\n1. 延滞が 2 日目になった時点で、その方がすでに入れていた予約は取り消しますか。それともそのまま残しますか。\n2. 延滞していた本を返却した日から、すぐに新しい予約を受け付けてよいでしょうか。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:32:16.881Z"
+    },
+    "M-0053": {
+      "id": "M-0053",
+      "thread": "S-012",
+      "issue": "I-003",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "佐藤さんへの質問を、このスレッドに「送る文の下書き」として足しました（QA表 No.8 の続き）。聞いているのは 2 点です：延滞になった時点ですでに入っていた予約をどうするか、返却した日からすぐ予約できるか。確定した決定「延滞 2 日目から新しい予約を止める」の残りの扱いです。下書きをコピーして QA表に書き足してください。佐藤さんの返事を取り込んだら、決定の案に読み取ります。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0051",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:32:16.881Z"
+    },
+    "M-0054": {
+      "id": "M-0054",
+      "thread": null,
+      "issue": "I-004",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "この論点の結論の案を、有効な決定から書いてください。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:33:20.570Z"
+    },
+    "M-0055": {
+      "id": "M-0055",
+      "thread": null,
+      "issue": "I-004",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "結論の案は、ちょうど出したところです（有効な決定「移動図書館の停留所で予約本を受け取れる」から）。この論点の結論のカードで確かめてください。受け取りの記録を窓口で後から入力する流れは、高橋さんへの下書き（QA表 No.11）で確かめています。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0054",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T22:33:29.936Z"
+    },
+    "M-0056": {
+      "id": "M-0056",
+      "thread": "S-010",
+      "issue": "I-002",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "この返事から決まったことは？",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T23:14:48.144Z"
+    },
+    "M-0057": {
+      "id": "M-0057",
+      "thread": "S-010",
+      "issue": "I-002",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "このスレッドではまだ何も決まっていません。12/1 に伊藤さんが「窓口で 1 日に何件までなら電話できますか」と聞いたまま、佐藤さんの返事が来ていません（遅れ）。決まっているのは、同じ論点の別のスレッドで確定した「メール未登録の利用者には電話で知らせる」までです。催促の下書き（目安だけでも、の聞き方）を用意してあるので、それを送るのがよさそうです。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0056",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-11T23:15:00.475Z"
+    },
+    "M-0058": {
+      "id": "M-0058",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "この返事から決まったことは？",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:53:42.335Z"
+    },
+    "M-0059": {
+      "id": "M-0059",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "決まったことはありません。佐藤さんの「督促の電話は、今は週に 40 件ほどかけています」（キックオフ 10/28）は、今の件数（現状）で、決定ではありません。資料「窓口の予約業務の流れ（佐藤さんのメモ）」の「督促の電話：約 8 件／日（週に 40 件ほど）」とも合っています。\n\n決めるには、督促をメールに変えてよいか・電話を残すのはだれか（メール未登録の方だけか）を佐藤さんに聞く必要があります。同じ論点の Slack のスレッドに「メールに変えられるなら半分くらいに減らしたい」という発言があり、それが手がかりになります。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0058",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:53:57.486Z"
+    },
+    "M-0060": {
+      "id": "M-0060",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "相手に何を聞けばいい？",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:54:10.886Z"
+    },
+    "M-0061": {
+      "id": "M-0061",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "draft",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "督促の連絡について、3 点教えてください。\n1. 督促は、メールを登録している方にはメールで送る形に変えてよろしいでしょうか。\n2. 電話を残すのは、メール未登録の方だけでよろしいでしょうか。\n3. 督促は延滞の何日目に送るのがよいでしょうか（今の運用で決まっていれば、その日数を教えてください）。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:54:23.387Z"
+    },
+    "M-0062": {
+      "id": "M-0062",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "佐藤さんに聞くことを、このスレッドに送る文の下書きにしました（3 点）：\n\n1. メール登録のある方は、督促をメールに変えてよいか\n2. 電話を残すのはメール未登録の方だけでよいか\n3. 督促を延滞の何日目に送るか\n\n1・2 は、予約の連絡で決まった「メールを基本、未登録の方は電話」（確定）と同じ形にそろえる狙いです。3 は延滞の論点（2 日目から予約を止める）とつながります。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0060",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:54:23.387Z"
+    },
+    "M-0063": {
+      "id": "M-0063",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "ask",
+      "by": "P-001",
+      "name": null,
+      "at": null,
+      "text": "これで行こう",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "author": "human",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:55:02.327Z"
+    },
+    "M-0064": {
+      "id": "M-0064",
+      "thread": "S-003",
+      "issue": "I-007",
+      "kind": "note",
+      "by": null,
+      "name": null,
+      "at": null,
+      "text": "了解です。下書きはこのスレッドの「送る文の下書き」にあります（きょうの「送る文の下書き」にも出ています）。「コピー」して、佐藤さんへの連絡（QA表か Slack）に貼って送ってください。ronten からは送りません。佐藤さんの返事を取り込んだら、決定の案に読み取ります。",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": "M-0063",
+      "material": null,
+      "author": "ai",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:55:15.999Z"
+    },
+    "M-0065": {
+      "id": "M-0065",
+      "name": null,
+      "at": "2026-12-12T01:00:00.000Z",
+      "key": null,
+      "url": null,
+      "evidence": null,
+      "replyTo": null,
+      "material": null,
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T01:00:00.000Z",
+      "thread": null,
+      "issue": "I-001",
+      "kind": "memo",
+      "by": "P-001",
+      "text": "窓口の運用を次の打ち合わせで確かめる",
+      "author": "human"
+    }
+  },
+  "decisions": {
+    "D-0001": {
+      "id": "D-0001",
+      "issue": "I-001",
+      "thread": "S-001",
+      "message": "M-0001",
+      "quote": "予約は 1 人 10 冊まで",
+      "text": "予約は 1 人 10 冊までとする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 1,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.267Z",
+      "decidedAt": "2026-12-11T22:24:35.267Z"
+    },
+    "D-0002": {
+      "id": "D-0002",
+      "issue": "I-001",
+      "thread": "S-001",
+      "message": "M-0001",
+      "quote": "取り置きは用意できた日から 7 日間",
+      "text": "取り置きは、用意できた日から 7 日間とする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 2,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.273Z",
+      "decidedAt": "2026-12-11T22:24:35.273Z"
+    },
+    "D-0003": {
+      "id": "D-0003",
+      "issue": "I-002",
+      "thread": "S-009",
+      "message": "M-0012",
+      "quote": "はい、それでお願いします。",
+      "text": "予約の用意ができたら、メールを基本とし、メール未登録の利用者には電話で知らせる",
+      "kind": "今回対応",
+      "agreed": [
+        "P-004",
+        "P-001"
+      ],
+      "status": "active",
+      "number": 3,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.276Z",
+      "decidedAt": "2026-12-11T22:24:35.276Z"
+    },
+    "D-0004": {
+      "id": "D-0004",
+      "issue": "I-002",
+      "thread": "S-011",
+      "message": "M-0015",
+      "quote": "それでいきましょう。",
+      "text": "窓口の画面に「電話で知らせる人」の一覧を出す",
+      "kind": "今回対応",
+      "agreed": [
+        "P-002",
+        "P-001"
+      ],
+      "status": "active",
+      "number": 4,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.278Z",
+      "decidedAt": "2026-12-11T22:24:35.278Z"
+    },
+    "D-0005": {
+      "id": "D-0005",
+      "issue": "I-003",
+      "thread": "S-012",
+      "message": "M-0018",
+      "quote": "1 日だけの延滞は止めなくてよいです。",
+      "text": "延滞 2 日目から新しい予約を止める",
+      "kind": "今回対応",
+      "agreed": [
+        "P-006"
+      ],
+      "status": "active",
+      "number": 13,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:31:31.138Z",
+      "decidedAt": "2026-12-11T22:31:31.138Z"
+    },
+    "D-0006": {
+      "id": "D-0006",
+      "issue": "I-003",
+      "thread": "S-005",
+      "message": "M-0005",
+      "quote": "延滞の扱いは、窓口の運用に合わせてください。",
+      "text": "延滞の扱いは窓口の運用に合わせる",
+      "kind": "前提",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 5,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.279Z",
+      "decidedAt": "2026-12-11T22:24:35.279Z"
+    },
+    "D-0007": {
+      "id": "D-0007",
+      "issue": "I-004",
+      "thread": "S-007",
+      "message": "M-0007",
+      "quote": "移動図書館の停留所での受け取りは、今回の範囲に入れてほしい",
+      "text": "移動図書館の停留所で予約本を受け取れる",
+      "kind": "今回対応",
+      "agreed": [
+        "P-006"
+      ],
+      "status": "active",
+      "number": 14,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:33:11.127Z",
+      "decidedAt": "2026-12-11T22:33:11.127Z"
+    },
+    "D-0008": {
+      "id": "D-0008",
+      "issue": "I-005",
+      "thread": "S-014",
+      "message": "M-0022",
+      "quote": "1 回だけ、延長した日から 2 週間",
+      "text": "貸出の延長は 1 回だけ、延長した日から 2 週間とする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-005"
+      ],
+      "status": "active",
+      "number": 6,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.281Z",
+      "decidedAt": "2026-12-11T22:24:35.281Z"
+    },
+    "D-0009": {
+      "id": "D-0009",
+      "issue": "I-006",
+      "thread": "S-015",
+      "message": "M-0025",
+      "quote": "翌開館日の朝に返却の処理",
+      "text": "返却ポストに返された本は、翌開館日に返却とする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-006"
+      ],
+      "status": "active",
+      "number": 7,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.283Z",
+      "decidedAt": "2026-12-11T22:24:35.283Z"
+    },
+    "D-0010": {
+      "id": "D-0010",
+      "issue": "I-008",
+      "thread": "S-002",
+      "message": "M-0002",
+      "quote": "保護者の同意を要します",
+      "text": "子どもの利用者登録には、保護者の同意を要する",
+      "kind": "今回対応",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 8,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.285Z",
+      "decidedAt": "2026-12-11T22:24:35.285Z"
+    },
+    "D-0011": {
+      "id": "D-0011",
+      "issue": "I-008",
+      "thread": "S-017",
+      "message": "M-0028",
+      "quote": "今は紙の同意書でもらっています。",
+      "text": "当面は紙の同意書のまま",
+      "kind": "今回対応",
+      "agreed": [
+        "P-006"
+      ],
+      "status": "active",
+      "number": 16,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T23:16:22.980Z",
+      "decidedAt": "2026-12-11T23:16:22.980Z"
+    },
+    "D-0012": {
+      "id": "D-0012",
+      "issue": "I-008",
+      "thread": null,
+      "message": null,
+      "quote": null,
+      "text": "Web での同意の取得は次期に回す",
+      "kind": "次期",
+      "agreed": [
+        "P-001"
+      ],
+      "status": "active",
+      "number": 15,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T23:16:13.074Z",
+      "decidedAt": "2026-12-11T23:16:13.074Z"
+    },
+    "D-0013": {
+      "id": "D-0013",
+      "issue": "I-009",
+      "thread": "S-018",
+      "message": "M-0030",
+      "quote": "1 回目は無料、2 回目から 1 枚 200 円",
+      "text": "利用者カードの再発行は、1 回目は無料、2 回目から 1 枚 200 円とする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-005"
+      ],
+      "status": "active",
+      "number": 9,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.287Z",
+      "decidedAt": "2026-12-11T22:24:35.287Z"
+    },
+    "D-0014": {
+      "id": "D-0014",
+      "issue": "I-010",
+      "thread": "S-019",
+      "message": "M-0031",
+      "quote": "返却後は貸出履歴を残さない",
+      "text": "返却した日の夜に、貸出履歴を消す",
+      "kind": "今回対応",
+      "agreed": [
+        "P-005",
+        "P-001"
+      ],
+      "status": "active",
+      "number": 10,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.289Z",
+      "decidedAt": "2026-12-11T22:24:35.289Z"
+    },
+    "D-0015": {
+      "id": "D-0015",
+      "issue": "I-013",
+      "thread": "S-006",
+      "message": "M-0006",
+      "quote": "来年度から 20 時までに延ばします",
+      "text": "平日の開館時間は、来年度から 20 時までとする",
+      "kind": "今回対応",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 11,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.291Z",
+      "decidedAt": "2026-12-11T22:24:35.291Z"
+    },
+    "D-0016": {
+      "id": "D-0016",
+      "issue": "I-014",
+      "thread": "S-008",
+      "message": "M-0008",
+      "quote": "今年度の予算では難しい見込み",
+      "text": "電子書籍の貸出サービスとの連携は次期に回す",
+      "kind": "次期",
+      "agreed": [
+        "P-004"
+      ],
+      "status": "active",
+      "number": 12,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-11T22:24:35.292Z",
+      "decidedAt": "2026-12-11T22:24:35.292Z"
+    },
+    "D-0017": {
+      "id": "D-0017",
+      "issue": "I-015",
+      "thread": "S-023",
+      "message": "M-0038",
+      "quote": "月ごとに館別の貸出数を CSV で出してください",
+      "text": "利用統計は、月ごとに館別の貸出数を CSV で出す",
+      "kind": "今回対応",
+      "agreed": [
+        "P-005"
+      ],
+      "status": "active",
+      "number": 17,
+      "replaces": [],
+      "by": "ai",
+      "reason": null,
+      "created": "2026-12-11T22:24:35.089Z",
+      "updated": "2026-12-12T02:03:43.455Z",
+      "decidedAt": "2026-12-12T02:03:43.455Z"
+    }
+  },
+  "materials": {
+    "A-001": {
+      "id": "A-001",
+      "title": "第 3 回 定例会議の整理",
+      "kind": "copy",
+      "issues": [
+        "I-003",
+        "I-013",
+        "I-004",
+        "I-014"
+      ],
+      "from": {
+        "path": "議事録/20261125_第3回定例.md",
+        "note": null
+      },
+      "basis": {
+        "messages": [],
+        "decisions": [],
+        "materials": []
+      },
+      "attached": [],
+      "by": "ai",
+      "hash": "bd5e3e2644337141e9d80f85ee5d9bd36b3db83b73fbbb287cfc6b69539e231e",
+      "aiRead": "2026-12-12T00:35:25.821Z",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:35:25.821Z",
+      "updated": "2026-12-12T00:35:25.821Z"
+    },
+    "A-002": {
+      "id": "A-002",
+      "title": "窓口の予約業務の流れ（佐藤さんのメモ）",
+      "kind": "copy",
+      "issues": [
+        "I-002",
+        "I-001",
+        "I-004"
+      ],
+      "from": {
+        "path": null,
+        "note": "佐藤さんが窓口で説明してくれた手書きのメモ（12/10 に受け取り）"
+      },
+      "basis": {
+        "messages": [],
+        "decisions": [],
+        "materials": []
+      },
+      "attached": [],
+      "by": "ai",
+      "hash": "6b5393a780bea52a0436c860cc03e5804a698a9ce5a611e67441249b7f30d6b1",
+      "aiRead": "2026-12-12T00:35:25.821Z",
+      "hidden": false,
+      "reason": null,
+      "created": "2026-12-12T00:35:25.821Z",
+      "updated": "2026-12-12T00:35:25.821Z"
+    }
+  },
+  "inbox": [
+    {
+      "at": "2026-12-12T01:00:00.000Z",
+      "op": {
+        "op": "memo",
+        "thread": null,
+        "issue": "I-001",
+        "text": "窓口の運用を次の打ち合わせで確かめる"
+      },
+      "change": "I-001「予約の上限冊数と取り置き」にメモを残した「窓口の運用を次の打ち合わせで確かめる」"
+    }
+  ],
+  "cursor": {
+    "aiSeenRound": 34
+  }
+}

@@ -2,14 +2,14 @@
 //   AI から：AI の解説・問いへの答え・きょうの報告（新しい順・日ごと）。押すと全文、「開く ›」でその論点・スレッド（報告は きょう）へ。
 //   最近の変化：往復ごとの変化の文（新しい順・日ごと。だれ・時刻）。
 // 開くと既読にする（ブラウザに覚える。状態には書かない）。この回は、開いたときに新しかったものに「新しい」の印を残す。
-// live なら、頭に知らせ方（音・通知）の設定を畳んで置く。
+// live なら、頭に知らせ方（音・通知）の設定を畳んで置く。host は AI に聞く欄が無いので、答えの「開く ›」はその論点・スレッドだけ（場所の無い答えは開く先が無い）。
 import { Bell as BellIcon, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import { plainOf } from '../../shared/markdown';
 import type { View } from '../../shared/model';
 import { aiItems, type BellItem, isNewItem, isNewRound } from '../bell';
-import { useLive, useRonten, useRontenStore } from '../context';
+import { useAiReach, useLive, useRonten, useRontenStore } from '../context';
 import { issueOf, threadOf, titledText } from '../names';
 import type { BellMark } from '../seen';
 import { byDay, formatClock, formatWhen } from '../when';
@@ -155,22 +155,26 @@ function BellEntry({
   readonly onLeave: () => void;
 }) {
   const store = useRontenStore();
+  const ai = useAiReach() !== 'none';
   const [shown, setShown] = useState(fresh);
   const thread = threadOf(view, item.thread);
   const issue = issueOf(view, item.issue ?? thread?.issue ?? null);
   const where = thread ? `${issue ? `${issue.title} › ` : ''}${thread.about}` : issue ? issue.title : null;
+  const answer = item.kind === 'answer' && ai;
   const go = () => {
     const s = store.getState();
     if (item.kind === 'brief') s.go('home');
     else if (thread) {
       s.openThread(thread.id);
-      if (item.kind === 'answer') s.openAi('thread');
+      if (answer) s.openAi('thread');
     } else if (issue) {
       s.openIssue(issue.id);
-      if (item.kind === 'answer') s.openAi('issue');
+      if (answer) s.openAi('issue');
     } else s.openAi('all');
     onLeave();
   };
+  // 開く先が AI に聞く欄だけで、その欄が無い（host）
+  const nowhere = item.kind !== 'brief' && !thread && !issue && !ai;
   return (
     <li className="bell-item" data-new={fresh ? '' : undefined}>
       <details open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
@@ -186,16 +190,18 @@ function BellEntry({
         </summary>
         <div className="bell-body">
           <AiText view={view} text={item.text} />
-          <button type="button" className="jump" onClick={go}>
-            {item.kind === 'brief'
-              ? 'きょうを開く'
-              : thread
-                ? 'スレッドを開く'
-                : issue
-                  ? '論点を開く'
-                  : 'AI に聞くを開く'}
-            <ChevronRight className="ic-s" aria-hidden="true" />
-          </button>
+          {nowhere ? null : (
+            <button type="button" className="jump" onClick={go}>
+              {item.kind === 'brief'
+                ? 'きょうを開く'
+                : thread
+                  ? 'スレッドを開く'
+                  : issue
+                    ? '論点を開く'
+                    : 'AI に聞くを開く'}
+              <ChevronRight className="ic-s" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </details>
     </li>

@@ -1,4 +1,4 @@
-// 小さなメニュー（押すと選択肢を重ねて出す）と、外を押す・Esc で閉じる決まり（メニュー・AI の状態の重ね表示）。
+// 小さなメニュー（押すと選択肢を重ねて出す。見出しつきのまとまりに分けてもよい）と、外を押す・Esc で閉じる決まり（メニュー・AI の状態の重ね表示）。
 import { Check } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 
@@ -26,7 +26,25 @@ interface MenuChoice {
   readonly label: string;
   /** 選んでいるもの（✓ を付ける）。省くと、選ぶものでなく操作（menuitem） */
   readonly checked?: boolean;
+  /** まとまりの見出し（続けて同じ見出しの選択肢を 1 つのまとまりに。表示の「色のモード」「表示の密度」など） */
+  readonly group?: string;
   readonly onSelect: () => void;
+}
+
+interface MenuRun {
+  readonly group: string | undefined;
+  readonly choices: MenuChoice[];
+}
+
+/** 続けて同じ見出しの選択肢を 1 つのまとまりに（見出しの無いものは、見出しの無いまとまり） */
+function runsOf(choices: readonly MenuChoice[]): MenuRun[] {
+  const runs: MenuRun[] = [];
+  for (const c of choices) {
+    const last = runs.at(-1);
+    if (last && last.group === c.group) last.choices.push(c);
+    else runs.push({ group: c.group, choices: [c] });
+  }
+  return runs;
 }
 
 /** 押すと小さな選択肢を重ねて出すボタン（ページを押し下げない）。外を押す・Esc・選ぶと閉じる */
@@ -47,6 +65,32 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useDismiss(wrap, open, setOpen);
+  const item = (c: MenuChoice) => {
+    const select = () => {
+      setOpen(false);
+      c.onSelect();
+    };
+    return c.checked === undefined ? (
+      <button key={c.key} type="button" className="menu-item" role="menuitem" onClick={select}>
+        <span className="menu-check" aria-hidden="true" />
+        {c.label}
+      </button>
+    ) : (
+      <button
+        key={c.key}
+        type="button"
+        className="menu-item"
+        role="menuitemradio"
+        aria-checked={c.checked}
+        onClick={select}
+      >
+        <span className="menu-check" aria-hidden="true">
+          {c.checked ? <Check className="ic-s" /> : null}
+        </span>
+        {c.label}
+      </button>
+    );
+  };
   return (
     <div ref={wrap} className="menu-wrap">
       <button
@@ -63,32 +107,18 @@ export function Menu({
       </button>
       {open ? (
         <div className="menu" role="menu" aria-label={label}>
-          {choices.map((c) => {
-            const select = () => {
-              setOpen(false);
-              c.onSelect();
-            };
-            return c.checked === undefined ? (
-              <button key={c.key} type="button" className="menu-item" role="menuitem" onClick={select}>
-                <span className="menu-check" aria-hidden="true" />
-                {c.label}
-              </button>
+          {runsOf(choices).map((run) =>
+            run.group === undefined ? (
+              run.choices.map(item)
             ) : (
-              <button
-                key={c.key}
-                type="button"
-                className="menu-item"
-                role="menuitemradio"
-                aria-checked={c.checked}
-                onClick={select}
-              >
-                <span className="menu-check" aria-hidden="true">
-                  {c.checked ? <Check className="ic-s" /> : null}
+              <fieldset key={run.group} className="menu-group" aria-label={run.group}>
+                <span className="menu-group-label" aria-hidden="true">
+                  {run.group}
                 </span>
-                {c.label}
-              </button>
-            );
-          })}
+                {run.choices.map(item)}
+              </fieldset>
+            ),
+          )}
         </div>
       ) : null}
     </div>

@@ -1,9 +1,11 @@
 // 入口：起動データを読み、ストアを組み立てて描く。live は 3 秒ごとにサーバーから読み直し、AI が答えたら知らせる（設定したとき）。
+// host（ホスト型）は 15 秒ごとに読み直す（ほかの人の op と未取り込みの数を見る。AI の答えは来ないので、知らせは無い）。
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createHttpApi } from './api';
 import { type BootRead, isView, readBoot } from './boot';
 import { StoreProvider } from './context';
+import { browserDensityMemory } from './density';
 import { browserLayoutMemory } from './layout';
 import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
@@ -41,7 +43,7 @@ async function boot(): Promise<void> {
     return;
   }
   const { mode, view, materialTexts } = read.boot;
-  const api = mode === 'live' ? createHttpApi() : null;
+  const api = mode === 'static' ? null : createHttpApi(mode);
   // 知らせは live だけ（見るだけの画面は、AI が答えることが無い）。AI が答えた通知を押したら、そのスレッド・論点か きょう を開く。
   // AI が止まった（応答なし・接続が切れた）ことは、画面の下の帯でも知らせる（開いている画面はそのまま）
   const notifier =
@@ -67,22 +69,23 @@ async function boot(): Promise<void> {
     seen: browserSeenRounds(),
     bellSeen: browserBellSeen(),
     themeMemory: browserThemeMemory(),
+    densityMemory: browserDensityMemory(),
     layoutMemory: browserLayoutMemory(),
     resume: browserResumeMemory(),
-    ...(mode === 'live' ? { firstVisit: browserFirstVisit() } : {}),
+    ...(mode === 'static' ? {} : { firstVisit: browserFirstVisit() }),
     ...(notifier ? { notifyMemory: browserNotifyMemory(), onView: notifier.heard } : {}),
   });
   if (api) {
     if (!view) await store.getState().refresh();
-    // 知らせがオンなら、画面が隠れていても読み直す（AI が答えたことに気づけるように）
-    startPolling(store, 3000, () => {
+    // 知らせがオンなら、画面が隠れていても読み直す（AI が答えたことに気づけるように。ホストは知らせが無いので、隠れている間は読まない）
+    startPolling(store, mode === 'host' ? 15000 : 3000, () => {
       const { sound, popup } = store.getState().notify;
       return sound || popup;
     });
   }
-  // 図・数式の chunk（assets/）は、サーバーが配る live の画面（と開発）だけで読む。build の単体 HTML は、図はコード・数式は文字のまま
+  // 図・数式の chunk（assets/）は、サーバーが配る live・host の画面（と開発）だけで読む。build の単体 HTML は、図はコード・数式は文字のまま
   root.render(
-    <StoreProvider store={store} notifier={notifier} chunks={mode === 'live' || import.meta.env.DEV}>
+    <StoreProvider store={store} notifier={notifier} chunks={mode !== 'static' || import.meta.env.DEV}>
       <App />
     </StoreProvider>,
   );

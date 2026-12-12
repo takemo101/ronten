@@ -1,7 +1,7 @@
 // 各コマンド。結果は JSON にする値（失敗は {ok: false, errors}）。process には触らない（context から受ける）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadTemplate, renderPage } from '../server/html';
+import { loadTemplate } from '../server/html';
 import { ensureServer, runningServer, serverUrl, stopServer } from '../server/serverctl';
 import {
   applyInputSchema,
@@ -13,6 +13,7 @@ import {
   FIND_LIMIT,
   findRecords,
   type Result,
+  renderPage,
   showRecord,
 } from '../shared';
 import { sourceReader } from '../store/evidence';

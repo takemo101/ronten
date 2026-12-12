@@ -21,9 +21,9 @@ import {
 } from 'react';
 import type { MaterialId } from '../../shared/ids';
 import { lexMarkdown } from '../../shared/markdown';
-import { useRonten, useRontenStore } from '../context';
+import { useHost, useRonten, useRontenStore } from '../context';
 import { indent } from '../editor';
-import { clampEditor, EDITOR_MIN, editorWidthMemory, PHONE_MAX, PREVIEW_KEEP, TABLET_MAX, widerThan } from '../layout';
+import { clampEditor, editorWidthMemory, PHONE_MAX, TABLET_MAX, widerThan } from '../layout';
 import { type Anchor, blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../markdown/sourceMap';
 import { DocTitleContext } from './Embeds';
 import { Handle } from './Handle';
@@ -65,6 +65,7 @@ export function MaterialEditor({
 }) {
   const store = useRontenStore();
   const pending = useRonten((s) => s.pending > 0);
+  const host = useHost();
   const wide = useMedia(WIDE);
   const medium = useMedia(MEDIUM);
   const [text, setText] = useState(initial);
@@ -178,8 +179,6 @@ export function MaterialEditor({
 
   const style = {
     '--gutter': `calc(${digits + 1}ch + 20px)`,
-    '--ed-min': `${EDITOR_MIN}px`,
-    '--pv-min': `${PREVIEW_KEEP}px`,
     ...(editorWidth === null ? {} : { '--ed-w': `${editorWidth}px` }),
   } as CSSProperties;
 
@@ -214,7 +213,7 @@ export function MaterialEditor({
         <button
           type="button"
           className="btn primary compact"
-          title="保存（⌘S・Ctrl+S）。AI が読み直します"
+          title={`保存（⌘S・Ctrl+S）。${host ? '手元で取り込むと AI が受け取ります' : 'AI が読み直します'}`}
           disabled={empty || pending || !dirty}
           onClick={() => void save()}
         >

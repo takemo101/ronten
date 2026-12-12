@@ -9,6 +9,7 @@ import { type Args, argsFor, readArgv } from './args';
 import * as cmd from './commands';
 import type { CliContext, CliResult } from './context';
 import { type CommandName, HELP, isCommandName, REMOVED_COMMANDS } from './help';
+import { host } from './host';
 import { VERSION } from './version';
 
 const json = (out: cmd.Output, code = out.ok ? 0 : 1, stderr = ''): CliResult => ({
@@ -50,6 +51,11 @@ async function dispatch(name: CommandName, root: string, args: Args, ctx: CliCon
     case 'serve':
       await ctx.serve(root);
       return { code: 0, stdout: '', stderr: '' };
+    case 'host': {
+      // host dev は動き始めたことを先に出し、止まったら何も出さない
+      const out = await host(root, args, ctx);
+      return out === undefined ? { code: 0, stdout: '', stderr: '' } : json(out);
+    }
     default:
       return assertNever(name, '未知のコマンド');
   }

@@ -1,7 +1,9 @@
 // ストアを React に渡す（テストは、組み立てたストアを渡す）。AI が答えたときの知らせ（live だけ）と、
-// 図・数式の部品（chunk）を読めるか（live の画面だけ。build の単体 HTML には chunk が無い）も、ここで渡す。
+// 図・数式の部品（chunk）を読めるか（live・host の画面だけ。build の単体 HTML には chunk が無い）も、ここで渡す。
+// AI のものを出すか（useAiReach）も、ここ 1 か所で決める。
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStore } from 'zustand';
+import type { ViewMode } from '../shared/model';
 import { aiWorkingOn } from './aiTurn';
 import type { Notifier } from './notify';
 import type { RontenState, RontenStore } from './store';
@@ -56,9 +58,29 @@ export function useLive(): boolean {
   return useRonten((s) => s.mode === 'live');
 }
 
-/** 決める・書くボタンを押せるか（live で、画面のサーバーにつながっている） */
+/** ホスト型の画面か（チームが共有の写しを見て人の op をする） */
+export function useHost(): boolean {
+  return useRonten((s) => s.mode === 'host');
+}
+
+/**
+ * AI のものをどこまで出すか（分けるのはここ 1 か所）：ask＝AI に聞ける・頼める（live）、view＝AI とのやり取りを見るだけ（static）、
+ * none＝出さない（host。AI に聞く欄・AI に頼むボタン・資料にする・AI の状態・ask_ai。AI は手元だけで、ホストの人の op は手元で取り込むと受け取る）。
+ * すでにある AI の解説・案（データ）は、どれでも見せる
+ */
+export type AiReach = 'ask' | 'view' | 'none';
+
+export function aiReachOf(mode: ViewMode): AiReach {
+  return mode === 'live' ? 'ask' : mode === 'host' ? 'none' : 'view';
+}
+
+export function useAiReach(): AiReach {
+  return useRonten((s) => aiReachOf(s.mode));
+}
+
+/** 決める・書くボタンを押せるか（live・host で、画面のサーバーにつながっている） */
 export function useCanAct(): boolean {
-  return useRonten((s) => s.mode === 'live' && !s.offline);
+  return useRonten((s) => s.mode !== 'static' && !s.offline);
 }
 
 /**

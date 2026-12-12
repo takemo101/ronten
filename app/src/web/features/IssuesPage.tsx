@@ -6,14 +6,15 @@
 // 見せ方が「ボード」のときは、ボードから開いた論点の画面に一覧を出さない（論点｜スレッド｜AI の 3 列。幅の決まりは同じで、
 // 一覧の引き出しの代わりに論点の頭の「← ボード」でボードへ戻る。0.1 と同じ）。
 // 主ボタン（塗り）は 1 つ：結論の案があれば「結論にする」、無ければ開いているスレッドの最初の決定の案の「決定にする」。
-import { ArrowLeft, MoreHorizontal, PanelLeftOpen, Pencil } from 'lucide-react';
+// host（ホスト型）では AI の欄の代わりに、同じ場所にメモの欄（MemoPanel。狭い幅では論点の列の頭の「メモ」で開くシート）。
+import { ArrowLeft, MoreHorizontal, NotebookPen, PanelLeftOpen, Pencil } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import type { IssueId } from '../../shared/ids';
 import type { LinkType, View, ViewIssue, ViewLink, ViewThread } from '../../shared/model';
-import { useCanAct, useRonten, useRontenStore } from '../context';
+import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
 import { issueMemos, looseDecisions, primaryDecision, shownThread, threadsOf } from '../issuePage';
 import { chapterLabel } from '../issues';
-import { clampMid, clampSide, MID_DEFAULT, sideDefault } from '../layout';
+import { clampMid, clampSide, midDefault, sideDefault } from '../layout';
 import { issueOf } from '../names';
 import { AiPanel } from './AiPanel';
 import { ConclusionCard } from './Conclusion';
@@ -23,6 +24,7 @@ import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
 import { IssueMaterials } from './IssueMaterials';
+import { MemoPanel } from './MemoPanel';
 import { Menu } from './Menu';
 import { HiddenMessage, MemoCard } from './Messages';
 import { ThreadCard } from './ThreadCard';
@@ -38,11 +40,12 @@ export function IssuesPage({ view }: { readonly view: View }) {
   const listOpen = useRonten((s) => s.listOpen);
   const aiOpen = useRonten((s) => s.aiOpen);
   const fromBoard = useRonten((s) => s.side.view === 'board');
+  const ai = useAiReach() !== 'none';
   if (board) {
     return (
       <>
         <IssueBoard view={view} />
-        {aiOpen ? <AiPanel view={view} thread={null} issue={null} /> : null}
+        {aiOpen && ai ? <AiPanel view={view} thread={null} issue={null} /> : null}
       </>
     );
   }
@@ -99,7 +102,7 @@ export function IssuesPage({ view }: { readonly view: View }) {
       </section>
       <Handle
         label="論点の列の幅"
-        width={() => side.mid ?? MID_DEFAULT}
+        width={() => side.mid ?? midDefault()}
         set={(w, room) => store.getState().setMidWidth(w === null ? null : clampMid(w, room))}
         className="mid-handle"
       />
@@ -110,7 +113,11 @@ export function IssuesPage({ view }: { readonly view: View }) {
           <p className="guide">{issue || opened ? 'この論点にはまだスレッドがありません。' : ''}</p>
         </section>
       )}
-      <AiPanel view={view} thread={shown} issue={issue} docked />
+      {ai ? (
+        <AiPanel view={view} thread={shown} issue={issue} docked />
+      ) : (
+        <MemoPanel view={view} thread={shown} issue={issue} />
+      )}
     </div>
   );
 }
@@ -127,6 +134,8 @@ function MidHead({
 }) {
   const store = useRontenStore();
   const boardFirst = useRonten((s) => s.side.view === 'board');
+  // host：メモの欄を開く（畳んだ欄を出す・狭い幅ではシート）。AI に聞ける画面では、ヘッダの「AI に聞く」が同じ役
+  const memo = useAiReach() === 'none';
   return (
     <header className="mid-head">
       {boardFirst ? (
@@ -166,6 +175,18 @@ function MidHead({
         {title === null ? null : <h2 className="mid-title">{title}</h2>}
         {chapter === null ? null : <span className="tag">{chapterLabel(chapter)}</span>}
       </div>
+      {memo ? (
+        <button
+          type="button"
+          className="btn quiet compact"
+          aria-label="メモの欄を開く"
+          title="メモの欄を開く"
+          onClick={() => store.getState().openAi()}
+        >
+          <NotebookPen className="ic-s" aria-hidden="true" />
+          メモ
+        </button>
+      ) : null}
       {onEdit ? (
         <button type="button" className="icon-btn" aria-label="論点を直す" title="論点を直す" onClick={onEdit}>
           <Pencil className="ic-s" aria-hidden="true" />
@@ -215,7 +236,7 @@ function IssuePane({
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
   const loose = looseDecisions(view, issue);
-  // この論点のメモ（書くのは AI に聞く欄の「メモとして残す」）
+  // この論点のメモ（書くのは AI に聞く欄の「メモとして残す」。host はメモの欄）
   const memos = issueMemos(view, issue.id);
   return (
     <>

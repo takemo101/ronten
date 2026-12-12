@@ -72,15 +72,16 @@ const describeHumanOp = (state: State, op: HumanOp, at: string): string => human
 
 /**
  * 人の op を 1 つ適用する。すぐ状態に反映し、受信箱（inbox）にも積む。変更の文は適用した直後に作って一緒に積む
- * （あとの op で状態が変わっても、画面と往復の記録の文は、適用したときの文のまま）
+ * （あとの op で状態が変わっても、画面と往復の記録の文は、適用したときの文のまま）。
+ * by はホストで受けた op のだれ（`host pull` が渡す。受信箱の 1 件に付く）
  */
-export function applyHumanOp(state: State, op: HumanOp, ctx: HumanApplyContext): Result<Applied, string> {
+export function applyHumanOp(state: State, op: HumanOp, ctx: HumanApplyContext, by?: string): Result<Applied, string> {
   const s = structuredClone(state);
   const writes = new Map<MaterialId, string | null>();
   const r = humanStepOf(op).apply({ s, ctx, writes }, op);
   if (!r.ok) return r;
   const change = describeHumanOp(s, op, ctx.now);
-  s.inbox.push({ at: ctx.now, op, change });
+  s.inbox.push(by === undefined ? { at: ctx.now, op, change } : { at: ctx.now, op, change, by });
   return ok({ state: s, changes: [change], materialWrites: writes });
 }
 
@@ -106,6 +107,7 @@ export function sendInbox(
   if (state.inbox.length === 0 && !text) return fail('送る変更も一言もありません');
   const s = structuredClone(state);
   s.seq.round += 1;
+  const hosted = s.inbox.some((e) => e.by !== undefined);
   const round: RoundRecord = {
     n: s.seq.round,
     by: 'human',
@@ -113,6 +115,7 @@ export function sendInbox(
     ops: s.inbox.map((e) => e.op),
     message: text || null,
     changes: inboxChanges(s),
+    ...(hosted ? { hostBy: s.inbox.map((e) => e.by ?? null) } : {}),
   };
   s.inbox = [];
   return ok({ state: s, round });

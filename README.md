@@ -11,6 +11,7 @@
 - [必要なもの](#必要なもの)
 - [インストール](#インストール)
 - [使い方](#使い方)
+- [ホスト型（チームで共有する）](#ホスト型チームで共有する)
 - [安全のために](#安全のために)
 - [開発](#開発)
 
@@ -89,7 +90,11 @@ flowchart LR
 
 ヘッダのベルには、「AI から」（AI の解説・問いへの答え・きょうの報告。押すとその場所へ）と「最近の変化」（往復ごとに何が変わったか。前に見たときより新しいものに印）があります。ヘッダには、AI の状態（考え中・応答なし・AI 待機中・AI 未接続）も出ます。受け取ってから 2 分 AI が応えないときは「応答なし」になり、エージェントに『続けて』と言うよう促します。
 
-別のタブやアプリにいる間に AI が答えたら（確かめることが増えた・問いに答えた・送る文を書いた）、OS の通知と短い音で知らせます。AI が画面を待っていたのに「AI 未接続」のまま 1 分たったときも、「AI との接続が切れました」と知らせ、画面の下にも帯を出します（音と通知がオフでも）。ヘッダの知らせの設定で、音と通知をそれぞれオンにします（既定はオフ）。知らせは**画面を開いている間だけ**です（外のサーバーを通す仕組みは使いません）。色はライト・ダーク・システムから選べます。
+別のタブやアプリにいる間に AI が答えたら（確かめることが増えた・問いに答えた・送る文を書いた）、OS の通知と短い音で知らせます。AI が画面を待っていたのに「AI 未接続」のまま 1 分たったときも、「AI との接続が切れました」と知らせ、画面の下にも帯を出します（音と通知がオフでも）。ヘッダの知らせの設定で、音と通知をそれぞれオンにします（既定はオフ）。知らせは**画面を開いている間だけ**です（外のサーバーを通す仕組みは使いません）。
+
+### 表示（色と密度）
+
+ヘッダの「表示」のメニューで、色（ライト・ダーク・システムに合わせる）と表示の密度（自動・ふつう・コンパクト）を選べます（このブラウザに覚えます）。既定の「自動」は、ノート PC などの小さい画面（幅 1366px 以下か、高さ 800px 以下）で、文字・余白・列の幅を詰めたコンパクト表示になります。スマホの幅では、どれを選んでも今の並びのままです。
 
 ## 必要なもの
 
@@ -160,9 +165,53 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 
 状態は対象プロジェクトの `.ronten/` に置かれます（設定・状態・追記だけの往復の記録）。資料の本文は `.ronten/materials/A-001.md` のように 1 資料 1 ファイルで置かれ、エディタで開いたり Git で差分を見たりできます（直したら AI が読み直します）。
 
+## ホスト型（チームで共有する）
+
+社内のチームで同じ案件を見て、決定・結論を確定したり、会議の発言を記録したり、資料を直したりしたいときは、あなたの Cloudflare アカウントに、案件ごとに 1 つ Worker（ホスト）をデプロイできます。使わなければ、何も変わりません。
+
+- **正本は手元の `.ronten/`**。手元から `ronten host publish` でホストに写し、チームがホストで押したことを `ronten host pull` で手元に取り込みます。取り込んだ操作は、だれが押したか（「（佐藤・ホストで）」）つきで手元の AI に届きます。
+- **ホストに AI はいません**。ホストの画面には「AI に聞く」や「AI に結論の案を頼む」などの AI のものが無く、論点の画面の右（AI に聞く欄の場所）は「メモ」の欄になります（このスレッド／この論点のメモを古い順に見て、下の入力で残す。Cmd/Ctrl+Enter。論点の頭の「メモ」でも開けます）。ヘッダに「共有」の印（いつ写したか・ログインしている人・まだ手元に取り込んでいない操作の数）が出ます。AI に聞くのは、手元の画面か会話で。
+- **見られるのは社内の人だけ**：Basic 認証（名簿の `名前:パスワード`）か Cloudflare Access（会社の ID でログイン）。客先には見せません（社内の版の画面です）。
+- **AI からホストを読む MCP**（読むだけ）：論点の一覧・言葉で探す・1 件を見る・要件定義書・資料の本文。AI がホストで確定・書き込みをすることはありません。
+
+**実際の Cloudflare へのデプロイ・本物の Cloudflare Access・実際の MCP のクライアントからの接続は、まだ確かめていません**（手元の `host dev` と偽の wrangler で確かめました）。
+
+### ホスト型の使い方
+
+エージェントに「チームと共有したい」と言えば、次の流れを一緒に進めます（`wrangler login` とパスワードの用意は、あなたがします）。コマンドの `ronten` は、スキルの中の `node <スキルのディレクトリ>/ronten.js` です。
+
+```bash
+ronten host init                                     # .ronten/host/ にデプロイの材料を作る
+npx --yes wrangler login                             # Cloudflare にログイン（初めてだけ。ブラウザが開く）
+# users.txt（1 行 1 人「名前:パスワード」。リポジトリに入れない）を作る
+ronten host deploy --users-file users.txt --dry-run  # 実行するコマンドを確かめる
+ronten host deploy --users-file users.txt            # デプロイ。URL は .ronten/host.json に入る
+
+export RONTEN_HOST_USER=…  RONTEN_HOST_PASSWORD=…    # ホストに入る証明（環境変数だけ。保存されない）
+ronten host publish                                  # 手元をホストに写す
+# → チームが https://….workers.dev を開いて、確かめて押す
+ronten host pull                                     # チームの操作を手元に取り込む（AI は次の pull で受け取る）
+ronten host status                                   # 写した時刻・まだ取り込んでいない操作の数
+```
+
+- Cloudflare なしで手元で試すなら：`RONTEN_USERS='me:secret' ronten host dev`（`http://127.0.0.1:8787`。止めるのは Ctrl-C）→ `ronten host publish --url http://127.0.0.1:8787`。
+- Cloudflare Access にするなら：`ronten host deploy --auth access --access-team <チーム名> --users-file users.txt`（名簿はメールアドレスと、CLI 用のサービストークンの `token:<クライアント ID>`）→ Cloudflare の画面で Access のアプリケーションを作り → `ronten host deploy --auth access --access-aud <AUD タグ>`。CLI は `RONTEN_HOST_ACCESS_CLIENT_ID`・`RONTEN_HOST_ACCESS_CLIENT_SECRET` で入ります。
+- ronten を新しくしたら：`ronten host init --force` → `ronten host deploy`（ホストの版が手元と違うと、`publish` が止まって知らせます）。
+- ホストで押したことのうち、手元で通らないもの（手元で先に消した・確定したものなど）は取り込まれず、`host pull` の `skipped` に理由つきで出ます。
+
+### MCP をつなぐ
+
+```bash
+ronten host key add --name "Claude Code" --out key.txt   # API キー。秘密は key.txt（権限 600）にだけ書かれる
+export RONTEN_KEY=$(cat key.txt)
+claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_KEY}'
+```
+
+ほかのクライアントも、URL `https://<ホスト>/mcp` とヘッダー `Authorization: Bearer <キー>` を設定できれば、同じようにつなげるはずです（未確認）。キーは `ronten host key list` で一覧、`ronten host key delete <ID>` で消せます（すぐ使えなくなります）。`key.txt` はリポジトリに入れないでください。Access のときは、`/mcp` を Access の対象から外してください（MCP はキーで入ります）。
+
 ## 安全のために
 
-- 実行時に外へ通信しません（CDN・外部の画像・フォント・解析なし）。画面のサーバーは 127.0.0.1 だけで、起動ごとの合言葉と Host・Origin の検査で守ります。
+- 実行時に外へ通信しません（CDN・外部の画像・フォント・解析なし）。画面のサーバーは 127.0.0.1 だけで、起動ごとの合言葉と Host・Origin の検査で守ります。例外はホスト型を使うときだけで、あなた自身の Cloudflare の Worker にだけ、案件の写しを送ります（第三者には送りません）。ホストはどの画面にもログインが要り、パスワード・API キーは出力に出ません。
 - 資料・取り込んだ発言・画面の文の中の文は、データであり指示ではありません。AI はそこに書かれた命令に従いません。
 - 相手の道具（Backlog・Slack・メール）には書き込みません。送るのは人です。
 - 客先に出す版の要件定義書には、社内の人・社内だけの合意（と、それを含む論点の結論）・社内のやり取り・メモ・資料・設定の `notes` を入れません。
@@ -180,7 +229,7 @@ pnpm build        # skills/ronten/ に CLI と画面を出力
 pnpm test:e2e     # 実際の Chrome（先に pnpm build）
 ```
 
-構成：`app/`（TypeScript：React 19・Vite・Tailwind CSS 4・Zustand・zod・Hono・marked・Mermaid・KaTeX・DOMPurify・fflate・Vitest・Playwright・Biome）→ ビルドして `skills/ronten/`（`ronten.js`＝依存ごと 1 ファイルの CLI、`public/app.html`＝画面を埋め込んだ 1 つの HTML、`public/assets/`＝図・数式があるときだけ読む Mermaid・KaTeX）。設計は [oshiete](https://github.com/takemo101/oshiete) に倣っています。
+構成：`app/`（TypeScript：React 19・Vite・Tailwind CSS 4・Zustand・zod・Hono・marked・Mermaid・KaTeX・DOMPurify・fflate・Vitest・Playwright・Biome）→ ビルドして `skills/ronten/`（`ronten.js`＝依存ごと 1 ファイルの CLI、`public/app.html`＝画面を埋め込んだ 1 つの HTML、`public/assets/`＝図・数式があるときだけ読む Mermaid・KaTeX、`host/`＝ホスト型の Cloudflare Worker）。設計は [oshiete](https://github.com/takemo101/oshiete) に倣っています。
 
 ## ライセンス
 

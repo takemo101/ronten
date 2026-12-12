@@ -243,7 +243,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/migrate/（入口は index.ts の upgradeState）に足す */
-export const STATE_VERSION = 14;
+export const STATE_VERSION = 15;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
@@ -269,8 +269,11 @@ export const stateSchema = z.object({
   messages: z.record(z.string(), messageSchema),
   decisions: z.record(z.string(), decisionSchema),
   materials: z.record(z.string(), materialSchema),
-  /** 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文 */
-  inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string() })),
+  /**
+   * 人の操作のうち、まだエージェントの `pull` が受け取っていないもの。change は適用したときの変更の文。
+   * by はホストで受けた op（`host pull` で取り込んだもの）のだれ（ホストのユーザー名・メールアドレス）。手元の op には無い
+   */
+  inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string(), by: z.string().optional() })),
   cursor: z.object({ aiSeenRound: z.number().int().min(0) }),
 });
 export type State = z.infer<typeof stateSchema>;
@@ -320,4 +323,6 @@ export interface RoundRecord {
   readonly message: string | null;
   /** 適用した結果を、人と AI が読める短い文で */
   readonly changes: readonly string[];
+  /** changes と同じ並びで、ホストで受けた op のだれ（手元の op は null）。ホストの op を含む人の往復だけが持つ */
+  readonly hostBy?: readonly (string | null)[];
 }
