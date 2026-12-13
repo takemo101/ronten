@@ -211,7 +211,7 @@ export RONTEN_MCP_AUTH=$(cat key.txt)
 claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_MCP_AUTH}'
 ```
 
-ホストの画面でも作れます：ヘッダの「共有」→「MCP の API キー・接続の設定」で、キーの一覧・足す（権限と、期限：7 日・30 日・90 日・1 年・無期限・日付）・削除ができ、作ったキーはその場で 1 回だけ表示されます。同じシートで、エージェント（omp・Claude Code・Codex・pi・opencode・grok・agy・Cursor・Claude Desktop）を選ぶと、そのホストの URL を入れた設定の例が出てコピーできます（キーの値は例に入らず、環境変数 `RONTEN_MCP_AUTH` から読みます）。実際につないで確かめたのは omp だけです。
+ホストの画面でも作れます：ヘッダの「共有」→「MCP の API キー・接続の設定」で、キーの一覧と削除、「API キーを作る」（名前・権限・期限：7 日・30 日・90 日・1 年・無期限・日付）ができます。作ったキーはその場で 1 回だけ表示され、そのキーを入れた接続の設定の例も一緒に出ます。シートの「接続の設定」でエージェント（omp・Claude Code・Codex・pi・opencode・grok・agy）を選ぶと、そのホストの URL を入れた設定の例が出てコピーできます（キーは環境変数 `RONTEN_MCP_AUTH` から読む形）。実際につないで確かめたのは omp だけです。
 
 ほかのクライアントも、URL `https://<ホスト>/mcp` とヘッダー `Authorization: Bearer <キー>` を設定できれば、同じようにつなげるはずです（未確認）。キーは `ronten host key list` で一覧、`ronten host key delete <ID>` で消せます（すぐ使えなくなります）。`key.txt` はリポジトリに入れないでください。Access のときは、`/mcp` を Access の対象から外してください（MCP はキーで入ります）。
 

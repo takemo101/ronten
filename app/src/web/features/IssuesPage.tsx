@@ -281,10 +281,18 @@ function IssuePane({
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
   const loose = looseDecisions(view, issue);
-  const remove = () => {
+  const remove = async () => {
     const n = threads.length;
-    if (n > 0 && !window.confirm(`論点「${issue.title}」を削除しますか？中のスレッド ${n} 件は未分類に戻ります。`))
-      return;
+    const sure = await store.getState().ask({
+      title: '論点を削除しますか？',
+      lines: [
+        `「${issue.title}」を削除します。${n > 0 ? `中のスレッド ${n} 件は未分類に戻ります。` : ''}`,
+        '「削除したもの」から戻せます。',
+      ],
+      ok: '削除する',
+      danger: true,
+    });
+    if (!sure.ok) return;
     void store
       .getState()
       .act(

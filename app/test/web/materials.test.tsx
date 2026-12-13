@@ -22,7 +22,7 @@ import {
   SAMPLE_MATERIAL_TEXTS,
   sampleView,
 } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
@@ -165,6 +165,7 @@ describe('資料のタブ', () => {
     await user.click(within(list()).getByRole('button', { name: /延滞料の試算/u }));
     await user.click(within(reader()).getByRole('button', { name: '資料の操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, '資料を削除しますか？', '削除する');
     expect(server.ops).toEqual([{ op: 'delete_material', material: A_FEE, reason: null }]);
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent('資料を削除しました');

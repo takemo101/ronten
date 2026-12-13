@@ -82,7 +82,17 @@ export function ThreadPane({
                 {
                   key: 'delete',
                   label: '削除',
-                  onSelect: () =>
+                  onSelect: async () => {
+                    const sure = await store.getState().ask({
+                      title: 'スレッドを削除しますか？',
+                      lines: [
+                        `「${t.about}」と、その中の発言を削除します。決定の根拠だった発言があれば、その決定は点検に出ます。`,
+                        '「削除したもの」から戻せます。',
+                      ],
+                      ok: '削除する',
+                      danger: true,
+                    });
+                    if (!sure.ok) return;
                     void store.getState().act(
                       { op: 'delete_thread', thread: t.id, reason: null },
                       {
@@ -90,7 +100,8 @@ export function ThreadPane({
                         about: t.about,
                         ops: [{ op: 'restore_thread', thread: t.id }],
                       },
-                    ),
+                    );
+                  },
                 },
               ]}
             />

@@ -1,6 +1,7 @@
 // 論点の結論のカード（論点の列の頭と、きょうの「あなたの確認」で同じ形）。
 //   無し：決定と返事待ちの数・「AI に結論の案を頼む」（ask_ai）／案：AI の文・合意・「結論にする」「直す」「違う」／
-//   確定：緑の枠・確定日・合意。確定のあとに決定が変わったら「見直し」と「AI に見直しを頼む」。「…」の「確定を取り消す」／
+//   確定：緑の枠・確定日・合意。確定のあとに決定が変わったら「見直し」と「AI に見直しを頼む」。「…」の「確定を取り消す」（確かめのダイアログ）／
+//   「違う」も確かめのダイアログ（理由は任意）／
 //   却下：前の案と理由・「AI に結論の案を頼む」。
 // 結論の文は Markdown で詳しくなる：きょうのカード（context）は最初の数行で畳み「続きを読む」。論点の欄では全部。
 // AI に頼むボタンは、AI に聞ける画面（live）だけ。host では出さない（結論にする・直す・違う・確定を取り消すは人の op なので出す）。
@@ -12,7 +13,6 @@ import { conclusionMark } from '../issues';
 import { allMessages } from '../names';
 import { formatDay } from '../when';
 import { AiText, FoldedText } from './AiText';
-import { ReasonForm } from './Decision';
 import { Agreed, Crumb } from './Marks';
 import { Menu } from './Menu';
 
@@ -36,7 +36,7 @@ export function ConclusionCard({
   const store = useRontenStore();
   const can = useCanAct();
   const ask = useAiReach() === 'ask';
-  const [form, setForm] = useState<'edit' | 'reject' | null>(null);
+  const [form, setForm] = useState<'edit' | null>(null);
   const c = issue.conclusion;
   const mark = conclusionMark(issue);
   const asked = allMessages(view).some(
@@ -51,6 +51,24 @@ export function ConclusionCard({
         { op: 'confirm_conclusion', issue: issue.id, ...(text === undefined ? {} : { text }) },
         { text: '結論にしました', about: issue.title, ops: [{ op: 'unconfirm_conclusion', issue: issue.id }] },
       );
+  const reject = async () => {
+    const sure = await store.getState().ask({
+      title: '結論の案を違うとしますか？',
+      lines: [`「${issue.title}」の結論の案を、違うとします。AI は理由を読んで、案を出し直せます。`],
+      ok: '違うとする',
+      reason: '違う理由（AI が読みます。省けます）',
+    });
+    if (sure.ok) void store.getState().run({ op: 'reject_conclusion', issue: issue.id, reason: sure.reason });
+  };
+  const unconfirm = async () => {
+    const sure = await store.getState().ask({
+      title: '結論の確定を取り消しますか？',
+      lines: [`「${issue.title}」の結論を、案に戻します。要件定義書からも外れます。`],
+      ok: '確定を取り消す',
+      danger: true,
+    });
+    if (sure.ok) void store.getState().run({ op: 'unconfirm_conclusion', issue: issue.id });
+  };
   const askButton = (text: string, label: string) =>
     !can || !ask ? null : asked ? (
       <p className="small muted">AI に頼みました（答え待ち）</p>
@@ -101,8 +119,8 @@ export function ConclusionCard({
                   choices={[
                     {
                       key: 'unconfirm',
-                      label: '確定を取り消す（案に戻す）',
-                      onSelect: () => void store.getState().run({ op: 'unconfirm_conclusion', issue: issue.id }),
+                      label: '確定を取り消す（案に戻す）…',
+                      onSelect: () => void unconfirm(),
                     },
                   ]}
                 />
@@ -129,7 +147,7 @@ export function ConclusionCard({
               <button type="button" className="btn quiet" onClick={() => setForm('edit')}>
                 直す
               </button>
-              <button type="button" className="btn quiet" onClick={() => setForm('reject')}>
+              <button type="button" className="btn quiet" onClick={() => void reject()}>
                 違う
               </button>
             </div>
@@ -140,16 +158,6 @@ export function ConclusionCard({
               onCancel={() => setForm(null)}
               onSave={async (text) => {
                 if (await confirm(text)) setForm(null);
-              }}
-            />
-          ) : null}
-          {form === 'reject' ? (
-            <ReasonForm
-              label="違う理由（AI が読みます。省けます）"
-              submit="違うとする"
-              onCancel={() => setForm(null)}
-              onSubmit={async (reason) => {
-                if (await store.getState().run({ op: 'reject_conclusion', issue: issue.id, reason })) setForm(null);
               }}
             />
           ) : null}

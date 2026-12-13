@@ -21,7 +21,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { lexMarkdown } from '../../shared/markdown';
-import { useHost, useRonten } from '../context';
+import { useHost, useRonten, useRontenStore } from '../context';
 import { indent } from '../editor';
 import { clampEditor, editorWidthMemory, PHONE_MAX, TABLET_MAX, widerThan } from '../layout';
 import { type Anchor, blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../markdown/sourceMap';
@@ -67,6 +67,7 @@ export function MaterialEditor({
   readonly outline: string;
   readonly onDone: () => void;
 }) {
+  const store = useRontenStore();
   const pending = useRonten((s) => s.pending > 0);
   const host = useHost();
   const wide = useMedia(WIDE);
@@ -100,8 +101,16 @@ export function MaterialEditor({
     if (empty || pending || !dirty) return;
     if (await onSave(text)) onDone();
   }, [empty, pending, dirty, onSave, text, onDone]);
-  const cancel = () => {
-    if (dirty && !window.confirm(`${verb === '書く' ? '書いた' : '直した'}内容を保存せずに閉じますか？`)) return;
+  const cancel = async () => {
+    if (dirty) {
+      const sure = await store.getState().ask({
+        title: '保存せずに閉じますか？',
+        lines: [`${verb === '書く' ? '書いた' : '直した'}内容は残りません。`],
+        ok: '保存せずに閉じる',
+        danger: true,
+      });
+      if (!sure.ok) return;
+    }
     onDone();
   };
 
@@ -188,7 +197,13 @@ export function MaterialEditor({
   return (
     <section className="med" data-layout={layout} aria-label={`資料を${verb}`} style={style}>
       <header className="med-head">
-        <button type="button" className="icon-btn" aria-label={`${verb}のをやめて戻る`} title="戻る" onClick={cancel}>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={`${verb}のをやめて戻る`}
+          title="戻る"
+          onClick={() => void cancel()}
+        >
           <ArrowLeft className="ic" aria-hidden="true" />
         </button>
         <h2 className="med-title">
@@ -210,7 +225,7 @@ export function MaterialEditor({
             ))}
           </fieldset>
         ) : null}
-        <button type="button" className="btn quiet compact" onClick={cancel}>
+        <button type="button" className="btn quiet compact" onClick={() => void cancel()}>
           やめる
         </button>
         <button
