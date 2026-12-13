@@ -8,7 +8,7 @@ import { lexMarkdown } from '../../src/shared/markdown';
 import { indent } from '../../src/web/editor';
 import { blockOfLine, blockStarts, lineOf, mapScroll, offsetOfLine } from '../../src/web/markdown/sourceMap';
 import { A_FEE, sampleView } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 /** 作り物の資料（見出し・段落・表・図・箇条書き・数式・脚注） */
 const DOC = [
@@ -206,21 +206,19 @@ describe('資料を直す画面', () => {
 
   it('やめる：直していれば確かめる（いいえなら残る）。直していなければすぐ閉じる', async () => {
     const { user, box, editor } = await openEditor(1440);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await user.type(box, 'x');
     await user.click(within(editor).getByRole('button', { name: 'やめる' }));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    await answerAsk(user, '保存せずに閉じますか？', 'やめる');
     expect(screen.getByRole('region', { name: '資料を直す' })).toBeInTheDocument();
-    confirm.mockReturnValue(true);
     await user.click(within(editor).getByRole('button', { name: '直すのをやめて戻る' }));
+    await answerAsk(user, '保存せずに閉じますか？', '保存せずに閉じる');
     expect(screen.queryByRole('region', { name: '資料を直す' })).toBeNull();
 
     await user.click(within(screen.getByRole('region', { name: '資料を読む' })).getByRole('button', { name: '直す' }));
-    confirm.mockClear();
     await user.click(
       within(screen.getByRole('region', { name: '資料を直す' })).getByRole('button', { name: 'やめる' }),
     );
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: '保存せずに閉じますか？' })).toBeNull();
     expect(screen.queryByRole('region', { name: '資料を直す' })).toBeNull();
   });
 });

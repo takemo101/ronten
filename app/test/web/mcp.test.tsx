@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// MCP のシート（host だけ。ヘッダの「共有」から開く）：API キーの一覧（期限・期限切れ・最後に使った日）・足す（期限の選び方ごとの
-// expiresAt・権限）・作った秘密は 1 回だけ（閉じたら DOM・localStorage・URL・設定の例のどこにも残らない）・削除（確かめてから）・
-// 50 個まで・エージェントを選ぶと、このホストの URL 入りの設定の例が出てコピーできる。live・static には出ない。
+// MCP のシート（host だけ。ヘッダの「共有」から開く）：API キーの一覧（期限・期限切れ・最後に使った日）・作る（真ん中のダイアログ。期限の選び方ごとの
+// expiresAt・権限）・作った秘密は 1 回だけ（キー入りの例と一緒。写さずに閉じるなら確かめる。閉じたら DOM・localStorage・URL のどこにも残らない）・
+// 削除（確かめのダイアログのあと）・50 個まで・エージェントを選ぶと、このホストの URL 入りの設定の例が出てコピーできる。live・static には出ない。
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -130,7 +130,7 @@ describe('MCP のシート：API キー', () => {
     expect(within(keysRegion()).getByText(/^4/u)).toHaveTextContent('4 / 50');
   });
 
-  it('足す：期限の選び方ごとに expiresAt（7・30・90（既定）・365 日・無期限・選んだ日の終わり）と権限を送る', async () => {
+  it('作る：真ん中のダイアログで、期限の選び方ごとに expiresAt（7・30・90（既定）・365 日・無期限・選んだ日の終わり）と権限を送る', async () => {
     const user = userEvent.setup();
     const host = fakeKeysHost();
     await openMcp(user);
@@ -143,11 +143,11 @@ describe('MCP のシート：API キー', () => {
       ['日付を選ぶ', new Date(2027, 0, 31, 23, 59, 59, 999).toISOString()],
     ] as const;
     for (const [i, [label, expiresAt]] of choices.entries()) {
-      await user.click(await within(keysRegion()).findByRole('button', { name: 'キーを足す' }));
-      const form = screen.getByRole('form', { name: 'API キーを足す' });
+      await user.click(await within(keysRegion()).findByRole('button', { name: 'API キーを作る' }));
+      const form = screen.getByRole('dialog', { name: 'API キーを作る' });
       await user.type(within(form).getByRole('textbox', { name: /^名前/u }), `キー${i}`);
-      if (i === 0) await user.click(within(form).getByRole('radio', { name: '書ける' }));
-      if (label !== null) await user.click(within(form).getByRole('radio', { name: label }));
+      if (i === 0) await user.click(within(form).getByRole('radio', { name: /^書ける/u }));
+      if (label !== null) await user.click(within(form).getByRole('button', { name: label }));
       if (label === '日付を選ぶ') {
         await user.click(within(form).getByRole('button', { name: '作る' }));
         expect(within(form).getByRole('alert')).toHaveTextContent('期限の日付を選んでください');
@@ -157,38 +157,51 @@ describe('MCP のシート：API キー', () => {
       if (label === '無期限') expect(form).toHaveTextContent('期限はありません');
       await user.click(within(form).getByRole('button', { name: '作る' }));
       expect(host.posted.at(-1)).toEqual({ name: `キー${i}`, scope: i === 0 ? 'write' : 'read', expiresAt });
-      await user.click(within(keysRegion()).getByRole('button', { name: '閉じる' }));
+      const issued = screen.getByRole('dialog', { name: `API キー「キー${i}」を作りました` });
+      await user.click(within(issued).getByRole('button', { name: 'キーをコピー' }));
+      // 写したので、確かめずに閉じる（下の「閉じる」。頭の × も同じ名前）
+      await user.click(within(issued).getAllByRole('button', { name: '閉じる' }).at(-1) as HTMLElement);
     }
     expect(host.posted).toHaveLength(choices.length);
     expect(host.calls.filter((c) => c.method === 'POST').map((c) => c.headers)).toEqual(
       choices.map(() => ({ 'content-type': 'application/json', 'x-requested-with': 'ronten' })),
     );
     // 名前が空なら送らない
-    await user.click(within(keysRegion()).getByRole('button', { name: 'キーを足す' }));
+    await user.click(within(keysRegion()).getByRole('button', { name: 'API キーを作る' }));
     await user.click(screen.getByRole('button', { name: '作る' }));
     expect(screen.getByRole('alert')).toHaveTextContent('名前を書いてください');
     expect(host.posted).toHaveLength(choices.length);
   });
 
-  it('作った秘密は 1 回だけ：コピーでき、閉じたら DOM・localStorage・URL・設定の例のどこにも残らない', async () => {
+  it('作った秘密は 1 回だけ：キー入りの設定の例と一緒に出し、写さずに閉じるなら確かめる。閉じたら DOM・localStorage・URL に残らない', async () => {
     const user = userEvent.setup();
     fakeKeysHost();
     const sheet = await openMcp(user);
-    await user.click(await within(keysRegion()).findByRole('button', { name: 'キーを足す' }));
+    await user.click(await within(keysRegion()).findByRole('button', { name: 'API キーを作る' }));
     await user.type(screen.getByRole('textbox', { name: /^名前/u }), 'Claude Code');
     await user.click(screen.getByRole('button', { name: '作る' }));
-    const issued = screen.getByRole('region', { name: '作ったキー' });
+    const issued = screen.getByRole('dialog', { name: 'API キー「Claude Code」を作りました' });
     expect(issued).toHaveTextContent(SECRET);
     expect(issued).toHaveTextContent('二度と表示できません');
-    // 秘密を見せている間は「キーを足す」を出さない（主ボタンは 1 つ）
-    expect(within(keysRegion()).queryByRole('button', { name: 'キーを足す' })).toBeNull();
-    await user.click(within(issued).getByRole('button', { name: 'キーをコピー' }));
-    expect(await navigator.clipboard.readText()).toBe(SECRET);
-    // 設定の例には入れない
-    expect(within(sheet).getByRole('region', { name: 'エージェントにつなぐ' })).not.toHaveTextContent(SECRET);
+    // キー入りの例はこのダイアログだけ（シートの例は <キー> の印）
+    expect(within(issued).getByRole('region', { name: 'Claude Code の設定' })).toHaveTextContent(
+      `export ${MCP_ENV}='${SECRET}'`,
+    );
+    expect(within(sheet).getByRole('region', { name: '接続の設定' })).not.toHaveTextContent(SECRET);
     expect(within(keysRegion()).getByText('Claude Code')).toBeInTheDocument();
 
-    await user.click(within(issued).getByRole('button', { name: '閉じる' }));
+    // 写さずに閉じる：確かめる。やめれば残る
+    const closeIssued = () => within(issued).getAllByRole('button', { name: '閉じる' }).at(-1) as HTMLElement;
+    await user.click(closeIssued());
+    const ask = screen.getByRole('dialog', { name: 'キーを写さずに閉じますか？' });
+    expect(ask).toHaveTextContent('二度と表示されません');
+    await user.click(within(ask).getByRole('button', { name: 'やめる' }));
+    expect(screen.getByRole('dialog', { name: 'API キー「Claude Code」を作りました' })).toBeInTheDocument();
+    // 写したら、確かめずに閉じる
+    await user.click(within(issued).getByRole('button', { name: 'キーをコピー' }));
+    expect(await navigator.clipboard.readText()).toBe(SECRET);
+    await user.click(closeIssued());
+    expect(screen.queryByRole('dialog', { name: 'キーを写さずに閉じますか？' })).toBeNull();
     expect(document.body.textContent).not.toContain(SECRET);
     // シートを閉じて開き直しても出ない
     await user.click(within(sheet).getByRole('button', { name: '閉じる' }));
@@ -200,52 +213,52 @@ describe('MCP のシート：API キー', () => {
     expect(location.href).not.toContain(SECRET);
   });
 
-  it('削除：確かめてから DELETE。やめれば消さない。消すとすぐ使えないと書く', async () => {
+  it('削除：確かめのダイアログのあとで DELETE。やめれば消さない。消すとすぐ使えないと書く', async () => {
     const user = userEvent.setup();
     const host = fakeKeysHost([key({ id: 'key_a', name: '古いキー' }), key({ id: 'key_b', name: '残すキー' })]);
     await openMcp(user);
     await user.click(await within(keysRegion()).findByRole('button', { name: '「古いキー」を削除' }));
-    expect(keysRegion()).toHaveTextContent('すぐ使えなくなり');
-    await user.click(within(keysRegion()).getByRole('button', { name: 'やめる' }));
+    const ask = () => screen.getByRole('dialog', { name: 'API キーを削除しますか？' });
+    expect(ask()).toHaveTextContent('すぐ使えなくなり');
+    await user.click(within(ask()).getByRole('button', { name: 'やめる' }));
     expect(host.calls.some((c) => c.method === 'DELETE')).toBe(false);
     await user.click(within(keysRegion()).getByRole('button', { name: '「古いキー」を削除' }));
-    await user.click(within(keysRegion()).getByRole('button', { name: '削除する' }));
+    await user.click(within(ask()).getByRole('button', { name: '削除する' }));
     expect(host.calls.find((c) => c.method === 'DELETE')).toEqual({
       method: 'DELETE',
       url: '/api/host/keys/key_a',
       headers: { 'content-type': 'application/json', 'x-requested-with': 'ronten' },
     });
+    await within(keysRegion()).findByText('残すキー');
     expect(within(keysRegion()).queryByText('古いキー')).toBeNull();
-    expect(within(keysRegion()).getByText('残すキー')).toBeInTheDocument();
   });
 
-  it('50 個まで：あれば「キーを足す」を押せず、消してから足すよう書く', async () => {
+  it('50 個まで：あれば「API キーを作る」を押せず、消してから作るよう書く', async () => {
     const user = userEvent.setup();
     fakeKeysHost(Array.from({ length: 50 }, (_, i) => key({ id: `key_${i}`, name: `キー${i}` })));
     await openMcp(user);
     await within(keysRegion()).findByText('キー49');
-    expect(within(keysRegion()).getByRole('button', { name: 'キーを足す' })).toBeDisabled();
+    expect(within(keysRegion()).getByRole('button', { name: 'API キーを作る' })).toBeDisabled();
     expect(keysRegion()).toHaveTextContent('使わないキーを削除してから');
   });
 });
 
-describe('MCP のシート：エージェントにつなぐ', () => {
-  it('選ぶと、このホストの URL 入りの手順が出てコピーできる。キーの値は入れない。確かめたのは omp だけ', async () => {
+describe('MCP のシート：接続の設定', () => {
+  it('選ぶと、このホストの URL 入りの手順が出てコピーできる。シートの例にキーの値は入れない（<キー> の印）', async () => {
     const user = userEvent.setup();
     fakeKeysHost();
     const sheet = await openMcp(user);
-    const setup = within(sheet).getByRole('region', { name: 'エージェントにつなぐ' });
+    const setup = within(sheet).getByRole('region', { name: '接続の設定' });
     const url = `${location.origin}/mcp`;
+    expect(MCP_AGENTS.map((a) => a.id)).toEqual(['omp', 'claude', 'codex', 'pi', 'opencode', 'grok', 'agy']);
     for (const agent of MCP_AGENTS) {
       await user.click(within(setup).getByRole('button', { name: agent.label }));
       expect(within(setup).getByRole('button', { name: agent.label })).toHaveAttribute('aria-pressed', 'true');
       const steps = within(setup).getByRole('region', { name: `${agent.name} の設定` });
       expect(steps).toHaveTextContent(url);
-      expect(steps).toHaveTextContent(agent.checked.verified ? '確かめた' : '未確認');
       expect(steps).not.toHaveTextContent('rtk_');
-      expect(steps).toHaveTextContent(agent.env ? `read -rs ${MCP_ENV}` : '<キー>');
+      expect(steps).toHaveTextContent(agent.env ? `export ${MCP_ENV}='<キー>'` : '<キー>');
     }
-    expect(MCP_AGENTS.filter((a) => a.checked.verified).map((a) => a.id)).toEqual(['omp']);
 
     await user.click(within(setup).getByRole('button', { name: 'Codex' }));
     await user.click(within(setup).getByRole('button', { name: 'Codex：「追加のコマンド」をコピー' }));
@@ -257,9 +270,8 @@ describe('MCP のシート：エージェントにつなぐ', () => {
     expect(JSON.parse(await navigator.clipboard.readText())).toEqual({
       mcpServers: { ronten: { type: 'http', url, headers: { Authorization: `Bearer \${${MCP_ENV}}` } } },
     });
-    // 使えるツールと、人が決める op は無いこと
-    const tools = within(sheet).getByRole('region', { name: '使えるツール' });
-    expect(tools).toHaveTextContent('ronten_apply');
-    expect(tools).toHaveTextContent('人が決める操作は MCP にはありません');
+    // 使えるツール（畳んである）と、人が決める op は無いこと
+    expect(sheet).toHaveTextContent('ronten_apply');
+    expect(sheet).toHaveTextContent('人が決める操作は MCP にはありません');
   });
 });

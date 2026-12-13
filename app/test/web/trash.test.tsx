@@ -6,8 +6,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueId, messageId, threadId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
-import { A_OLD, I_NOTICE, S_BACKLOG, S_UNSORTED, SUZUKI, sampleView, YAMADA } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import {
+  A_OLD,
+  D_MAIL_OK,
+  I_LATE_FEE,
+  I_NOTICE,
+  S_BACKLOG,
+  S_QA,
+  S_UNSORTED,
+  SUZUKI,
+  sampleView,
+  YAMADA,
+} from './sample';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 afterEach(() => vi.restoreAllMocks());
@@ -52,12 +63,13 @@ function open(view: View = sampleView()) {
 
 describe('削除と元に戻す', () => {
   it('論点の「…」の「削除」：中のスレッドが未分類に戻ると確かめてから delete_issue。元に戻すは restore_issue', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { user, server, store } = open();
     act(() => store.getState().openIssue(I_NOTICE));
     await user.click(within(mid()).getByRole('button', { name: '論点の操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('未分類に戻ります'));
+    expect(server.ops).toEqual([]);
+    const ask = await answerAsk(user, '論点を削除しますか？', '削除する');
+    expect(ask).toHaveTextContent('未分類に戻ります');
     expect(server.ops).toEqual([{ op: 'delete_issue', issue: I_NOTICE, reason: null }]);
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent('論点を削除しました');
@@ -66,12 +78,39 @@ describe('削除と元に戻す', () => {
   });
 
   it('論点の削除をやめると何も送らない', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { user, server, store } = open();
     act(() => store.getState().openIssue(I_NOTICE));
     await user.click(within(mid()).getByRole('button', { name: '論点の操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, '論点を削除しますか？', 'やめる');
+    expect(screen.queryByRole('dialog', { name: '論点を削除しますか？' })).toBeNull();
     expect(server.ops).toEqual([]);
+  });
+
+  it('確定の取り消し・違う：確かめのダイアログ（理由は省ける。やめれば何も送らない）', async () => {
+    const { user, server, store } = open();
+    act(() => store.getState().openThread(S_QA));
+    const retire = async () => {
+      await user.click(within(chat()).getAllByRole('button', { name: '決定の操作' })[0] as HTMLElement);
+      await user.click(screen.getByRole('menuitem', { name: '確定を取り消す…' }));
+    };
+    await retire();
+    await answerAsk(user, '決定の確定を取り消しますか？', 'やめる');
+    expect(server.ops).toEqual([]);
+    await retire();
+    await answerAsk(user, '決定の確定を取り消しますか？', '確定を取り消す', '課長の判断で見直し');
+    expect(server.ops).toEqual([{ op: 'retire_decision', decision: D_MAIL_OK, reason: '課長の判断で見直し' }]);
+
+    act(() => store.getState().openIssue(I_LATE_FEE));
+    await user.click(within(mid()).getByRole('button', { name: '結論の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '確定を取り消す（案に戻す）…' }));
+    await answerAsk(user, '結論の確定を取り消しますか？', '確定を取り消す');
+    expect(server.ops.at(-1)).toEqual({ op: 'unconfirm_conclusion', issue: I_LATE_FEE });
+
+    act(() => store.getState().openIssue(I_NOTICE));
+    await user.click(within(mid()).getByRole('button', { name: '違う' }));
+    await answerAsk(user, '結論の案を違うとしますか？', '違うとする');
+    expect(server.ops.at(-1)).toEqual({ op: 'reject_conclusion', issue: I_NOTICE, reason: null });
   });
 
   it('スレッドの頭の「…」の「削除」：delete_thread → 元に戻す（restore_thread）', async () => {
@@ -79,6 +118,7 @@ describe('削除と元に戻す', () => {
     act(() => store.getState().openThread(S_BACKLOG));
     await user.click(within(chat()).getByRole('button', { name: 'スレッドの操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, 'スレッドを削除しますか？', '削除する');
     expect(server.ops).toEqual([{ op: 'delete_thread', thread: S_BACKLOG, reason: null }]);
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
     expect(server.ops.at(-1)).toEqual({ op: 'restore_thread', thread: S_BACKLOG });
@@ -90,6 +130,7 @@ describe('削除と元に戻す', () => {
     const item = chat().querySelector(`[data-message="${messageId(2)}"]`) as HTMLElement;
     await user.click(within(item).getByRole('button', { name: '発言の操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, '発言を削除しますか？', '削除する');
     expect(server.ops).toEqual([{ op: 'delete_message', message: messageId(2), reason: null }]);
     await user.click(within(screen.getByRole('status')).getByRole('button', { name: '元に戻す' }));
     expect(server.ops.at(-1)).toEqual({ op: 'restore_message', message: messageId(2) });

@@ -7,7 +7,7 @@ type CopyState = 'idle' | 'done' | 'manual';
 /**
  * 文をクリップボードへ写す。`copied` は写せた直後 2 秒、写せないブラウザ（http の制限・権限）では `manual`（文を選べる形で出す）。
  */
-function useCopy() {
+function useCopy(onCopied?: () => void) {
   const [state, setState] = useState<CopyState>('idle');
   const [text, setText] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -26,6 +26,7 @@ function useCopy() {
     try {
       await navigator.clipboard.writeText(next);
       setState('done');
+      onCopied?.();
     } catch {
       // 権限が無い・フォーカスが外れた：文を選べる形で出す
       setState('manual');
@@ -47,14 +48,17 @@ export function CopyButton({
   label,
   name,
   className = 'btn second compact',
+  onCopied,
 }: {
   readonly text: string;
   readonly label: string;
   /** 読み上げの名前（省くと label） */
   readonly name?: string;
   readonly className?: string;
+  /** 写せたとき（作った秘密を写したか、を覚える） */
+  readonly onCopied?: () => void;
 }) {
-  const { copied, copy, manual } = useCopy();
+  const { copied, copy, manual } = useCopy(onCopied);
   return (
     <>
       <button type="button" className={className} aria-label={name} onClick={() => void copy(text)}>

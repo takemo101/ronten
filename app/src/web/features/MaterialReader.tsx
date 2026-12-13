@@ -63,7 +63,14 @@ export function MaterialReader({
     (body: string) => store.getState().run({ op: 'edit_material', material: m.id, text: body }),
     [store, m.id],
   );
-  const remove = () =>
+  const remove = async () => {
+    const sure = await store.getState().ask({
+      title: '資料を削除しますか？',
+      lines: [`「${m.title}」を削除します。`, '「削除したもの」から戻せます。'],
+      ok: '削除する',
+      danger: true,
+    });
+    if (!sure.ok) return;
     void store.getState().act(
       { op: 'delete_material', material: m.id, reason: null },
       {
@@ -72,6 +79,7 @@ export function MaterialReader({
         ops: [{ op: 'restore_material', material: m.id }],
       },
     );
+  };
   if (editing && reply?.ok) {
     return (
       <MaterialEditor

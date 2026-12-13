@@ -1,6 +1,6 @@
 // 決定のカード（きょうの「あなたの確認」とスレッドの発言の下で同じ形）。
-//   案（AI が読み取った）：文・区分・合意・「決定にする」「直す」（文・区分・合意を直して決定にする）「決定ではない」（理由は任意）。
-//   確定：緑の枠と要件の番号・確定日。「…」の「確定を取り消す」。置き換え済み・却下・取り消し・取り下げは薄く、理由を添える。
+//   案（AI が読み取った）：文・区分・合意・「決定にする」「直す」（文・区分・合意を直して決定にする）「決定ではない」（確かめのダイアログ。理由は任意）。
+//   確定：緑の枠と要件の番号・確定日。「…」の「確定を取り消す」（確かめのダイアログ。理由は任意）。置き換え済み・却下・取り消し・取り下げは薄く、理由を添える。
 // きょうでは、頭に論点 › スレッドのパンくずと、根拠の発言（発言者の名前・所属・役割と本文。引用に印）を出す。
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
@@ -36,7 +36,7 @@ export function DecisionCard({
 }) {
   const store = useRontenStore();
   const can = useCanAct();
-  const [form, setForm] = useState<'edit' | 'reject' | 'retire' | null>(null);
+  const [form, setForm] = useState<'edit' | null>(null);
   const source = d.message === null ? null : (allMessages(view).find((m) => m.id === d.message) ?? null);
   const confirm = (edits: { text?: string; kind?: DecisionKind; agreed?: PersonId[] } = {}) =>
     store
@@ -45,6 +45,27 @@ export function DecisionCard({
         { op: 'confirm_decision', decision: d.id, ...edits },
         { text: '決定にしました', about: edits.text ?? d.text, ops: [{ op: 'unconfirm_decision', decision: d.id }] },
       );
+  const reject = async () => {
+    const sure = await store.getState().ask({
+      title: '決定ではないとしますか？',
+      lines: [`「${d.text}」を、決定ではない案にします。`],
+      ok: '決定ではないとする',
+      reason: '理由（AI が読みます。省けます）',
+    });
+    if (sure.ok) void store.getState().run({ op: 'reject_decision', decision: d.id, reason: sure.reason });
+  };
+  const retire = async () => {
+    const sure = await store.getState().ask({
+      title: '決定の確定を取り消しますか？',
+      lines: [
+        `${d.label ? `${d.label}「${d.text}」` : `「${d.text}」`}を、取り消した決定にします。要件定義書からも外れます。`,
+      ],
+      ok: '確定を取り消す',
+      danger: true,
+      reason: '取り消す理由（省けます）',
+    });
+    if (sure.ok) void store.getState().run({ op: 'retire_decision', decision: d.id, reason: sure.reason });
+  };
   const dim = d.state !== 'proposed' && d.state !== 'active';
   return (
     <article className="dec" data-st={d.state} aria-label={STATE_HEADS[d.state]} title={d.id}>
@@ -60,7 +81,7 @@ export function DecisionCard({
               label="決定の操作"
               className="icon-btn small-icon"
               button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
-              choices={[{ key: 'retire', label: '確定を取り消す', onSelect: () => setForm('retire') }]}
+              choices={[{ key: 'retire', label: '確定を取り消す…', onSelect: () => void retire() }]}
             />
           </span>
         ) : null}
@@ -86,7 +107,7 @@ export function DecisionCard({
           <button type="button" className="btn quiet" onClick={() => setForm('edit')}>
             直す
           </button>
-          <button type="button" className="btn quiet" onClick={() => setForm('reject')}>
+          <button type="button" className="btn quiet" onClick={() => void reject()}>
             決定ではない
           </button>
         </div>
@@ -98,20 +119,6 @@ export function DecisionCard({
           onCancel={() => setForm(null)}
           onSave={async (edits) => {
             if (await confirm(edits)) setForm(null);
-          }}
-        />
-      ) : null}
-      {form === 'reject' || form === 'retire' ? (
-        <ReasonForm
-          label={form === 'reject' ? '決定ではない理由（AI が読みます。省けます）' : '取り消す理由（省けます）'}
-          submit={form === 'reject' ? '決定ではないとする' : '確定を取り消す'}
-          onCancel={() => setForm(null)}
-          onSubmit={async (reason) => {
-            const op =
-              form === 'reject'
-                ? ({ op: 'reject_decision', decision: d.id, reason } as const)
-                : ({ op: 'retire_decision', decision: d.id, reason } as const);
-            if (await store.getState().run(op)) setForm(null);
           }}
         />
       ) : null}
@@ -177,44 +184,6 @@ function DecisionEdit({
       <div className="actions">
         <button type="submit" className="btn second" disabled={!ok}>
           直して決定にする
-        </button>
-        <button type="button" className="btn quiet" onClick={onCancel}>
-          やめる
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** 理由（任意）を書いて送る小さな欄（決定ではない・取り消す・結論が違う） */
-export function ReasonForm({
-  label,
-  submit,
-  onCancel,
-  onSubmit,
-}: {
-  readonly label: string;
-  readonly submit: string;
-  readonly onCancel: () => void;
-  readonly onSubmit: (reason: string | null) => Promise<void>;
-}) {
-  const [reason, setReason] = useState('');
-  return (
-    <form
-      className="sub-form"
-      aria-label={submit}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSubmit(reason.trim() === '' ? null : reason.trim());
-      }}
-    >
-      <label className="field">
-        <span>{label}</span>
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn second">
-          {submit}
         </button>
         <button type="button" className="btn quiet" onClick={onCancel}>
           やめる

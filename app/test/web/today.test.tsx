@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { View } from '../../src/shared/model';
 import { dateKey } from '../../src/web/when';
 import { A_SUMMARY, D_SMS, I_NOTICE, M_DRAFT, ME, S_BACKLOG, SATO, sampleView, YAMADA } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
@@ -73,8 +73,7 @@ describe('きょう', () => {
     renderApp({ view: server.view, server });
     const card = within(main()).getByRole('article', { name: 'AI が読み取った決定の案' });
     await user.click(within(card).getByRole('button', { name: '決定ではない' }));
-    await user.type(within(card).getByRole('textbox'), 'まだ課長の確認前');
-    await user.click(within(card).getByRole('button', { name: '決定ではないとする' }));
+    await answerAsk(user, '決定ではないとしますか？', '決定ではないとする', 'まだ課長の確認前');
     expect(server.ops).toEqual([{ op: 'reject_decision', decision: D_SMS, reason: 'まだ課長の確認前' }]);
   });
 

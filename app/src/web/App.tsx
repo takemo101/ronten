@@ -10,6 +10,7 @@ import { SAY_CONTINUE, SAY_OPEN } from './aiTurn';
 import { useAiReach, useHost, useLive, useRonten, useRontenStore } from './context';
 import { applyDensity } from './density';
 import { AiPanel } from './features/AiPanel';
+import { AskDialog } from './features/AskDialog';
 import { CopyButton } from './features/Copy';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
@@ -92,6 +93,7 @@ export function App() {
         <StoppedBar />
         <ErrorBar />
       </div>
+      <AskDialog />
     </div>
   );
 }

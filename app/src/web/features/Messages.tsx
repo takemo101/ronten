@@ -11,6 +11,7 @@
 import { ExternalLink, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonId, ThreadId } from '../../shared/ids';
+import { clip } from '../../shared/labels';
 import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewPerson, ViewThread } from '../../shared/model';
 import { chatMessages, runsOf } from '../chat';
 import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
@@ -229,16 +230,25 @@ function MessageMenu({
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
   if (!can) return null;
+  const memo = message.kind === 'memo';
   const remove = {
     key: 'delete',
     label: '削除',
-    onSelect: () =>
+    onSelect: async () => {
+      const sure = await store.getState().ask({
+        title: memo ? 'メモを削除しますか？' : '発言を削除しますか？',
+        lines: [`「${clip(message.text, 60)}」を削除します。`, '「削除したもの」から戻せます。'],
+        ok: '削除する',
+        danger: true,
+      });
+      if (!sure.ok) return;
       void store
         .getState()
         .act(
           { op: 'delete_message', message: message.id, reason: null },
           { text: '削除しました', about: message.text, ops: [{ op: 'restore_message', message: message.id }] },
-        ),
+        );
+    },
   };
   return (
     <>

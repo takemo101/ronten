@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View, ViewMessage } from '../../src/shared/model';
 import { I_NOTICE, ME, S_BACKLOG, sampleView } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
@@ -97,6 +97,7 @@ describe('メモを見る', () => {
     expect(card).toHaveTextContent('鈴木さんは電話のほうが早い');
     await user.click(within(card).getByRole('button', { name: 'メモの操作' }));
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, 'メモを削除しますか？', '削除する');
     expect(server.ops).toEqual([{ op: 'delete_message', message: messageId(40), reason: null }]);
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent('削除しました');

@@ -62,6 +62,23 @@ export interface Undo {
   readonly ops: readonly HumanOp[];
 }
 
+/**
+ * 確かめるダイアログ（削除・確定の取り消し・保存せずに閉じる・作った秘密を閉じる）。画面の真ん中に出るモーダル（AskDialog.tsx）。
+ * `reason` を渡すと、理由（省ける）の欄を出す：その見出し。
+ */
+export interface Ask {
+  readonly title: string;
+  readonly lines: readonly string[];
+  /** 進めるボタンの言葉（例：削除する） */
+  readonly ok: string;
+  /** 消す・取り消すなど、戻しにくい操作（進めるボタンを赤に。最初のフォーカスは「やめる」） */
+  readonly danger?: boolean;
+  readonly reason?: string;
+}
+
+/** 確かめた答え（やめる・Esc・× は ok:false） */
+export type AskAnswer = { readonly ok: false } | { readonly ok: true; readonly reason: string | null };
+
 export interface RontenState {
   readonly mode: ViewMode;
   readonly view: View | null;
@@ -123,6 +140,8 @@ export interface RontenState {
   readonly stopped: string | null;
   /** host：op が共有の写しに入った知らせ（入れた順の番号。null は出さない） */
   readonly shared: number | null;
+  /** 出している確かめるダイアログ（null は出していない） */
+  readonly asking: Ask | null;
 
   go(page: Page): void;
   /** 論点を開く（thread を渡すと、そのスレッドも開いて見せる） */
@@ -192,6 +211,10 @@ export interface RontenState {
   setStopped(text: string | null): void;
   /** 共有の写しに入った知らせを消す（その番号のときだけ。あとの op の知らせは残す） */
   dropShared(n: number): void;
+  /** 確かめるダイアログを出して、答えを待つ（前のダイアログが残っていたら、それは「やめる」にする） */
+  ask(spec: Ask): Promise<AskAnswer>;
+  /** ダイアログの答え（AskDialog が呼ぶ） */
+  settleAsk(answer: AskAnswer): void;
 }
 
 export type RontenStore = StoreApi<RontenState>;
@@ -248,6 +271,8 @@ export function createRontenStore(options: {
   let remembered: number | null = null;
   // 書きかけ（描き直しに使わない値なので、状態に入れない）。覚える先があれば、そこにも
   const drafts = new Map<string, string>();
+  // 確かめるダイアログの答えを返す先（描き直しに使わないので、状態に入れない）
+  let answer: ((a: AskAnswer) => void) | null = null;
 
   /** 最後に開いていた所へ戻す（論点が無くなっていたら一覧） */
   const restore = (view: View): Partial<RontenState> => {
@@ -352,6 +377,7 @@ export function createRontenStore(options: {
       undo: null,
       stopped: null,
       shared: null,
+      asking: null,
       ...(options.view ? restore(options.view) : {}),
 
       go: (page) =>
@@ -506,6 +532,19 @@ export function createRontenStore(options: {
       },
       dropShared: (n) => {
         if (get().shared === n) set({ shared: null });
+      },
+      ask: (spec) => {
+        answer?.({ ok: false });
+        set({ asking: spec });
+        return new Promise<AskAnswer>((resolve) => {
+          answer = resolve;
+        });
+      },
+      settleAsk: (a) => {
+        const settle = answer;
+        answer = null;
+        set({ asking: null });
+        settle?.(a);
       },
     };
   });

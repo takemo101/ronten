@@ -10,7 +10,7 @@ import type { View } from '../../src/shared/model';
 import { createHttpApi } from '../../src/web/api';
 import type { Page } from '../../src/web/store';
 import { A_FEE, A_FLOW, I_MIGRATION, I_NOTICE, M_DRAFT, ME, message, S_BACKLOG, sampleView, YAMADA } from './sample';
-import { fakeServer, installBrowserFakes, renderApp } from './support';
+import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
 beforeEach(() => installBrowserFakes());
 
@@ -188,6 +188,7 @@ describe('ホスト型の画面：人の op', () => {
     await user.click(within(chat).getByRole('button', { name: 'スレッドの操作' }));
     expect(screen.getByRole('menuitem', { name: 'スレッドを直す' })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: '削除' }));
+    await answerAsk(user, 'スレッドを削除しますか？', '削除する');
     expect(server.ops).toEqual([{ op: 'delete_thread', thread: S_BACKLOG, reason: null }]);
     expect(screen.getByText('共有の写しに入りました。手元で host pull すると反映されます')).toBeInTheDocument();
     const mid = screen.getByRole('region', { name: '論点' });

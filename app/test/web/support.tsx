@@ -1,5 +1,5 @@
 // 画面のテストの道具：jsdom に無いブラウザの機能・偽のサーバー・覚える先（メモリの上）・画面の組み立て。見本の view は sample.ts。
-import { render } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { HumanOp, View } from '../../src/shared/model';
 import { App } from '../../src/web/App';
@@ -182,4 +182,17 @@ export function renderApp(options: {
     </StoreProvider>,
   );
   return { store, unmount };
+}
+
+/** 確かめのダイアログ（store.ask）に答える：title のダイアログで、button（進める言葉か「やめる」）を押す。理由があれば書く */
+export async function answerAsk(
+  user: { click(el: Element): Promise<void>; type(el: Element, text: string): Promise<void> },
+  title: string,
+  button: string,
+  reason?: string,
+): Promise<HTMLElement> {
+  const ask = screen.getByRole('dialog', { name: title });
+  if (reason !== undefined) await user.type(within(ask).getByRole('textbox'), reason);
+  await user.click(within(ask).getByRole('button', { name: button }));
+  return ask;
 }
