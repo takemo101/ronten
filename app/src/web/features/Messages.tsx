@@ -10,11 +10,13 @@
 // （だれの発言（必須）・日付・本文。相手には送られない）で、会議・電話で言われたことを残す（say）。
 import { ExternalLink, MoreHorizontal, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { z } from 'zod';
 import type { PersonId, ThreadId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
 import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewPerson, ViewThread } from '../../shared/model';
 import { chatMessages, runsOf } from '../chat';
 import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
+import { chosen, optionalDate, requiredText } from '../form';
 import { enterKeyHint } from '../keyHint';
 import { attachedByMessage } from '../materials';
 import { personOf, sideOf, withText } from '../names';
@@ -24,6 +26,7 @@ import { AttachDialog, AttachedMaterials } from './Attachments';
 import { CopyButton } from './Copy';
 import { DecisionCard } from './Decision';
 import { Dialog } from './Dialog';
+import { Field, useForm } from './Field';
 import { Crumb, Who } from './Marks';
 import { Menu } from './Menu';
 
@@ -271,6 +274,9 @@ function MessageMenu({
   );
 }
 
+const messageForm = z.object({ text: requiredText('本文'), at: optionalDate });
+const recordForm = z.object({ by: chosen<PersonId>('だれの発言か'), at: optionalDate, text: requiredText('本文') });
+
 /** 人が入れた発言・メモを直す（本文。発言は日付も） */
 function MessageDialog({ message: m, onClose }: { readonly message: ViewMessage; readonly onClose: () => void }) {
   const store = useRontenStore();
@@ -279,34 +285,32 @@ function MessageDialog({ message: m, onClose }: { readonly message: ViewMessage;
   const [at, setAt] = useState(m.at === null ? '' : m.at.slice(0, 10));
   const said = m.kind === 'said';
   const name = said ? '発言を直す' : 'メモを直す';
-  const ok = text.trim() !== '' && !pending;
-  const save = async () => {
+  const form = useForm(messageForm, { text, at });
+  const save = async (v: z.infer<typeof messageForm>) => {
+    if (pending) return;
     // 日付を変えたときだけ送る（時刻つきの発言の時刻を、日付だけにしない）
-    const day = said && at !== '' && at !== m.at?.slice(0, 10) ? { at } : {};
-    if (await store.getState().run({ op: 'edit_message', message: m.id, text: text.trim(), ...day })) onClose();
+    const day = said && v.at !== null && v.at !== m.at?.slice(0, 10) ? { at: v.at } : {};
+    if (await store.getState().run({ op: 'edit_message', message: m.id, text: v.text, ...day })) onClose();
   };
   return (
     <Dialog title={name} onClose={onClose}>
       <form
+        ref={form.ref}
         className="sub-form"
         aria-label={name}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ok) void save();
-        }}
+        noValidate
+        onSubmit={form.onSubmit((v) => void save(v))}
       >
         {said ? (
-          <label className="field">
-            <span>日付</span>
-            <input type="date" value={at} onChange={(e) => setAt(e.target.value)} />
-          </label>
+          <Field label="日付" error={form.errors.at}>
+            {(c) => <input {...c} type="date" value={at} onChange={(e) => setAt(e.target.value)} />}
+          </Field>
         ) : null}
-        <label className="field">
-          <span>本文</span>
-          <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
+        <Field label="本文" error={form.errors.text}>
+          {(c) => <textarea {...c} rows={4} value={text} onChange={(e) => setText(e.target.value)} />}
+        </Field>
         <div className="actions">
-          <button type="submit" className="btn primary" disabled={!ok}>
+          <button type="submit" className="btn primary" aria-busy={pending}>
             直す
           </button>
         </div>
@@ -509,16 +513,22 @@ function RecordForm({
     form.current?.scrollIntoView({ block: 'nearest' });
     form.current?.querySelector<HTMLElement>(focus === 'who' ? 'select' : 'textarea')?.focus();
   }, []);
-  const ok = text.trim() !== '' && by !== '' && !pending;
-  const record = () => {
-    if (ok && by !== '') void onRecord(by, stampToday && at === today ? new Date().toISOString() : at, text.trim());
-  };
+  const checked = useForm(recordForm, { by, at, text });
+  const record = () =>
+    checked.submit((v) => {
+      if (pending) return;
+      void onRecord(v.by, stampToday && v.at === today ? new Date().toISOString() : (v.at ?? ''), v.text);
+    });
   const hint = enterKeyHint('記録');
   return (
     <form
-      ref={form}
+      ref={(el) => {
+        form.current = el;
+        checked.ref.current = el;
+      }}
       className="record-card"
       aria-label={title}
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         record();
@@ -535,29 +545,30 @@ function RecordForm({
         <span className="small muted">{note}</span>
       </p>
       <div className="record-fields">
-        <label className="field">
-          <span>だれの発言</span>
-          <select required value={by} onChange={(e) => setBy(people.find((p) => p.id === e.target.value)?.id ?? '')}>
-            <option value="">選ぶ</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-                {p.org === '' ? '' : `（${p.org}）`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>日付</span>
-          <input type="date" value={at} onChange={(e) => setAt(e.target.value)} />
-        </label>
+        <Field label="だれの発言" error={checked.errors.by}>
+          {(c) => (
+            <select {...c} value={by} onChange={(e) => setBy(people.find((p) => p.id === e.target.value)?.id ?? '')}>
+              <option value="">選ぶ</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.org === '' ? '' : `（${p.org}）`}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="日付" hint="省けます" error={checked.errors.at}>
+          {(c) => <input {...c} type="date" value={at} onChange={(e) => setAt(e.target.value)} />}
+        </Field>
       </div>
-      <label className="field">
-        <span>本文</span>
-        <textarea rows={3} value={text} placeholder={placeholder} onChange={(e) => onText(e.target.value)} />
-      </label>
+      <Field label="本文" error={checked.errors.text}>
+        {(c) => (
+          <textarea {...c} rows={3} value={text} placeholder={placeholder} onChange={(e) => onText(e.target.value)} />
+        )}
+      </Field>
       <div className="actions">
-        <button type="submit" className="btn second compact" disabled={!ok}>
+        <button type="submit" className="btn second compact" aria-busy={pending}>
           {submit}
         </button>
         <button type="button" className="btn quiet compact" onClick={onCancel}>

@@ -1,9 +1,15 @@
-// 論点を足す・直す（題と章）。章は要件定義書の章（空で「その他」）。
+// 論点を足す・直す（題と章）。章は要件定義書の章（空で「その他」）。検査は zod（web/form.ts）、エラーは欄の下。
+
 import { useState } from 'react';
+import { z } from 'zod';
 import type { View, ViewIssue } from '../../shared/model';
 import { useRontenStore } from '../context';
+import { optionalText, requiredText } from '../form';
 import { chaptersOf } from '../issues';
 import { Dialog } from './Dialog';
+import { Field, useForm } from './Field';
+
+const issueForm = z.object({ title: requiredText('題'), chapter: optionalText });
 
 export function IssueDialog({
   view,
@@ -18,9 +24,8 @@ export function IssueDialog({
   const store = useRontenStore();
   const [title, setTitle] = useState(issue?.title ?? '');
   const [chapter, setChapter] = useState(issue?.chapter ?? '');
-  const ok = title.trim() !== '';
-  const save = async () => {
-    const fields = { title: title.trim(), chapter: chapter.trim() === '' ? null : chapter.trim() };
+  const form = useForm(issueForm, { title, chapter });
+  const save = async (fields: z.infer<typeof issueForm>) => {
     const done = await store
       .getState()
       .run(issue ? { op: 'update_issue', issue: issue.id, ...fields } : { op: 'add_issue', ...fields });
@@ -29,32 +34,31 @@ export function IssueDialog({
   return (
     <Dialog title={issue ? '論点を直す' : '論点を足す'} onClose={onClose}>
       <form
+        ref={form.ref}
         className="sub-form"
         aria-label={issue ? '論点を直す' : '論点を足す'}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ok) void save();
-        }}
+        noValidate
+        onSubmit={form.onSubmit((fields) => void save(fields))}
       >
-        <label className="field">
-          <span>題</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-head">
-            章<span className="field-hint">要件定義書の章。空なら「その他」</span>
-          </span>
-          <input value={chapter} list="chapter-names" onChange={(e) => setChapter(e.target.value)} />
-          <datalist id="chapter-names">
-            {chaptersOf(view)
-              .filter((c) => c !== '')
-              .map((c) => (
-                <option key={c} value={c} />
-              ))}
-          </datalist>
-        </label>
+        <Field label="題" error={form.errors.title}>
+          {(c) => <input {...c} value={title} onChange={(e) => setTitle(e.target.value)} />}
+        </Field>
+        <Field label="章" hint="要件定義書の章。空なら「その他」" error={form.errors.chapter}>
+          {(c) => (
+            <>
+              <input {...c} value={chapter} list="chapter-names" onChange={(e) => setChapter(e.target.value)} />
+              <datalist id="chapter-names">
+                {chaptersOf(view)
+                  .filter((ch) => ch !== '')
+                  .map((ch) => (
+                    <option key={ch} value={ch} />
+                  ))}
+              </datalist>
+            </>
+          )}
+        </Field>
         <div className="actions">
-          <button type="submit" className="btn primary" disabled={!ok}>
+          <button type="submit" className="btn primary">
             {issue ? '直す' : '足す'}
           </button>
         </div>

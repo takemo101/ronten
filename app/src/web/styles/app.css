@@ -269,6 +269,11 @@
   .field input:hover, .field textarea:hover, select:hover { border-color: var(--ink-3); }
   .field input:disabled, .field textarea:disabled, select:disabled { opacity: 0.5; }
   .field [aria-invalid="true"] { border-color: var(--warn); }
+  /* 欄のエラー（入力のすぐ下）と、送った先のエラー（ボタンの上）。web/features/Field.tsx */
+  .field-error { display: flex; align-items: flex-start; gap: var(--s-1); margin: 0; font-size: var(--fs-note); line-height: 1.5; color: var(--warn); }
+  .form-error { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-s); font-size: var(--fs-note); line-height: 1.5; color: var(--warn); background: var(--warn-soft); }
+  :is(.field-error, .form-error) > svg { flex: none; margin-top: 0.2em; }
+  .field[data-invalid] > legend { color: var(--warn); }
   select { height: var(--control-h-s); max-width: 100%; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--surface); font-size: var(--fs-note); }
   /* その場で書く・直す欄（WriteForm）：どこでもカードの幅いっぱい */
   .sub-form { display: grid; gap: var(--s-3); width: 100%; justify-self: stretch; margin-top: var(--s-4); }

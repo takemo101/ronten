@@ -7,12 +7,15 @@
 // AI に頼むボタンは、AI に聞ける画面（live）だけ。host では出さない（結論にする・直す・違う・確定を取り消すは人の op なので出す）。
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
+import { z } from 'zod';
 import type { View, ViewIssue } from '../../shared/model';
 import { useAiReach, useCanAct, useRontenStore } from '../context';
+import { requiredText } from '../form';
 import { conclusionMark } from '../issues';
 import { allMessages } from '../names';
 import { formatDay } from '../when';
 import { AiText, FoldedText } from './AiText';
+import { Field, useForm } from './Field';
 import { Agreed, Crumb } from './Marks';
 import { Menu } from './Menu';
 
@@ -167,6 +170,8 @@ export function ConclusionCard({
   );
 }
 
+const conclusionForm = z.object({ text: requiredText('結論の文') });
+
 function ConclusionEdit({
   initial,
   onCancel,
@@ -177,23 +182,20 @@ function ConclusionEdit({
   readonly onSave: (text: string) => Promise<void>;
 }) {
   const [text, setText] = useState(initial);
+  const form = useForm(conclusionForm, { text });
   return (
     <form
+      ref={form.ref}
       className="sub-form"
       aria-label="結論を直す"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim() !== '') void onSave(text.trim());
-      }}
+      noValidate
+      onSubmit={form.onSubmit((v) => void onSave(v.text))}
     >
-      <label className="field">
-        <span className="field-head">
-          結論の文<span className="field-hint">Markdown で書けます</span>
-        </span>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
+      <Field label="結論の文" hint="Markdown で書けます" error={form.errors.text}>
+        {(c) => <textarea {...c} value={text} onChange={(e) => setText(e.target.value)} />}
+      </Field>
       <div className="actions">
-        <button type="submit" className="btn second" disabled={text.trim() === ''}>
+        <button type="submit" className="btn second">
           直して結論にする
         </button>
         <button type="button" className="btn quiet" onClick={onCancel}>

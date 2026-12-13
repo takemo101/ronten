@@ -4,11 +4,14 @@
 // きょうでは、頭に論点 › スレッドのパンくずと、根拠の発言（発言者の名前・所属・役割と本文。引用に印）を出す。
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
+import { z } from 'zod';
 import type { PersonId } from '../../shared/ids';
 import { DECISION_KINDS, type DecisionKind, type View, type ViewDecision } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
+import { pickedAtLeastOne, requiredText } from '../form';
 import { allMessages, personDetail } from '../names';
 import { formatDay } from '../when';
+import { Field, FieldGroup, useForm } from './Field';
 import { Agreed, Crumb, Quoted, Who } from './Marks';
 import { Menu } from './Menu';
 
@@ -126,6 +129,11 @@ export function DecisionCard({
   );
 }
 
+const decisionForm = z.object({
+  text: requiredText('決定の文'),
+  agreed: pickedAtLeastOne<PersonId>('合意した人', '人'),
+});
+
 /** 直して決定にする：文・区分・合意した人 */
 function DecisionEdit({
   view,
@@ -141,32 +149,34 @@ function DecisionEdit({
   const [text, setText] = useState(decision.text);
   const [kind, setKind] = useState<DecisionKind>(decision.kind);
   const [agreed, setAgreed] = useState<readonly PersonId[]>(decision.agreed);
-  const ok = text.trim() !== '' && agreed.length > 0;
+  const form = useForm(decisionForm, { text, agreed });
   return (
     <form
+      ref={form.ref}
       className="sub-form"
       aria-label="決定を直す"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ok) void onSave({ text: text.trim(), kind, agreed: [...agreed] });
-      }}
+      noValidate
+      onSubmit={form.onSubmit((v) => void onSave({ text: v.text, kind, agreed: [...v.agreed] }))}
     >
-      <label className="field">
-        <span>決定の文</span>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>区分</span>
-        <select value={kind} onChange={(e) => setKind(DECISION_KINDS.find((k) => k === e.target.value) ?? kind)}>
-          {DECISION_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset className="field">
-        <legend>合意した人</legend>
+      <Field label="決定の文" error={form.errors.text}>
+        {(c) => <textarea {...c} value={text} onChange={(e) => setText(e.target.value)} />}
+      </Field>
+      <Field label="区分" error={undefined}>
+        {(c) => (
+          <select
+            {...c}
+            value={kind}
+            onChange={(e) => setKind(DECISION_KINDS.find((k) => k === e.target.value) ?? kind)}
+          >
+            {DECISION_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <FieldGroup legend="合意した人" error={form.errors.agreed}>
         <div className="checks">
           {view.people.map((p) => (
             <label key={p.id} className="check">
@@ -180,9 +190,9 @@ function DecisionEdit({
             </label>
           ))}
         </div>
-      </fieldset>
+      </FieldGroup>
       <div className="actions">
-        <button type="submit" className="btn second" disabled={!ok}>
+        <button type="submit" className="btn second">
           直して決定にする
         </button>
         <button type="button" className="btn quiet" onClick={onCancel}>

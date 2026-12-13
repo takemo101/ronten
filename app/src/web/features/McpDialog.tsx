@@ -5,10 +5,12 @@
 // キーを写さずに閉じようとしたら確かめる。キー入りの設定の例は、作った直後のダイアログだけ（シートの例は `<キー>` の印）。
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { z } from 'zod';
 import { API_KEYS_MAX } from '../../shared/host/keys';
 import type { HostKey, KeyScope } from '../../shared/host/wire';
 import { createHostKeysApi, type HostKeysApi } from '../api';
 import { useRontenStore } from '../context';
+import { requiredText } from '../form';
 import {
   DEFAULT_EXPIRY,
   dateRange,
@@ -22,6 +24,7 @@ import { DEFAULT_AGENT, MCP_AGENTS, type McpAgent, setupBlocks } from '../mcpSet
 import { formatWhen } from '../when';
 import { CopyButton } from './Copy';
 import { Dialog } from './Dialog';
+import { Field, FieldGroup, FormError, useForm } from './Field';
 
 const SCOPES: readonly { readonly scope: KeyScope; readonly label: string; readonly note: string }[] = [
   { scope: 'read', label: '読むだけ', note: '要約・論点・要件定義書・資料などを読みます。' },
@@ -258,6 +261,18 @@ function CreateKeyDialog({
   );
 }
 
+/** キーを作るフォームの検査（zod）：名前（80 字まで。ホストの検査と同じ）・日付を選ぶなら、その日（きょうから 10 年） */
+const keyForm = z
+  .object({ name: requiredText('名前', 80), expiry: z.custom<ExpiryChoice>(), date: z.string() })
+  .transform((v, ctx) => {
+    const at = expiresAtOf(v.expiry, v.date, new Date());
+    if (!at.ok) {
+      ctx.addIssue({ code: 'custom', path: ['date'], message: at.error });
+      return z.NEVER;
+    }
+    return { name: v.name, expiresAt: at.value };
+  });
+
 function KeyForm({
   api,
   name,
@@ -277,49 +292,51 @@ function KeyForm({
   const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useForm(keyForm, { name, expiry, date });
   const now = new Date();
   const range = dateRange(now);
   const until = expiresAtOf(expiry, date, now);
   const expiryNote =
     expiry === 'none'
       ? '期限はありません。使わなくなったら削除してください。'
-      : until.ok && until.value !== null
-        ? `${formatWhen(until.value, now)} まで使えます。`
-        : '期限の日を選んでください（その日の終わりまで使えます）。';
+      : expiry === 'date'
+        ? until.ok && until.value !== null
+          ? `${formatWhen(until.value, now)} まで使えます（その日の終わりまで）。`
+          : 'その日の終わりまで使えます。'
+        : until.ok && until.value !== null
+          ? `${formatWhen(until.value, now)} まで使えます。`
+          : '';
   return (
     <form
+      ref={form.ref}
       className="mcp-form"
-      onSubmit={(e) => {
-        e.preventDefault();
+      noValidate
+      onSubmit={form.onSubmit((v) => {
         if (busy) return;
-        const trimmed = name.trim();
-        if (trimmed === '') return setError('名前を書いてください');
-        const at = expiresAtOf(expiry, date, new Date());
-        if (!at.ok) return setError(at.error);
         setBusy(true);
         setError(null);
-        void api.create({ name: trimmed, scope, expiresAt: at.value }).then((r) => {
+        void api.create({ name: v.name, scope, expiresAt: v.expiresAt }).then((r) => {
           setBusy(false);
           if (r.ok) onCreated(r.value.key, r.value.secret);
           else setError(r.error);
         });
-      }}
+      })}
     >
       <p className="small muted">作ると、キーを 1 回だけ表示します。</p>
-      <label className="field">
-        <span>名前（見分けるため。書いた案の「だれ」になります）</span>
-        <input
-          value={name}
-          maxLength={80}
-          autoComplete="off"
-          placeholder="例：Claude Code（自分の PC）"
-          // biome-ignore lint/a11y/noAutofocus: 開いたダイアログの最初の欄
-          autoFocus
-          onChange={(e) => onName(e.target.value)}
-        />
-      </label>
-      <fieldset className="field">
-        <legend>権限</legend>
+      <Field label="名前" hint="見分けるため。書いた案の「だれ」になります" error={form.errors.name}>
+        {(c) => (
+          <input
+            {...c}
+            value={name}
+            autoComplete="off"
+            placeholder="例：Claude Code（自分の PC）"
+            // biome-ignore lint/a11y/noAutofocus: 開いたダイアログの最初の欄
+            autoFocus
+            onChange={(e) => onName(e.target.value)}
+          />
+        )}
+      </Field>
+      <FieldGroup legend="権限" error={undefined}>
         <div className="mcp-choices">
           {SCOPES.map((s) => (
             <label key={s.scope} className="mcp-choice">
@@ -331,9 +348,8 @@ function KeyForm({
             </label>
           ))}
         </div>
-      </fieldset>
-      <fieldset className="field">
-        <legend>期限</legend>
+      </FieldGroup>
+      <FieldGroup legend="期限" error={undefined}>
         <div className="chips">
           {EXPIRY_CHOICES.map((c) => (
             <button
@@ -348,18 +364,22 @@ function KeyForm({
           ))}
         </div>
         {expiry === 'date' ? (
-          <label className="field mcp-date">
-            <span>期限の日（その日の終わりまで）</span>
-            <input type="date" value={date} min={range.min} max={range.max} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <Field label="期限の日" error={form.errors.date} className="mcp-date">
+            {(c) => (
+              <input
+                {...c}
+                type="date"
+                value={date}
+                min={range.min}
+                max={range.max}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            )}
+          </Field>
         ) : null}
-        <p className="field-hint">{expiryNote}</p>
-      </fieldset>
-      {error ? (
-        <p className="warn-text small" role="alert">
-          {error}
-        </p>
-      ) : null}
+        {expiryNote === '' ? null : <p className="field-hint">{expiryNote}</p>}
+      </FieldGroup>
+      <FormError error={error} />
       <div className="ask-actions">
         <button type="button" className="btn quiet" onClick={onCancel}>
           やめる
