@@ -150,8 +150,10 @@ describe('MCP のシート：API キー', () => {
       if (label !== null) await user.click(within(form).getByRole('button', { name: label }));
       if (label === '日付を選ぶ') {
         await user.click(within(form).getByRole('button', { name: '作る' }));
-        expect(within(form).getByRole('alert')).toHaveTextContent('期限の日付を選んでください');
-        const date = within(form).getByLabelText(/期限の日/u);
+        // エラーは日付の欄の下（その欄へフォーカス）
+        const date = within(form).getByLabelText('期限の日');
+        expect(date).toHaveAccessibleDescription('期限の日付を選んでください');
+        expect(date).toHaveFocus();
         await user.type(date, '2027-01-31');
       }
       if (label === '無期限') expect(form).toHaveTextContent('期限はありません');
@@ -169,7 +171,13 @@ describe('MCP のシート：API キー', () => {
     // 名前が空なら送らない
     await user.click(within(keysRegion()).getByRole('button', { name: 'API キーを作る' }));
     await user.click(screen.getByRole('button', { name: '作る' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('名前を書いてください');
+    const nameBox = screen.getByRole('textbox', { name: '名前' });
+    expect(nameBox).toHaveAccessibleDescription(expect.stringContaining('名前を書いてください'));
+    expect(nameBox).toHaveFocus();
+    // 81 字は長すぎる（ホストの検査と同じ 80 字まで）
+    await user.type(nameBox, 'あ'.repeat(81));
+    await user.click(screen.getByRole('button', { name: '作る' }));
+    expect(nameBox).toHaveAccessibleDescription(expect.stringContaining('名前は 80 字までです'));
     expect(host.posted).toHaveLength(choices.length);
   });
 

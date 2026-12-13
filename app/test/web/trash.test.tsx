@@ -217,8 +217,13 @@ describe('スレッドを足す・直す', () => {
     await user.click(within(mid()).getByRole('button', { name: 'スレッドを足す' }));
     const form = screen.getByRole('form', { name: 'スレッドを足す' });
     await user.type(within(form).getByRole('textbox', { name: '何について' }), 'まだ分からない話');
-    expect(within(form).getByRole('button', { name: '足す' })).toBeDisabled();
-    await user.type(within(form).getByRole('textbox', { name: /題/u }), '立ち話');
+    // 題が空：足すを押すと、題の欄の下にエラー（送らない）
+    await user.click(within(form).getByRole('button', { name: '足す' }));
+    expect(server.ops).toEqual([]);
+    const label = within(form).getByRole('textbox', { name: '題' });
+    expect(label).toHaveAccessibleDescription(expect.stringContaining('題を書いてください'));
+    expect(label).toHaveFocus();
+    await user.type(label, '立ち話');
     await user.click(within(form).getByRole('button', { name: '足す' }));
     expect(server.ops).toEqual([expect.objectContaining({ op: 'add_thread', issue: null, about: 'まだ分からない話' })]);
   });

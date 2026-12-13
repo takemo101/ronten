@@ -2,11 +2,14 @@
 // だれか分からない発言者（既存の人に結ぶ・人に足す）。発言者・合意の相手を、名前と立場で示すための名簿。
 import { Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { z } from 'zod';
 import type { PersonId } from '../../shared/ids';
 import { PERSON_SIDE_LABELS, PERSON_SIDES, type PersonSide, type View, type ViewPerson } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
+import { requiredText } from '../form';
 import { sourceText } from '../names';
 import { Dialog } from './Dialog';
+import { Field, useForm } from './Field';
 import { Who } from './Marks';
 
 export function PeoplePage({ view }: { readonly view: View }) {
@@ -155,6 +158,8 @@ const aliasesOf = (text: string): string[] =>
     .map((s) => s.trim())
     .filter((s) => s !== '');
 
+const personForm = z.object({ name: requiredText('名前') });
+
 /** 人を足す・直すシート */
 function PersonDialog({
   view,
@@ -180,10 +185,10 @@ function PersonDialog({
   });
   // あなた（me）は 1 人だけ：ほかの人が me なら選べない
   const meTaken = view.people.some((p) => p.side === 'me' && p.id !== person?.id);
-  const ok = form.name.trim() !== '';
-  const save = async () => {
+  const checked = useForm(personForm, { name: form.name });
+  const save = async (name: string) => {
     const fields = {
-      name: form.name.trim(),
+      name,
       org: form.org.trim(),
       role: form.role.trim(),
       side: form.side,
@@ -198,46 +203,50 @@ function PersonDialog({
   return (
     <Dialog title={person ? `${person.name}を直す` : '人を足す'} variant="sheet" onClose={onClose}>
       <form
+        ref={checked.ref}
         className="sub-form"
         aria-label={person ? '人を直す' : '人を足す'}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ok) void save();
-        }}
+        noValidate
+        onSubmit={checked.onSubmit((v) => void save(v.name))}
       >
-        <label className="field">
-          <span>名前</span>
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>所属</span>
-          <input
-            value={form.org}
-            placeholder="例：発注元・生涯学習課"
-            onChange={(e) => setForm({ ...form, org: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>役割</span>
-          <input
-            value={form.role}
-            placeholder="例：課長"
-            onChange={(e) => setForm({ ...form, role: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>立場</span>
-          <select
-            value={form.side}
-            onChange={(e) => setForm({ ...form, side: PERSON_SIDES.find((s) => s === e.target.value) ?? form.side })}
-          >
-            {PERSON_SIDES.map((s) => (
-              <option key={s} value={s} disabled={s === 'me' && meTaken}>
-                {PERSON_SIDE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label="名前" error={checked.errors.name}>
+          {(c) => <input {...c} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+        </Field>
+        <Field label="所属" hint="省けます" error={undefined}>
+          {(c) => (
+            <input
+              {...c}
+              value={form.org}
+              placeholder="例：発注元・生涯学習課"
+              onChange={(e) => setForm({ ...form, org: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="役割" hint="省けます" error={undefined}>
+          {(c) => (
+            <input
+              {...c}
+              value={form.role}
+              placeholder="例：課長"
+              onChange={(e) => setForm({ ...form, role: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label="立場" error={undefined}>
+          {(c) => (
+            <select
+              {...c}
+              value={form.side}
+              onChange={(e) => setForm({ ...form, side: PERSON_SIDES.find((s) => s === e.target.value) ?? form.side })}
+            >
+              {PERSON_SIDES.map((s) => (
+                <option key={s} value={s} disabled={s === 'me' && meTaken}>
+                  {PERSON_SIDE_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <label className="check">
           <input
             type="checkbox"
@@ -246,14 +255,13 @@ function PersonDialog({
           />
           決裁者
         </label>
-        <label className="field">
-          <span className="field-head">
-            別名<span className="field-hint">1 行に 1 つ（Slack の表示名・回答者欄の書き方・メールの差出人）</span>
-          </span>
-          <textarea value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
-        </label>
+        <Field label="別名" hint="1 行に 1 つ（Slack の表示名・回答者欄の書き方・メールの差出人）" error={undefined}>
+          {(c) => (
+            <textarea {...c} value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
+          )}
+        </Field>
         <div className="actions">
-          <button type="submit" className="btn primary" disabled={!ok}>
+          <button type="submit" className="btn primary">
             {person ? '直す' : '足す'}
           </button>
         </div>

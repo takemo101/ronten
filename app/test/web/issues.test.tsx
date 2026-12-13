@@ -141,10 +141,18 @@ describe('論点とスレッド', () => {
     expect(within(form).getByLabelText('日付')).toHaveValue(dateKey(new Date()));
     const record = within(form).getByRole('button', { name: '記録する' });
     expect(record).not.toHaveClass('primary');
-    // だれの発言を選ぶまで記録できない
+    // だれの発言を選ぶまで記録できない：記録を押すと、その欄の下にエラーが出て、その欄へフォーカス
     await user.type(within(form).getByRole('textbox', { name: '本文' }), '打合せで、SMS は不要と言われました。');
-    expect(record).toBeDisabled();
-    await user.selectOptions(within(form).getByRole('combobox', { name: 'だれの発言' }), YAMADA);
+    await user.click(record);
+    expect(server.ops).toEqual([]);
+    const who = within(form).getByRole('combobox', { name: 'だれの発言' });
+    expect(who).toHaveAttribute('aria-invalid', 'true');
+    expect(who).toHaveAccessibleDescription('だれの発言かを選んでください');
+    expect(who).toHaveFocus();
+    expect(within(form).getByRole('textbox', { name: '本文' })).not.toHaveAttribute('aria-invalid');
+    await user.selectOptions(who, YAMADA);
+    // 直すと消える（送ろうとしたあとは打つたびに検査し直す）
+    expect(who).not.toHaveAttribute('aria-invalid');
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(server.ops).toEqual([
       {
