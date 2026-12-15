@@ -10,10 +10,21 @@
 // AI の答えのカードに「資料にする」（塗らない小さなボタン。同じ対象の ask_ai。頼んだら「資料にするよう頼みました」）。
 // 発言の「…」の「この発言について AI に聞く」：対象は「このスレッド」、入力の上にその発言の引用（だれ・日付・文の頭。× で外す）。
 // 送ると ask_ai の message。対象を替えたら外す。問いの吹き出しには、その引用（押すとその発言へ）。
-import { ArrowUp, Bot, FileText, NotebookPen, PanelRightClose, X } from 'lucide-react';
+// 頭の「クリア」：その対象の会話を区切る（clear_ai。押したあと「元に戻す」）。前の問いと答えは消さず、ログの上の畳んだ「前の会話（n）」で
+// 見返せる（AI はもう読まない・答えない）。メモは区切らない。
+import { ArrowUp, Bot, Eraser, FileText, NotebookPen, PanelRightClose, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
-import { aiSubject, askedIds, exchanges, isMaterialAsk, materialAsk } from '../aiConversation';
+import {
+  aiSubject,
+  askedIds,
+  clearOps,
+  exchanges,
+  hasCurrentAsk,
+  isMaterialAsk,
+  materialAsk,
+  splitCleared,
+} from '../aiConversation';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
 import { enterKeyHint } from '../keyHint';
 import { aiDefault, clampAi } from '../layout';
@@ -86,7 +97,7 @@ export function AiPanel({
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
-  const list = exchanges(view, subject);
+  const { past, current: list } = splitCleared(exchanges(view, subject));
   const asked = askedIds(view);
   const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
 
@@ -155,6 +166,11 @@ export function AiPanel({
     setText('');
     if (kind === 'ask_ai' && quoted !== null) store.getState().dropAiAbout();
   };
+  /** 会話をクリアする（区切る）。元に戻すは前の区切りへ */
+  const clear = () => {
+    const { clear: op, undo } = clearOps(view, subject);
+    void store.getState().act(op, { text: 'AI との会話をクリアしました', about: null, ops: [undo] });
+  };
   const pick = (preset: string) => {
     setText(preset);
     area.current?.focus();
@@ -196,6 +212,18 @@ export function AiPanel({
           AI に聞く
         </h2>
         <span className="grow" />
+        {can && hasCurrentAsk(list) ? (
+          <button
+            type="button"
+            className="btn quiet compact ai-clear"
+            title="この会話を区切って、新しく聞く（前の問いと答えは「前の会話」に残り、AI はもう読みません）"
+            disabled={pending}
+            onClick={clear}
+          >
+            <Eraser className="ic-s" aria-hidden="true" />
+            クリア
+          </button>
+        ) : null}
         {docked ? (
           <button
             type="button"
@@ -247,6 +275,29 @@ export function AiPanel({
           if (near.current) setFresh(false);
         }}
       >
+        {past.length > 0 ? (
+          <li className="ai-past">
+            <details className="fold">
+              <summary>前の会話（{past.length}）</summary>
+              <p className="small muted">クリアする前の問いと答えです。AI はもう読みません。</p>
+              <ol className="ai-past-log" aria-label="前の会話">
+                {past.map((e) =>
+                  e.kind === 'ask' ? (
+                    <AskPair
+                      key={e.ask.id}
+                      view={view}
+                      ask={e.ask}
+                      answers={e.answers}
+                      asked={asked}
+                      working={false}
+                      now={now}
+                    />
+                  ) : null,
+                )}
+              </ol>
+            </details>
+          </li>
+        ) : null}
         {list.length === 0 ? (
           <li className="ai-empty">
             <span className="ai-empty-mark" aria-hidden="true">
@@ -381,7 +432,7 @@ function AskPair({
   const store = useRontenStore();
   const can = useCanAct();
   const pending = useRonten((s) => s.pending > 0);
-  const keepable = can && !isMaterialAsk(ask);
+  const keepable = can && !isMaterialAsk(ask) && !ask.cleared;
   return (
     <li className="ai-pair" title={ask.id}>
       <article className="ai-msg" data-side="me" aria-label="あなたの問い">
@@ -417,6 +468,8 @@ function AskPair({
             ) : null}
           </article>
         ))
+      ) : ask.cleared ? (
+        <p className="ai-wait small muted">答える前にクリアしました</p>
       ) : (
         <p className="ai-wait small muted" data-working={working ? '' : undefined}>
           {working ? 'AI が作業中…' : 'AI の番（エージェントが受け取ると答えます）'}

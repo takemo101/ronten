@@ -83,8 +83,11 @@ export function remapIds<T>(op: T, map: ReadonlyMap<string, string>): T {
   return walk(op) as T;
 }
 
-/** ホストで受ける人の op（ask_ai を除く全部。AI のものはホストで封印する）。人の op を足すと、ここで型エラーになる */
-const HOST_OP_TABLE: Readonly<Record<Exclude<HumanOp['op'], 'ask_ai'>, true>> = {
+/** ホストで受けない人の op：AI との会話（AI に聞く・その会話のクリア。AI のものはホストで封印し、会話は写さない） */
+type LocalOnlyOp = 'ask_ai' | 'clear_ai' | 'unclear_ai';
+
+/** ホストで受ける人の op（AI との会話を除く全部）。人の op を足すと、ここで型エラーになる */
+const HOST_OP_TABLE: Readonly<Record<Exclude<HumanOp['op'], LocalOnlyOp>, true>> = {
   confirm_decision: true,
   unconfirm_decision: true,
   reject_decision: true,
@@ -122,7 +125,7 @@ const HOST_OP_TABLE: Readonly<Record<Exclude<HumanOp['op'], 'ask_ai'>, true>> = 
 };
 
 /** ホストで受ける人の op */
-export type HostHumanOp = Exclude<HumanOp, { readonly op: 'ask_ai' }>;
+export type HostHumanOp = Exclude<HumanOp, { readonly op: LocalOnlyOp }>;
 
 /** ホストで受ける人の op の種類 */
 export const HOST_HUMAN_OPS: ReadonlySet<HumanOp['op']> = new Set(Object.keys(HOST_OP_TABLE) as HumanOp['op'][]);

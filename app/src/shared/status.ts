@@ -1,4 +1,6 @@
 // 件数（`status` と、ホストの MCP の `ronten_status`）。view から数える（導けるものは保存しない）。
+
+import { isOpenAsk } from './conversation';
 import type { State, View } from './model';
 
 export function statusCounts(state: State, view: View) {
@@ -29,7 +31,7 @@ export function statusCounts(state: State, view: View) {
       edited: view.materials.filter((m) => m.edited).length,
     },
     todo: view.todo.length,
-    asks: view.asks.filter((m) => m.kind === 'ask' && !m.answered).length,
+    asks: view.asks.filter(isOpenAsk).length,
     trash: view.trash.length,
     brief: view.brief ? { at: view.brief.at, round: view.brief.round, behind: view.brief.behind } : null,
     inbox: view.inbox.count,

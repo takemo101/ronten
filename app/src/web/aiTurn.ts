@@ -1,4 +1,6 @@
 // AI が作業しているかと、エージェントに言うこと。AI が実際に作業しているときだけ進行形の言葉にする。
+
+import { isOpenAsk } from '../shared/conversation';
 import type { View } from '../shared/model';
 import { allMessages } from './names';
 
@@ -14,7 +16,7 @@ export function aiWorkingOn(
 ): boolean {
   if (!view || !thinking || thinking.stalled) return false;
   if (issue === null || thinking.issues.includes(issue)) return true;
-  return allMessages(view).some((m) => m.kind === 'ask' && !m.answered && m.issue === issue);
+  return allMessages(view).some((m) => isOpenAsk(m) && m.issue === issue);
 }
 
 export const SAY_CONTINUE = '続けて';

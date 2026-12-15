@@ -1,6 +1,7 @@
 // 画面に渡す形（View）。保存しないもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認）は、ここで導く。
 // digest・まとめ（report.ts）・show も、この形から作る（導き方を 1 か所に）。
 import { inboxChanges, inboxIssues } from './apply';
+import { clearedMessages } from './conversation';
 import { byId, type DecisionId, type IssueId, idNumber, requirementLabel, type ThreadId } from './ids';
 import { lintItems } from './lint';
 import {
@@ -95,6 +96,7 @@ function viewDecisions(state: State): ViewDecision[] {
 function viewMessages(
   sorted: readonly Message[],
   answered: ReadonlySet<string>,
+  cleared: ReadonlySet<string>,
   sideOf: ReadonlyMap<string, PersonSide>,
 ): ViewMessage[] {
   // 人が「送った」にした下書きは done（送った発言の日時が下書きより前でも）。
@@ -107,7 +109,12 @@ function viewMessages(
     if (m.kind === 'draft' && ownAfter) done.add(m.id);
     if (m.kind === 'said' && m.by !== null && ownSide(sideOf.get(m.by))) ownAfter = true;
   }
-  return sorted.map((m) => ({ ...m, answered: m.kind === 'ask' && answered.has(m.id), done: done.has(m.id) }));
+  return sorted.map((m) => ({
+    ...m,
+    answered: m.kind === 'ask' && answered.has(m.id),
+    done: done.has(m.id),
+    cleared: cleared.has(m.id),
+  }));
 }
 
 function viewThread(
@@ -282,6 +289,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
   const sideOf = new Map<string, PersonSide>(Object.values(state.people).map((p) => [p.id, p.side]));
   const messages = Object.values(state.messages).filter((m) => !messageGone(state, m));
   const answered = new Set(messages.flatMap((m) => (m.kind === 'note' && m.replyTo !== null ? [m.replyTo] : [])));
+  const cleared = clearedMessages(state);
   const byThread = new Map<string, Message[]>();
   const outside: Message[] = [];
   for (const m of messages) {
@@ -302,7 +310,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .map((t) =>
       viewThread(
         t,
-        viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, sideOf),
+        viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, cleared, sideOf),
         decisions.filter((d) => d.thread === t.id),
         sideOf,
         now,
@@ -346,7 +354,8 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     threads,
     decisions,
     materials,
-    asks: viewMessages(outside.sort(messageOrder), answered, sideOf),
+    asks: viewMessages(outside.sort(messageOrder), answered, cleared, sideOf),
+    aiCleared: state.aiCleared,
     trash: trashItems(state),
     todo,
     lint: lintItems(state, decisions, materials),

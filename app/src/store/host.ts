@@ -14,6 +14,7 @@ import {
   fail,
   type HostAiEntry,
   type HostOpEntry,
+  hostCopyOf,
   idMap,
   isHostHumanOp,
   type MaterialId,
@@ -217,7 +218,7 @@ export function importHostOps(
   });
 }
 
-/** ホストに写すもの：状態・設定・資料の本文（本文のファイルが無い資料は送らない） */
+/** ホストに写すもの：状態（AI との会話を外した写し。hostCopyOf）・設定・資料の本文（本文のファイルが無い資料は送らない） */
 export function hostSnapshot(
   root: string,
   now: string,
@@ -230,7 +231,7 @@ export function hostSnapshot(
     const body = read(m.id);
     if (body !== null) materials[m.id] = body.text;
   }
-  return ok({ ...data.value, materials });
+  return ok({ ...data.value, state: hostCopyOf(data.value.state), materials });
 }
 
 /** 写しで作られた ID のうち、手元の ID と対にならなかったもの（種類ごとに、手元でできた数より後ろ） */

@@ -197,6 +197,7 @@ export function message(
     created: AT,
     answered: false,
     done: false,
+    cleared: false,
     ...extra,
   };
 }
@@ -337,6 +338,7 @@ export function emptyView(extra: Partial<View> = {}): View {
     decisions: [],
     materials: [],
     asks: [],
+    aiCleared: {},
     trash: [],
     todo: [],
     lint: [],
@@ -616,6 +618,7 @@ export function sampleView(mode: View['mode'] = 'live'): View {
       }),
       message(11, null, null, 'note', '**データ移行**の範囲がまだ決まっていません。', { replyTo: M_ASK }),
     ],
+    aiCleared: {},
     trash: [
       {
         kind: 'material',

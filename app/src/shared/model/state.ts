@@ -265,7 +265,7 @@ export type Note = z.infer<typeof noteSchema>;
 // ---------- 状態の全体 ----------
 
 /** 状態の形の版。形を変えたら上げ、前の版からの移行を store/migrate/（入口は index.ts の upgradeState）に足す */
-export const STATE_VERSION = 17;
+export const STATE_VERSION = 18;
 
 export const stateSchema = z.object({
   version: z.literal(STATE_VERSION),
@@ -297,6 +297,11 @@ export const stateSchema = z.object({
    */
   inbox: z.array(z.object({ at: z.string(), op: humanOpSchema, change: z.string(), by: z.string().optional() })),
   cursor: z.object({ aiSeenRound: z.number().int().min(0) }),
+  /**
+   * AI との会話のクリア（AI に聞く欄の「クリア」）：会話の鍵（`conversationKey`。スレッド・資料・論点・全体）→ クリアしたときの
+   * メッセージの採番（これ以下の番号の問いと、その答えは「前の会話」。消さずに残す。メモは区切らない）
+   */
+  aiCleared: z.record(z.string(), z.number().int().min(0)),
 });
 export type State = z.infer<typeof stateSchema>;
 
@@ -332,6 +337,7 @@ export function emptyState(now: string): State {
     materials: {},
     inbox: [],
     cursor: { aiSeenRound: 0 },
+    aiCleared: {},
   };
 }
 

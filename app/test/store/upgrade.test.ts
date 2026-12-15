@@ -204,9 +204,15 @@ describe('0.2.0（版 10）からの移行', () => {
   });
 });
 
+/** 版 18 で足した欄（AI との会話のクリアの区切り）を外す */
+function asV17(s: State) {
+  const { aiCleared: _c, ...rest } = s;
+  return rest;
+}
+
 /**
- * 版 17 の削除の印を、版 16 の形（論点・スレッドは印なし、メッセージ・資料は hidden と reason）に戻す。
- * 前の版の fixtures と、版 17 で変えた欄のほかが同じかを確かめるため
+ * 版 17 の削除の印を、版 16 の形（論点・スレッドは印なし、メッセージ・資料は hidden と reason）に戻す（版 18 の欄も外す）。
+ * 前の版の fixtures と、版 17・18 で変えた欄のほかが同じかを確かめるため
  */
 function asV16(s: State) {
   const back = <T extends { deleted: { reason: string | null } | null }>(r: T) => {
@@ -220,7 +226,7 @@ function asV16(s: State) {
   const map = <T, U>(table: Record<string, T>, f: (v: T) => U) =>
     Object.fromEntries(Object.entries(table).map(([id, v]) => [id, f(v)] as const));
   return {
-    ...s,
+    ...asV17(s),
     issues: map(s.issues, strip),
     threads: map(s.threads, strip),
     messages: map(s.messages, back),
@@ -411,6 +417,29 @@ describe('版 16 からの移行（0.2.12。隠す → 削除）', () => {
   test('state.json の版 16 を読み、参照がそろう', () => {
     const root = makeProject({});
     writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v16.json')));
+    const data = readProject(root, NOW);
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(data.value.state.version).toBe(STATE_VERSION);
+    const check = checkProject(root, NOW);
+    if (!check.ok) expect(check.errors.filter((e) => !e.includes('の根拠の資料'))).toEqual([]);
+  });
+});
+
+describe('版 17 からの移行（0.2.18。AI との会話のクリア）', () => {
+  test('クリアの区切りは空（どの会話もクリアしていない）。ほかは変えない', () => {
+    const raw = fixture('state-v17.json');
+    expect(raw.version).toBe(17);
+    const s = upgraded(structuredClone(raw));
+    expect(s.version).toBe(STATE_VERSION);
+    expect(s.aiCleared).toEqual({});
+    expect({ ...asV17(s), version: raw.version }).toEqual(raw);
+    // 前の問いと答えは、どれも今の会話のまま
+    expect(Object.values(s.messages).filter((m) => m.kind === 'ask').length).toBeGreaterThan(0);
+  });
+
+  test('state.json の版 17 を読み、参照がそろう', () => {
+    const root = makeProject({});
+    writeFile(root, '.ronten/state.json', JSON.stringify(fixture('state-v17.json')));
     const data = readProject(root, NOW);
     if (!data.ok) throw new Error(data.errors.join('\n'));
     expect(data.value.state.version).toBe(STATE_VERSION);

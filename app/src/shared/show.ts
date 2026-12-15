@@ -127,7 +127,8 @@ function showThread(input: ShowInput, t: ViewThread): string[] {
     '',
     '## メッセージ',
     '',
-    ...(t.messages.length ? t.messages.map((m) => messageLine(input, m)) : ['（なし）']),
+    // クリアで区切った AI との問いと答え（前の会話）は出さない（AI は読まない）
+    ...list(t.messages.filter((m) => !m.cleared).map((m) => messageLine(input, m))),
     '',
     '## 決定',
     '',
@@ -144,7 +145,7 @@ function showIssue(input: ShowInput, issue: Issue): string[] {
   const id = issue.id;
   const vi = input.view.issues.find((i) => i.id === id);
   const c = vi?.conclusion ?? null;
-  const outside = input.view.asks.filter((m) => m.issue === id);
+  const outside = input.view.asks.filter((m) => m.issue === id && !m.cleared);
   const asks = outside.filter((m) => m.kind !== 'memo');
   const memos = outside.filter((m) => m.kind === 'memo');
   const head = [
