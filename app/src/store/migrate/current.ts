@@ -83,3 +83,10 @@ export function upgradeFrom16(s: JsonObject): JsonObject {
   s.version = 17;
   return s;
 }
+
+/** 版 17 → 18：AI との会話のクリア（区切りの番号）の欄を足す（まだどの会話もクリアしていない） */
+export function upgradeFrom17(s: JsonObject): JsonObject {
+  fill(s, { aiCleared: {} });
+  s.version = 18;
+  return s;
+}

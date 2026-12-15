@@ -3,6 +3,8 @@
 // 列：あなたの確認 → AI の番 → 返事待ち → 結論の案 → 確定。上から順に当てる：
 //   結論が案 → 結論の案／決定の案がある → あなたの確認／AI の番（AI が読んでいない発言・答えていない問い・有効な決定があるのに
 //   結論が無い・結論が却下・見直し・スレッドが無い）→ AI の番／返事待ちのスレッドがある → 返事待ち／結論が確定 → 確定／ほか → AI の番。
+
+import { isOpenAsk } from '../shared/conversation';
 import type { View, ViewIssue } from '../shared/model';
 import { conclusionMark } from './issues';
 import { allMessages } from './names';
@@ -23,7 +25,7 @@ export function aiTurn(view: View, issue: ViewIssue): boolean {
   const mark = conclusionMark(issue);
   return (
     issue.counts.unread > 0 ||
-    allMessages(view).some((m) => m.kind === 'ask' && !m.answered && m.issue === issue.id) ||
+    allMessages(view).some((m) => isOpenAsk(m) && m.issue === issue.id) ||
     (issue.counts.active > 0 && issue.conclusion === null) ||
     issue.conclusion?.state === 'rejected' ||
     mark === 'review' ||

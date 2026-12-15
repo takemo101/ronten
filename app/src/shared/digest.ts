@@ -1,5 +1,7 @@
 // AI が読む要約（Markdown）。節の順は docs/design.md「digest」どおり（節ごとに 1 つの関数）。
 // 導くもの（スレッドの状態・置き換え済み・見直し・あなたの確認）は view から読む（導き方を 2 か所に書かない）。
+
+import { isOpenAsk } from './conversation';
 import { byId } from './ids';
 import {
   CONCLUSION_STATE_LABELS,
@@ -95,7 +97,7 @@ function newRounds(input: DigestInput): string[] {
 
 function asks(input: DigestInput): string[] {
   const all = [...input.view.asks, ...input.view.threads.flatMap((t) => t.messages)];
-  const open = all.filter((m) => m.kind === 'ask' && !m.answered).sort(byId);
+  const open = all.filter(isOpenAsk).sort(byId);
   return [
     '## 2. 人からの問い（最優先。note の replyTo で答える）',
     '',

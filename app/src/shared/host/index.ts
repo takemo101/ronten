@@ -1,6 +1,7 @@
 // ホスト型（Cloudflare Workers）の純粋な部分の公開口。node を使わない（Workers と Node の両方で動く）。
 export * from './access-jwt';
 export * from './auth-setting';
+export * from './copy';
 export * from './core';
 export * from './encoding';
 export * from './errors';

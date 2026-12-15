@@ -5,6 +5,7 @@ import { byId, type IssueId, type MaterialId } from './ids';
 import type { AiOp, ApplyInput, HumanOp, RoundRecord, State } from './model';
 import { conclusionAiSteps, conclusionHumanSteps } from './ops/conclusion';
 import type { AiApplyContext, Applied, HumanApplyContext } from './ops/context';
+import { conversationHumanSteps } from './ops/conversation';
 import { decisionAiSteps, decisionHumanSteps } from './ops/decision';
 import { issueAiSteps, issueHumanSteps } from './ops/issue';
 import { linkAiSteps, linkHumanSteps } from './ops/link';
@@ -41,6 +42,7 @@ const humanSteps: HumanSteps = {
   ...threadHumanSteps,
   ...materialHumanSteps,
   ...trashHumanSteps,
+  ...conversationHumanSteps,
 };
 
 // 表は種類ごとに型を絞っているので、引くときだけ op の和で受ける

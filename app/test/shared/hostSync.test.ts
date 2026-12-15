@@ -117,8 +117,9 @@ describe('列の項目の形（wire）', () => {
 });
 
 describe('HOST_HUMAN_OPS', () => {
-  test('人の op のうち ask_ai を除く全部', () => {
+  test('人の op のうち AI との会話（ask_ai・clear_ai・unclear_ai）を除く全部', () => {
     const all = humanOpSchema.options.map((o) => o.shape.op.value);
-    expect([...HOST_HUMAN_OPS].sort()).toEqual(all.filter((op) => op !== 'ask_ai').sort());
+    const local = ['ask_ai', 'clear_ai', 'unclear_ai'];
+    expect([...HOST_HUMAN_OPS].sort()).toEqual(all.filter((op) => !local.includes(op)).sort());
   });
 });

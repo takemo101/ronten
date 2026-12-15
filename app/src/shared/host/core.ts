@@ -124,11 +124,11 @@ export interface AppliedOnHost extends OpenCopy {
   readonly changes: readonly string[];
 }
 
-/** 人の op を写しに適用して列に積む（ask_ai は受けない）。by はログインした人 */
+/** 人の op を写しに適用して列に積む（AI との会話の op は受けない）。by はログインした人 */
 export function applyHostOp(core: HostCore, op: HumanOp, by: string | null): Promise<Result<AppliedOnHost, HostError>> {
   return core.serial(async () => {
     if (!isHostHumanOp(op))
-      return fail({ kind: 'invalid', errors: [`ホストでは ${op.op} を受けません（AI に聞くのは手元で）`] });
+      return fail({ kind: 'invalid', errors: [`ホストでは ${op.op} を受けません（AI との会話は手元で）`] });
     const opened = await openCopy(core);
     if (!opened.ok) return opened;
     const { meta, copy } = opened.value;

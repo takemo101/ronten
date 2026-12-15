@@ -71,6 +71,7 @@ function aiDrafts(view: View, text: string, to = T_MAIL): View {
     created: AT,
     answered: false,
     done: false,
+    cleared: false,
   };
   return round(view, 'ai', null, {
     threads: view.threads.map((t) => (t.id === to ? { ...t, messages: [...t.messages, draft] } : t)),

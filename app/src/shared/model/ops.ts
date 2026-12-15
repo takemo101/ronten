@@ -270,6 +270,24 @@ export const humanOpSchema = z.discriminatedUnion('op', [
     message: messageIdSchema.nullable().default(null),
     text,
   }),
+  /**
+   * AI に聞く欄の会話をクリアする（区切る）：その会話（スレッド・論点・資料・全体。どれか 1 つか、全部 null で全体）のこれまでの問いと答えを
+   * 「前の会話」にする（消さない。メモは区切らない）。AI は前の会話を読まず、まだ答えていない問いにも答えない
+   */
+  z.object({
+    op: z.literal('clear_ai'),
+    thread: threadIdSchema.nullable(),
+    issue: issueIdSchema.nullable(),
+    material: materialIdSchema.nullable(),
+  }),
+  /** クリアを元に戻す：区切りを前の番号に（through。null は区切り無し）。クリアした直後の「元に戻す」 */
+  z.object({
+    op: z.literal('unclear_ai'),
+    thread: threadIdSchema.nullable(),
+    issue: issueIdSchema.nullable(),
+    material: materialIdSchema.nullable(),
+    through: z.number().int().min(0).nullable(),
+  }),
   /** 人の覚え書き（メモ）を、スレッドか論点に残す（どちらかが要る。thread を書けば issue はスレッドの論点）。AI の番にはしない */
   z.object({ op: z.literal('memo'), thread: threadIdSchema.nullable(), issue: issueIdSchema.nullable(), text }),
   /**

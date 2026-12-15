@@ -588,6 +588,11 @@
   .ai-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-log { display: flex; flex-direction: column; gap: var(--s-4); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: var(--s-3) var(--s-4); list-style: none; }
   .ai-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  /* クリアで区切った前の会話（畳む。薄く）と、頭の「クリア」 */
+  .ai-past { display: grid; padding-bottom: var(--s-3); border-bottom: 1px dashed var(--line-strong); }
+  .ai-past > .fold > p { margin: 0 0 var(--s-2); }
+  .ai-past-log { display: flex; flex-direction: column; gap: var(--s-3); margin: 0; padding: 0; list-style: none; opacity: 0.72; }
+  .ai-clear { flex: none; white-space: nowrap; }
   .ai-msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-width: 92%; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-l); font-size: var(--fs-note); line-height: 1.7; }
   /* 自分の問いは右寄せの中立の吹き出し、AI の答えは AI の色の左線のカード、メモはチャットの付箋と同じ */
   .ai-msg[data-side="me"] { justify-self: end; border: 1px solid var(--line); background: var(--surface); border-top-right-radius: var(--r-s); }

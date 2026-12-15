@@ -5,6 +5,7 @@
 // 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピー・
 // 答えを待っている問いを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
+import { isOpenAsk } from '../../shared/conversation';
 import { clip } from '../../shared/labels';
 import type { View } from '../../shared/model';
 import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
@@ -48,7 +49,7 @@ export function AiStatus({ view }: { readonly view: View }) {
   const wrap = useRef<HTMLDivElement>(null);
   const { kind, text } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
-  const asks = allMessages(view).filter((m) => m.kind === 'ask' && !m.answered);
+  const asks = allMessages(view).filter(isOpenAsk);
   // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
   const stopped = kind === 'off' || kind === 'quiet';
   const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;

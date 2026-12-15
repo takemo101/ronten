@@ -8,6 +8,7 @@
 import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
+import { isOpenAsk } from '../../shared/conversation';
 import type { View, ViewIssue } from '../../shared/model';
 import { useAiReach, useCanAct, useRontenStore } from '../context';
 import { requiredText } from '../form';
@@ -43,7 +44,7 @@ export function ConclusionCard({
   const c = issue.conclusion;
   const mark = conclusionMark(issue);
   const asked = allMessages(view).some(
-    (m) => m.kind === 'ask' && !m.answered && m.thread === null && m.material === null && m.issue === issue.id,
+    (m) => isOpenAsk(m) && m.thread === null && m.material === null && m.issue === issue.id,
   );
   const askAi = (text: string) =>
     void store.getState().run({ op: 'ask_ai', thread: null, issue: issue.id, material: null, message: null, text });

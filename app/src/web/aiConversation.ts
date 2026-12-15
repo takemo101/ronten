@@ -1,5 +1,6 @@
 // AI に聞く欄の会話：選べる対象（開いているものだけ）・有効な対象・問いと答えとメモの並び。view から導くだけで、保存しない。
 // 欄の部品（features/AiPanel.tsx）は、これを表示とイベントにつなぐだけ。
+import { conversationKey } from '../shared/conversation';
 import { ID_IN_TEXT, type IssueId } from '../shared/ids';
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../shared/model';
 import { allMessages } from './names';
@@ -111,4 +112,26 @@ export function exchanges(view: View, subject: AiSubject): Exchange[] {
     (m): Exchange =>
       m.kind === 'memo' ? { kind: 'memo', memo: m } : { kind: 'ask', ask: m, answers: answers.get(m.id) ?? [] },
   );
+}
+
+/** 会話を、クリアで区切った「前の会話」（問いと答え）と、今の会話（区切りより後の問いと、すべてのメモ）に分ける（どちらも古い順） */
+export function splitCleared(list: readonly Exchange[]): { readonly past: Exchange[]; readonly current: Exchange[] } {
+  const past = list.filter((e) => e.kind === 'ask' && e.ask.cleared);
+  return { past, current: list.filter((e) => !past.includes(e)) };
+}
+
+/** 今の会話に問いがあるか（クリアできるか。メモは数えない） */
+export const hasCurrentAsk = (current: readonly Exchange[]): boolean => current.some((e) => e.kind === 'ask');
+
+/** 対象の会話をクリアする op と、元に戻す op（前の区切りに戻す。区切りが無ければ null） */
+export function clearOps(view: View, subject: AiSubject): { readonly clear: HumanOp; readonly undo: HumanOp } {
+  const place = {
+    thread: subject.thread?.id ?? null,
+    issue: subject.issue?.id ?? null,
+    material: subject.material?.id ?? null,
+  };
+  return {
+    clear: { op: 'clear_ai', ...place },
+    undo: { op: 'unclear_ai', ...place, through: view.aiCleared[conversationKey(place)] ?? null },
+  };
 }

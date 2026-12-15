@@ -324,3 +324,67 @@ describe('AI に聞く（ほかの画面）', () => {
     expect(screen.queryByRole('complementary', { name: 'AI に聞く' })).toBeNull();
   });
 });
+
+describe('AI との会話のクリア', () => {
+  /** 全体の会話（答えた問い）を、全体でクリアした view：区切りは問いの番号 */
+  const clearedView = (): View => {
+    const view = sampleView();
+    return {
+      ...view,
+      asks: view.asks.map((m) => ({ ...m, cleared: true })),
+      aiCleared: { all: 11 },
+    };
+  };
+
+  it('頭の「クリア」：その対象の clear_ai。押したあとの「元に戻す」は前の区切りへの unclear_ai', async () => {
+    const user = userEvent.setup();
+    const view = { ...sampleView(), aiCleared: { all: 3 } };
+    const server = fakeServer(view);
+    renderApp({ view, server });
+    await user.click(screen.getByRole('button', { name: 'AI に聞く' }));
+    await user.click(within(panel()).getByRole('button', { name: 'クリア' }));
+    expect(server.ops).toEqual([{ op: 'clear_ai', thread: null, issue: null, material: null }]);
+    const bar = screen.getByRole('status');
+    expect(bar).toHaveTextContent('AI との会話をクリアしました');
+    await user.click(within(bar).getByRole('button', { name: '元に戻す' }));
+    expect(server.ops.at(-1)).toEqual({ op: 'unclear_ai', thread: null, issue: null, material: null, through: 3 });
+  });
+
+  it('クリアした会話：前の問いと答えは畳んだ「前の会話（n）」に。今の会話は空で、クリアは出さない', async () => {
+    const user = userEvent.setup();
+    const view = clearedView();
+    renderApp({ view, server: fakeServer(view) });
+    await user.click(screen.getByRole('button', { name: 'AI に聞く' }));
+    expect(within(panel()).queryByRole('button', { name: 'クリア' })).toBeNull();
+    const past = within(panel()).getByText('前の会話（1）');
+    expect(within(panel()).getByText('案件の全体について AI に聞く')).toBeInTheDocument();
+    await user.click(past);
+    const log = within(panel()).getByRole('list', { name: '前の会話' });
+    expect(log).toHaveTextContent('まだ決まっていない大きなことは？');
+    expect(log).toHaveTextContent('データ移行');
+    // 前の答えは資料にしない
+    expect(within(log).queryByRole('button', { name: '資料にする' })).toBeNull();
+  });
+
+  it('答える前にクリアした問いは、AI の番にしない', async () => {
+    const user = userEvent.setup();
+    const base = sampleView();
+    const view: View = {
+      ...base,
+      asks: [
+        message(12, null, null, 'ask', '答えを待たずにクリアした問い', {
+          by: ME,
+          author: 'human',
+          cleared: true,
+        }),
+      ],
+      aiCleared: { all: 12 },
+    };
+    renderApp({ view, server: fakeServer(view) });
+    await user.click(screen.getByRole('button', { name: 'AI に聞く' }));
+    await user.click(within(panel()).getByText('前の会話（1）'));
+    const log = within(panel()).getByRole('list', { name: '前の会話' });
+    expect(log).toHaveTextContent('答える前にクリアしました');
+    expect(log).not.toHaveTextContent('AI の番');
+  });
+});

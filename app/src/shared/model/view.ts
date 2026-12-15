@@ -13,11 +13,13 @@ export interface ViewPerson extends Person {
 
 /**
  * メッセージ：answered は問い（ask）に AI が答えたか。done は下書き（draft）のあとに、そのスレッドで自分の側（あなた・社内）の
- * 発言が入ったか（送ったとみなし、ホームの「送る文の下書き」から外す）
+ * 発言が入ったか（送ったとみなし、ホームの「送る文の下書き」から外す）。cleared は、AI に聞く欄のクリアで区切った「前の会話」の
+ * 問いと、その答え（AI は読まない・答えない）
  */
 export interface ViewMessage extends Message {
   readonly answered: boolean;
   readonly done: boolean;
+  readonly cleared: boolean;
 }
 
 /** 決定：状態（置き換え済みを導いて足す）・置き換えた先・要件の番号の見せ方（`R-001`。番号が無ければ null） */
@@ -190,6 +192,8 @@ export interface View {
   readonly materials: readonly ViewMaterial[];
   /** スレッドの外のメッセージ：AI との問いと答え（論点か案件の全体）と、論点のメモ（古い順。削除したもの・削除した論点のものは入れない） */
   readonly asks: readonly ViewMessage[];
+  /** AI との会話のクリアの区切り（会話の鍵 → メッセージの採番。クリアを元に戻すときの前の区切り） */
+  readonly aiCleared: Readonly<Record<string, number>>;
   /** 削除したもの（ゴミ箱。削除の新しい順） */
   readonly trash: readonly ViewTrash[];
   readonly todo: readonly ViewTodo[];
