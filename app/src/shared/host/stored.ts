@@ -45,7 +45,12 @@ export const materialBodySchema = z.object({
 /** 総当たり対策の試行の時刻（ミリ秒） */
 export const attemptTimesSchema = z.array(z.number());
 
-const hostCopySchema = z.object({ state: stateSchema, config: configSchema });
+const hostCopySchema = z.object({
+  state: stateSchema,
+  config: configSchema,
+  // 欄を足す前に置いた写しは空
+  conversationBasis: z.record(z.string(), z.number().int().min(1)).default({}),
+});
 const copyVersionSchema = z.object({ state: z.object({ version: z.number().int() }) });
 
 /** 写し（状態と設定）。版の違う写しは `{ staleVersion }` */

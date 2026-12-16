@@ -14,7 +14,7 @@ import { buildReport } from '../report';
 import type { Result } from '../result';
 import { showRecord } from '../show';
 import { statusCounts } from '../status';
-import { buildView } from '../view';
+import { buildView, type ConversationBasis } from '../view';
 import type { AiAppliedOnHost } from './core';
 import { describeHostError, type HostError } from './errors';
 import { parseHostInput } from './parse';
@@ -41,6 +41,8 @@ export interface McpCopy {
   readonly state: State;
   readonly config: Config;
   readonly materials: MaterialReader;
+  /** 資料のもとにしたもののうち、写しに入れなかった AI との会話の数 */
+  readonly conversationBasis: ConversationBasis;
   readonly now: string;
   readonly host: HostStatus;
 }
@@ -154,7 +156,12 @@ export const MCP_TOOLS: readonly Tool[] = [
     scope: 'read',
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const view = buildView(copy.state, copy.config, { mode: 'host', now: copy.now, materials: copy.materials });
+      const view = buildView(copy.state, copy.config, {
+        mode: 'host',
+        now: copy.now,
+        materials: copy.materials,
+        conversationBasis: copy.conversationBasis,
+      });
       return {
         ok: true,
         value: json(
@@ -209,7 +216,9 @@ export const MCP_TOOLS: readonly Tool[] = [
     },
     scope: 'read',
     readOnly: true,
-    call: reading(showArgs, (copy, a) => showRecord(copy.state, copy.config, a.id, copy.now, copy.materials)),
+    call: reading(showArgs, (copy, a) =>
+      showRecord(copy.state, copy.config, a.id, copy.now, copy.materials, copy.conversationBasis),
+    ),
   },
   {
     name: 'ronten_report',
@@ -252,7 +261,12 @@ export const MCP_TOOLS: readonly Tool[] = [
     scope: 'read',
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const view = buildView(copy.state, copy.config, { mode: 'host', now: copy.now, materials: copy.materials });
+      const view = buildView(copy.state, copy.config, {
+        mode: 'host',
+        now: copy.now,
+        materials: copy.materials,
+        conversationBasis: copy.conversationBasis,
+      });
       const { version: _, ...host } = copy.host;
       return { ok: true, value: json({ ...statusCounts(copy.state, view), host }) };
     }),
@@ -265,7 +279,7 @@ export const MCP_TOOLS: readonly Tool[] = [
     scope: 'read',
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const r = checkState(copy.state, { materials: copy.materials });
+      const r = checkState(copy.state, { materials: copy.materials, conversationBasis: copy.conversationBasis });
       return r.ok ? { ok: true, value: json({ ok: true, warnings: r.value.warnings }) } : r;
     }),
   },

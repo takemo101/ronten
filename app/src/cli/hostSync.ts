@@ -124,6 +124,7 @@ export async function publish(root: string, args: Args, ctx: CliContext): Promis
       version: STATE_VERSION,
       state: snap.value.state,
       config: snap.value.config,
+      conversationBasis: snap.value.conversationBasis,
       materials: snap.value.materials,
     });
     if (r.ok)

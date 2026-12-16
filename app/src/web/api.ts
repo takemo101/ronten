@@ -7,7 +7,8 @@ import type { ZodType } from 'zod';
 import { type HostKey, type KeyAddBody, type KeyCreated, keyCreatedSchema, keyListSchema } from '../shared/host/wire';
 import type { MaterialId } from '../shared/ids';
 import type { HumanOp, View } from '../shared/model';
-import { isView } from './boot';
+import { viewSchema } from '../shared/model/viewSchema';
+import { firstProblem } from './boot';
 
 /** 失敗：`offline` はサーバーにつながらない（画面のサーバーが止まっている） */
 export type Failed = { readonly ok: false; readonly error: string; readonly offline?: boolean };
@@ -78,9 +79,9 @@ function viewOf(body: unknown): unknown {
 async function withView(reply: Promise<Called>, pick: (body: unknown) => unknown): Promise<Reply> {
   const r = await reply;
   if (!r.ok) return r;
-  const view = pick(r.body);
-  if (!isView(view)) return { ok: false, error: 'サーバーの応答の形が違います' };
-  return { ok: true, view };
+  const view = viewSchema.safeParse(pick(r.body));
+  if (!view.success) return { ok: false, error: `サーバーの応答の形が違います（${firstProblem(view.error)}）` };
+  return { ok: true, view: view.data };
 }
 
 type Called = { readonly ok: true; readonly body: unknown } | Failed;

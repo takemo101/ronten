@@ -299,6 +299,7 @@
 | MCP の API キーの期限の選び方・書き方と、エージェント別の接続の設定の例 | `web/mcpKeys.ts`・`web/mcpSetup.ts` |
 | ブラウザに覚えるもの（中断と再開・並び・色・表示の密度・前に見た往復・幅） | `web/memory.ts`（localStorage の 1 か所）・`web/resume.ts`・`web/layout.ts`・`web/theme.ts`・`web/density.ts`・`web/seen.ts` |
 | 幅の境（スマホ 〜760px・タブレット 〜1099px） | `web/layout.ts` の `PHONE_MAX`・`TABLET_MAX`（`styles/app.css` の `@media` と同じ数。互いに注記） |
+| 画面の境界（起動データとサーバーの応答の view を、zod で一度だけ parse） | `shared/model/viewSchema.ts`（`viewSchema`・`bootSchema`。型 `View` と食い違うと tsc が落ちる）。使うのは `web/boot.ts`・`web/api.ts` |
 | 画面の状態と意図を表す操作 | `web/store.ts` |
 
 部品（`web/features/`）も変更理由で分ける：コピー（`Copy`）・メニューと外を押して閉じる（`Menu`）・ID を名前に読み替える AI の文（`AiText`）・人・経路・状態の札とパンくず・引用（`Marks`）・ダイアログ（`Dialog`）・確かめのダイアログ（`AskDialog`。`store.ask`）・フォームの欄とエラー（`Field`）。資料のタブは一覧（`MaterialList`）・読む画面（`MaterialReader`）・目次と本文（`MaterialBody`。本文の字句解析は 1 度で、目次と描画が共有）・論点の「資料」の節（`IssueMaterials`）・エディタ（`MaterialEditor`）。論点の一覧とボードの「探す・章」の欄は 1 つの部品（`IssueFind`）。バレル（`index.ts`）は作らない。

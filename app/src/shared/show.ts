@@ -37,7 +37,7 @@ import { DATA_NOTICE } from './notice';
 import { quotedPlain } from './ops/changes';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
-import { buildView, involvesPerson } from './view';
+import { buildView, type ConversationBasis, involvesPerson } from './view';
 
 interface ShowInput {
   readonly state: State;
@@ -261,7 +261,12 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
     const a = input.state.materials[id];
     return `- ${a ? materialLabel(a) : `${id}（ありません）`}`;
   };
-  const basis = [...m.basis.messages.map(message), ...m.basis.decisions.map(decision), ...m.basis.materials.map(other)];
+  const basis = [
+    ...m.basis.messages.map(message),
+    ...m.basis.decisions.map(decision),
+    ...m.basis.materials.map(other),
+    ...(m.conversationBasis > 0 ? [`- AI との会話 ${m.conversationBasis} 件（ホストには出さない）`] : []),
+  ];
   return [
     `# 資料 ${materialLabel(m)}`,
     '',
@@ -361,7 +366,13 @@ function recordLines(input: ShowInput, id: string): string[] | undefined {
     if (deleted?.deleted) {
       // 削除した資料は view に無い：本文のファイルから印を作る（人の直しは見ない）
       const body = input.materials(deleted.id);
-      return showMaterial(input, { ...deleted, edited: false, missing: body === null, lines: body?.lines ?? 0 });
+      return showMaterial(input, {
+        ...deleted,
+        edited: false,
+        missing: body === null,
+        lines: body?.lines ?? 0,
+        conversationBasis: 0,
+      });
     }
     const m = input.view.materials.find((x) => x.id === id);
     return m ? showMaterial(input, m) : undefined;
@@ -377,10 +388,17 @@ export function showRecord(
   id: string,
   now: string,
   materials: MaterialReader,
+  /** ホストの写し：資料のもとにしたもののうち、写しに入れなかった AI との会話の数 */
+  conversationBasis?: ConversationBasis,
 ): Result<string, string> {
   if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID, MATERIAL_ID].some((p) => p.test(id)))
     return fail(`「${id}」は論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の ID ではありません`);
-  const view = buildView(state, config, { mode: 'static', now, materials });
+  const view = buildView(state, config, {
+    mode: 'static',
+    now,
+    materials,
+    ...(conversationBasis ? { conversationBasis } : {}),
+  });
   const lines = recordLines(
     {
       state,

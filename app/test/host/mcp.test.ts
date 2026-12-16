@@ -1,8 +1,8 @@
 // API キー（read・write）と MCP：キーで /mcp に入れ、/api/host/* には入れない。消すと使えない。どの答えも先頭にデータの注意。
 // write のキーだけが AI の op を写しに書け（列に kind: ai で積む）、人の決める op はどのキーにも無い。
 import { describe, expect, test } from 'vitest';
-import { DATA_NOTICE, type HostOpEntry } from '../../src/shared';
-import { type Harness, makeHarness, ORIGIN, publishBody } from './harness';
+import { DATA_NOTICE, type HostOpEntry, type View } from '../../src/shared';
+import { type Harness, localState, makeHarness, ORIGIN, publishBody } from './harness';
 
 async function withKey(
   expiresAt: string | null = null,
@@ -225,6 +225,36 @@ describe('MCP の ronten_apply（write のキー）', () => {
       { seq: 1, kind: 'ai', by: '手元の AI', input: { message: 'リモートから' }, created: { issue: ['I-002'] } },
     ]);
     expect((await (await h.call('/api/host/status')).json()) as object).toMatchObject({ pending: 1 });
+  });
+
+  test('もとにした AI との会話（写しに入れなかったもの）：画面と show が数を示し、人の op では残り、AI が basis を書き直すと消える', async () => {
+    const h = makeHarness();
+    // 状態に無い資料の数は受けない
+    const bad = await h.call('/api/host/publish', { json: publishBody(0, localState(), { 'A-009': 1 }) });
+    expect(bad.status).toBe(400);
+    await h.call('/api/host/publish', { json: publishBody(0, localState(), { 'A-001': 2 }) });
+    const res = await h.call('/api/host/keys', { json: { name: '手元の AI', expiresAt: null, scope: 'write' } });
+    const { secret } = (await res.json()) as { secret: string };
+    const countOf = async () =>
+      ((await (await h.call('/api/state')).json()) as View).materials.find((m) => m.id === 'A-001')?.conversationBasis;
+    expect(await countOf()).toBe(2);
+    expect((await tool(h, secret, 'ronten_show', { id: 'A-001' })).text).toContain(
+      '- AI との会話 2 件（ホストには出さない）',
+    );
+    // 人の op（メモ）では残る
+    await h.call('/api/op', { json: { op: 'memo', thread: 'S-001', issue: null, text: '確かめる' } });
+    expect(await countOf()).toBe(2);
+    // 題だけ直しても残る。basis を書き直すと消える（basis は置き換え）
+    await tool(h, secret, 'ronten_apply', {
+      ops: [{ op: 'update_material', material: 'A-001', title: '見積の条件（改）' }],
+    });
+    expect(await countOf()).toBe(2);
+    const r = await tool(h, secret, 'ronten_apply', {
+      ops: [{ op: 'update_material', material: 'A-001', basis: { messages: ['M-0001'] } }],
+    });
+    expect(r.isError).toBe(false);
+    expect(await countOf()).toBe(0);
+    expect((await tool(h, secret, 'ronten_show', { id: 'A-001' })).text).not.toContain('AI との会話');
   });
 
   test('資料のファイルの照合が要る op（path のある取り込み・行・元の資料の path）はエラーで、何も書かない。path の無い取り込み・note の資料は通す', async () => {

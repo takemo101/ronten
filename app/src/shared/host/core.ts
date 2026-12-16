@@ -9,7 +9,7 @@ import { type ApplyInput, type HumanOp, STATE_VERSION, stateSchema, type View } 
 import { type AiApplyContext, bodyLines, type Clock, type MaterialBody, type MaterialReader } from '../ops/context';
 import { fail, ok, type Result } from '../result';
 import { sha256Hex } from '../sha256';
-import { buildView } from '../view';
+import { buildView, type ConversationBasis } from '../view';
 import type { HostError } from './errors';
 import { parseHostInput } from './parse';
 import { type HostCopy, type HostMeta, type HostStore, type RandomSource, webRandom } from './ports';
@@ -67,7 +67,9 @@ export function publishCopy(core: HostCore, body: PublishBody): Promise<Result<P
     if (meta.seq > body.through) return fail({ kind: 'pending', pending: meta.seq - body.through });
     const state = parseHostInput(stateSchema, body.state, 'state');
     if (!state.ok) return fail({ kind: 'invalid', errors: state.errors });
-    const unknown = Object.keys(body.materials).filter((id) => !Object.hasOwn(state.value.materials, id));
+    const unknown = [...Object.keys(body.materials), ...Object.keys(body.conversationBasis)].filter(
+      (id) => !Object.hasOwn(state.value.materials, id),
+    );
     if (unknown.length > 0)
       return fail({ kind: 'invalid', errors: [`materials に状態に無い資料があります：${unknown.join('、')}`] });
     const set = new Map<string, MaterialBody>();
@@ -81,7 +83,7 @@ export function publishCopy(core: HostCore, body: PublishBody): Promise<Result<P
     };
     await core.store.commit({
       meta: next,
-      copy: { state: state.value, config: body.config },
+      copy: { state: state.value, config: body.config, conversationBasis: body.conversationBasis },
       materials: { replace: true, set },
       dropThrough: next.seq,
     });
@@ -116,6 +118,7 @@ export async function hostView(core: HostCore, opened: OpenCopy, user: string | 
     now: core.clock.now(),
     aiLive: false,
     materials: await hostMaterialReader(core),
+    conversationBasis: copy.conversationBasis,
   });
   return { ...view, host: { publishedAt: meta.publishedAt ?? '', user, pending: pendingOf(meta) } };
 }
@@ -147,7 +150,7 @@ export function applyHostOp(core: HostCore, op: HumanOp, by: string | null): Pro
       created: createdIds(copy.state, r.value.state),
     };
     const next: HostMeta = { ...meta, seq: entry.seq };
-    const nextCopy: HostCopy = { state: r.value.state, config: copy.config };
+    const nextCopy: HostCopy = { ...copy, state: r.value.state };
     await core.store.commit({
       meta: next,
       copy: nextCopy,
@@ -186,6 +189,14 @@ export function hostApplyProblems(input: ApplyInput): string[] {
     }
   });
   return problems;
+}
+
+/** AI がもとにしたもの（basis）を書き直した資料は、外した AI との会話を数えない（basis は置き換えなので、もう含まない） */
+function withoutRebased(counts: ConversationBasis, input: ApplyInput): ConversationBasis {
+  const rebased = new Set<string>();
+  for (const op of input.ops) if (op.op === 'update_material' && op.basis !== undefined) rebased.add(op.material);
+  if (!Object.keys(counts).some((id) => rebased.has(id))) return counts;
+  return Object.fromEntries(Object.entries(counts).filter(([id]) => !rebased.has(id)));
 }
 
 export interface AiAppliedOnHost {
@@ -235,7 +246,7 @@ export function applyHostAiInput(
     };
     await core.store.commit({
       meta: { ...meta, seq: entry.seq },
-      copy: { state: r.value.state, config: copy.config },
+      copy: { ...copy, state: r.value.state, conversationBasis: withoutRebased(copy.conversationBasis, input) },
       ...(set.size > 0 ? { materials: { replace: false, set } } : {}),
       appendOp: entry,
     });
@@ -258,7 +269,7 @@ export function pullOnHost(core: HostCore): Promise<Result<string | null, HostEr
     const sent = sendInbox(copy.state, undefined, now);
     if (!sent.ok) return fail({ kind: 'invalid', errors: sent.errors });
     const state = { ...sent.value.state, cursor: { aiSeenRound: sent.value.round.n } };
-    await core.store.commit({ meta, copy: { state, config: copy.config } });
+    await core.store.commit({ meta, copy: { ...copy, state } });
     return ok(
       buildDigest(state, copy.config, { now, rounds: [sent.value.round], materials: await hostMaterialReader(core) }),
     );

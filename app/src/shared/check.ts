@@ -3,6 +3,7 @@ import { ID_KINDS, type IdKind, idNumber } from './ids';
 import type { State } from './model';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
+import type { ConversationBasis } from './view';
 
 /** 検査が外から読むもの。fileExists・rounds が無い（ホストの写し）ときは、その検査を省く */
 export interface CheckSources {
@@ -12,6 +13,8 @@ export interface CheckSources {
   readonly materials: MaterialReader;
   /** 往復の記録の番号（読めなければ、その誤り） */
   readonly rounds?: Result<readonly number[], string>;
+  /** ホストの写し：資料のもとにしたもののうち、写しに入れなかった AI との会話の数（あれば、もとにしたものは空でない） */
+  readonly conversationBasis?: ConversationBasis;
 }
 
 /**
@@ -159,7 +162,11 @@ export function checkState(
       if (!state.decisions[id]) errors.push(`${m.id} のもとにした決定 ${id} がありません`);
     for (const id of m.basis.materials)
       if (id === m.id || !state.materials[id]) errors.push(`${m.id} のもとにした資料 ${id} がありません`);
-    if (m.kind === 'summary' && m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0)
+    if (
+      m.kind === 'summary' &&
+      m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0 &&
+      !sources.conversationBasis?.[m.id]
+    )
       warnings.push(`${m.id} は AI がまとめた資料ですが、もとにしたものがありません`);
     for (const id of m.attached) {
       const msg = state.messages[id];

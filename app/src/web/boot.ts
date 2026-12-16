@@ -1,5 +1,7 @@
-// 雛形に埋め込まれた起動データ（`#ronten-boot`）を読む。作るのは CLI・サーバー（同じリポジトリのコード）なので、形の確かめは最小限。
-import type { Boot, View } from '../shared/model';
+// 雛形に埋め込まれた起動データ（`#ronten-boot`）を読む。形は境界で 1 回だけ zod で確かめる（shared/model/viewSchema.ts）。
+import type { z } from 'zod';
+import type { Boot } from '../shared/model/view';
+import { bootSchema } from '../shared/model/viewSchema';
 
 export type BootRead =
   | { readonly kind: 'ok'; readonly boot: Boot }
@@ -21,19 +23,14 @@ export function readBoot(doc: Document): BootRead {
       reason: `起動データの JSON が壊れています（${fault instanceof Error ? fault.message : String(fault)}）`,
     };
   }
-  if (!isBoot(raw)) return { kind: 'broken', reason: '起動データの形が違います（mode・view）' };
-  return { kind: 'ok', boot: raw };
+  const boot = bootSchema.safeParse(raw);
+  if (!boot.success) return { kind: 'broken', reason: `起動データの形が違います（${firstProblem(boot.error)}）` };
+  return { kind: 'ok', boot: boot.data };
 }
 
-function isBoot(raw: unknown): raw is Boot {
-  if (typeof raw !== 'object' || raw === null || !('mode' in raw) || !('view' in raw)) return false;
-  const { mode, view } = raw;
-  if (mode !== 'static' && mode !== 'live' && mode !== 'host') return false;
-  if (view === null) return mode !== 'static'; // live・host は、最初の view をサーバーから読む
-  return isView(view);
-}
-
-/** view の形の最小限の確かめ（論点の並びがある） */
-export function isView(raw: unknown): raw is View {
-  return typeof raw === 'object' && raw !== null && 'issues' in raw && Array.isArray(raw.issues);
+/** parse の失敗の、最初の問題（`view.issues.0.title：…`。場所が無ければ文だけ） */
+export function firstProblem(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (issue === undefined) return '';
+  return issue.path.length > 0 ? `${issue.path.map(String).join('.')}：${issue.message}` : issue.message;
 }

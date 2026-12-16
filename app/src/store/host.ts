@@ -9,6 +9,7 @@ import {
   bodyLines,
   type Clock,
   type Config,
+  type ConversationBasis,
   type CreatedIds,
   createdIds,
   fail,
@@ -218,11 +219,22 @@ export function importHostOps(
   });
 }
 
-/** ホストに写すもの：状態（AI との会話を外した写し。hostCopyOf）・設定・資料の本文（本文のファイルが無い資料は送らない） */
+/**
+ * ホストに写すもの：状態（AI との会話を外した写し。hostCopyOf）と、資料のもとにしたもののうち外した AI との会話の数・設定・
+ * 資料の本文（本文のファイルが無い資料は送らない）
+ */
 export function hostSnapshot(
   root: string,
   now: string,
-): Result<{ readonly state: State; readonly config: Config; readonly materials: Record<string, string> }, string> {
+): Result<
+  {
+    readonly state: State;
+    readonly config: Config;
+    readonly conversationBasis: ConversationBasis;
+    readonly materials: Record<string, string>;
+  },
+  string
+> {
   const data = readProject(root, now);
   if (!data.ok) return data;
   const read = materialReader(root);
@@ -231,7 +243,7 @@ export function hostSnapshot(
     const body = read(m.id);
     if (body !== null) materials[m.id] = body.text;
   }
-  return ok({ ...data.value, state: hostCopyOf(data.value.state), materials });
+  return ok({ ...data.value, ...hostCopyOf(data.value.state), materials });
 }
 
 /** 写しで作られた ID のうち、手元の ID と対にならなかったもの（種類ごとに、手元でできた数より後ろ） */

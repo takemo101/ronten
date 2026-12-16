@@ -51,7 +51,7 @@ export const CHANNEL_LABELS: Readonly<Record<Channel, string>> = {
  * スレッドの状態（導く。保存するのは「決着」の印だけ）：settled＝決着（人か AI が付けた）、waiting＝返事待ち
  * （最後の発言が自分の側＝あなたか社内）、open＝やり取り中
  */
-const THREAD_STATES = ['open', 'waiting', 'settled'] as const;
+export const THREAD_STATES = ['open', 'waiting', 'settled'] as const;
 export type ThreadState = (typeof THREAD_STATES)[number];
 export const THREAD_STATE_LABELS: Readonly<Record<ThreadState, string>> = {
   open: 'やり取り中',
@@ -95,7 +95,7 @@ export type ConclusionState = (typeof CONCLUSION_STATES)[number];
  */
 export const DECISION_STATUSES = ['proposed', 'active', 'rejected', 'retired', 'withdrawn'] as const;
 /** 画面・書き出しの決定の状態：保存する状態に、置き換え済み（ほかの有効な決定の replaces に入っている。導く）を足す */
-const DECISION_STATES = [...DECISION_STATUSES, 'superseded'] as const;
+export const DECISION_STATES = [...DECISION_STATUSES, 'superseded'] as const;
 export type DecisionState = (typeof DECISION_STATES)[number];
 
 /**

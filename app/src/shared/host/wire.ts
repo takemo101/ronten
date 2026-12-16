@@ -83,6 +83,8 @@ export const publishBodySchema = z.object({
   version: z.number().int(),
   state: z.unknown(),
   config: configSchema,
+  /** 資料 ID → もとにしたもののうち、写しから外した AI との会話の数（hostCopyOf。前の版の CLI は送らない） */
+  conversationBasis: z.record(z.string(), z.number().int().min(1)).default({}),
   /** 資料の本文（資料 ID → 本文） */
   materials: z.record(z.string(), z.string()),
 });

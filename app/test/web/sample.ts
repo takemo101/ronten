@@ -295,6 +295,7 @@ export function material(
     edited: false,
     missing: false,
     lines: text.split('\n').length,
+    conversationBasis: 0,
     ...extra,
   };
 }

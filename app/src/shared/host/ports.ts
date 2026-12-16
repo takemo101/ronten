@@ -2,6 +2,7 @@
 // 保存するもの：写し（状態・設定）・資料の本文・ホストで受けた人の op の列・API キー（ハッシュ）・総当たり対策の数。
 import type { Config, State } from '../model';
 import type { MaterialBody } from '../ops/context';
+import type { ConversationBasis } from '../view';
 import type { HostOpEntry, KeyScope } from './wire';
 
 /** 総当たり対策：キーごとの試行の記録 */
@@ -24,6 +25,8 @@ export const EMPTY_HOST_META: HostMeta = { publishedAt: null, revision: 0, seq: 
 export interface HostCopy {
   readonly state: State;
   readonly config: Config;
+  /** 資料 ID → もとにしたもののうち、写しに入れなかった AI との会話の数（publish で受ける。ホストの AI が basis を直すと消える） */
+  readonly conversationBasis: ConversationBasis;
 }
 
 /** 版の違う写し（ホストを新しい版にする前に置いたもの）。状態の形が違うので版だけを読む。publish し直すまで使えない */

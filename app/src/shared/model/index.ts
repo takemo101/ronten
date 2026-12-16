@@ -5,4 +5,5 @@ export * from './config';
 export * from './ops';
 export * from './state';
 export * from './view';
+export * from './viewSchema';
 export * from './vocab';
