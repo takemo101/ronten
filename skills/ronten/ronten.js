@@ -21051,6 +21051,7 @@ var CHANNEL_LABELS = {
   doc: "\u8CC7\u6599",
   other: "\u305D\u306E\u4ED6"
 };
+var THREAD_STATES = ["open", "waiting", "settled"];
 var THREAD_STATE_LABELS = {
   open: "\u3084\u308A\u53D6\u308A\u4E2D",
   waiting: "\u8FD4\u4E8B\u5F85\u3061",
@@ -21704,6 +21705,165 @@ function emptyState(now) {
     aiCleared: {}
   };
 }
+
+// src/shared/model/view.ts
+var LINT_KINDS = ["stale-summary", "changed-copy", "no-issue", "deleted-basis"];
+
+// src/shared/model/viewSchema.ts
+var shapeOf = () => (schema, ..._missing) => schema;
+var actorSchema = external_exports.enum(["ai", "human"]);
+var countSchema = external_exports.number().int().min(0);
+var viewPersonSchema = shapeOf()(personSchema.extend({ threads: countSchema, agreed: countSchema }));
+var viewMessageSchema = shapeOf()(
+  messageSchema.extend({ answered: external_exports.boolean(), done: external_exports.boolean(), cleared: external_exports.boolean() })
+);
+var viewDecisionSchema = shapeOf()(
+  decisionSchema.extend({
+    state: external_exports.enum(DECISION_STATES),
+    supersededBy: decisionIdSchema.nullable(),
+    label: external_exports.string().nullable()
+  })
+);
+var lastSchema = shapeOf()(
+  external_exports.object({ by: personIdSchema.nullable(), name: external_exports.string().nullable(), text: external_exports.string(), at: external_exports.string().nullable() })
+);
+var viewThreadSchema = shapeOf()(
+  threadSchema.extend({
+    state: external_exports.enum(THREAD_STATES),
+    waitingSince: external_exports.string().nullable(),
+    late: external_exports.boolean(),
+    unread: external_exports.boolean(),
+    messages: external_exports.array(viewMessageSchema),
+    decisions: external_exports.array(decisionIdSchema),
+    last: lastSchema.nullable(),
+    activity: external_exports.string()
+  })
+);
+var viewLinkSchema = shapeOf()(
+  external_exports.object({
+    type: external_exports.enum(LINK_TYPES),
+    dir: external_exports.enum(["out", "in"]),
+    issue: issueIdSchema,
+    title: external_exports.string(),
+    note: external_exports.string()
+  })
+);
+var viewMaterialSchema = shapeOf()(
+  materialSchema.extend({
+    edited: external_exports.boolean(),
+    missing: external_exports.boolean(),
+    lines: countSchema,
+    conversationBasis: countSchema
+  })
+);
+var viewConclusionSchema = shapeOf()(conclusionSchema.extend({ review: external_exports.boolean() }));
+var viewIssueSchema = shapeOf()(
+  issueSchema.omit({ conclusion: true, links: true }).extend({
+    conclusion: viewConclusionSchema.nullable(),
+    threads: external_exports.array(threadIdSchema),
+    decisions: external_exports.array(decisionIdSchema),
+    links: external_exports.array(viewLinkSchema),
+    counts: external_exports.object({
+      threads: countSchema,
+      active: countSchema,
+      pending: countSchema,
+      waiting: countSchema,
+      late: countSchema,
+      unread: countSchema
+    }),
+    activity: external_exports.string()
+  })
+);
+var viewTodoSchema = shapeOf()(
+  external_exports.object({
+    kind: external_exports.enum(["conclusion", "decision", "speaker"]),
+    issue: issueIdSchema.nullable(),
+    thread: threadIdSchema.nullable(),
+    decision: decisionIdSchema.nullable(),
+    name: external_exports.string().nullable()
+  })
+);
+var viewLintSchema = shapeOf()(
+  external_exports.object({
+    kind: external_exports.enum(LINT_KINDS),
+    target: external_exports.union([materialIdSchema, decisionIdSchema]),
+    reasons: external_exports.array(external_exports.string())
+  })
+);
+var trashBase = external_exports.object({
+  title: external_exports.string(),
+  deleted: deletionSchema,
+  issue: issueIdSchema.nullable(),
+  thread: threadIdSchema.nullable(),
+  threads: countSchema
+});
+var viewTrashSchema = shapeOf()(
+  external_exports.discriminatedUnion("kind", [
+    trashBase.extend({ kind: external_exports.literal("issue"), id: issueIdSchema }),
+    trashBase.extend({ kind: external_exports.literal("thread"), id: threadIdSchema }),
+    trashBase.extend({ kind: external_exports.literal("message"), id: messageIdSchema }),
+    trashBase.extend({ kind: external_exports.literal("material"), id: materialIdSchema })
+  ])
+);
+var viewRoundSchema = shapeOf()(
+  external_exports.object({
+    n: external_exports.number().int(),
+    by: actorSchema,
+    at: external_exports.string(),
+    message: external_exports.string().nullable(),
+    changes: external_exports.array(external_exports.string())
+  })
+);
+var viewHostSchema = shapeOf()(
+  external_exports.object({ publishedAt: external_exports.string(), user: external_exports.string().nullable(), pending: countSchema })
+);
+var viewModeSchema = external_exports.enum(["static", "live", "host"]);
+var unknownSpeakerSchema = shapeOf()(
+  external_exports.object({ name: external_exports.string(), count: countSchema, threads: external_exports.array(threadIdSchema) })
+);
+var sourcesSchema = shapeOf()(
+  external_exports.object({ total: countSchema, unread: countSchema, changed: countSchema, missing: countSchema })
+);
+var inboxSchema = shapeOf()(
+  external_exports.object({ count: countSchema, changes: external_exports.array(external_exports.string()), issues: external_exports.array(issueIdSchema) })
+);
+var viewSchema = shapeOf()(
+  external_exports.object({
+    mode: viewModeSchema,
+    host: viewHostSchema.optional(),
+    project: external_exports.string(),
+    generatedAt: external_exports.string(),
+    me: personIdSchema.nullable(),
+    people: external_exports.array(viewPersonSchema),
+    unknownSpeakers: external_exports.array(unknownSpeakerSchema),
+    issues: external_exports.array(viewIssueSchema),
+    threads: external_exports.array(viewThreadSchema),
+    decisions: external_exports.array(viewDecisionSchema),
+    materials: external_exports.array(viewMaterialSchema),
+    asks: external_exports.array(viewMessageSchema),
+    aiCleared: external_exports.record(external_exports.string(), countSchema),
+    trash: external_exports.array(viewTrashSchema),
+    todo: external_exports.array(viewTodoSchema),
+    lint: external_exports.array(viewLintSchema),
+    overview: noteSchema.nullable(),
+    brief: noteSchema.extend({ behind: countSchema }).nullable(),
+    sources: sourcesSchema,
+    ai: external_exports.object({ live: external_exports.boolean() }),
+    recent: external_exports.array(viewRoundSchema),
+    inbox: inboxSchema,
+    replyDays: external_exports.number()
+  })
+);
+var bootSchema = shapeOf()(
+  external_exports.object({
+    mode: viewModeSchema,
+    view: viewSchema.nullable(),
+    materialTexts: external_exports.record(external_exports.string(), external_exports.string()).optional()
+  }).refine((boot) => boot.view !== null || boot.mode !== "static", {
+    message: "static \u306E\u8D77\u52D5\u30C7\u30FC\u30BF\u306B view \u304C\u3042\u308A\u307E\u305B\u3093",
+    path: ["view"]
+  })
+);
 
 // src/shared/labels.ts
 var DECISION_STATE_LABELS = {
@@ -25769,7 +25929,7 @@ function checkState(state, sources2) {
       if (!state.decisions[id]) errors.push(`${m.id} \u306E\u3082\u3068\u306B\u3057\u305F\u6C7A\u5B9A ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
     for (const id of m.basis.materials)
       if (id === m.id || !state.materials[id]) errors.push(`${m.id} \u306E\u3082\u3068\u306B\u3057\u305F\u8CC7\u6599 ${id} \u304C\u3042\u308A\u307E\u305B\u3093`);
-    if (m.kind === "summary" && m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0)
+    if (m.kind === "summary" && m.basis.messages.length + m.basis.decisions.length + m.basis.materials.length === 0 && !sources2.conversationBasis?.[m.id])
       warnings.push(`${m.id} \u306F AI \u304C\u307E\u3068\u3081\u305F\u8CC7\u6599\u3067\u3059\u304C\u3001\u3082\u3068\u306B\u3057\u305F\u3082\u306E\u304C\u3042\u308A\u307E\u305B\u3093`);
     for (const id of m.attached) {
       const msg = state.messages[id];
@@ -26022,7 +26182,7 @@ function viewIssue(issue2, threads, decisions, outside, byIdMap, links) {
     ])
   };
 }
-function viewMaterials(state, read) {
+function viewMaterials(state, read, conversation) {
   return Object.values(state.materials).filter((m) => m.deleted === null).sort(byId).map((m) => {
     const body = read?.(m.id);
     const unread = m.by === "human" && (m.aiRead === null || m.aiRead < m.updated);
@@ -26030,7 +26190,8 @@ function viewMaterials(state, read) {
       ...m,
       edited: unread || body != null && body.hash !== m.hash,
       missing: body === null,
-      lines: body?.lines ?? 0
+      lines: body?.lines ?? 0,
+      conversationBasis: conversation?.[m.id] ?? 0
     };
   });
 }
@@ -26077,7 +26238,7 @@ function buildView(state, config2, opts) {
       links.get(i2.id) ?? []
     )
   );
-  const materials2 = viewMaterials(state, opts.materials);
+  const materials2 = viewMaterials(state, opts.materials, opts.conversationBasis);
   const speakers = unknownSpeakers(messages);
   const todo = [
     ...issues2.filter((i2) => i2.conclusion?.state === "proposed").map((i2) => ({ kind: "conclusion", issue: i2.id, thread: null, decision: null, name: null })),
@@ -27105,24 +27266,28 @@ function hostCopyOf(state) {
   const removed = new Set(asks2);
   for (const m of all) if (m.kind === "note" && m.replyTo !== null && asks2.has(m.replyTo)) removed.add(m.id);
   const kept = (id) => !removed.has(id);
+  const conversationBasis = {};
   const messages = Object.fromEntries(
     all.filter((m) => !removed.has(m.id)).map((m) => [m.id, m.replyTo !== null && removed.has(m.replyTo) ? { ...m, replyTo: null } : m])
   );
   const materials2 = Object.fromEntries(
-    Object.values(state.materials).map(
-      (m) => [
-        m.id,
-        { ...m, basis: { ...m.basis, messages: m.basis.messages.filter(kept) }, attached: m.attached.filter(kept) }
-      ]
-    )
+    Object.values(state.materials).map((m) => {
+      const basis = m.basis.messages.filter(kept);
+      const gone = m.basis.messages.length - basis.length;
+      if (gone > 0) conversationBasis[m.id] = gone;
+      return [m.id, { ...m, basis: { ...m.basis, messages: basis }, attached: m.attached.filter(kept) }];
+    })
   );
   return {
-    ...state,
-    messages,
-    materials: materials2,
-    // ホストで受けない op（AI との会話）は受信箱から外す
-    inbox: state.inbox.filter((e) => HOST_HUMAN_OPS.has(e.op.op)),
-    aiCleared: {}
+    state: {
+      ...state,
+      messages,
+      materials: materials2,
+      // ホストで受けない op（AI との会話）は受信箱から外す
+      inbox: state.inbox.filter((e) => HOST_HUMAN_OPS.has(e.op.op)),
+      aiCleared: {}
+    },
+    conversationBasis
   };
 }
 
@@ -27183,7 +27348,9 @@ function publishCopy(core, body) {
     if (meta3.seq > body.through) return fail({ kind: "pending", pending: meta3.seq - body.through });
     const state = parseHostInput(stateSchema, body.state, "state");
     if (!state.ok) return fail({ kind: "invalid", errors: state.errors });
-    const unknown2 = Object.keys(body.materials).filter((id) => !Object.hasOwn(state.value.materials, id));
+    const unknown2 = [...Object.keys(body.materials), ...Object.keys(body.conversationBasis)].filter(
+      (id) => !Object.hasOwn(state.value.materials, id)
+    );
     if (unknown2.length > 0)
       return fail({ kind: "invalid", errors: [`materials \u306B\u72B6\u614B\u306B\u7121\u3044\u8CC7\u6599\u304C\u3042\u308A\u307E\u3059\uFF1A${unknown2.join("\u3001")}`] });
     const set2 = /* @__PURE__ */ new Map();
@@ -27197,7 +27364,7 @@ function publishCopy(core, body) {
     };
     await core.store.commit({
       meta: next2,
-      copy: { state: state.value, config: body.config },
+      copy: { state: state.value, config: body.config, conversationBasis: body.conversationBasis },
       materials: { replace: true, set: set2 },
       dropThrough: next2.seq
     });
@@ -27220,7 +27387,8 @@ async function hostView(core, opened, user) {
     mode: "host",
     now: core.clock.now(),
     aiLive: false,
-    materials: await hostMaterialReader(core)
+    materials: await hostMaterialReader(core),
+    conversationBasis: copy.conversationBasis
   });
   return { ...view, host: { publishedAt: meta3.publishedAt ?? "", user, pending: pendingOf(meta3) } };
 }
@@ -27246,7 +27414,7 @@ function applyHostOp(core, op, by) {
       created: createdIds(copy.state, r.value.state)
     };
     const next2 = { ...meta3, seq: entry.seq };
-    const nextCopy = { state: r.value.state, config: copy.config };
+    const nextCopy = { ...copy, state: r.value.state };
     await core.store.commit({
       meta: next2,
       copy: nextCopy,
@@ -27277,6 +27445,12 @@ function hostApplyProblems(input2) {
     }
   });
   return problems;
+}
+function withoutRebased(counts, input2) {
+  const rebased = /* @__PURE__ */ new Set();
+  for (const op of input2.ops) if (op.op === "update_material" && op.basis !== void 0) rebased.add(op.material);
+  if (!Object.keys(counts).some((id) => rebased.has(id))) return counts;
+  return Object.fromEntries(Object.entries(counts).filter(([id]) => !rebased.has(id)));
 }
 function applyHostAiInput(core, input2, by) {
   return core.serial(async () => {
@@ -27309,7 +27483,7 @@ function applyHostAiInput(core, input2, by) {
     };
     await core.store.commit({
       meta: { ...meta3, seq: entry.seq },
-      copy: { state: r.value.state, config: copy.config },
+      copy: { ...copy, state: r.value.state, conversationBasis: withoutRebased(copy.conversationBasis, input2) },
       ...set2.size > 0 ? { materials: { replace: false, set: set2 } } : {},
       appendOp: entry
     });
@@ -27326,7 +27500,7 @@ function pullOnHost(core) {
     const sent = sendInbox(copy.state, void 0, now);
     if (!sent.ok) return fail({ kind: "invalid", errors: sent.errors });
     const state = { ...sent.value.state, cursor: { aiSeenRound: sent.value.round.n } };
-    await core.store.commit({ meta: meta3, copy: { state, config: copy.config } });
+    await core.store.commit({ meta: meta3, copy: { ...copy, state } });
     return ok(
       buildDigest(state, copy.config, { now, rounds: [sent.value.round], materials: await hostMaterialReader(core) })
     );
@@ -27822,7 +27996,12 @@ function showMaterial(input2, m) {
     const a = input2.state.materials[id];
     return `- ${a ? materialLabel(a) : `${id}\uFF08\u3042\u308A\u307E\u305B\u3093\uFF09`}`;
   };
-  const basis = [...m.basis.messages.map(message), ...m.basis.decisions.map(decision), ...m.basis.materials.map(other)];
+  const basis = [
+    ...m.basis.messages.map(message),
+    ...m.basis.decisions.map(decision),
+    ...m.basis.materials.map(other),
+    ...m.conversationBasis > 0 ? [`- AI \u3068\u306E\u4F1A\u8A71 ${m.conversationBasis} \u4EF6\uFF08\u30DB\u30B9\u30C8\u306B\u306F\u51FA\u3055\u306A\u3044\uFF09`] : []
+  ];
   return [
     `# \u8CC7\u6599 ${materialLabel(m)}`,
     "",
@@ -27908,7 +28087,13 @@ function recordLines(input2, id) {
     const deleted = input2.state.materials[id];
     if (deleted?.deleted) {
       const body = input2.materials(deleted.id);
-      return showMaterial(input2, { ...deleted, edited: false, missing: body === null, lines: body?.lines ?? 0 });
+      return showMaterial(input2, {
+        ...deleted,
+        edited: false,
+        missing: body === null,
+        lines: body?.lines ?? 0,
+        conversationBasis: 0
+      });
     }
     const m = input2.view.materials.find((x2) => x2.id === id);
     return m ? showMaterial(input2, m) : void 0;
@@ -27916,10 +28101,15 @@ function recordLines(input2, id) {
   const d = input2.decisions.get(id);
   return d ? showDecision(input2, d) : void 0;
 }
-function showRecord(state, config2, id, now, materials2) {
+function showRecord(state, config2, id, now, materials2, conversationBasis) {
   if (![ISSUE_ID, THREAD_ID, PERSON_ID, DECISION_ID, MATERIAL_ID].some((p) => p.test(id)))
     return fail(`\u300C${id}\u300D\u306F\u8AD6\u70B9\uFF08I-\u2026\uFF09\u30FB\u30B9\u30EC\u30C3\u30C9\uFF08S-\u2026\uFF09\u30FB\u4EBA\uFF08P-\u2026\uFF09\u30FB\u6C7A\u5B9A\uFF08D-\u2026\uFF09\u30FB\u8CC7\u6599\uFF08A-\u2026\uFF09\u306E ID \u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-  const view = buildView(state, config2, { mode: "static", now, materials: materials2 });
+  const view = buildView(state, config2, {
+    mode: "static",
+    now,
+    materials: materials2,
+    ...conversationBasis ? { conversationBasis } : {}
+  });
   const lines = recordLines(
     {
       state,
@@ -28045,7 +28235,12 @@ var MCP_TOOLS = [
     scope: "read",
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const view = buildView(copy.state, copy.config, { mode: "host", now: copy.now, materials: copy.materials });
+      const view = buildView(copy.state, copy.config, {
+        mode: "host",
+        now: copy.now,
+        materials: copy.materials,
+        conversationBasis: copy.conversationBasis
+      });
       return {
         ok: true,
         value: json3(
@@ -28100,7 +28295,10 @@ var MCP_TOOLS = [
     },
     scope: "read",
     readOnly: true,
-    call: reading(showArgs, (copy, a) => showRecord(copy.state, copy.config, a.id, copy.now, copy.materials))
+    call: reading(
+      showArgs,
+      (copy, a) => showRecord(copy.state, copy.config, a.id, copy.now, copy.materials, copy.conversationBasis)
+    )
   },
   {
     name: "ronten_report",
@@ -28144,7 +28342,12 @@ ${body.text}` };
     scope: "read",
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const view = buildView(copy.state, copy.config, { mode: "host", now: copy.now, materials: copy.materials });
+      const view = buildView(copy.state, copy.config, {
+        mode: "host",
+        now: copy.now,
+        materials: copy.materials,
+        conversationBasis: copy.conversationBasis
+      });
       const { version: _, ...host2 } = copy.host;
       return { ok: true, value: json3({ ...statusCounts(copy.state, view), host: host2 }) };
     })
@@ -28156,7 +28359,7 @@ ${body.text}` };
     scope: "read",
     readOnly: true,
     call: reading(noArgs, (copy) => {
-      const r = checkState(copy.state, { materials: copy.materials });
+      const r = checkState(copy.state, { materials: copy.materials, conversationBasis: copy.conversationBasis });
       return r.ok ? { ok: true, value: json3({ ok: true, warnings: r.value.warnings }) } : r;
     })
   },
@@ -28393,6 +28596,8 @@ var publishBodySchema = external_exports.object({
   version: external_exports.number().int(),
   state: external_exports.unknown(),
   config: configSchema,
+  /** 資料 ID → もとにしたもののうち、写しから外した AI との会話の数（hostCopyOf。前の版の CLI は送らない） */
+  conversationBasis: external_exports.record(external_exports.string(), external_exports.number().int().min(1)).default({}),
   /** 資料の本文（資料 ID → 本文） */
   materials: external_exports.record(external_exports.string(), external_exports.string())
 });
@@ -28453,7 +28658,12 @@ var materialBodySchema = external_exports.object({
   lines: count
 });
 var attemptTimesSchema = external_exports.array(external_exports.number());
-var hostCopySchema = external_exports.object({ state: stateSchema, config: configSchema });
+var hostCopySchema = external_exports.object({
+  state: stateSchema,
+  config: configSchema,
+  // 欄を足す前に置いた写しは空
+  conversationBasis: external_exports.record(external_exports.string(), external_exports.number().int().min(1)).default({})
+});
 var copyVersionSchema = external_exports.object({ state: external_exports.object({ version: external_exports.number().int() }) });
 function parseStoredCopy(value, label) {
   const head = parseHostInput(copyVersionSchema, value, label);
@@ -30578,12 +30788,13 @@ function mcpRoute(deps, ipOf) {
           copy: async () => {
             const opened = await openCopy(core);
             if (!opened.ok) return opened;
-            const { state, config: config2 } = opened.value.copy;
+            const { state, config: config2, conversationBasis } = opened.value.copy;
             return {
               ok: true,
               value: {
                 state,
                 config: config2,
+                conversationBasis,
                 materials: await hostMaterialReader(core),
                 now: core.clock.now(),
                 host: await hostStatus(core)
@@ -30818,7 +31029,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.19" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.20" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -33985,7 +34196,7 @@ function hostSnapshot(root, now) {
     const body = read(m.id);
     if (body !== null) materials2[m.id] = body.text;
   }
-  return ok({ ...data.value, state: hostCopyOf(data.value.state), materials: materials2 });
+  return ok({ ...data.value, ...hostCopyOf(data.value.state), materials: materials2 });
 }
 var unpaired = (host2, local) => Object.keys(host2).flatMap((kind) => host2[kind].slice(local[kind].length));
 
@@ -34178,6 +34389,7 @@ async function publish(root, args, ctx) {
       version: STATE_VERSION,
       state: snap.value.state,
       config: snap.value.config,
+      conversationBasis: snap.value.conversationBasis,
       materials: snap.value.materials
     });
     if (r.ok)
@@ -34633,7 +34845,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.19" : "0.0.0-dev";
+var VERSION = true ? "0.2.20" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json4 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

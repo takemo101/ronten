@@ -64,12 +64,14 @@ export interface ViewLink {
 /**
  * 資料（一覧に出す形。本文は入れない：`GET /api/material/:id` で読む）。
  * edited：人が画面で直した・ファイルを外で直したあと、AI がまだ読んでいない。missing：本文のファイルが無い。
- * lines：本文の行数（一覧の目安）
+ * lines：本文の行数（一覧の目安）。conversationBasis：もとにしたもののうち、ホストの写しに入れなかった AI との会話（問いと答え）の数
+ * （ホストだけ。手元は 0）
  */
 export interface ViewMaterial extends Material {
   readonly edited: boolean;
   readonly missing: boolean;
   readonly lines: number;
+  readonly conversationBasis: number;
 }
 
 /** 結論：確定したあとに、論点の決定が変わった（確定・取り消し・置き換え）なら review */

@@ -43,7 +43,12 @@ export interface ViewOptions {
    * 省くとファイルを見ない（まとめは資料を使わない）：edited は人の直しだけ・missing は false・lines は 0
    */
   readonly materials?: MaterialReader;
+  /** ホストの写しに入れなかった、資料のもとにした AI との会話の数（資料 ID → 数。ホストだけ） */
+  readonly conversationBasis?: ConversationBasis;
 }
+
+/** 資料 ID → もとにした AI との会話（ホストの写しに入れなかった問いと答え）の数 */
+export type ConversationBasis = Readonly<Record<string, number>>;
 
 /** 画面の「最近の変化」に出す往復の数 */
 export const RECENT_ROUNDS = 30;
@@ -251,7 +256,11 @@ function viewIssue(
  * 資料（ID の順。削除したものは除く）。edited：人が書いた・直したあと AI が読んでいない（by が human で aiRead が updated より前）か、
  * ファイルの本文のハッシュが hash と違う（外で直した）
  */
-function viewMaterials(state: State, read: MaterialReader | undefined): ViewMaterial[] {
+function viewMaterials(
+  state: State,
+  read: MaterialReader | undefined,
+  conversation: ConversationBasis | undefined,
+): ViewMaterial[] {
   return Object.values(state.materials)
     .filter((m) => m.deleted === null)
     .sort(byId)
@@ -263,6 +272,7 @@ function viewMaterials(state: State, read: MaterialReader | undefined): ViewMate
         edited: unread || (body != null && body.hash !== m.hash),
         missing: body === null,
         lines: body?.lines ?? 0,
+        conversationBasis: conversation?.[m.id] ?? 0,
       };
     });
 }
@@ -323,7 +333,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
         links.get(i.id) ?? [],
       ),
     );
-  const materials = viewMaterials(state, opts.materials);
+  const materials = viewMaterials(state, opts.materials, opts.conversationBasis);
   const speakers = unknownSpeakers(messages);
   const todo: ViewTodo[] = [
     ...issues

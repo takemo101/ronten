@@ -235,14 +235,15 @@ export function MaterialReader({
 }
 
 /**
- * 本文の前の 2 つの畳んだ節：「もとにしたもの」（発言は 論点 › スレッドと発言の頭・決定は文と R 番号・資料は題。押すとそこへ）と
+ * 本文の前の 2 つの畳んだ節：「もとにしたもの」（発言は 論点 › スレッドと発言の頭・決定は文と R 番号・資料は題。押すとそこへ。
+ * ホストでは、写しに入れなかった AI との会話を「AI との会話 n 件（ホストには出さない）」の 1 行で）と
  * 「添付されたメッセージ」（押すとスレッドのその発言へ・外す）。どちらも無ければ出さない
  */
 function MaterialLinks({ view, material: m }: { readonly view: View; readonly material: ViewMaterial }) {
   const store = useRontenStore();
   const can = useCanAct();
   const { messages, decisions, materials } = m.basis;
-  const basis = messages.length + decisions.length + materials.length;
+  const basis = messages.length + decisions.length + materials.length + m.conversationBasis;
   if (basis === 0 && m.attached.length === 0) return null;
   return (
     <div className="mat-links">
@@ -302,6 +303,16 @@ function MaterialLinks({ view, material: m }: { readonly view: View; readonly ma
                 </li>
               );
             })}
+            {m.conversationBasis > 0 ? (
+              <li>
+                <span className="ref-row">
+                  <span className="ref-crumb small muted">AI との会話</span>
+                  <span className="ref-text muted">
+                    {m.conversationBasis} 件（ホストには出さない。手元の画面で見られます）
+                  </span>
+                </span>
+              </li>
+            ) : null}
           </ul>
         </details>
       ) : null}

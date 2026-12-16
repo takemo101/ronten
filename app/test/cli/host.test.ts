@@ -1,7 +1,7 @@
 // `host` のコマンド（作り物のホスト・作り物の wrangler。実際のネットワーク・Cloudflare に触らない）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { CliContext, HostEnv, ProcessRequest } from '../../src/cli/context';
 import { runCli } from '../../src/cli/run';
 import { STATE_VERSION } from '../../src/shared';
@@ -212,6 +212,55 @@ describe('host key', () => {
     expect(fs.readFileSync(ok, 'utf8')).toBe('rtk_SECRET-VALUE-0123456789\n');
     expect(fs.statSync(ok).mode & 0o777).toBe(0o600);
     expect(host.keys.map((k) => k.name)).toEqual(['claude', 'claude2']);
+  });
+
+  /** 確保したファイル（fd）への書き込みだけを、ディスクがいっぱい（ENOSPC）で失敗させる（パスへの書き込みはそのまま） */
+  const failSecretWrites = () => {
+    const original = fs.writeFileSync;
+    return vi.spyOn(fs, 'writeFileSync').mockImplementation((file, ...rest) => {
+      if (typeof file === 'number')
+        throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+      original(file, ...rest);
+    });
+  };
+
+  test('キーを作ったあとに秘密を書けなければ、ホストのキーを消して失敗する（秘密は出力にもファイルにも残らない）', async () => {
+    const { root, host, run } = await setup();
+    const out = path.join(root, 'secret', 'key.txt');
+    const spy = failSecretWrites();
+    try {
+      const r = await run(['host', 'key', 'add', '--name', 'claude', '--out', out, '--url', URL_A]);
+      expect(r.code).toBe(1);
+      expect(r.out.errors).toEqual([
+        expect.stringContaining('秘密を書けませんでした'),
+        expect.stringContaining('ホストのキー K-1 は消しました'),
+      ]);
+      expect(r.raw).not.toContain('rtk_SECRET');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(host.keys).toHaveLength(0);
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  test('秘密を書けず、ホストのキーも消せなければ、host key delete <ID> を促して失敗する', async () => {
+    const { root, host, run } = await setup();
+    const out = path.join(root, 'secret', 'key.txt');
+    host.failDeletes(true);
+    const spy = failSecretWrites();
+    try {
+      const r = await run(['host', 'key', 'add', '--name', 'claude', '--out', out, '--url', URL_A]);
+      expect(r.code).toBe(1);
+      expect(r.out.errors).toEqual([
+        expect.stringContaining('秘密を書けませんでした'),
+        expect.stringContaining('host key delete K-1 で消してください'),
+      ]);
+      expect(r.raw).not.toContain('rtk_SECRET');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(host.keys.map((k) => k.id)).toEqual(['K-1']);
+    expect(fs.existsSync(out)).toBe(false);
   });
 });
 

@@ -154,7 +154,8 @@ describe('ホストに写す状態（hostCopyOf）', () => {
         text: '# 整理\n\nメールで送る。',
       },
     ]);
-    const copy = hostCopyOf(s);
+    const { state: copy, conversationBasis } = hostCopyOf(s);
+    expect(conversationBasis).toEqual({ 'A-001': 1 });
     const kinds = Object.values(copy.messages).map((m) => m.kind);
     expect(kinds).not.toContain('ask');
     expect(Object.keys(copy.messages)).not.toContain(answer);
@@ -171,5 +172,38 @@ describe('ホストに写す状態（hostCopyOf）', () => {
     );
     // 手元の状態は変えない
     expect(Object.values(s.messages).some((m) => m.kind === 'ask')).toBe(true);
+  });
+
+  test('AI との会話だけをもとにしたまとめ：写しでは、もとにしたものを「AI との会話 n 件（ホストには出さない）」と示す', () => {
+    let s = project();
+    const answer = idOf(s, 'メールで送ることが決まりました。');
+    const question = idOf(s, 'この返事から決まったことは？');
+    s = ai(s, [
+      {
+        op: 'add_material',
+        kind: 'summary',
+        title: '会話の整理',
+        issues: ['I-001'],
+        from: { note: 'AI の答えから' },
+        basis: { messages: [question, answer] },
+        text: '# 整理',
+      },
+    ]);
+    const { state: copy, conversationBasis } = hostCopyOf(s);
+    expect(copy.materials['A-001']?.basis.messages).toEqual([]);
+    expect(conversationBasis).toEqual({ 'A-001': 2 });
+    const materials = memoryMaterials(new Map([['A-001', '# 整理']]));
+    // 手元の view は 0。写しの view は数を持つ
+    expect(view(s).materials[0]?.conversationBasis).toBe(0);
+    const hostView = buildView(copy, config, { mode: 'host', now: LATER, materials, conversationBasis });
+    expect(hostView.materials[0]?.conversationBasis).toBe(2);
+    // show（MCP）は会話の数を示し、check は「もとにしたものがありません」と言わない
+    const shown = showRecord(copy, config, 'A-001', LATER, materials, conversationBasis);
+    expect(shown.ok && shown.value).toContain('- AI との会話 2 件（ホストには出さない）');
+    const checked = checkState(copy, { materials, conversationBasis });
+    expect(checked.ok && checked.value.warnings.join('\n')).not.toContain('もとにしたものがありません');
+    expect(checkState(copy, { materials }).ok && checkState(copy, { materials })).toMatchObject({
+      value: { warnings: expect.arrayContaining([expect.stringContaining('もとにしたものがありません')]) },
+    });
   });
 });

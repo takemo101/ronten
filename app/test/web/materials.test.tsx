@@ -222,6 +222,24 @@ describe('資料のタブ', () => {
 });
 
 describe('AI がまとめた資料と添付', () => {
+  it('ホストの写し：AI との会話だけをもとにしたまとめは「AI との会話 n 件（ホストには出さない）」と示す（押せない）', async () => {
+    const base = sampleView();
+    const view: View = {
+      ...base,
+      materials: base.materials.map((m) =>
+        m.id === A_SUMMARY ? { ...m, basis: { messages: [], decisions: [], materials: [] }, conversationBasis: 2 } : m,
+      ),
+    };
+    const { user } = await openTab(view);
+    await user.click(within(list()).getByRole('button', { name: /予約の知らせの整理/u }));
+    const fold = within(reader()).getByText('もとにしたもの');
+    expect(fold.closest('summary')).toHaveTextContent('もとにしたもの 2');
+    await user.click(fold);
+    const basis = within(reader()).getByRole('list', { name: 'もとにしたもの' });
+    expect(basis).toHaveTextContent('AI との会話2 件（ホストには出さない。手元の画面で見られます）');
+    expect(within(basis).queryAllByRole('button')).toEqual([]);
+  });
+
   it('まとめた資料：注記と「もとにしたもの」（発言は 論点 › スレッドと発言の頭 → その発言へ・決定は文と R 番号 → 論点へ・資料 → 読む画面）', async () => {
     const { user, store } = await openTab();
     await user.click(within(list()).getByRole('button', { name: /予約の知らせの整理/u }));

@@ -56,18 +56,18 @@ describe('DurableHostStore', () => {
     const body = { text: big(1_300_000), hash: 'h1', lines: 1 };
     await store.commit({
       meta: { ...EMPTY_HOST_META, revision: 1, publishedAt: NOW },
-      copy: { state, config: testConfig() },
+      copy: { state, config: testConfig(), conversationBasis: {} },
       materials: { replace: true, set: new Map([['A-001', body]]) },
     });
     expect(storage.keys('copy:').length).toBeGreaterThan(1);
     expect(storage.keys('matc:A-001:').length).toBe(3);
-    expect(await store.readCopy()).toEqual({ state, config: testConfig() });
+    expect(await store.readCopy()).toEqual({ state, config: testConfig(), conversationBasis: {} });
     expect(await store.readMaterial('A-001')).toEqual(body);
     expect([...(await store.readMaterials()).keys()]).toEqual(['A-001']);
 
     await store.commit({
       meta: { ...EMPTY_HOST_META, revision: 2, publishedAt: NOW },
-      copy: { state: localState(), config: testConfig() },
+      copy: { state: localState(), config: testConfig(), conversationBasis: {} },
       materials: { replace: false, set: new Map([['A-001', { text: '短い', hash: 'h2', lines: 1 }]]) },
     });
     expect(storage.keys('copy:')).toEqual(['copy:0']);

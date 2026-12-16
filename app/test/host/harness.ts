@@ -151,10 +151,15 @@ export function localState(): State {
   );
 }
 
-export const publishBody = (through = 0, state: State = localState()): PublishBody => ({
+export const publishBody = (
+  through = 0,
+  state: State = localState(),
+  conversationBasis: PublishBody['conversationBasis'] = {},
+): PublishBody => ({
   through,
   version: STATE_VERSION,
   state,
   config: testConfig(),
+  conversationBasis,
   materials: { 'A-001': MATERIAL_TEXT },
 });

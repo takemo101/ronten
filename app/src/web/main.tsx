@@ -1,9 +1,10 @@
 // 入口：起動データを読み、ストアを組み立てて描く。live は 3 秒ごとにサーバーから読み直し、AI が答えたら知らせる（設定したとき）。
 // host（ホスト型）は 15 秒ごとに読み直す（ほかの人の op と未取り込みの数を見る。AI の答えは来ないので、知らせは無い）。
 import { createRoot } from 'react-dom/client';
+import { viewSchema } from '../shared/model/viewSchema';
 import { App } from './App';
 import { createHttpApi } from './api';
-import { type BootRead, isView, readBoot } from './boot';
+import { type BootRead, readBoot } from './boot';
 import { StoreProvider } from './context';
 import { browserDensityMemory } from './density';
 import { browserLayoutMemory } from './layout';
@@ -20,9 +21,9 @@ async function loadBoot(): Promise<BootRead> {
   // 本番のビルドでは、この枝ごと消える（静的な import にすると、見本が本番の雛形に入るので、この枝の中で読む）
   if (read.kind === 'placeholder' && import.meta.env.DEV) {
     const sample = await import('ronten-dev-sample');
-    const view = sample.sampleView('static');
-    return isView(view)
-      ? { kind: 'ok', boot: { mode: 'static', view, materialTexts: sample.SAMPLE_MATERIAL_TEXTS } }
+    const view = viewSchema.safeParse(sample.sampleView('static'));
+    return view.success
+      ? { kind: 'ok', boot: { mode: 'static', view: view.data, materialTexts: sample.SAMPLE_MATERIAL_TEXTS } }
       : read;
   }
   return read;

@@ -52,12 +52,13 @@ export function mcpRoute(deps: HostDeps, ipOf: (c: Context) => string): (c: Cont
           copy: async () => {
             const opened = await openCopy(core);
             if (!opened.ok) return opened;
-            const { state, config } = opened.value.copy;
+            const { state, config, conversationBasis } = opened.value.copy;
             return {
               ok: true,
               value: {
                 state,
                 config,
+                conversationBasis,
                 materials: await hostMaterialReader(core),
                 now: core.clock.now(),
                 host: await hostStatus(core),

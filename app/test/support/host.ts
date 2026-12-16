@@ -81,6 +81,8 @@ export function fakeHost(version: number) {
   const keys: { id: string; name: string; scope: string; expiresAt: string | null }[] = [];
   /** publish を受ける前に一度だけ呼ぶ（その間に画面で op が増えた、を作る） */
   let beforePublish: (() => void) | null = null;
+  /** true のあいだ、DELETE /api/host/keys/:id は 500 を返す（キーを消せない、を作る） */
+  let deleteFails = false;
 
   /** 写しに人の op を適用して列に積む（画面の POST /api/op と同じ） */
   const hostOp = (raw: unknown, by: string, at = '2026-04-02T10:00:00.000Z'): void => {
@@ -165,8 +167,17 @@ export function fakeHost(version: number) {
       }
       case 'GET /api/host/keys':
         return json(200, { keys: keys.map(shownKey) });
-      default:
+      default: {
+        const id = method === 'DELETE' ? /^\/api\/host\/keys\/([^/]+)$/.exec(url.pathname)?.[1] : undefined;
+        if (id !== undefined) {
+          if (deleteFails) return json(500, { ok: false, errors: ['キーの表に書けません'] });
+          const at = keys.findIndex((k) => k.id === decodeURIComponent(id));
+          if (at < 0) return json(404, { ok: false, errors: ['キーがありません'] });
+          keys.splice(at, 1);
+          return json(200, { ok: true });
+        }
         return json(404, { ok: false, errors: ['経路がありません'] });
+      }
     }
   };
 
@@ -182,6 +193,9 @@ export function fakeHost(version: number) {
     },
     onNextPublish(fn: () => void) {
       beforePublish = fn;
+    },
+    failDeletes(fails: boolean) {
+      deleteFails = fails;
     },
   };
 }
