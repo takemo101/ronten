@@ -14,6 +14,7 @@ import {
 import type { Decision, Issue, Material, Message, Person, State, Thread } from '../model';
 import { personByName } from '../people';
 import { fail, invariant, ok, type Result } from '../result';
+import { type MessageGone, whyGone } from '../trash';
 
 const NO_REFS: ReadonlyMap<string, string> = new Map();
 const REF = /^@[\w-]+$/u;
@@ -62,15 +63,16 @@ export function findThread(s: State, id: string, refs: ReadonlyMap<string, strin
   return thread.deleted ? fail(deletedText(`スレッド ${thread.id} `, 'restore_thread')) : ok(thread);
 }
 
-/** メッセージを一緒に隠している削除（削除したスレッドか、スレッドの外のメッセージの削除した論点）と、その戻し方。無ければ null */
-function containerDeleted(s: State, m: Message): { readonly what: string; readonly op: string } | null {
-  if (m.thread !== null)
-    return s.threads[m.thread]?.deleted
-      ? { what: `${m.id} のスレッド ${m.thread} ごと`, op: `restore_thread ${m.thread}` }
-      : null;
-  if (m.issue !== null && s.issues[m.issue]?.deleted)
-    return { what: `${m.id} の論点 ${m.issue} ごと`, op: `restore_issue ${m.issue}` };
-  return null;
+/** メッセージが見えない理由の、何が削除されたかと、その戻し方 */
+function restoreOf(m: Message, gone: MessageGone): { readonly what: string; readonly op: string } {
+  switch (gone.by) {
+    case 'thread':
+      return { what: `${m.id} のスレッド ${gone.thread} ごと`, op: `restore_thread ${gone.thread}` };
+    case 'issue':
+      return { what: `${m.id} の論点 ${gone.issue} ごと`, op: `restore_issue ${gone.issue}` };
+    case 'message':
+      return { what: `メッセージ ${m.id} `, op: 'restore_message' };
+  }
 }
 
 export function findMessage(
@@ -82,9 +84,10 @@ export function findMessage(
   if (!real.ok) return real;
   const message = s.messages[real.value];
   if (!message) return fail(`メッセージ ${real.value} がありません`);
-  if (message.deleted) return fail(deletedText(`メッセージ ${message.id} `, 'restore_message'));
-  const container = containerDeleted(s, message);
-  return container === null ? ok(message) : fail(deletedText(container.what, container.op));
+  const gone = whyGone(s, message);
+  if (gone === null) return ok(message);
+  const restore = restoreOf(message, gone);
+  return fail(deletedText(restore.what, restore.op));
 }
 
 /** 決定を引く。削除した論点の決定はエラー（論点と一緒にゴミ箱） */
@@ -128,8 +131,13 @@ export function findDeleted<K extends 'issue' | 'thread' | 'message' | 'material
   if (!record) return fail(`${what} ${real.value} がありません`);
   if (record.deleted === null) return fail(`${what} ${record.id} は削除されていません`);
   if (kind === 'message') {
-    const container = containerDeleted(s, record as Message);
-    if (container !== null) return fail(`${container.what}削除されています（先に ${container.op} で戻す）`);
+    // 入れたもの（スレッド・論点）ごと削除されたなら、先にそれを戻す
+    const message = record as Message;
+    const gone = whyGone(s, message);
+    if (gone !== null && gone.by !== 'message') {
+      const restore = restoreOf(message, gone);
+      return fail(`${restore.what}削除されています（先に ${restore.op} で戻す）`);
+    }
   }
   return ok(record);
 }

@@ -26,6 +26,14 @@ export interface HostCopy {
   readonly config: Config;
 }
 
+/** 版の違う写し（ホストを新しい版にする前に置いたもの）。状態の形が違うので版だけを読む。publish し直すまで使えない */
+export interface StaleCopy {
+  readonly staleVersion: number;
+}
+
+/** 保存してある写し */
+export type StoredCopy = HostCopy | StaleCopy;
+
 /** 1 回の書き込み（全部か無しか） */
 export interface HostWrite {
   readonly meta: HostMeta;
@@ -52,7 +60,7 @@ export interface StoredKey {
 export interface HostStore {
   readMeta(): Promise<HostMeta>;
   /** まだ publish していなければ undefined */
-  readCopy(): Promise<HostCopy | undefined>;
+  readCopy(): Promise<StoredCopy | undefined>;
   readMaterial(id: string): Promise<MaterialBody | undefined>;
   readMaterials(): Promise<ReadonlyMap<string, MaterialBody>>;
   /** seq が after より後の op（seq の順） */

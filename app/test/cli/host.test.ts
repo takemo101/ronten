@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { CliContext, HostEnv, ProcessRequest } from '../../src/cli/context';
 import { runCli } from '../../src/cli/run';
 import { STATE_VERSION } from '../../src/shared';
-import { readHostConfig } from '../../src/store/host';
+import { readHostConfig, saveHostTarget } from '../../src/store/host';
 import { readProject } from '../../src/store/project';
 import { BASIC_ENV, fakeHost, seededProject } from '../support/host';
 import { tempDir, writeFile } from '../support/project';
@@ -194,6 +194,55 @@ describe('host key', () => {
     expect((await run(['host', 'status', '--days', '7'])).code).toBe(1);
     expect(host.keys).toHaveLength(0);
     expect(fs.existsSync(out)).toBe(false);
+  });
+
+  test('--out の置き場に書けなければ、ホストでキーを作らずにエラー（秘密が失われるキーを残さない）', async () => {
+    const { root, host, run } = await setup();
+    // 置き場のはずのフォルダが、ふつうのファイル
+    writeFile(root, 'blocked', 'フォルダではない');
+    const out = path.join(root, 'blocked', 'key.txt');
+    const r = await run(['host', 'key', 'add', '--name', 'claude', '--out', out, '--url', URL_A]);
+    expect(r.code).toBe(1);
+    expect((r.out.errors as string[]).join('\n')).toContain('キーは作っていません');
+    expect(host.keys).toHaveLength(0);
+    // 書ける置き場なら作れる（--force の上書きも、キーを作れたときだけ中身を書き換える）
+    const ok = path.join(root, 'secret', 'key.txt');
+    expect((await run(['host', 'key', 'add', '--name', 'claude', '--out', ok])).code).toBe(0);
+    expect((await run(['host', 'key', 'add', '--name', 'claude2', '--out', ok, '--force'])).code).toBe(0);
+    expect(fs.readFileSync(ok, 'utf8')).toBe('rtk_SECRET-VALUE-0123456789\n');
+    expect(fs.statSync(ok).mode & 0o777).toBe(0o600);
+    expect(host.keys.map((k) => k.name)).toEqual(['claude', 'claude2']);
+  });
+});
+
+describe('host pull の途中で接続先が変わる', () => {
+  test('op を取ってくるあいだに .ronten/host.json の接続先が変わったら、何も取り込まず ack もしない', async () => {
+    let during: (() => Promise<unknown>) | undefined;
+    const s = await setup({
+      host: {
+        fetch: async (input, init) => {
+          if (during !== undefined && String(input).includes('/api/host/ops')) {
+            await during();
+            during = undefined;
+          }
+          return s.host.fetch(input, init);
+        },
+      },
+    });
+    expect((await s.run(['host', 'publish', '--url', URL_A])).code).toBe(0);
+    s.host.hostOp({ op: 'add_issue', title: 'ホストで足した論点', chapter: null }, 'sato');
+    during = () => saveHostTarget(s.root, 'https://other.example.workers.dev', 'basic');
+    const r = await s.run(['host', 'pull']);
+    expect(r.code).toBe(1);
+    expect((r.out.errors as string[]).join('\n')).toContain('もう一度やり直してください');
+    expect(s.host.acked).toBe(0);
+    const data = readProject(s.root, '2026-04-03T00:00:00.000Z');
+    if (!data.ok) throw new Error(data.errors.join('\n'));
+    expect(Object.values(data.value.state.issues).map((i) => i.title)).not.toContain('ホストで足した論点');
+    expect(readHostConfig(s.root)).toMatchObject({
+      ok: true,
+      value: { url: 'https://other.example.workers.dev', pulled: 0 },
+    });
   });
 });
 

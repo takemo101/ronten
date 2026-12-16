@@ -20,6 +20,7 @@ import {
   type MaterialId,
   ok,
   type Result,
+  referencedIds,
   remapIds,
   type State,
 } from '../shared';
@@ -100,17 +101,10 @@ export interface ImportOutcome {
   readonly pulled: number;
 }
 
-/** op の中の文字列の値のうち、ids にあるもの（写しで作られたが手元の ID と対にならなかった ID を指していないか） */
-function mentioned(op: unknown, ids: ReadonlySet<string>): string[] {
-  const found: string[] = [];
-  const walk = (v: unknown): void => {
-    if (typeof v === 'string') {
-      if (ids.has(v)) found.push(v);
-    } else if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === 'object') Object.values(v).forEach(walk);
-  };
-  walk(op);
-  return found;
+/** 取ってきた op の出どころ：接続先の URL と、取ってきたときの取り込み済みの seq（host.json の pulled） */
+export interface PulledFrom {
+  readonly url: string;
+  readonly pulled: number;
 }
 
 /**
@@ -119,10 +113,12 @@ function mentioned(op: unknown, ids: ReadonlySet<string>): string[] {
  * 人の op（kind: human）は受信箱に by つきで積む。AI の op（kind: ai）は手元の AI の op として適用し（資料の照合も手元で）、
  * ホストで受けた時刻で、往復の記録に「（キーの名前・ホストの MCP で）」と残す。
  * 手元で通らない項目は飛ばして理由を返す（その項目が写しで作った ID を指す後ろの項目も飛ばす）。
- * 適用した op（状態・資料の本文・往復の記録・読み終えた版）と host.json の pulled は 1 つのコミットで書く（二重に取り込まない）
+ * 適用した op（状態・資料の本文・往復の記録・読み終えた版）と host.json の pulled は 1 つのコミットで書く（二重に取り込まない）。
+ * 取ってくるあいだに接続先（URL）か取り込み済みの seq が変わっていたら（別の host pull・接続先の書き換え）、何も書かない
  */
 export function importHostOps(
   root: string,
+  from: PulledFrom,
   entries: readonly HostOpEntry[],
   clock: Clock,
 ): Promise<Result<ImportOutcome, string>> {
@@ -131,6 +127,10 @@ export function importHostOps(
     if (!host.ok) return host;
     if (host.value === null) return fail('.ronten/host.json がありません（先に host publish --url <URL>）');
     const config = host.value;
+    if (config.url !== from.url || config.pulled !== from.pulled)
+      return fail(
+        'ホストの op を取ってくるあいだに、接続先か取り込み済みの番号（.ronten/host.json）が変わりました。何も取り込んでいません。もう一度やり直してください',
+      );
     const data = readProject(root, clock.now());
     if (!data.ok) return data;
     let state = data.value.state;
@@ -163,7 +163,7 @@ export function importHostOps(
         skip('ホストでは受けない op です');
         continue;
       }
-      const missing = mentioned(entry.kind === 'ai' ? entry.input : entry.op, orphans);
+      const missing = referencedIds(entry).filter((id) => orphans.has(id));
       if (missing.length) {
         skip(`飛ばした op で作られた ${[...new Set(missing)].join('・')} を指しています`);
         continue;
@@ -171,8 +171,9 @@ export function importHostOps(
       // ホストの op は、ホストで受けた時刻で適用する。人の op は受けた人のもの
       let r: Result<Applied, string>;
       let round: number | undefined;
-      if (entry.kind === 'ai') {
-        const input = remapIds(entry.input, map);
+      const remapped = remapIds(entry, map);
+      if (remapped.kind === 'ai') {
+        const { input } = remapped;
         r = applyAiInput(state, input, { ...aiApplyContext(root, state, entry.at, read), materialBody });
         if (r.ok) {
           round = r.value.state.seq.round;
@@ -181,7 +182,7 @@ export function importHostOps(
             by: 'ai',
             at: entry.at,
             ops: input.ops,
-            message: hostAiMessage(entry),
+            message: hostAiMessage(remapped),
             changes: r.value.changes,
           });
           if (!record.ok) return record;
@@ -189,8 +190,7 @@ export function importHostOps(
           for (const snap of readSnapWrites(root, input.ops, r.value.state, read))
             if (!files.some((w) => w.file === snap.file)) files.push(snap);
         }
-      } else
-        r = applyHumanOp(state, remapIds(entry.op, map), { now: entry.at, hash: materialHash }, entry.by ?? undefined);
+      } else r = applyHumanOp(state, remapped.op, { now: entry.at, hash: materialHash }, entry.by ?? undefined);
       if (!r.ok) {
         skip(r.errors.join('・'));
         continue;

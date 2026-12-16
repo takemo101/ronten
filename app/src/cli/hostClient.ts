@@ -22,8 +22,14 @@ import {
   publishResultSchema,
   type Result,
 } from '../shared';
-import type { HostAuth } from '../store/host';
+import { HOST_AUTHS, type HostAuth } from '../store/host';
 import { parseJsonWith } from '../store/parse';
+
+/** 認証の方式（--auth・RONTEN_AUTH の値） */
+export function parseHostAuth(text: string): Result<HostAuth, string> {
+  const auth = HOST_AUTHS.find((a) => a === text.trim());
+  return auth ? ok(auth) : fail(`--auth は basic か access です（"${text}"）`);
+}
 
 /** 手元の CLI がホストに入る証明（環境変数から。保存しない） */
 export type HostCredentials =
@@ -111,18 +117,20 @@ export class HostClient {
   async #call<T>(method: 'GET' | 'POST' | 'DELETE', route: string, schema: z.ZodType<T>, body?: unknown): Api<T> {
     const headers: Record<string, string> = { ...this.#headers, 'x-requested-with': 'ronten' };
     if (body !== undefined) headers['content-type'] = 'application/json';
+    // 直列化の失敗は ronten の不具合（内部エラー）。受け止めるのは通信と、応答の本文を読む失敗だけ
+    const payload = body === undefined ? undefined : JSON.stringify(body);
     let res: Response;
     try {
-      res = await this.#fetch(`${this.#base}${route}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'manual',
-      });
+      res = await this.#fetch(`${this.#base}${route}`, { method, headers, body: payload, redirect: 'manual' });
     } catch (e) {
       return failed([`ホスト ${this.#base} に届きません：${e instanceof Error ? e.message : String(e)}`]);
     }
-    const text = await res.text();
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (e) {
+      return failed([`ホスト ${this.#base} の応答を読めません：${e instanceof Error ? e.message : String(e)}`]);
+    }
     if (res.ok) {
       const parsed = parseJsonWith(schema, text, `ホストの応答（${route}）`);
       return parsed.ok ? parsed : failed(parsed.errors);

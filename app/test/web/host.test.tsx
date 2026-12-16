@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { messageId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
 import { createHttpApi } from '../../src/web/api';
-import type { Page } from '../../src/web/store';
+import type { Page } from '../../src/web/place';
 import { A_FEE, A_FLOW, I_MIGRATION, I_NOTICE, M_DRAFT, ME, message, S_BACKLOG, sampleView, YAMADA } from './sample';
 import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 

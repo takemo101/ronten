@@ -3,8 +3,8 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { applyInputSchema, humanOpSchema, STATE_VERSION, type State } from '../../src/shared';
 import { stageCommit } from '../../src/store/commit';
-import { withLock } from '../../src/store/lock';
-import { commitFile, lockFile } from '../../src/store/paths';
+import { Fault } from '../../src/store/fault';
+import { commitFile } from '../../src/store/paths';
 import {
   applyAi,
   applyHuman,
@@ -365,16 +365,31 @@ describe('書き込みの束（コミット）', () => {
     expect(fs.readFileSync(path.join(root, 'docs/qa.md'), 'utf8')).toBe(QA);
     expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
   });
-});
 
-describe('排他', () => {
-  test('死んだ pid のロックは取り直す。生きている pid のロックは待ちの上限でエラー', async () => {
-    const { root } = await seeded();
-    fs.writeFileSync(lockFile(root), '999999999');
-    await expect(withLock(root, () => 'done')).resolves.toBe('done');
-    expect(fs.existsSync(lockFile(root))).toBe(false);
-    fs.writeFileSync(lockFile(root), String(process.pid));
-    await expect(withLock(root, () => 'never', 200)).rejects.toThrow(/取れません/);
-    fs.rmSync(lockFile(root));
+  test('一時ファイルも書く先も無い組（済んだと確かめられない）が記録にあれば、続けずに止まり、記録を残す', async () => {
+    const { root, clock } = await seeded();
+    const record = JSON.stringify({ renames: [{ from: 'rounds/000002.json.1.tmp', to: 'rounds/000002.json' }] });
+    writeFile(root, '.ronten/commit.json', record);
+    const before = fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8');
+    const next = applyAi(root, input([{ op: 'add_issue', title: '貸出の上限' }]), clock);
+    await expect(next).rejects.toBeInstanceOf(Fault);
+    await expect(next).rejects.toThrow(/一時ファイル .* も、書く先の .* もありません/);
+    expect(fs.readFileSync(commitFile(root), 'utf8')).toBe(record);
+    expect(fs.readFileSync(path.join(root, '.ronten/state.json'), 'utf8')).toBe(before);
+  });
+
+  test('書く先の置き場が無い組が記録にあれば、続けずに止まり、記録と一時ファイルを残す', async () => {
+    const { root, clock } = await seeded();
+    const s = stateOf(root);
+    const tmp = '.ronten/state.json.1.tmp';
+    writeFile(root, tmp, JSON.stringify({ ...s, seq: { ...s.seq, round: 2 } }));
+    const record = JSON.stringify({ renames: [{ from: 'state.json.1.tmp', to: 'gone/state.json' }] });
+    writeFile(root, '.ronten/commit.json', record);
+    const next = applyAi(root, input([{ op: 'add_issue', title: '貸出の上限' }]), clock);
+    await expect(next).rejects.toBeInstanceOf(Fault);
+    await expect(next).rejects.toThrow(/置き場がありません/);
+    expect(fs.readFileSync(commitFile(root), 'utf8')).toBe(record);
+    expect(fs.existsSync(path.join(root, tmp))).toBe(true);
+    expect(stateOf(root).seq.round).toBe(1);
   });
 });

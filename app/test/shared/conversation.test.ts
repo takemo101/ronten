@@ -43,6 +43,8 @@ describe('クリア（clear_ai）', () => {
   test('スレッドの問いと答えは前の会話に。メモと、ほかの会話（論点）は区切らない。AI の digest・show・status に出ない', () => {
     const before = project();
     expect(digest(before)).toContain('相手に何を聞けばいい？');
+    // まだ答えていない問いは、スレッドの中（相手に何を聞けばいい？）と外（論点の問い）の両方を数える
+    expect(statusCounts(before, view(before)).asks).toBe(2);
     const s = clear(before, { thread: 'S-001' });
     expect(s.aiCleared).toEqual({ [conversationKey({ thread: 'S-001', issue: null, material: null })]: s.seq.message });
     const v = view(s);
@@ -94,6 +96,17 @@ describe('クリア（clear_ai）', () => {
       expect.stringContaining('どれか 1 つ'),
     ]);
     expect(errorsOf(tryHuman(s, { op: 'clear_ai', thread: 'S-099', issue: null, material: null })).length).toBe(1);
+  });
+
+  test('クリアしてからスレッドを削除しても、show の削除したスレッドに前の会話を出さない（メモは出す）', () => {
+    const s = human(clear(project(), { thread: 'S-001' }), { op: 'delete_thread', thread: 'S-001', reason: null });
+    const shown = showRecord(s, config, 'S-001', LATER, noMaterials);
+    if (!shown.ok) throw new Error(shown.errors.join('\n'));
+    expect(shown.value).toContain('（削除した）');
+    expect(shown.value).not.toContain('この返事から決まったことは？');
+    expect(shown.value).not.toContain('メールで送ることが決まりました。');
+    expect(shown.value).not.toContain('相手に何を聞けばいい？');
+    expect(shown.value).toContain('課長は電話が早い');
   });
 });
 

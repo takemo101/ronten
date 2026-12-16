@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import type { View, ViewHost } from '../../shared/model';
 import { useAiReach, useHost, useRonten, useRontenStore } from '../context';
 import { DENSITIES, DENSITY_LABELS } from '../density';
-import type { Page } from '../store';
+import type { Page } from '../place';
 import { THEME_LABELS, THEMES } from '../theme';
 import { formatWhen } from '../when';
 import { AiStatus } from './AiStatus';

@@ -14,7 +14,7 @@ import { z } from 'zod';
 import type { PersonId, ThreadId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
 import type { View, ViewDecision, ViewMaterial, ViewMessage, ViewPerson, ViewThread } from '../../shared/model';
-import { chatMessages, runsOf } from '../chat';
+import { chatMessages, ownPeople, runsOf, sentDraftMessage } from '../chat';
 import { useAiReach, useCanAct, useRonten, useRontenStore } from '../context';
 import { chosen, optionalDate, requiredText } from '../form';
 import { enterKeyHint } from '../keyHint';
@@ -341,7 +341,7 @@ export function DraftCard({
   const [text, setText] = useState(m.text);
   const t = thread ?? view.threads.find((x) => x.id === m.thread) ?? null;
   const to = t ? withText(view, t) : '';
-  const ours = view.people.filter((p) => p.side === 'me' || p.side === 'us');
+  const ours = ownPeople(view);
   const close = () => {
     setSending(false);
     setText(m.text);
@@ -351,9 +351,7 @@ export function DraftCard({
     const done = await store
       .getState()
       .act({ op: 'say', thread: t.id, by, text: body, ...(at === '' ? {} : { at }), draft: m.id }, (v) => {
-        const said = v.threads
-          .find((x) => x.id === t.id)
-          ?.messages.findLast((x) => x.kind === 'said' && x.draft === m.id);
+        const said = sentDraftMessage(v, t.id, m.id);
         return said
           ? {
               text: '送ったとして記録しました',

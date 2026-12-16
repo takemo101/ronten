@@ -3,7 +3,8 @@
 // その論点・スレッドへ。図は論点と章のつながり（IssueMap）。見るだけの画面でも同じ（view から組むので、サーバーに聞かない）。
 import { Download } from 'lucide-react';
 import type { ReportOpen, ReportRequirement, View } from '../../shared/model';
-import { renderReport, requirementsDoc } from '../../shared/report';
+import { requirementsDoc } from '../../shared/report';
+import { renderReport } from '../../shared/reportMarkdown';
 import { useRonten, useRontenStore } from '../context';
 import { decisionOf, issueOf } from '../names';
 import type { Audience, ReportView } from '../store';

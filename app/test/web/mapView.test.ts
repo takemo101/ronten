@@ -1,6 +1,7 @@
 // 図の見え方（web/mapView.ts）：意味の拡大と、点の題の置き方（消さない）と、重なる線の文字を出さない選び方。
 import { describe, expect, it } from 'vitest';
-import { type Box, pickLabels, placeLabels, toScreen } from '../../src/web/mapView';
+import type { MapEdge, MapNode } from '../../src/web/issueMap';
+import { type Box, mapScene, pickLabels, placeLabels, toScreen } from '../../src/web/mapView';
 
 /** 点の下に置く、幅 w・高さ 14 の題の箱 */
 const below = (p: { x: number; y: number }, w: number): Box => ({
@@ -83,5 +84,53 @@ describe('pickLabels', () => {
     };
     expect(shown(1)).toEqual({ gap: 40, shown: new Set([0]) });
     expect(shown(2)).toEqual({ gap: 80, shown: new Set([0, 1]) });
+  });
+});
+
+describe('mapScene', () => {
+  // 論点 2 つ（前提の関係）と章 1 つ（論点 0 の章）。論点の点は重み 0＝半径 7
+  const nodes: MapNode[] = [
+    { kind: 'issue', id: 'I-1', label: '延滞の扱い', mark: 'none', weight: 0 },
+    { kind: 'issue', id: 'I-2', label: '予約の連絡手段', mark: 'proposed', weight: 0 },
+    { kind: 'chapter', id: 'chapter:貸出', label: '貸出', chapter: '貸出' },
+  ];
+  const edges: MapEdge[] = [
+    { from: 0, to: 1, type: 'premise', note: '延滞の扱いが決まってから' },
+    { from: 2, to: 0, type: 'chapter', note: '' },
+  ];
+  const at = [
+    { x: 100, y: 100 },
+    { x: 300, y: 100 },
+    { x: 200, y: 300 },
+  ];
+  const frame = { width: 600, height: 400 };
+
+  it('明るくする点が無ければ、どれも薄くせず、線の種類の文字も出さない', () => {
+    const scene = mapScene(nodes, edges, at, null, frame);
+    expect(scene.neighbors).toBeNull();
+    expect(scene.edgeLabeled).toEqual(new Set());
+  });
+
+  it('明るくする点と隣を返し、その点の関連の線にだけ種類の文字を出す（章の所属の線には出さない）', () => {
+    const scene = mapScene(nodes, edges, at, 0, frame);
+    expect(scene.neighbors).toEqual(new Set([0, 1, 2]));
+    expect(scene.edgeLabeled).toEqual(new Set([0]));
+    expect(mapScene(nodes, edges, at, 1, frame).neighbors).toEqual(new Set([1, 0]));
+  });
+
+  it('題は論点の点にだけ置き（章の札には置かない）、位置の無い点は題も線も無い', () => {
+    const scene = mapScene(nodes, edges, at, null, frame);
+    expect(scene.labels.map((l) => l !== null)).toEqual([true, true, false]);
+    const missing = mapScene(nodes, edges, [at[0] ?? { x: 0, y: 0 }], null, frame);
+    expect(missing.labels.map((l) => l !== null)).toEqual([true, false, false]);
+    expect(missing.curves).toEqual([null, null]);
+  });
+
+  it('線は点の縁で止める（向きのある線は、矢印の分だけ手前で）', () => {
+    const d = mapScene(nodes, edges, at, null, frame).curves[0]?.d ?? '';
+    const [sx, sy, , , ex, ey] = (d.match(/-?\d+(\.\d+)?/gu) ?? []).map(Number);
+    // 始まりは点 0 から 7＋2、終わりは点 1 から 7＋4（小数 1 桁に丸めた分だけずれる）
+    expect(Math.hypot((sx ?? 0) - 100, (sy ?? 0) - 100)).toBeCloseTo(9, 1);
+    expect(Math.hypot((ex ?? 0) - 300, (ey ?? 0) - 100)).toBeCloseTo(11, 1);
   });
 });

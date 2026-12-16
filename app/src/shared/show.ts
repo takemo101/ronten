@@ -1,5 +1,6 @@
 // CLI の `show <ID>`：論点・スレッド・人・決定・資料の 1 件を、全部 Markdown で（AI が読む。ID つき・先頭にデータの注意）。
 // 導くもの（状態・置き換え済み・見直し）は view から読む。
+import { clearedMessages } from './conversation';
 import { byId, DECISION_ID, ISSUE_ID, MATERIAL_ID, PERSON_ID, THREAD_ID } from './ids';
 import {
   CONCLUSION_STATE_LABELS,
@@ -36,7 +37,7 @@ import { DATA_NOTICE } from './notice';
 import { quotedPlain } from './ops/changes';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
-import { buildView } from './view';
+import { buildView, involvesPerson } from './view';
 
 interface ShowInput {
   readonly state: State;
@@ -286,11 +287,15 @@ function showMaterial(input: ShowInput, m: ViewMaterial): string[] {
   ];
 }
 
-/** 削除したスレッド（view に無い）：経路・論点・削除の印と、中のメッセージ（削除したメッセージは印つき） */
+/**
+ * 削除したスレッド（view に無い）：経路・論点・削除の印と、中のメッセージ（削除したメッセージは印つき）。
+ * クリアで区切った AI との問いと答え（前の会話）は出さない（AI は読まない）
+ */
 function showDeletedThread(input: ShowInput, t: Thread, deleted: Deletion): string[] {
   const issue = t.issue === null ? undefined : input.state.issues[t.issue];
+  const cleared = clearedMessages(input.state);
   const messages = Object.values(input.state.messages)
-    .filter((m) => m.thread === t.id)
+    .filter((m) => m.thread === t.id && !cleared.has(m.id))
     .sort(byId);
   return [
     `# スレッド ${t.id}「${t.about}」（削除した）`,
@@ -313,9 +318,7 @@ function showDeletedThread(input: ShowInput, t: Thread, deleted: Deletion): stri
 
 // 人の関わるスレッド（削除したものは view に無いので数えない）
 function showPerson(input: ShowInput, p: ViewPerson): string[] {
-  const threads = input.view.threads.filter(
-    (t) => t.with.includes(p.id) || t.messages.some((m) => m.kind === 'said' && m.by === p.id),
-  );
+  const threads = input.view.threads.filter((t) => involvesPerson(t, p.id));
   const agreed = input.view.decisions.filter((d) => d.agreed.includes(p.id));
   return [
     `# 人 ${p.id}「${p.name}」`,

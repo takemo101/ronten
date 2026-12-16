@@ -2,12 +2,14 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyHumanOp,
+  applyInputSchema,
   createdIds,
   HOST_HUMAN_OPS,
   hostOpsSchema,
   humanOpSchema,
   idMap,
   NO_CREATED_IDS,
+  referencedIds,
   remapIds,
 } from '../../src/shared';
 import { ai, human, humanCtx, seeded, unwrap } from './support';
@@ -27,7 +29,7 @@ describe('idMap と remapIds', () => {
   test('写しでは I-003 になった論点が、手元では I-005 になった：後ろの op の I-003 を I-005 にする', () => {
     const map = idMap({ ...NO_CREATED_IDS, issue: ['I-003'] }, { ...NO_CREATED_IDS, issue: ['I-005'] });
     const op = humanOpSchema.parse({ op: 'move_thread', thread: 'S-001', issue: 'I-003' });
-    expect(remapIds(op, map)).toEqual({ op: 'move_thread', thread: 'S-001', issue: 'I-005' });
+    expect(remapIds({ kind: 'human', op }, map).op).toEqual({ op: 'move_thread', thread: 'S-001', issue: 'I-005' });
     // 元の op は変えない
     expect(op).toEqual({ op: 'move_thread', thread: 'S-001', issue: 'I-003' });
   });
@@ -47,7 +49,59 @@ describe('idMap と remapIds', () => {
       kind: '今回対応',
       agreed: ['P-004', 'P-005'],
     });
-    expect(remapIds(op, map)).toMatchObject({ text: 'P-004 の確認', agreed: ['P-007', 'P-005'] });
+    expect(remapIds({ kind: 'human', op }, map).op).toMatchObject({
+      text: 'P-004 の確認',
+      agreed: ['P-007', 'P-005'],
+    });
+  });
+
+  test('本文・題・理由・出どころの印がちょうど ID の字面でも置き換えない。参照の欄（入れ子・配列も）は置き換える', () => {
+    const map = idMap(
+      { ...NO_CREATED_IDS, issue: ['I-003'], person: ['P-004'], message: ['M-0003'], decision: ['D-0002'] },
+      { ...NO_CREATED_IDS, issue: ['I-005'], person: ['P-007'], message: ['M-0006'], decision: ['D-0004'] },
+    );
+    const human = humanOpSchema.parse({ op: 'add_issue', title: 'I-003', chapter: 'I-003' });
+    expect(remapIds({ kind: 'human', op: human }, map).op).toEqual(human);
+    const memo = humanOpSchema.parse({ op: 'memo', thread: null, issue: 'I-003', text: 'I-003' });
+    expect(remapIds({ kind: 'human', op: memo }, map).op).toEqual({ ...memo, issue: 'I-005' });
+    const input = applyInputSchema.parse({
+      ops: [
+        {
+          op: 'ingest',
+          thread: { key: 'I-003', issue: 'I-003', channel: 'qa', label: 'I-003', about: 'I-003', with: ['P-004'] },
+          messages: [{ key: 'M-0003', by: 'P-004', text: 'M-0003' }],
+        },
+        {
+          op: 'propose_decision',
+          issue: 'I-003',
+          message: 'M-0003',
+          text: 'D-0002',
+          agreed: ['P-004', '山本'],
+          replaces: ['D-0002'],
+        },
+        { op: 'delete_message', message: 'M-0003', reason: 'M-0003' },
+      ],
+    });
+    const out = remapIds({ kind: 'ai', input }, map).input;
+    expect(out.ops).toEqual([
+      {
+        ...input.ops[0],
+        thread: { key: 'I-003', issue: 'I-005', channel: 'qa', label: 'I-003', about: 'I-003', with: ['P-007'] },
+        messages: [{ key: 'M-0003', by: 'P-007', text: 'M-0003' }],
+      },
+      {
+        ...input.ops[1],
+        issue: 'I-005',
+        message: 'M-0006',
+        text: 'D-0002',
+        agreed: ['P-007', '山本'],
+        replaces: ['D-0004'],
+      },
+      { op: 'delete_message', message: 'M-0006', reason: 'M-0003' },
+    ]);
+    // 参照の欄の値だけを集める（孤児の検出に使う）
+    expect(referencedIds({ kind: 'human', op: memo })).toEqual(['I-003']);
+    expect(referencedIds({ kind: 'human', op: human })).toEqual([]);
   });
 });
 
@@ -69,13 +123,16 @@ describe('下書きを「送った」にする op の付け替え', () => {
     expect([...map]).toEqual([['M-0003', 'M-0004']]);
     expect(localAfter.messages['M-0004']).toMatchObject({ kind: 'said', draft: 'M-0002' });
     // ホストで続けて、送った発言を削除した：手元では M-0004 を削除する。下書きはまた送っていないことになる
-    const del = remapIds(humanOpSchema.parse({ op: 'delete_message', message: 'M-0003' }), map);
+    const del = remapIds(
+      { kind: 'human', op: humanOpSchema.parse({ op: 'delete_message', message: 'M-0003' }) },
+      map,
+    ).op;
     expect(del).toEqual({ op: 'delete_message', message: 'M-0004', reason: null });
     const deleted = unwrap(applyHumanOp(localAfter, del, humanCtx())).state;
     expect(deleted.messages['M-0003']).toMatchObject({ kind: 'memo', deleted: null });
     expect(deleted.messages['M-0004']).toMatchObject({ kind: 'said', deleted: { by: 'human' } });
     // 同じ下書きをもう一度送る op の draft は、付け替えない（手元にも同じ下書きがある）
-    expect(remapIds(sent, map)).toEqual(sent);
+    expect(remapIds({ kind: 'human', op: sent }, map).op).toEqual(sent);
   });
 });
 

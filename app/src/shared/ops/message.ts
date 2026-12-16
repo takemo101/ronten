@@ -3,7 +3,8 @@
 // スレッドの中のメッセージの論点は、スレッドの論点にそろえる（スレッドを移すと一緒に移る）。
 
 import { normalizeForMatch } from '../evidence';
-import { type IssueId, type MessageId, messageId, type ThreadId } from '../ids';
+import { type IssueId, messageId, type ThreadId } from '../ids';
+import { isOwnSide, sentDrafts } from '../messages';
 import type { Message, State } from '../model';
 import { meOf } from '../people';
 import { fail, ok, type Result } from '../result';
@@ -46,16 +47,6 @@ function addMessage(s: State, m: NewMessage, now: string): Message {
   const issue = message.issue === null ? undefined : s.issues[message.issue];
   if (issue) issue.updated = now;
   return message;
-}
-
-/**
- * 送った下書き → 送った発言（人が下書きを「送った」にして足した、削除していない発言の draft）。
- * 送った下書きは、並びによらず送ったとみなし（view）、AI は取り下げない（人が送ったものは人のもの）
- */
-export function sentDrafts(messages: Iterable<Message>): Map<MessageId, MessageId> {
-  const sent = new Map<MessageId, MessageId>();
-  for (const m of messages) if (m.kind === 'said' && m.deleted === null && m.draft !== null) sent.set(m.draft, m.id);
-  return sent;
 }
 
 /** 問いの対象の発言：在る・削除していない・スレッドの発言（said）。thread を書くなら、その発言のスレッドと同じ */
@@ -266,7 +257,7 @@ export const messageHumanSteps: Pick<HumanSteps, 'ask_ai' | 'memo' | 'say' | 'ed
         // 下書きを「送った」にする：送ったのは自分の側（あなた・社内）の人
         const draft = draftOf(run.s, op.draft, thread.value.id);
         if (!draft.ok) return draft;
-        if (person.value.side !== 'me' && person.value.side !== 'us')
+        if (!isOwnSide(person.value.side))
           return fail(
             `${person.value.id}「${person.value.name}」は自分の側の人ではありません（下書きを送るのは、あなたか社内の人）`,
           );

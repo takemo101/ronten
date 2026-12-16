@@ -1,7 +1,8 @@
-// AI が作業しているかと、エージェントに言うこと。AI が実際に作業しているときだけ進行形の言葉にする。
+// AI が作業しているか・AI の状態の印の分類・答えを待っている問いと、エージェントに言うこと。
+// AI が実際に作業しているときだけ進行形の言葉にする。部品（features/AiStatus.tsx）は描画と移動だけ。
 
 import { isOpenAsk } from '../shared/conversation';
-import type { View } from '../shared/model';
+import type { View, ViewMessage } from '../shared/model';
 import { allMessages } from './names';
 
 /**
@@ -22,3 +23,31 @@ export function aiWorkingOn(
 export const SAY_CONTINUE = '続けて';
 /** 画面のサーバーが止まっているときに、エージェントに言うこと */
 export const SAY_OPEN = '論点ボードを開いて';
+
+/** AI の状態の印の種類：考え中・応答なし・待機中・未接続・画面のサーバー停止 */
+export type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
+
+/** AI の状態：種類・全文（読み上げ・title・重ね表示の 1 行目）・止まっているか（未接続・応答なし。伝えることの数と『続けて』を出す） */
+export interface AiState {
+  readonly kind: AiKind;
+  readonly text: string;
+  readonly stopped: boolean;
+}
+
+/**
+ * 今の AI の状態。優先の順に：画面のサーバーにつながらない → 伝えることを届けている（AI が待っているとき）→
+ * 応答なし（渡してから長く応答が無い）→ 考え中 → 待機中 → 未接続
+ */
+export function aiState(view: View, thinking: { readonly stalled: boolean } | null, offline: boolean): AiState {
+  const of = (kind: AiKind, text: string): AiState => ({ kind, text, stopped: kind === 'off' || kind === 'quiet' });
+  if (offline) return of('down', '画面のサーバーにつながりません（止まっています）');
+  if (view.inbox.count > 0 && view.ai.live) return of('busy', '決めたことを AI に届けています');
+  if (thinking?.stalled)
+    return of('quiet', `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください`);
+  if (thinking) return of('busy', 'AI が考えています');
+  if (view.ai.live) return of('waiting', 'AI は画面を待っています。決めると、すぐ AI が続けます');
+  return of('off', 'AI は画面を待っていません');
+}
+
+/** 答えを待っている問い（状態の重ね表示の並び：スレッドの中、外の順。どれを数えるかは shared/conversation の isOpenAsk） */
+export const waitingAsks = (view: View): ViewMessage[] => allMessages(view).filter(isOpenAsk);

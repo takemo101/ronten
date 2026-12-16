@@ -14,6 +14,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Context, Hono } from 'hono';
+import { pageAssetType } from '../host/page-assets';
+import { bodyTooLargeMessage, readBodyBytes } from '../host/request-body';
 import { type Clock, humanOpSchema, MATERIAL_ID, renderPage } from '../shared';
 import { materialReader } from '../store/materials';
 import { parseJsonWith } from '../store/parse';
@@ -34,17 +36,6 @@ export interface AppOptions {
 }
 
 const sha256 = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
-
-/** 配る部品の名前（区切りの無い 1 つの名前）と、拡張子 → Content-Type */
-const ASSET_NAME = /^[\w.-]+\.(js|css|woff2|woff|ttf|svg)$/u;
-const ASSET_TYPES: Readonly<Record<string, string>> = {
-  js: 'text/javascript; charset=utf-8',
-  css: 'text/css; charset=utf-8',
-  woff2: 'font/woff2',
-  woff: 'font/woff',
-  ttf: 'font/ttf',
-  svg: 'image/svg+xml',
-};
 
 export function createApp(opts: AppOptions): Hono {
   const { root, token, port, publicDir, clock } = opts;
@@ -67,27 +58,11 @@ export function createApp(opts: AppOptions): Hono {
   const failure = (c: Context, errors: readonly string[], status: 400 | 401 | 403 | 404 | 413 = 400): Response =>
     c.json({ ok: false, errors }, status);
 
-  /** 本文を上限まで読む（ストリームで読み、超えたらそこで読むのをやめて 413。長さの宣言は信じない） */
+  /** 本文を上限まで読む（超えたら 413）。文字は先頭の BOM も文字のまま読む（JSON としては読めない） */
   async function readBody(c: Context): Promise<{ ok: true; text: string } | { ok: false; res: Response }> {
-    const tooLarge = () => ({ ok: false, res: failure(c, ['本文が大きすぎます（1MB まで）'], 413) }) as const;
-    const declared = Number(c.req.header('content-length'));
-    if (Number.isFinite(declared) && declared > BODY_LIMIT) return tooLarge();
-    const stream = c.req.raw.body;
-    if (stream === null) return { ok: true, text: '' };
-    const reader = stream.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > BODY_LIMIT) {
-        await reader.cancel();
-        return tooLarge();
-      }
-      chunks.push(value);
-    }
-    return { ok: true, text: Buffer.concat(chunks).toString('utf8') };
+    const bytes = await readBodyBytes(c.req.raw, BODY_LIMIT);
+    if (bytes === undefined) return { ok: false, res: failure(c, [bodyTooLargeMessage(BODY_LIMIT)], 413) };
+    return { ok: true, text: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8') };
   }
 
   const app = new Hono();
@@ -109,8 +84,7 @@ export function createApp(opts: AppOptions): Hono {
 
   app.get('/assets/:file', (c) => {
     const name = c.req.param('file');
-    const ext = ASSET_NAME.exec(name)?.[1];
-    const type = ext === undefined ? undefined : ASSET_TYPES[ext];
+    const type = pageAssetType(name);
     if (type === undefined) return c.text('見つかりません\n', 404);
     const file = path.join(publicDir, 'assets', name);
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return c.text('見つかりません\n', 404);

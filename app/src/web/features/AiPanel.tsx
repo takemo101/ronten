@@ -17,12 +17,14 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import type { HumanOp, View, ViewIssue, ViewMaterial, ViewMessage, ViewThread } from '../../shared/model';
 import {
   aiSubject,
+  answerCount,
   askedIds,
   clearOps,
   exchanges,
   hasCurrentAsk,
   isMaterialAsk,
   materialAsk,
+  quotedMessage,
   splitCleared,
 } from '../aiConversation';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
@@ -91,15 +93,13 @@ export function AiPanel({
     material: reading,
   } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
-  // 引用は、対象のスレッドの発言のときだけ
-  const quoted =
-    aboutId === null ? null : (target?.messages.find((m) => m.id === aboutId && m.kind === 'said')?.id ?? null);
+  const quoted = quotedMessage(target, aboutId);
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const { past, current: list } = splitCleared(exchanges(view, subject));
   const asked = askedIds(view);
-  const answered = list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
+  const answered = answerCount(list);
 
   // 対象が変わったら、その書きかけに替える
   // biome-ignore lint/correctness/useExhaustiveDependencies: 鍵が変わったときだけ読み直す

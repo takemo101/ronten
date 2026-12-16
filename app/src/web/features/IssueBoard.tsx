@@ -9,6 +9,7 @@ import { plainOf } from '../../shared/markdown';
 import type { View, ViewIssue } from '../../shared/model';
 import { aiTurn, BOARD_LABELS, type BoardColumn, boardLanes } from '../board';
 import { useRonten, useRontenStore } from '../context';
+import { unsortedThreads } from '../issuePage';
 import { chapterLabel, filterIssues } from '../issues';
 import { formatDay } from '../when';
 import { IssueFind } from './IssueFind';
@@ -20,7 +21,7 @@ export function IssueBoard({ view }: { readonly view: View }) {
   const query = useRonten((s) => s.query);
   const chapter = useRonten((s) => s.filter.chapter);
   const lanes = boardLanes(view, filterIssues(view, query, { show: 'all', chapter }));
-  const unsorted = view.threads.filter((t) => t.issue === null).length;
+  const unsorted = unsortedThreads(view).length;
   const root = useRef<HTMLElement>(null);
   // ボードへ戻ったとき：開いていた論点のカードが見える位置へ送り、そこに焦点を置く
   // biome-ignore lint/correctness/useExhaustiveDependencies: ボードを開いたときだけ動かす

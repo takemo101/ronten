@@ -5,6 +5,7 @@ import { LayoutGrid, List, PanelLeftClose, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
 import { useCanAct, useRonten, useRontenStore } from '../context';
+import { unsortedThreads } from '../issuePage';
 import {
   CONCLUSION_MARK_LABELS,
   conclusionMark,
@@ -57,7 +58,7 @@ export function IssueList({ view }: { readonly view: View }) {
   const [adding, setAdding] = useState(false);
   const issues = filterIssues(view, query, filter);
   const counts = showCounts(view, query, filter.chapter);
-  const unsorted = view.threads.filter((t) => t.issue === null).length;
+  const unsorted = unsortedThreads(view).length;
   return (
     <nav className="side" aria-label="論点の一覧">
       <div className="side-head">

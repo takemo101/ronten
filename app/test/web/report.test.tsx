@@ -3,7 +3,8 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderReport, requirementsDoc } from '../../src/shared/report';
+import { requirementsDoc } from '../../src/shared/report';
+import { renderReport } from '../../src/shared/reportMarkdown';
 import { S_QA, SAMPLE_PROJECT, sampleView } from './sample';
 import { installBrowserFakes, renderApp } from './support';
 
