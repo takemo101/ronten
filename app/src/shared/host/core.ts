@@ -98,7 +98,7 @@ export interface OpenCopy {
 export async function openCopy(core: HostCore): Promise<Result<OpenCopy, HostError>> {
   const [meta, copy] = await Promise.all([core.store.readMeta(), core.store.readCopy()]);
   if (copy === undefined) return fail({ kind: 'unpublished' });
-  if (copy.state.version !== STATE_VERSION) return fail({ kind: 'version', host: STATE_VERSION, given: STATE_VERSION });
+  if ('staleVersion' in copy) return fail({ kind: 'version', host: STATE_VERSION, given: STATE_VERSION });
   return ok({ meta, copy });
 }
 

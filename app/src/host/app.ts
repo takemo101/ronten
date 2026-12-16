@@ -14,52 +14,29 @@
 //
 // 守り：どの応答にも no-store・nosniff・Referrer-Policy: same-origin。書き込みは Origin があれば自分のオリジンだけ、
 // `/api/` の書き込みは `X-Requested-With: ronten` も要る。認証の設定が欠けていれば、すべて 503。
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { getCookie } from 'hono/cookie';
+//
+// 組み立て：MCP の経路は mcp-route.ts、手元の CLI の管理の経路（/api/host/…）は cli-routes.ts、人の認証は user-auth.ts。
+// ミドルウェアの順（応答の見出し → CSRF → MCP（API キー）→ 人の認証 → 経路）は、下の createHostApp に書いた順のとおり。
+import { type Context, Hono } from 'hono';
 import {
-  type AccessError,
-  type AccessIdentity,
-  AccessKeysUnavailable,
-  accessUserName,
-  ackBodySchema,
-  ackOps,
-  applyHostAiInput,
   applyHostOp,
-  authenticateApiKey,
-  authenticateBasic,
-  createKey,
-  deleteKey,
   describeHostError,
-  type HostError,
-  handleRpc,
-  hostMaterialReader,
-  hostOps,
-  hostStatus,
   hostView,
   humanOpSchema,
   invariant,
-  isAccessUser,
-  isThrottled,
-  keyAddBodySchema,
-  listKeys,
   MATERIAL_ID,
-  type McpReply,
-  mcpInternalError,
-  mcpParseError,
   missingPlaceholder,
   openCopy,
   parseHostInput,
-  publishBodySchema,
-  publishCopy,
-  pullOnHost,
-  type Result,
   renderPage,
-  SUPPORTED_VERSIONS,
-  throttleKey,
-  verifyAccessJwt,
 } from '../shared';
 import { HttpError, LIMITS, readJson } from './body';
+import { hostCliRoutes } from './cli-routes';
 import type { HostDeps } from './deps';
+import { mcpRoute } from './mcp-route';
+import { pageAssetType } from './page-assets';
+import { failFirst, failJson, invalid, statusOf } from './reply';
+import { type HostAppEnv, requireUser } from './user-auth';
 
 /** 画面の CSP：画面は 1 つの HTML にスクリプトを埋めてある（'unsafe-inline'）。重い部品とフォントは同じオリジンの /assets。通信は同じオリジンだけ */
 const PAGE_CSP = [
@@ -74,45 +51,10 @@ const PAGE_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-const ASSET_NAME = /^[\w.-]+\.(js|css|woff2|woff|ttf|svg)$/u;
-const ASSET_TYPES: Readonly<Record<string, string>> = {
-  js: 'text/javascript; charset=utf-8',
-  css: 'text/css; charset=utf-8',
-  woff2: 'font/woff2',
-  woff: 'font/woff',
-  ttf: 'font/ttf',
-  svg: 'image/svg+xml',
-};
-
-/** Cloudflare Access がログインのあとに付ける Cookie（JWT） */
-const ACCESS_COOKIE = 'CF_Authorization';
-const WWW_AUTHENTICATE = 'Basic realm="ronten", charset="UTF-8"';
 const defaultClientIp = (req: Request): string => req.headers.get('cf-connecting-ip') ?? 'unknown';
 
-type FailStatus = 400 | 401 | 403 | 404 | 409 | 429;
-
-function statusOf(e: HostError): FailStatus {
-  switch (e.kind) {
-    case 'invalid':
-    case 'key-limit':
-      return 400;
-    case 'not-found':
-    case 'unpublished':
-      return 404;
-    case 'pending':
-    case 'version':
-      return 409;
-    case 'unauthorized':
-      return 401;
-    case 'throttled':
-      return 429;
-  }
-}
-
-type AppEnv = { Variables: { user: string } };
-
 /** ホスト型のアプリ（Hono） */
-export type HostApp = Hono<AppEnv>;
+export type HostApp = Hono<HostAppEnv>;
 
 export function createHostApp(deps: HostDeps): HostApp {
   const { core, auth } = deps;
@@ -121,20 +63,8 @@ export function createHostApp(deps: HostDeps): HostApp {
     'access には accessKeys（公開鍵の入手先）が要ります',
   );
   const ipOf = (c: Context): string => (deps.clientIp ?? defaultClientIp)(c.req.raw, c.env);
-  const nowMs = (): number => Date.parse(core.clock.now());
 
-  const failJson = (c: Context, e: HostError): Response =>
-    c.json(
-      {
-        ok: false,
-        ...(e.kind === 'pending' || e.kind === 'version' ? { kind: e.kind } : {}),
-        errors: describeHostError(e),
-      },
-      statusOf(e),
-    );
-  const invalid = (c: Context, errors: readonly string[]): Response => failJson(c, { kind: 'invalid', errors });
-
-  const app = new Hono<AppEnv>();
+  const app = new Hono<HostAppEnv>();
 
   // どの応答にも付ける（応答の作り方に依らず、最後に複製して付ける）
   app.use('*', async (c, next) => {
@@ -168,115 +98,17 @@ export function createHostApp(deps: HostDeps): HostApp {
     await next();
   });
 
-  /* ---------- MCP（API キー。Basic・Access は受けない） ---------- */
-  // POST だけ。認証は Bearer rtk_…（無い・不正・期限切れ・削除済みは区別せず 401）。CORS は開けない。
-  // 権限（read・write）はツールで分ける（write のツールは write のキーだけ）
-  app.all('/mcp', async (c) => {
-    if (c.req.method !== 'POST') return c.text('Method Not Allowed\n', 405, { allow: 'POST' });
-    const key = await authenticateApiKey(core, c.req.header('authorization'), ipOf(c));
-    if (!key.ok) {
-      const throttled = key.errors.some((e) => e.kind === 'throttled');
-      return throttled
-        ? c.json({ ok: false, errors: describeHostError({ kind: 'throttled' }) }, 429, { 'retry-after': '60' })
-        : c.json({ ok: false, errors: ['認証が必要です'] }, 401, { 'www-authenticate': 'Bearer' });
-    }
-    const version = c.req.header('mcp-protocol-version');
-    if (version !== undefined && !SUPPORTED_VERSIONS.some((v) => v === version))
-      return c.json(
-        { ok: false, errors: [`プロトコルの版 ${version} は使えません（${SUPPORTED_VERSIONS.join('・')}）`] },
-        400,
-      );
-    let body: unknown;
-    try {
-      body = await readJson(c, LIMITS.op);
-    } catch (e) {
-      // 本文が JSON でない：JSON-RPC の parse error で伝える（上限を超えたものは onError の 413）
-      if (!(e instanceof HttpError) || e.status !== 400) throw e;
-      return c.json(mcpParseError().body, 400);
-    }
-    let reply: McpReply;
-    try {
-      reply = await handleRpc(
-        {
-          version: deps.version ?? '0.0.0-dev',
-          scope: key.value.scope,
-          copy: async () => {
-            const opened = await openCopy(core);
-            if (!opened.ok) return opened;
-            const { state, config } = opened.value.copy;
-            return {
-              ok: true,
-              value: {
-                state,
-                config,
-                materials: await hostMaterialReader(core),
-                now: core.clock.now(),
-                host: await hostStatus(core),
-              },
-            };
-          },
-          pull: () => pullOnHost(core),
-          apply: (input) => applyHostAiInput(core, input, key.value.name),
-        },
-        body,
-      );
-    } catch (fault) {
-      console.error('ronten host mcp:', fault);
-      reply = mcpInternalError();
-    }
-    return reply.body === undefined
-      ? new Response(null, { status: reply.status })
-      : new Response(JSON.stringify(reply.body), {
-          status: reply.status,
-          headers: { 'content-type': 'application/json; charset=utf-8' },
-        });
-  });
+  /* ---------- MCP（API キー。人の認証より前に置く：Basic・Access は受けない） ---------- */
+  app.all('/mcp', mcpRoute(deps, ipOf));
 
-  /* ---------- 社内の人：Basic か Cloudflare Access（失敗は 401・Access で名簿に無い人は 403。理由は出さない） ---------- */
-  const authReply = (c: Context, status: 401 | 403 | 429 | 503, message: string, headers?: Record<string, string>) =>
-    c.req.path.startsWith('/api/')
-      ? c.json({ ok: false, errors: [message] }, status, headers)
-      : c.text(`${message}\n`, status, headers);
-
-  const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-    if (auth.mode === 'misconfigured') return authReply(c, 503, `ronten: ${auth.reason}`);
-    if (auth.mode === 'basic') {
-      const key = throttleKey('basic', ipOf(c));
-      if (await isThrottled(core.store.attempts, key, nowMs()))
-        return authReply(c, 429, describeHostError({ kind: 'throttled' }).join(''), { 'retry-after': '600' });
-      const user = authenticateBasic(auth.users, c.req.header('authorization'));
-      if (user === undefined) {
-        await core.store.attempts.record(key, nowMs());
-        return authReply(c, 401, '認証が必要です', { 'www-authenticate': WWW_AUTHENTICATE });
-      }
-      c.set('user', user);
-      return next();
-    }
-    // Access：JWT（ヘッダー、無ければ Cookie）を公開鍵で検証してから名簿と照らす。検証の前にヘッダーを信用しない
-    invariant(deps.accessKeys !== undefined, '到達しない：Access の公開鍵の入手先');
-    const token = c.req.header('cf-access-jwt-assertion') ?? getCookie(c, ACCESS_COOKIE);
-    if (token === undefined || token === '') return authReply(c, 401, '認証が必要です');
-    let verified: Result<AccessIdentity, AccessError>;
-    try {
-      verified = await verifyAccessJwt(token, auth, deps.accessKeys, nowMs());
-    } catch (e) {
-      if (!(e instanceof AccessKeysUnavailable)) throw e;
-      console.error('ronten host:', e);
-      return authReply(c, 503, 'ronten: Access の公開鍵を取得できません。しばらくしてから、やり直してください');
-    }
-    if (!verified.ok) return authReply(c, 401, '認証が必要です');
-    if (!isAccessUser(auth.users, verified.value)) return authReply(c, 403, 'このホストを使う権限がありません');
-    c.set('user', accessUserName(verified.value));
-    return next();
-  };
-  app.use('*', requireUser);
+  /* ---------- ここから先は社内の人だけ（Basic か Cloudflare Access） ---------- */
+  app.use('*', requireUser(deps, ipOf));
 
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
   app.get('/assets/:file', async (c) => {
     const name = c.req.param('file');
-    const ext = ASSET_NAME.exec(name)?.[1];
-    const type = ext === undefined ? undefined : ASSET_TYPES[ext];
+    const type = pageAssetType(name);
     const got = type === undefined ? undefined : await deps.assets.get(`assets/${name}`);
     if (type === undefined || got === undefined || !got.ok) return c.text('見つかりません\n', 404);
     // 中身は秘密ではない（画面の部品）が、社内の人だけに配る。共有のキャッシュには置かない
@@ -308,10 +140,6 @@ export function createHostApp(deps: HostDeps): HostApp {
     return c.html(page, 200, { 'content-security-policy': PAGE_CSP });
   });
 
-  /** 失敗の最初の 1 つで応答する（ユースケースの失敗は 1 つずつ） */
-  const failFirst = (c: Context, errors: readonly HostError[]): Response =>
-    failJson(c, errors[0] ?? { kind: 'invalid', errors: ['不明な失敗です'] });
-
   app.get('/api/whoami', (c) => c.json({ ok: true, user: c.get('user') }));
 
   app.get('/api/state', async (c) => {
@@ -339,40 +167,7 @@ export function createHostApp(deps: HostDeps): HostApp {
   });
 
   /* ---------- 手元の CLI ---------- */
-  app.get('/api/host/status', async (c) => c.json(await hostStatus(core)));
-
-  app.get('/api/host/ops', async (c) => {
-    const raw = c.req.query('after') ?? '0';
-    if (!/^\d{1,15}$/.test(raw)) return invalid(c, ['after は 0 以上の整数にしてください']);
-    return c.json(await hostOps(core, Number(raw)));
-  });
-
-  app.post('/api/host/publish', async (c) => {
-    const body = parseHostInput(publishBodySchema, await readJson(c, LIMITS.publish), '本文');
-    if (!body.ok) return invalid(c, body.errors);
-    const r = await publishCopy(core, body.value);
-    return r.ok ? c.json(r.value) : failFirst(c, r.errors);
-  });
-
-  app.post('/api/host/ack', async (c) => {
-    const body = parseHostInput(ackBodySchema, await readJson(c, LIMITS.small), '本文');
-    if (!body.ok) return invalid(c, body.errors);
-    return c.json(await ackOps(core, body.value.through));
-  });
-
-  app.get('/api/host/keys', async (c) => c.json({ keys: await listKeys(core) }));
-
-  app.post('/api/host/keys', async (c) => {
-    const body = parseHostInput(keyAddBodySchema, await readJson(c, LIMITS.small), '本文');
-    if (!body.ok) return invalid(c, body.errors);
-    const r = await createKey(core, body.value);
-    return r.ok ? c.json(r.value) : failFirst(c, r.errors);
-  });
-
-  app.delete('/api/host/keys/:id', async (c) => {
-    const r = await deleteKey(core, c.req.param('id'));
-    return r.ok ? c.json({ ok: true }) : failFirst(c, r.errors);
-  });
+  app.route('/api/host', hostCliRoutes(core));
 
   app.all('/api/*', (c) => c.json({ ok: false, errors: ['見つかりません'] }, 404));
   return app;

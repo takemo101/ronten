@@ -120,6 +120,14 @@ export function splitCleared(list: readonly Exchange[]): { readonly past: Exchan
   return { past, current: list.filter((e) => !past.includes(e)) };
 }
 
+/** 会話の答えの数（新しい答えが届いたかを見る） */
+export const answerCount = (list: readonly Exchange[]): number =>
+  list.reduce((n, e) => n + (e.kind === 'ask' ? e.answers.length : 0), 0);
+
+/** 問いに引用する発言（ID）：選んだ発言が、対象のスレッドの発言のときだけ。ほかは null */
+export const quotedMessage = (thread: ViewThread | null, about: ViewMessage['id'] | null): ViewMessage['id'] | null =>
+  about === null ? null : (thread?.messages.find((m) => m.id === about && m.kind === 'said')?.id ?? null);
+
 /** 今の会話に問いがあるか（クリアできるか。メモは数えない） */
 export const hasCurrentAsk = (current: readonly Exchange[]): boolean => current.some((e) => e.kind === 'ask');
 

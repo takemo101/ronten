@@ -1,9 +1,8 @@
-// 案件のまとめ（要件定義書）：view から組む（純粋。画面も使う）、Markdown に描く、状態から一度に作る。
+// 案件のまとめ（要件定義書）：view から読み手ごとに組む（純粋。画面も使う）。Markdown の描き方は reportMarkdown.ts。
 // 客先に出す版（client）は、客先の合意がある決定だけ・相手が客先のスレッドの出どころだけ・客先とあなたの名前だけを入れる。
 // 結論は、その論点の有効な決定がすべて客先に出せるときだけ載せる。
 import { byId } from './ids';
 import { personTitle, sourceLabel } from './labels';
-import { nestHeadings } from './markdown';
 import {
   type Config,
   DECISION_KINDS,
@@ -18,7 +17,7 @@ import {
   type ViewPerson,
   type ViewThread,
 } from './model';
-import { DATA_NOTICE } from './notice';
+import { renderReport } from './reportMarkdown';
 import { buildView } from './view';
 
 /** 章の無い論点を入れる章 */
@@ -26,52 +25,70 @@ const OTHER_CHAPTER = 'その他';
 /** 論点の章に載る区分（ほかは「次期・対象外」） */
 const IN_SCOPE: ReadonlySet<string> = new Set(DECISION_KINDS.slice(0, 2));
 
-const AUDIENCE_LABELS: Readonly<Record<ReportAudience, string>> = {
-  team: '社内向け',
-  client: '客先提出版',
-  ai: '社内向け',
-};
+/** 読み手ごとの、出してよいものの判定（客先に出す版で何を外すかは、ここだけで決める） */
+interface Disclosure {
+  readonly people: ReadonlyMap<string, ViewPerson>;
+  readonly threads: ReadonlyMap<string, ViewThread>;
+  /** 決定を出すか：客先に出す版は、客先の合意がある決定だけ */
+  readonly decision: (d: ViewDecision) => boolean;
+  /** スレッドの出どころ・返事待ちを出すか：客先に出す版は、相手に客先がいるスレッドだけ */
+  readonly thread: (t: ViewThread) => boolean;
+  /** 名前を出す人（関係者の表・合意した人）：客先に出す版は、客先とあなた */
+  readonly named: (p: ViewPerson) => boolean;
+  /** 返事待ちの相手に名前を出す人：客先に出す版は、客先だけ */
+  readonly counterpart: (p: ViewPerson) => boolean;
+}
 
-export function requirementsDoc(view: View, audience: ReportAudience): RequirementsDoc {
-  const client = audience === 'client';
+function disclosureOf(view: View, audience: ReportAudience): Disclosure {
   const people = new Map<string, ViewPerson>(view.people.map((p) => [p.id, p]));
   const threads = new Map<string, ViewThread>(view.threads.map((t) => [t.id, t]));
+  if (audience !== 'client')
+    return { people, threads, decision: () => true, thread: () => true, named: () => true, counterpart: () => true };
   const isClient = (id: string): boolean => people.get(id)?.side === 'client';
-  const withClient = (t: ViewThread): boolean => t.with.some(isClient);
-  /** 客先に出す版は、客先の合意がある決定だけ */
-  const shown = (d: ViewDecision): boolean => !client || d.agreed.some(isClient);
-  /** 客先に出す版に名前を出す人：関係者の表と同じ規則（客先とあなた） */
-  const named = (p: ViewPerson): boolean => !client || p.side === 'client' || p.side === 'me';
-
-  const requirement = (d: ViewDecision): ReportRequirement => {
-    const thread = d.thread === null ? undefined : threads.get(d.thread);
-    return {
-      decision: d.id,
-      label: d.label ?? '',
-      text: d.text,
-      kind: d.kind,
-      agreed: d.agreed.flatMap((id) => {
-        const p = people.get(id);
-        return p && named(p) ? [personTitle(p)] : [];
-      }),
-      at: d.decidedAt?.slice(0, 10) ?? null,
-      source: thread && (!client || withClient(thread)) ? sourceLabel(thread) : null,
-    };
+  return {
+    people,
+    threads,
+    decision: (d) => d.agreed.some(isClient),
+    thread: (t) => t.with.some(isClient),
+    named: (p) => p.side === 'client' || p.side === 'me',
+    counterpart: (p) => p.side === 'client',
   };
-  const byNumber = (a: ViewDecision, b: ViewDecision): number => (a.number ?? 0) - (b.number ?? 0) || byId(a, b);
-  const effective = view.decisions.filter((d) => d.state === 'active' && shown(d)).sort(byNumber);
+}
 
-  // 章：名前の順、章の無い論点は最後の「その他」
+/** 要件の行：合意した人は名前を出せる人だけ、出どころは出せるスレッドだけ */
+function requirementOf(rule: Disclosure, d: ViewDecision): ReportRequirement {
+  const thread = d.thread === null ? undefined : rule.threads.get(d.thread);
+  return {
+    decision: d.id,
+    label: d.label ?? '',
+    text: d.text,
+    kind: d.kind,
+    agreed: d.agreed.flatMap((id) => {
+      const p = rule.people.get(id);
+      return p && rule.named(p) ? [personTitle(p)] : [];
+    }),
+    at: d.decidedAt?.slice(0, 10) ?? null,
+    source: thread && rule.thread(thread) ? sourceLabel(thread) : null,
+  };
+}
+
+/** 章：名前の順、章の無い論点は最後の「その他」。結論も要件も無い論点は載せない */
+function chaptersOf(
+  view: View,
+  rule: Disclosure,
+  effective: readonly ViewDecision[],
+): { readonly name: string; readonly issues: readonly ReportIssue[] }[] {
   const chapters = new Map<string | null, ReportIssue[]>();
   for (const issue of view.issues) {
-    // 客先に出す版の結論は、その論点の有効な決定がすべて客先に出せるときだけ（社内だけの決定を含む結論は出さない）
+    // 結論は、その論点の有効な決定がすべて出せるときだけ（客先に出す版に、社内だけの決定を含む結論は出さない）
     const approved = issue.conclusion?.state === 'approved' ? issue.conclusion.text : null;
     const conclusion =
-      approved !== null &&
-      (!client || view.decisions.every((d) => d.issue !== issue.id || d.state !== 'active' || shown(d)))
+      approved !== null && view.decisions.every((d) => d.issue !== issue.id || d.state !== 'active' || rule.decision(d))
         ? approved
         : null;
-    const requirements = effective.filter((d) => d.issue === issue.id && IN_SCOPE.has(d.kind)).map(requirement);
+    const requirements = effective
+      .filter((d) => d.issue === issue.id && IN_SCOPE.has(d.kind))
+      .map((d) => requirementOf(rule, d));
     if (conclusion === null && requirements.length === 0) continue;
     const list = chapters.get(issue.chapter) ?? [];
     list.push({ issue: issue.id, title: issue.title, conclusion, requirements });
@@ -79,21 +96,28 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
   }
   const names = [...chapters.keys()].flatMap((k) => (k === null ? [] : [k])).sort((a, b) => a.localeCompare(b, 'ja'));
   const other = chapters.get(null);
+  return [
+    ...names.map((name) => ({ name, issues: chapters.get(name) ?? [] })),
+    ...(other ? [{ name: OTHER_CHAPTER, issues: other }] : []),
+  ];
+}
 
-  const open: ReportOpen[] = view.issues.flatMap((issue): ReportOpen[] => {
+/** 未決事項：確定した結論の無い（か見直しの）論点と、出せる返事待ちのスレッド */
+function openOf(view: View, rule: Disclosure): ReportOpen[] {
+  return view.issues.flatMap((issue): ReportOpen[] => {
     const c = issue.conclusion;
     const state = c?.review ? 'review' : c?.state === 'approved' ? null : c?.state === 'proposed' ? 'proposed' : 'none';
     if (state === null) return [];
     const waiting = issue.threads.flatMap((id) => {
-      const t = threads.get(id);
-      if (t?.state !== 'waiting' || (client && !withClient(t))) return [];
+      const t = rule.threads.get(id);
+      if (t?.state !== 'waiting' || !rule.thread(t)) return [];
       return [
         {
           thread: t.id,
           source: sourceLabel(t),
           with: t.with.flatMap((p) => {
-            const person = people.get(p);
-            return person && (!client || person.side === 'client') ? [personTitle(person)] : [];
+            const person = rule.people.get(p);
+            return person && rule.counterpart(person) ? [personTitle(person)] : [];
           }),
           asked: t.last?.text ?? '',
           since: t.waitingSince,
@@ -102,116 +126,39 @@ export function requirementsDoc(view: View, audience: ReportAudience): Requireme
     });
     return [{ issue: issue.id, title: issue.title, state, waiting }];
   });
+}
 
+/** 変更の記録：出せる有効な決定が置き換えた、出せる決定（古い → 新しい） */
+function changesOf(view: View, rule: Disclosure): RequirementsDoc['changes'][number][] {
   const decisionMap = new Map(view.decisions.map((d) => [d.id, d]));
-  const changes = view.decisions
-    .filter((d) => d.status === 'active' && shown(d))
+  return view.decisions
+    .filter((d) => d.status === 'active' && rule.decision(d))
     .flatMap((d) =>
       d.replaces.flatMap((id) => {
         const old = decisionMap.get(id);
-        return old && shown(old) ? [{ from: requirement(old), to: requirement(d) }] : [];
+        return old && rule.decision(old) ? [{ from: requirementOf(rule, old), to: requirementOf(rule, d) }] : [];
       }),
     );
+}
 
+export function requirementsDoc(view: View, audience: ReportAudience): RequirementsDoc {
+  const rule = disclosureOf(view, audience);
+  const byNumber = (a: ViewDecision, b: ViewDecision): number => (a.number ?? 0) - (b.number ?? 0) || byId(a, b);
+  const effective = view.decisions.filter((d) => d.state === 'active' && rule.decision(d)).sort(byNumber);
   return {
     audience,
     title: view.project || '案件',
     generatedAt: view.generatedAt,
     overview: view.overview?.text ?? null,
-    people: view.people.filter(named).map((p) => ({ name: p.name, org: p.org, role: p.role, decider: p.decider })),
-    chapters: [
-      ...names.map((name) => ({ name, issues: chapters.get(name) ?? [] })),
-      ...(other ? [{ name: OTHER_CHAPTER, issues: other }] : []),
-    ],
-    later: effective.filter((d) => !IN_SCOPE.has(d.kind)).map(requirement),
-    open,
-    changes,
+    people: view.people.filter(rule.named).map((p) => ({ name: p.name, org: p.org, role: p.role, decider: p.decider })),
+    chapters: chaptersOf(view, rule, effective),
+    later: effective.filter((d) => !IN_SCOPE.has(d.kind)).map((d) => requirementOf(rule, d)),
+    open: openOf(view, rule),
+    changes: changesOf(view, rule),
   };
 }
 
-/** 表のセル：区切りと改行を外す */
-const cell = (s: string): string => s.replace(/\|/gu, '\\|').replace(/\s*\n\s*/gu, ' ');
-
-const OPEN_LABELS: Readonly<Record<ReportOpen['state'], string>> = {
-  proposed: '結論の案があり確認待ち',
-  none: '結論がまだ',
-  review: '確定のあとに決定が変わった（見直し）',
-};
-
-function requirementTable(rows: readonly ReportRequirement[], ids: boolean): string[] {
-  return [
-    '| 番号 | 要件 | 区分 | 合意 | 確定日 | 出どころ |',
-    '|---|---|---|---|---|---|',
-    ...rows.map(
-      (r) =>
-        `| ${r.label}${ids ? `（${r.decision}）` : ''} | ${cell(r.text)} | ${r.kind} | ${cell(r.agreed.join('、'))} | ${r.at ?? ''} | ${cell(r.source ?? '')} |`,
-    ),
-  ];
-}
-
-/** 要件定義書を Markdown に描く。AI の版は先頭にデータの注意を置き、見出しと行に ID を添える */
-export function renderReport(doc: RequirementsDoc): string {
-  const ids = doc.audience === 'ai';
-  const id = (s: string): string => (ids ? `（${s}）` : '');
-  const or = (lines: readonly string[]): string[] => (lines.length ? [...lines] : ['（なし）']);
-  const out: string[] = [
-    ...(ids ? [`> ${DATA_NOTICE}`, ''] : []),
-    `# ${doc.title} 要件定義書（${AUDIENCE_LABELS[doc.audience]}）`,
-    '',
-    `作成：${doc.generatedAt.slice(0, 10)}`,
-    '',
-    '## 1. 概要',
-    '',
-    doc.overview === null ? '（まだありません）' : nestHeadings(doc.overview, 2),
-    '',
-    '## 2. 関係者',
-    '',
-    '| 名前 | 所属 | 役割 | 決裁者 |',
-    '|---|---|---|---|',
-    ...doc.people.map((p) => `| ${cell(p.name)} | ${cell(p.org)} | ${cell(p.role)} | ${p.decider ? '決裁者' : ''} |`),
-    '',
-    '## 3. 要件',
-  ];
-  if (doc.chapters.length === 0) out.push('', '（なし）');
-  doc.chapters.forEach((chapter, i) => {
-    out.push('', `### 3.${i + 1} ${chapter.name}`);
-    for (const issue of chapter.issues) {
-      out.push('', `#### ${issue.title}${id(issue.issue)}`);
-      if (issue.conclusion !== null) out.push('', nestHeadings(issue.conclusion, 4));
-      if (issue.requirements.length) out.push('', ...requirementTable(issue.requirements, ids));
-    }
-  });
-  out.push(
-    '',
-    '## 4. 次期・対象外',
-    '',
-    ...(doc.later.length ? requirementTable(doc.later, ids) : ['（なし）']),
-    '',
-    '## 5. 未決事項',
-    '',
-    ...or(
-      doc.open.flatMap((o) => [
-        `- ${o.title}${id(o.issue)}：${OPEN_LABELS[o.state]}`,
-        ...o.waiting.map(
-          (w) =>
-            `  - 返事待ち：${w.source}${id(w.thread)}${w.with.length ? `（${w.with.join('、')}）` : ''}${w.since ? ` ${w.since.slice(0, 10)} から` : ''}${w.asked ? `「${cell(w.asked)}」` : ''}`,
-        ),
-      ]),
-    ),
-    '',
-    '## 6. 変更の記録',
-    '',
-    ...or(
-      doc.changes.map(
-        (c) =>
-          `- ${c.from.label}${id(c.from.decision)}「${cell(c.from.text)}」→ ${c.to.label}${id(c.to.decision)}「${cell(c.to.text)}」`,
-      ),
-    ),
-  );
-  return `${out.join('\n')}\n`;
-}
-
-/** 状態から要件定義書の Markdown を作る（CLI の report） */
+/** 状態から要件定義書の Markdown を作る（CLI の report・ホストの MCP） */
 export function buildReport(state: State, config: Config, opts: { now: string; audience: ReportAudience }): string {
   return renderReport(requirementsDoc(buildView(state, config, { mode: 'static', now: opts.now }), opts.audience));
 }

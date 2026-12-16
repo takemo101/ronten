@@ -1,6 +1,9 @@
-// スレッドのやり取り（チャット）の判断：チャットに出すメッセージ・同じ人の続けての発言のまとまり・発言ごとの決定。
+// スレッドのやり取り（チャット）の判断：チャットに出すメッセージ・同じ人の続けての発言のまとまり・発言ごとの決定・
+// 下書きを送った人の選び方と、送ったとして記録した発言。
 // view から導くだけで、保存しない。部品（features/Messages.tsx・ThreadPane.tsx）は表示とイベントだけ。
-import type { View, ViewDecision, ViewMessage, ViewThread } from '../shared/model';
+import type { ThreadId } from '../shared/ids';
+import { isOwnSide } from '../shared/messages';
+import type { View, ViewDecision, ViewMessage, ViewPerson, ViewThread } from '../shared/model';
 import { decisionOf } from './names';
 
 /** チャットに出すメッセージ（AI への問いと、その答えは AI に聞く欄に出す） */
@@ -60,3 +63,10 @@ export function threadDecisions(
   }
   return { byMessage, loose };
 }
+
+/** 下書きを送った人に選べる人：自分の側（あなた・社内）の人（名簿の順） */
+export const ownPeople = (view: View): ViewPerson[] => view.people.filter((p) => isOwnSide(p.side));
+
+/** 下書き（draft）を送ったとして記録した発言（スレッドの中の、いちばん新しいもの。無ければ null） */
+export const sentDraftMessage = (view: View, thread: ThreadId, draft: ViewMessage['id']): ViewMessage | null =>
+  view.threads.find((t) => t.id === thread)?.messages.findLast((m) => m.kind === 'said' && m.draft === draft) ?? null;

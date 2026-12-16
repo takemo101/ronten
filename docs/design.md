@@ -28,7 +28,7 @@
 | `.ronten/snap/<sha256>.txt` | 読み終えた版の本文（描いた行）。変わった資料の差分を出すため |
 | `.ronten/server.json` | 画面のサーバーが動いている間だけ（pid・port・token） |
 | `.ronten/port` | 前回のサーバーのポート。次も同じポートを先に試す（画面の出どころが変わらず、ブラウザに覚えた知らせの設定・通知の許可・外観が続く） |
-| `.ronten/lock` | 書き込みの排他 |
+| `.ronten/lock` | 書き込みの排他（中身は `<pid> <印>`。印は取るたびの乱数で、離すときは自分の印の排他だけを消す。捨てられた排他（pid が生きていない・空のまま 5 秒）の取り直しは、`lock.reclaim.tmp` を排他的に作れた 1 人だけが、もう一度確かめてから消す） |
 | `.ronten/commit.json` | 書き込みの途中だけ：`{renames: [{from, to}]}`（rename する組。パスは `.ronten/` からの相対）（[書き込み](#書き込みコミット)）。残っていれば、次に排他を取ったときに続きを終える |
 | `.ronten/ai-waiting` | エージェントが `pull --wait` で待っている間だけ（pid） |
 | `.ronten/host.json` | ホスト型の接続先：`{url, auth: "basic"｜"access", pulled}`（`pulled` は取り込み済みの op の番号）。秘密は置かない。`host deploy`・`--url` で書く（URL が変われば `pulled` は 0 から） |
@@ -38,7 +38,7 @@
 
 ### 状態の版と移行
 
-`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（17）にしてから parse する。前の版 2〜16 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
+`state.json` は、読むときに `upgradeState`（`store/migrate/index.ts`。入口はこの 1 か所）で今の版（18）にしてから parse する。前の版 2〜17 は、版ごとの表 `UPGRADES` で 1 版ずつ上げる。移行は変更理由で分けて置く（移行どうしで共有する JSON の読み方は `store/migrate/json.ts`）：
 
 | 置き場 | 版 | 中身 |
 |---|---|---|
@@ -51,7 +51,7 @@
 | 〃 | 14 → 15 | 受信箱の 1 件に任意の `by`（ホストで受けた op のだれ）が増えただけで、形を変えない（前の受信箱はすべて手元の op。`state-v14.json`） |
 | 〃 | 15 → 16 | メッセージに `about: null`（問いの対象の発言）・`draft: null`（送った発言のもとの下書き）。受信箱の `ask_ai`・`say` の op の `message`・`draft` は、読むときに既定の `null` で埋まる（`state-v15.json`） |
 | 〃 | 16 → 17 | 「隠す」を[削除（ゴミ箱）](#削除ゴミ箱)にした：論点・スレッドに `deleted: null`。メッセージ・資料の `hidden`・`reason` を `deleted`（`hidden: true` なら `{at, by, reason}`。`at` は受信箱の隠す op の時刻、無ければメッセージは `created`・資料は `updated`。`reason` があるもの（AI の取り下げ）は `by: ai`、ほかは `human`）にする。受信箱の op の古い名前は今の名前にする（`hide_message`→`delete_message`・`unhide_message`→`restore_message`・`hide_material`→`delete_material`・`unhide_material`→`restore_material`。`renamedOp`）（`state-v16.json`） |
-| 〃 | 17 → 18 | AI との会話のクリアの区切り `aiCleared: {}`（会話の鍵 → クリアしたときのメッセージの採番）を足す。ほかは変えない |
+| 〃 | 17 → 18 | AI との会話のクリアの区切り `aiCleared: {}`（会話の鍵 → クリアしたときのメッセージの採番）を足す。ほかは変えない（`state-v17.json`） |
 
 実物の例は `app/test/fixtures/`。版 1・移行の無い過去の版は、読まずに作り直しを促す（`.ronten/state.json` と `rounds/` を消して作り直す）。**今の版より新しい版**（新しい ronten が書いた状態）は、読まずに「state.json は新しい ronten で書かれています（状態の版 N。この ronten は版 17 まで）。この ronten を新しくしてください」のエラーにする（消せとは言わない。消すと新しい ronten で作ったものを失う）。往復の記録の op は、その時の版の形のまま残るので、`pastOpSchema`（`op` の名前だけ見る）で読む（画面と digest が使うのは往復の `changes` だけ）。ホストの op の列に前の版の名前で残った op（`hide_message`・`withdraw_message` など）は、`host pull` で読むときに今の名前にする（`renamedOp`。`withdraw_message`→`delete_message`・`withdraw_material`→`delete_material`）。
 
@@ -174,7 +174,7 @@ AI の op に、確定・却下・取り消し（決定・結論）は無い（�
 
 ### 人の op（画面）
 
-`applyHumanOp` は、適用してすぐ状態に反映し、受信箱（`inbox`）に積む。経緯を書く論点（`inboxIssues`）は、op の論点・スレッドの論点・決定の論点。ホストで受けた op を手元で取り込むとき（`host pull`）は、受けた人を `by` として受信箱の 1 件に付ける（[取り込みと ID の付け替え](#取り込みと-id-の付け替え)）。ホストで受けるのは、下の表のうち `ask_ai` を除く全部（`HOST_HUMAN_OPS`）。
+`applyHumanOp` は、適用してすぐ状態に反映し、受信箱（`inbox`）に積む。経緯を書く論点（`inboxIssues`）は、op の論点・スレッドの論点・決定の論点。ホストで受けた op を手元で取り込むとき（`host pull`）は、受けた人を `by` として受信箱の 1 件に付ける（[取り込みと ID の付け替え](#取り込みと-id-の付け替え)）。ホストで受けるのは、下の表のうち AI との会話の op（`ask_ai`・`clear_ai`・`unclear_ai`）を除く全部（`HOST_HUMAN_OPS`）。
 
 | op | 意味 |
 |---|---|
@@ -491,9 +491,9 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 
 ## 書き込み（コミット）
 
-状態の書き手は store の 1 か所（`store/project.ts` が、排他の中で読んで適用し、書くものの束を作る。書くのは `store/commit.ts` の `commitWrites`）。1 回の書き込み（`init`・`scan`・AI の `apply`・人の op・`pull` の受け取り）が書くもの（読み終えた版の本文のスナップショット → 資料の本文 → 往復の記録 → 状態）は、1 つのコミットで書く：
+状態の書き手は store の層だけ（`store/project.ts`（`init`・`scan`・AI の `apply`・人の op など）と `store/host.ts`（`host pull` の取り込み）が、排他の中で読んで適用し、書くものの束を作る。書くのは `store/commit.ts` の `commitWrites` の 1 つの道）。1 回の書き込み（`init`・`scan`・AI の `apply`・人の op・`pull` の受け取り）が書くもの（読み終えた版の本文のスナップショット → 資料の本文 → 往復の記録 → 状態）は、1 つのコミットで書く：
 
-1. `.ronten/lock` を取る（`store/lock.ts`）。`.ronten/commit.json` が残っていれば、先に 5〜6 を続けて終える（ロールフォワード。`finishCommit`。済んだ組は一時ファイルが無いので飛ばす）。
+1. `.ronten/lock` を取る（`store/lock.ts`）。`.ronten/commit.json` が残っていれば、先に 5〜6 を続けて終える（ロールフォワード。`finishCommit`。済んだ組（一時ファイルが無く、行き先がある）だけを飛ばす。一時ファイルがあるのに行き先の置き場が無い・一時ファイルも行き先も無い組は、済んだと確かめられないので、記録を残して Fault で止める）。
 2. 状態を読み、op を適用する。検査で失敗した列は、ここで止まる（何も書かない）。
 3. 書くものをすべて、それぞれの置き場の横の一時ファイル（`*.tmp`）に書く（`stageCommit`）。
 4. コミットの記録 `.ronten/commit.json`（`{renames: [{from, to}]}`。`.ronten/` からの相対パス）を書く（これも一時ファイル → rename）。
@@ -552,7 +552,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 ```mermaid
 flowchart LR
   L[手元 .ronten/<br/>正本・AI の往復] -->|host publish：状態・設定・資料の本文| H[ホストの写し<br/>Worker＋Durable Object]
-  T[チーム（社内の人）<br/>ブラウザ] -->|人の op（ask_ai を除く）| H
+  T[チーム（社内の人）<br/>ブラウザ] -->|人の op（AI との会話の op を除く）| H
   H -->|host pull：op の列（by・created）| L
   A[リモートの AI（MCP）] -->|読む・pull／write のキーは AI の op（apply）| H
 ```
@@ -651,7 +651,7 @@ flowchart LR
 ホストの写しと手元の状態は、同じ採番から別々に進む（手元の AI が `apply` で足し、ホストでチームが `add_issue` などで足す）ので、ホストでできた ID と、手元で同じ op を適用してできた ID は違いうる。
 
 - **ホスト**（`applyHostOp`・`applyHostAiInput`）：op（AI の op は列ごと）を写しに適用し、その項目で新しくできた ID を種類ごとに作った順で `created` に記録して列に積む（`createdIds(before, after)`）。
-- **手元**（`host pull`。`store/host.ts` の `importHostOps`）：排他の中で、`pulled` より後の項目を `seq` の順に 1 件ずつ、**受けた時刻（`at`）で**適用する。適用する前に、項目の中の文字列のうち、前の項目の写しの ID と完全に一致するものを手元の ID に置き換える（`remapIds`。鍵の名前・`@ref` は置き換えない）。適用したら、写しの `created` と手元でできた ID を種類ごとに順に対にして対応に足す（`idMap`）。
+- **手元**（`host pull`。`store/host.ts` の `importHostOps`）：排他の中で、`pulled` より後の項目を `seq` の順に 1 件ずつ、**受けた時刻（`at`）で**適用する。排他の中で接続先（`url`）と取り込み済みの番号（`pulled`）が、項目を取ってきたときと同じかを確かめる（違えば何も書かずに、やり直すよう促すエラー）。適用する前に、項目の**参照の欄**（op の種類ごとの表。人の op・AI の op。配列・入れ子も）のうち、前の項目の写しの ID と完全に一致するものを手元の ID に置き換える（`remapIds`。本文・題・理由・出どころの印・`@ref` は触らない。op を足すと表が型で網羅を求める）。孤児の ID（対にならなかった写しの ID）を指す項目の検出も、同じ参照の欄だけを見る（`referencedIds`）。適用したら、写しの `created` と手元でできた ID を種類ごとに順に対にして対応に足す（`idMap`）。
   - `kind: "human"`：**受けた人（`by`）の人の op として**適用する（受信箱に `by` つきで積まれる）。
   - `kind: "ai"`：**手元の AI の op として**、手元の `apply` と同じ文脈（資料の照合・資料の本文のファイル。同じ取り込みで前の項目が書く資料の本文はその本文）で適用し、手元の AI の往復として記録する（`by: "ai"`・`at` はホストで受けた時刻・`message` は「（<キーの名前>・ホストの MCP で）」＋ AI の一言）。`mark_read` は読み終えた版の本文も残す。受信箱には入れない。
 - **飛ばす**（`skipped`：`{seq, kind, op, by, reason}`。`op` は op の種類、AI の列は種類を「・」でつないだもの）：ホストで受けない op（`ask_ai`）・手元で通らない項目（手元で先に消した・確定した、など。理由は適用の失敗の文。AI の列は 1 つでも通らなければ列ごと）。飛ばした項目が写しで作った ID・対にならなかった ID を指す後ろの項目も飛ばす（「飛ばした op で作られた I-003 を指しています」）。飛ばしても `pulled` は進める（同じ項目を何度も試さない）。
@@ -670,7 +670,7 @@ flowchart LR
 | `publish [--url URL] [--auth basic\|access]` | 取り込んでから写す（上）。`{ok, url, revision, publishedAt, pulled, applied, skipped, warnings}` |
 | `pull [--url URL] [--auth basic\|access]` | 取り込む（上）。`{ok, url, applied: [{seq, kind, by, change, round?}], skipped: [{seq, kind, op, by, reason}], pulled, warnings, next?}`（`round` は AI の項目の手元の往復の番号。`next` は人の op を取り込んだときだけ） |
 | `status [--url URL] [--auth basic\|access]` | `{ok, url, auth, pulled, host: {version, publishedAt, revision, pending}, warnings?}`（ホストの版が手元と違えば `warnings`） |
-| `key add --name NAME [--scope read\|write] [--days N \| --expires ISO] --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。期限は `--days`（今から 1〜3650 日）か `--expires`（未来の ISO 8601 の時刻）。どちらも無ければ無期限（出力に `unlimited: true`）。両方・範囲外・過去・形の違いは、キーを作らずに失敗。`list` の各キーに `expiresAt` と `status`（`active`・`expired`）。`--scope` は `read`（既定。読むツールだけ）か `write`（AI の op も書ける）。`--name` はホストの MCP で書いた op の「だれ」（往復の記録に残る）。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |
+| `key add --name NAME [--scope read\|write] [--days N \| --expires ISO] --out FILE [--force]`・`key list`・`key delete <ID>` | MCP の API キー。期限は `--days`（今から 1〜3650 日）か `--expires`（未来の ISO 8601 の時刻）。どちらも無ければ無期限（出力に `unlimited: true`）。両方・範囲外・過去・形の違いは、キーを作らずに失敗。`list` の各キーに `expiresAt` と `status`（`active`・`expired`）。`--scope` は `read`（既定。読むツールだけ）か `write`（AI の op も書ける）。`--name` はホストの MCP で書いた op の「だれ」（往復の記録に残る）。`add` は秘密を `--out` のファイル（権限 600。既にあれば `--force` なしで失敗。キーを作る前に確かめる）にだけ書き、`{ok, key, out, note}`（秘密を含まない）。`list` は `{ok, total, keys}`、`delete` は `{ok, id, note}`。`--url`・`--auth` も受ける |。`--out` のファイルは、ホストでキーを作る前に 600 で確保する（書けない置き場ならキーを作らずに失敗。作ったあとに書けなければ、ホストのキーを消してから失敗）
 
 - **接続先**：`--url`（`https://`。`http://` は 127.0.0.1・localhost だけ。ユーザー名・パスワードを URL に入れない）・`--auth` か `.ronten/host.json`。変われば `host.json` に書く。
 - **証明は環境変数だけ**（保存しない）：`basic` は `RONTEN_HOST_USER`・`RONTEN_HOST_PASSWORD`、`access` は `RONTEN_HOST_ACCESS_CLIENT_ID`・`RONTEN_HOST_ACCESS_CLIENT_SECRET`（サービストークン。`CF-Access-Client-Id`・`CF-Access-Client-Secret` のヘッダーで送る）。

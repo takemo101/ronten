@@ -1,5 +1,6 @@
-// 要求の本文を、上限を数えながら読む（Workers にも Node にもある ReadableStream だけ。Buffer は使わない）。
+// ホスト型の要求の本文：経路ごとの上限と、JSON として読むこと。読めないもの・大きすぎるものは HttpError（onError が応答にする）。
 import type { Context } from 'hono';
+import { bodyTooLargeMessage, readBodyBytes } from './request-body';
 
 export class HttpError extends Error {
   constructor(
@@ -20,40 +21,11 @@ export const LIMITS = {
   small: 256 * 1024,
 } as const;
 
-const tooLarge = (limit: number): HttpError =>
-  new HttpError(
-    413,
-    `本文が大きすぎます（${limit >= 1024 * 1024 ? `${limit / 1024 / 1024}MB` : `${limit / 1024}KB`} まで）`,
-  );
-
-export async function readText(c: Context, limit: number): Promise<string> {
-  const declared = Number(c.req.header('content-length'));
-  if (Number.isFinite(declared) && declared > limit) throw tooLarge(limit);
-  const reader = c.req.raw.body?.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  while (reader !== undefined) {
-    const next = await reader.read();
-    if (next.done) break;
-    size += next.value.length;
-    if (size > limit) {
-      await reader.cancel();
-      throw tooLarge(limit);
-    }
-    chunks.push(next.value);
-  }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.length;
-  }
-  return new TextDecoder().decode(all);
-}
-
-/** 本文を JSON にする。読めなければ 400 */
+/** 本文を JSON にする。上限を超えれば 413、読めなければ 400。文字は Web の標準どおり（先頭の BOM は外す） */
 export async function readJson(c: Context, limit: number): Promise<unknown> {
-  const text = await readText(c, limit);
+  const bytes = await readBodyBytes(c.req.raw, limit);
+  if (bytes === undefined) throw new HttpError(413, bodyTooLargeMessage(limit));
+  const text = new TextDecoder().decode(bytes);
   try {
     return JSON.parse(text);
   } catch (e) {

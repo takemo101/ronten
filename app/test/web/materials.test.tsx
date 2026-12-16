@@ -6,21 +6,27 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { messageId } from '../../src/shared/ids';
+import { issueId, messageId, threadId } from '../../src/shared/ids';
 import type { View } from '../../src/shared/model';
+import { attachableMaterials } from '../../src/web/materials';
 import {
   A_FEE,
   A_FLOW,
   A_SUMMARY,
   D_MAIL_OK,
+  emptyView,
   I_LATE_FEE,
   I_NOTICE,
+  issue,
   M_FEE_SAID,
   ME,
+  material,
+  message,
   S_QA,
   S_SLACK,
   SAMPLE_MATERIAL_TEXTS,
   sampleView,
+  thread,
 } from './sample';
 import { answerAsk, fakeServer, installBrowserFakes, renderApp } from './support';
 
@@ -422,5 +428,36 @@ describe('文の中の発言・決定の ID', () => {
     expect(store.getState().thread).toBe(S_QA);
     expect(store.getState().focus).toBe(messageId(3));
     expect(document.querySelector(`[data-message="${messageId(3)}"]`)).toHaveAttribute('data-focus');
+  });
+});
+
+describe('添付できる資料（attachableMaterials）', () => {
+  // 論点 1 のスレッドの発言 1 つと、資料 4 つ（論点 1 の資料 2 つ。1 つはもう添付済み）
+  const I = issueId(1);
+  const T = threadId(1);
+  const said = message(1, T, I, 'said', '料金表を送ります');
+  const v = emptyView({
+    issues: [issue(1, '延滞の扱い', { threads: [T] })],
+    threads: [thread(1, I, 'mail', 'メール', '延滞', [said])],
+    materials: [
+      material(1, '延滞料金表', [], { updated: '2026-12-01T00:00:00.000Z' }),
+      material(2, '予約の流れ', [I], { updated: '2026-11-01T00:00:00.000Z' }),
+      material(3, '旧システムの画面', [I], { updated: '2026-12-02T00:00:00.000Z', attached: [said.id] }),
+      material(4, 'ＡＢＣ帳票', [], {
+        updated: '2026-11-15T00:00:00.000Z',
+        from: { path: 'docs/forms.xlsx', note: null },
+      }),
+    ],
+  });
+  const titles = (query: string) => attachableMaterials(v, said, query).map((m) => m.title);
+
+  it('添付済みの資料は出さず、発言の論点の資料を先に、その中は新しく直した順', () => {
+    expect(titles('')).toEqual(['予約の流れ', '延滞料金表', 'ＡＢＣ帳票']);
+  });
+
+  it('題と元で探し、全角・半角と大文字・小文字をそろえる（論点の題では探さない）', () => {
+    expect(titles('abc')).toEqual(['ＡＢＣ帳票']);
+    expect(titles('ｆｏｒｍｓ')).toEqual(['ＡＢＣ帳票']);
+    expect(titles('延滞の扱い')).toEqual([]);
   });
 });

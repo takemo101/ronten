@@ -3,13 +3,16 @@
 import type { DecisionId, IssueId, ThreadId } from '../shared/ids';
 import type { View, ViewDecision, ViewIssue, ViewMessage, ViewThread } from '../shared/model';
 import { decisionOf, threadOf } from './names';
-import type { Opened } from './store';
+import type { Opened } from './place';
+
+/** 未分類のスレッド（論点の無いスレッド。view の順） */
+export const unsortedThreads = (view: View): ViewThread[] => view.threads.filter((t) => t.issue === null);
 
 /** 開いたもののスレッド（動いた順。新しいものが上）。論点はその論点のスレッド、未分類は論点の無いスレッド */
 export function threadsOf(view: View, opened: Opened | null, issue: ViewIssue | null): ViewThread[] {
   const list =
     opened?.kind === 'unsorted'
-      ? view.threads.filter((t) => t.issue === null)
+      ? unsortedThreads(view)
       : issue
         ? issue.threads.flatMap((id) => threadOf(view, id) ?? [])
         : [];

@@ -1,22 +1,29 @@
 // 削除したもの（ゴミ箱）の見え方：一覧・検索・digest・まとめから外すものの判定と、画面の「削除したもの」の並び。
 // 削除の op は ops/trash.ts。
+import type { IssueId, ThreadId } from './ids';
 import { clip } from './labels';
 import { plainOf } from './markdown';
-import type { Message, State, ViewTrash } from './model';
+import type { Deletion, Message, State, ViewTrash } from './model';
 
 /**
- * メッセージが見えないか：自分が削除された・スレッドが削除された・スレッドの外のメッセージの論点が削除された
- * （スレッド・論点の削除は、中のメッセージに印を付けずに一緒に隠す）
+ * メッセージが見えない理由：入れたもの（スレッドか、スレッドの外のメッセージの論点）ごと削除された・自分が削除された。
+ * スレッド・論点の削除は、中のメッセージに印を付けずに一緒に隠す。両方なら入れたもの（先に戻すもの）
  */
-export function messageGone(state: State, m: Message): boolean {
-  return m.deleted !== null || containerGone(state, m);
+export type MessageGone =
+  | { readonly by: 'thread'; readonly thread: ThreadId }
+  | { readonly by: 'issue'; readonly issue: IssueId }
+  | { readonly by: 'message'; readonly deleted: Deletion };
+
+/** メッセージが見えない理由（見えるなら null）。表示・参照の引き方・会話の判定が、これ 1 つで決める */
+export function whyGone(state: State, m: Message): MessageGone | null {
+  if (m.thread !== null) {
+    if (state.threads[m.thread]?.deleted != null) return { by: 'thread', thread: m.thread };
+  } else if (m.issue !== null && state.issues[m.issue]?.deleted != null) return { by: 'issue', issue: m.issue };
+  return m.deleted === null ? null : { by: 'message', deleted: m.deleted };
 }
 
-/** メッセージを入れたもの（スレッドか、スレッドの外のメッセージの論点）が削除されたか */
-function containerGone(state: State, m: Message): boolean {
-  if (m.thread !== null) return state.threads[m.thread]?.deleted != null;
-  return m.issue !== null && state.issues[m.issue]?.deleted != null;
-}
+/** メッセージが見えないか（一覧・検索・digest・まとめから外す） */
+export const messageGone = (state: State, m: Message): boolean => whyGone(state, m) !== null;
 
 /** 削除したもの（削除の新しい順、同じなら種類と ID の順）。一緒に隠れたメッセージは入れない（入っているものは、どれも戻せる） */
 export function trashItems(state: State): ViewTrash[] {
@@ -44,12 +51,13 @@ export function trashItems(state: State): ViewTrash[] {
         threads: 0,
       });
   for (const m of Object.values(state.messages)) {
-    if (m.deleted === null || containerGone(state, m)) continue;
+    const gone = whyGone(state, m);
+    if (gone?.by !== 'message') continue;
     out.push({
       kind: 'message',
       id: m.id,
       title: clip(plainOf(m.text), 60),
-      deleted: m.deleted,
+      deleted: gone.deleted,
       issue: m.thread === null ? m.issue : (state.threads[m.thread]?.issue ?? null),
       thread: m.thread,
       threads: 0,

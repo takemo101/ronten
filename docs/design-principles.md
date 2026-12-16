@@ -225,8 +225,8 @@
 
 **やること**
 
-- 形にバージョンを持たせる（今は `version: 17`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 16 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
-- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v16.json`）。
+- 形にバージョンを持たせる（今は `version: 18`）。変えるときは版を上げ、**移行を `store/migrate/` に置き、入口は `upgradeState(raw)` の 1 か所**。内側は常に最新の形だけを扱う（`if (version < 2)` を散らさない。`stateSchema` に `.default()` で移行を書かない）。移行を作らないと決めた版は、読まずに作り直しを促すエラーにする（版 1 → 2 はこれ。[判断 14](decisions.md#14-作り直す--版-1-の形は引き継がない)）。版 2 〜 17 は 1 版ずつ今の版まで移行する（9 → 10 は 0.1 から 0.2 の作り直し。[判断 24](decisions.md#24-作り直す--経路ごとのスレッドと決定から要件定義書を組む)）。今の版より新しい版（新しい ronten が書いた状態）は、読まずに「この ronten を新しくしてください」のエラーにする（消させない）。版ごとの中身は [design.md の置き場](design.md#置き場対象プロジェクト)。
+- ゴールデンファイル：移行を作った版ごとに、`app/test/fixtures/` に前の版の `state.json` の実物（作り物の内容）を置き、新しい実装で読めることをテストする（`state-v2.json` 〜 `state-v17.json`）。
 - CLI の出力はキーの追加を許し、削除と意味の変更は SKILL.md と同じ変更でだけ行う。
 - AI が書く op は未信頼の入力（1 と同じ）。
 
@@ -246,12 +246,15 @@
 | op の適用 | `shared/apply.ts`（op の種類 → 適用の表・列と受信箱を回す）・`shared/ops/`（領域ごとのファイル：`person`・`issue`・`link`（関連）・`thread`・`message`（解説・下書き・問い・メモ・発言の記録・直す）・`decision`・`conclusion`・`material`（資料・添付）・`project`・`trash`（削除と戻す））。参照の引き方は `ops/refs.ts`、変更の文の部品は `ops/changes.ts`、適用が受けるもの（`ctx`）と結果（`Applied`）は `ops/context.ts`、1 回分の形は `ops/run.ts` |
 | 人の名簿の照らし合わせ（名前・別名 → 人・だれか分からない発言者の束ね方） | `shared/people.ts` |
 | 導くもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認） | `shared/view.ts`（digest・まとめ・show も view から読む） |
+| メッセージの規則（自分の側＝あなた・社内・送った下書き） | `shared/messages.ts`（`isOwnSide`・`sentDrafts`。op・view・画面が同じものを使う） |
+| AI との会話（会話の鍵・クリアで区切った前の会話・答えていない問い） | `shared/conversation.ts`（`conversationKey`・`clearedMessages`・`openAsks`・`isOpenAsk`）。クリアの op は `shared/ops/conversation.ts` |
+| 削除（ゴミ箱）：消えている理由（自分・スレッドごと・論点ごと）と、削除したものの一覧 | `shared/trash.ts`（`whyGone`。表示・参照の解決・会話が同じ判定を使う） |
 | 点検（機械で分かるもの。view の決定・資料から導く） | `shared/lint.ts`（`buildView` が呼び、digest・画面は `View.lint` を読む） |
 | 語彙の表示名と短い引用 | `shared/labels.ts` |
 | Markdown（AI が書く文・資料の本文）の字句の規則（GitHub の表記・数式・脚注。画面と平文で同じ）と 1 行の平文（描き方は `web` の `features/RichText.tsx`、目次と脚注の番号は `markdown/lex.ts`） | `shared/markdown.ts`・`shared/mathLex.ts` |
 | 資料の件数 | `shared/sources.ts` |
 | AI に渡す文の先頭の注意（`DATA_NOTICE`） | `shared/notice.ts` |
-| 読み手ごとの出力 | `shared/digest.ts`・`shared/show.ts`・`shared/find.ts`（言葉で探す）・`shared/report.ts`（要件定義書：社内向け・客先に出す版・AI が読む版） |
+| 読み手ごとの出力 | `shared/digest.ts`・`shared/show.ts`・`shared/find.ts`（言葉で探す）・`shared/status.ts`（件数）・`shared/report.ts`（要件定義書の組み立て：社内向け・客先に出す版・AI が読む版。何を出してよいかは `disclosureOf` の 1 か所）・`shared/reportMarkdown.ts`（要件定義書の Markdown の描画） |
 | 探す文のそろえ方（NFKC・小文字・空白で区切った語の AND。画面の論点の一覧・ボード・資料の一覧と `find` で同じ） | `shared/search.ts` |
 | 状態・往復の記録・スナップショット・サーバー情報の出し入れ | `store/repository.ts`（出し入れだけ） |
 | 状態を書く道（排他 → 読む → 適用 → 書くものの束）と `check` | `store/project.ts` |
@@ -259,9 +262,10 @@
 | 想定する失敗（Fault：書けない・排他が取れない・ポート） | `store/fault.ts`（`Fault`・`isFault`）。CLI はこれだけを `{ok: false}` にし、ほかは内部エラー |
 | 資料の本文のファイル・資料の元のパスの検査 | `store/materials.ts`（`isProjectFile`：実パスで root の中・`.ronten/` の外の通常のファイル） |
 | 元の資料の描画・scan・next・照合 | `store/render.ts`・`store/scan.ts`・`store/next.ts`・`store/evidence.ts` など（壊れた・未対応の資料は `store/fault.ts` の `Unreadable` で、読めない資料に縮退） |
-| 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 15／`json.ts`：移行が共有する JSON の読み方） |
-| ホスト型のユースケース（写しを置く・人の op を写しに適用して列に積む・ID の付け替え・認証の照合・API キー・MCP のツール。純粋） | `shared/host/`（ポートは `ports.ts` の `HostStore`） |
-| ホスト型の HTTP と Cloudflare のアダプタ（Durable Object とその保存・Worker の入口・Access の公開鍵） | `host/`（`node:*` を使わない）。Node で動かすのは `server/hostDev.ts` |
+| 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 18／`json.ts`：移行が共有する JSON の読み方） |
+| ホスト型のユースケース（写しを置く・人の op を写しに適用して列に積む・ID の付け替え・認証の照合・API キー・MCP のツール。純粋） | `shared/host/`（ポートは `ports.ts` の `HostStore`。写す状態は `copy.ts`、保存した写し・メタ・キーの zod の parse は `stored.ts`） |
+| ホスト型の HTTP と Cloudflare のアダプタ（Durable Object とその保存・Worker の入口・Access の公開鍵） | `host/`（`node:*` を使わない）。組み立てと守りの順は `app.ts`、経路は `mcp-route.ts`（API キー）・`cli-routes.ts`（手元の CLI の `/api/host`）、人の認証は `user-auth.ts`、エラーの応答は `reply.ts`。Node で動かすのは `server/hostDev.ts` |
+| 画面のサーバーとホストが同じにする HTTP の部品（上限つきで本文を読む・資料の名前と MIME） | `host/request-body.ts`・`host/page-assets.ts`（Web 標準の API だけ。`server/app.ts` も使う。合言葉・認証・上限の大きさ・文字の読み方は各アダプタ） |
 | 手元の取り込みと接続先（`.ronten/host.json`） | `store/host.ts`（書き手は store の 1 か所のまま） |
 
 - `store`・`server`・`cli` は、`shared/index.ts` を通して使う。
@@ -273,7 +277,7 @@
 |---|---|
 | 日時の書き方 | `web/when.ts` |
 | ID を名前・題に読み替える（文の中の ID も） | `web/names.ts` |
-| AI が作業しているか・エージェントに言うこと | `web/aiTurn.ts` |
+| AI の状態（つながらない・伝えている・応答なし・考え中・待機中・未接続の分類）・AI が作業しているか・エージェントに言うこと | `web/aiTurn.ts` |
 | 論点の一覧の絞り込みと、結論の状態の言い方 | `web/issues.ts` |
 | 論点の画面（スレッドの並び・最初に開くスレッド・主ボタン・スレッドの外の決定と論点のメモ） | `web/issuePage.ts` |
 | チャット（会話の対象・連続した発言のまとまり・発言ごとの決定） | `web/chat.ts` |
@@ -289,11 +293,15 @@
 | きょうに並べるもの（送る文の下書き・遅れているスレッド・最近動いたスレッド） | `web/today.ts` |
 | AI が答えた・止まったときに知らせるかと、その文 | `web/aiNotice.ts`（純粋） |
 | 知らせの出し方（OS の通知・音・タブの題）と、その設定 | `web/notify.ts`（ブラウザのアダプタ） |
+| 画面の場所（ページ・開いている論点）と、最後に開いていた所へ戻す | `web/place.ts` |
+| サーバーの応答の順（遅れて届いた古い応答で、新しい結果を戻さない） | `web/replyOrder.ts` |
+| フォームの検査（zod。欄ごとの日本語のエラー） | `web/form.ts`（部品は `features/Field.tsx`） |
+| MCP の API キーの期限の選び方・書き方と、エージェント別の接続の設定の例 | `web/mcpKeys.ts`・`web/mcpSetup.ts` |
 | ブラウザに覚えるもの（中断と再開・並び・色・表示の密度・前に見た往復・幅） | `web/memory.ts`（localStorage の 1 か所）・`web/resume.ts`・`web/layout.ts`・`web/theme.ts`・`web/density.ts`・`web/seen.ts` |
 | 幅の境（スマホ 〜760px・タブレット 〜1099px） | `web/layout.ts` の `PHONE_MAX`・`TABLET_MAX`（`styles/app.css` の `@media` と同じ数。互いに注記） |
 | 画面の状態と意図を表す操作 | `web/store.ts` |
 
-部品（`web/features/`）も変更理由で分ける：コピー（`Copy`）・メニューと外を押して閉じる（`Menu`）・ID を名前に読み替える AI の文（`AiText`）・人・経路・状態の札とパンくず・引用（`Marks`）・ダイアログ（`Dialog`）。資料のタブは一覧（`MaterialList`）・読む画面（`MaterialReader`）・目次と本文（`MaterialBody`。本文の字句解析は 1 度で、目次と描画が共有）・論点の「資料」の節（`IssueMaterials`）・エディタ（`MaterialEditor`）。論点の一覧とボードの「探す・章」の欄は 1 つの部品（`IssueFind`）。バレル（`index.ts`）は作らない。
+部品（`web/features/`）も変更理由で分ける：コピー（`Copy`）・メニューと外を押して閉じる（`Menu`）・ID を名前に読み替える AI の文（`AiText`）・人・経路・状態の札とパンくず・引用（`Marks`）・ダイアログ（`Dialog`）・確かめのダイアログ（`AskDialog`。`store.ask`）・フォームの欄とエラー（`Field`）。資料のタブは一覧（`MaterialList`）・読む画面（`MaterialReader`）・目次と本文（`MaterialBody`。本文の字句解析は 1 度で、目次と描画が共有）・論点の「資料」の節（`IssueMaterials`）・エディタ（`MaterialEditor`）。論点の一覧とボードの「探す・章」の欄は 1 つの部品（`IssueFind`）。バレル（`index.ts`）は作らない。
 
 ## 9. ドメインモデル中心の開発手順 ＋ インメモリ実装
 

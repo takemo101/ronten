@@ -43,4 +43,34 @@ describe('startHostDev', () => {
     const page = await fetch(`${again.url}/`, { headers: { authorization: AUTH } });
     expect(await page.text()).toContain('"mode":"host"');
   });
+
+  test('前の版の host.json（キー・試行の欄が無い・kind の無い前の名前の op）も読む', async () => {
+    const dir = tempDir();
+    const created = { person: [], issue: [], thread: [], message: [], decision: [], material: [] };
+    const old = {
+      meta: { publishedAt: null, revision: 0, seq: 1, acked: 0 },
+      copy: null,
+      materials: {},
+      ops: [
+        { seq: 1, at: '2026-04-01T09:00:00.000Z', by: '佐藤', created, op: { op: 'hide_message', message: 'M-0001' } },
+      ],
+    };
+    fs.writeFileSync(`${dir}/host.json`, JSON.stringify(old));
+    const dev = await start(dir, tempDir());
+    const ops = await (await fetch(`${dev.url}/api/host/ops?after=0`, { headers: { authorization: AUTH } })).json();
+    expect(ops).toEqual({
+      ops: [{ ...old.ops[0], kind: 'human', op: { op: 'delete_message', message: 'M-0001', reason: null } }],
+    });
+  });
+
+  test('壊れた host.json は、起動のときに、どこが壊れているかを書いて止まる', async () => {
+    const dir = tempDir();
+    fs.writeFileSync(
+      `${dir}/host.json`,
+      JSON.stringify({ meta: { publishedAt: null, revision: 0, seq: 'x', acked: 0 } }),
+    );
+    await expect(start(dir, tempDir())).rejects.toThrow(/host\.json が壊れています：host\.json の meta\.seq/);
+    fs.writeFileSync(`${dir}/host.json`, JSON.stringify({ ops: [{ seq: 1 }] }));
+    await expect(start(dir, tempDir())).rejects.toThrow(/host\.json の ops\.0/);
+  });
 });

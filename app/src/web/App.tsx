@@ -19,7 +19,7 @@ import { MaterialsPage } from './features/MaterialsPage';
 import { PeoplePage } from './features/PeoplePage';
 import { ReportPage } from './features/ReportPage';
 import { materialOf } from './names';
-import type { Page } from './store';
+import type { Page } from './place';
 import { applyTheme } from './theme';
 
 const PAGES: Readonly<Record<Page, (props: { readonly view: View }) => ReactNode>> = {

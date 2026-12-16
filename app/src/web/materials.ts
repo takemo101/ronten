@@ -1,8 +1,8 @@
 // 資料の一覧の並べ方・絞り込み（資料のタブ）・種類の言い方・添付の索引。view から導くだけで、保存しない。
 import type { IssueId } from '../shared/ids';
-import type { MaterialKind, View, ViewMaterial } from '../shared/model';
+import type { MaterialKind, View, ViewMaterial, ViewMessage } from '../shared/model';
 import { matchesWords } from '../shared/search';
-import { issueOf } from './names';
+import { issueOf, threadOf } from './names';
 import type { MaterialFilter } from './store';
 
 /** 種類の印（一覧・カード・添付のカード） */
@@ -50,4 +50,16 @@ export function filterMaterials(view: View, filter: MaterialFilter): ViewMateria
     (filter.issue === null || m.issues.includes(filter.issue)) &&
     matchesWords([m.title, fromText(m), ...m.issues.map((id) => issueOf(view, id)?.title ?? '')], filter.query);
   return view.materials.filter(hit).sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/**
+ * 発言に添付できる資料（資料を添付するダイアログ）：添付済みのものは除き、発言の論点の資料を先に、その中は新しく直した順。
+ * 文字は題・元で探す（一覧と同じそろえ方。search.ts）
+ */
+export function attachableMaterials(view: View, message: ViewMessage, query: string): ViewMaterial[] {
+  const issue = threadOf(view, message.thread)?.issue ?? null;
+  const ofIssue = (m: ViewMaterial) => Number(issue !== null && m.issues.includes(issue));
+  return view.materials
+    .filter((m) => !m.attached.includes(message.id) && matchesWords([m.title, fromText(m)], query))
+    .sort((a, b) => ofIssue(b) - ofIssue(a) || b.updated.localeCompare(a.updated));
 }

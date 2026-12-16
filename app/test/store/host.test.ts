@@ -7,6 +7,8 @@ import { readRounds } from '../../src/store/repository';
 import { fakeHost, seededProject } from '../support/host';
 
 const URL_A = 'https://ronten-sample.example.workers.dev';
+/** 写しを置いた直後の取り込み（まだ何も取り込んでいない） */
+const FROM_START = { url: URL_A, pulled: 0 };
 
 async function published() {
   const p = await seededProject();
@@ -54,7 +56,7 @@ describe('importHostOps', () => {
     host.hostOp({ op: 'move_thread', thread: 'S-001', issue: 'I-002' }, 'sato');
     expect(host.ops[0]?.created.issue).toEqual(['I-002']);
 
-    const r = await importHostOps(root, host.ops, clock);
+    const r = await importHostOps(root, FROM_START, host.ops, clock);
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value).toMatchObject({ pulled: 2, skipped: [] });
     expect(r.value.applied.map((a) => [a.seq, a.by])).toEqual([
@@ -97,7 +99,7 @@ describe('importHostOps', () => {
         created: NO_CREATED_IDS,
       },
     ];
-    const r = await importHostOps(root, entries, clock);
+    const r = await importHostOps(root, FROM_START, entries, clock);
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value.skipped.map((x) => [x.seq, x.op])).toEqual([
       [1, 'say'],
@@ -114,8 +116,8 @@ describe('importHostOps', () => {
   test('取り込み済み（pulled 以下）の op は二度と適用しない', async () => {
     const { root, clock, host } = await published();
     host.hostOp({ op: 'add_issue', title: 'ホストで足した論点', chapter: null }, 'sato');
-    expect((await importHostOps(root, host.ops, clock)).ok).toBe(true);
-    const again = await importHostOps(root, host.ops, clock);
+    expect((await importHostOps(root, FROM_START, host.ops, clock)).ok).toBe(true);
+    const again = await importHostOps(root, { url: URL_A, pulled: 1 }, host.ops, clock);
     if (!again.ok) throw new Error(again.errors.join('\n'));
     expect(again.value).toEqual({ applied: [], skipped: [], pulled: 1 });
     const s = stateOf(root);
@@ -126,7 +128,7 @@ describe('importHostOps', () => {
   test('AI の pull の digest に「（だれが・ホストで）」が出る。手元の op には出ない', async () => {
     const { root, clock, host } = await published();
     host.hostOp({ op: 'settle_thread', thread: 'S-001', settled: true }, 'sato');
-    expect((await importHostOps(root, host.ops, clock)).ok).toBe(true);
+    expect((await importHostOps(root, FROM_START, host.ops, clock)).ok).toBe(true);
     // 受信箱の時刻はホストで受けた時刻（手元の時計はその後）
     clock.set('2026-04-03T09:00:00.000Z');
     const pulled = await pullHumanRounds(root, clock);
@@ -158,7 +160,7 @@ describe('importHostOps', () => {
     );
     expect(host.ops[1]?.created.message).toEqual(['M-0003']);
 
-    const r = await importHostOps(root, host.ops, clock);
+    const r = await importHostOps(root, FROM_START, host.ops, clock);
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value.skipped).toEqual([]);
     expect(r.value.applied.map((a) => [a.seq, a.kind, a.by, a.round])).toEqual([
@@ -209,7 +211,7 @@ describe('importHostOps', () => {
         created: NO_CREATED_IDS,
       },
     ];
-    const r = await importHostOps(root, entries, clock);
+    const r = await importHostOps(root, FROM_START, entries, clock);
     if (!r.ok) throw new Error(r.errors.join('\n'));
     expect(r.value.skipped.map((x) => [x.seq, x.kind, x.op])).toEqual([
       [1, 'ai', 'note'],
@@ -220,9 +222,70 @@ describe('importHostOps', () => {
     expect(r.value.pulled).toBe(3);
   });
 
+  test('取ってくるあいだに接続先か取り込み済みの番号が変わっていたら、何も書かずにやり直しを促す', async () => {
+    const { root, clock, host } = await published();
+    host.hostOp({ op: 'add_issue', title: 'ホストで足した論点', chapter: null }, 'sato');
+    // 取ってきたあとに、別のホストへ接続先が書き換わった
+    expect((await saveHostTarget(root, 'https://other.example.workers.dev', 'basic')).ok).toBe(true);
+    const moved = await importHostOps(root, FROM_START, host.ops, clock);
+    expect(moved.ok).toBe(false);
+    if (!moved.ok) expect(moved.errors.join('\n')).toContain('もう一度やり直してください');
+    expect(Object.values(stateOf(root).issues).map((i) => i.title)).not.toContain('ホストで足した論点');
+    expect(readHostConfig(root)).toMatchObject({
+      ok: true,
+      value: { url: 'https://other.example.workers.dev', pulled: 0 },
+    });
+    // 同じ接続先でも、別の pull が先に取り込んでいたら（取り込み済みの番号が違う）、二重に書かない
+    expect((await saveHostTarget(root, URL_A, 'basic')).ok).toBe(true);
+    expect((await importHostOps(root, FROM_START, host.ops, clock)).ok).toBe(true);
+    const stale = await importHostOps(root, FROM_START, host.ops, clock);
+    expect(stale.ok).toBe(false);
+    expect(Object.values(stateOf(root).issues).filter((i) => i.title === 'ホストで足した論点')).toHaveLength(1);
+    expect(readHostConfig(root)).toMatchObject({ ok: true, value: { url: URL_A, pulled: 1 } });
+  });
+
+  test('本文・題がちょうど ID の字面でも、付け替えず、飛ばした op の ID を指すとみなさない（参照の欄だけを見る）', async () => {
+    const { root, clock } = await published();
+    const entries: HostOpEntry[] = [
+      {
+        // 手元で通らず飛ばす：写しの M-0003 は対にならない
+        seq: 1,
+        at: '2026-04-02T10:00:00.000Z',
+        by: 'sato',
+        kind: 'human',
+        op: humanOpSchema.parse({ op: 'say', thread: 'S-009', by: 'P-001', text: '無いスレッドへの発言' }),
+        created: { ...NO_CREATED_IDS, message: ['M-0003'] },
+      },
+      {
+        // 写しでは I-002。手元でも I-002 になる
+        seq: 2,
+        at: '2026-04-02T10:01:00.000Z',
+        by: 'sato',
+        kind: 'human',
+        op: humanOpSchema.parse({ op: 'add_issue', title: 'M-0003', chapter: null }),
+        created: { ...NO_CREATED_IDS, issue: ['I-002'] },
+      },
+      {
+        seq: 3,
+        at: '2026-04-02T10:02:00.000Z',
+        by: 'sato',
+        kind: 'human',
+        op: humanOpSchema.parse({ op: 'memo', thread: 'S-001', issue: null, text: 'M-0003' }),
+        created: { ...NO_CREATED_IDS, message: ['M-0004'] },
+      },
+    ];
+    const r = await importHostOps(root, FROM_START, entries, clock);
+    if (!r.ok) throw new Error(r.errors.join('\n'));
+    expect(r.value.skipped.map((x) => x.seq)).toEqual([1]);
+    expect(r.value.applied.map((a) => a.seq)).toEqual([2, 3]);
+    const s = stateOf(root);
+    expect(s.issues['I-002']?.title).toBe('M-0003');
+    expect(Object.values(s.messages).find((m) => m.kind === 'memo')?.text).toBe('M-0003');
+  });
+
   test('host.json が無ければ取り込まない', async () => {
     const { root, clock } = await seededProject();
-    const r = await importHostOps(root, [], clock);
+    const r = await importHostOps(root, FROM_START, [], clock);
     expect(r.ok).toBe(false);
   });
 });

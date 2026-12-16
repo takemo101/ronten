@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { RontenHostDurableObject } from '../../src/host/durable-object';
 import { CHUNK_CHARS, chunksOf, DurableHostStore, type DurableStorageLike } from '../../src/host/durable-store';
 import worker from '../../src/host/worker';
-import { EMPTY_HOST_META, type View } from '../../src/shared';
+import { EMPTY_HOST_META, HostStoreCorrupt, STATE_VERSION, type View } from '../../src/shared';
 import { NOW, testConfig } from '../shared/support';
-import { AUTH, localState, ORIGIN, publishBody, TEMPLATE, USER, USERS } from './harness';
+import { AUTH, localState, makeHarness, ORIGIN, publishBody, TEMPLATE, USER, USERS } from './harness';
 
 /** 1 つの値の上限（SQLite バックエンドの Durable Object と同じ 2MB）。文字は UTF-16 で数える */
 const VALUE_LIMIT = 2 * 1024 * 1024;
@@ -147,5 +147,52 @@ describe('Worker → Durable Object', () => {
     const { env } = fakeEnv();
     expect((await worker.fetch(request('/api/state'), { ...env, HOST: undefined })).status).toBe(503);
     expect((await worker.fetch(request('/api/state'), fakeEnv('').env)).status).toBe(503);
+  });
+});
+
+describe('DurableHostStore：保存した値は読むときに parse する', () => {
+  const created = { person: [], issue: [], thread: [], message: [], decision: [], material: [] };
+
+  test('前の版で積んだ op（kind の無い人の op・前の op の名前）は今の形で読み、版の違う写しは version で止まる', async () => {
+    const storage = new FakeStorage();
+    storage.data.set('meta', { publishedAt: NOW, revision: 1, seq: 1, acked: 0 });
+    storage.data.set('op:000000000000001', {
+      seq: 1,
+      at: NOW,
+      by: USER,
+      created,
+      op: { op: 'hide_message', message: 'M-0001' },
+    });
+    storage.data.set('copy', { chunks: 1 });
+    storage.data.set('copy:0', JSON.stringify({ state: { version: STATE_VERSION - 1 }, config: {} }));
+    const store = new DurableHostStore(storage);
+    expect(await store.readOps(0)).toMatchObject([
+      { seq: 1, kind: 'human', op: { op: 'delete_message', message: 'M-0001', reason: null } },
+    ]);
+    expect(await store.readCopy()).toEqual({ staleVersion: STATE_VERSION - 1 });
+    const res = await makeHarness({ store }).call('/api/state');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, kind: 'version' });
+  });
+
+  test('壊れた meta・op・キー・写しは、使う所でなく読んだ所で HostStoreCorrupt（どこが壊れているかを書く）', async () => {
+    const storage = new FakeStorage();
+    const store = new DurableHostStore(storage);
+    storage.data.set('meta', { publishedAt: null, revision: '1', seq: 0, acked: 0 });
+    await expect(store.readMeta()).rejects.toThrow(HostStoreCorrupt);
+    await expect(store.readMeta()).rejects.toThrow(/meta の revision/);
+    expect((await makeHarness({ store }).call('/api/host/status')).status).toBe(500);
+
+    storage.data.set('op:000000000000002', { seq: 2, at: NOW });
+    await expect(store.readOps(0)).rejects.toThrow(/ホストの保存が壊れています：op:000000000000002/);
+
+    storage.data.set('key:K-1', { id: 'K-1', name: 'AI', scope: 'admin' });
+    await expect(store.listKeys()).rejects.toThrow(/key:K-1 の/);
+
+    storage.data.set('copy', { chunks: 1 });
+    storage.data.set('copy:0', JSON.stringify({ state: { version: STATE_VERSION }, config: testConfig() }));
+    await expect(store.readCopy()).rejects.toThrow(/copy の state/);
+    storage.data.set('copy:0', '{"state":');
+    await expect(store.readCopy()).rejects.toThrow(/copy が JSON として読めません/);
   });
 });

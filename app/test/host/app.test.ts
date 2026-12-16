@@ -1,7 +1,7 @@
 // ホスト型の HTTP：写しを置く → 画面の op → 列を読む → ack、409、認証（Basic・Access）、CSRF、画面と資料。
 import { describe, expect, test } from 'vitest';
 import { STATE_VERSION, type View } from '../../src/shared';
-import { basic, localState, MATERIAL_TEXT, makeHarness, ORIGIN, publishBody, USER } from './harness';
+import { AUTH, basic, localState, MATERIAL_TEXT, makeHarness, ORIGIN, publishBody, USER } from './harness';
 
 const CONFIRM = { op: 'confirm_decision', decision: 'D-0001' };
 
@@ -216,6 +216,28 @@ describe('画面', () => {
     expect(asset.status).toBe(200);
     expect(asset.headers.get('content-type')).toContain('javascript');
     expect((await h.call('/assets/..%2Fapp.html')).status).toBe(404);
+  });
+
+  test('本文は経路ごとの上限まで読んで 413（長さの宣言が無く、終わらない本文でも）。JSON でなければ 400', async () => {
+    const h = await published();
+    const endless = (): ReadableStream<Uint8Array> => {
+      const chunk = new Uint8Array(64 * 1024).fill(0x20);
+      return new ReadableStream({ pull: (controller) => controller.enqueue(chunk) });
+    };
+    const post = (path: string, body: BodyInit) =>
+      h.app.request(`${ORIGIN}${path}`, {
+        method: 'POST',
+        body,
+        duplex: 'half',
+        headers: { authorization: AUTH, 'x-requested-with': 'ronten', 'content-type': 'application/json' },
+      } as RequestInit);
+    const op = await post('/api/op', endless());
+    expect(op.status).toBe(413);
+    expect(await op.json()).toEqual({ ok: false, errors: ['本文が大きすぎます（1MB まで）'] });
+    const ack = await post('/api/host/ack', endless());
+    expect(await ack.json()).toEqual({ ok: false, errors: ['本文が大きすぎます（256KB まで）'] });
+    expect((await post('/api/host/ack', '{"through":')).status).toBe(400);
+    expect((await post('/api/host/ack', '{"through":0}')).status).toBe(200);
   });
 
   test('手元の状態を publish しても、手元の値（localState）は変わらない', async () => {

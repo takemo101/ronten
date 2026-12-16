@@ -17,6 +17,7 @@ import {
   hostAuthSetting,
   hostCore,
   InMemoryHostStore,
+  parseHostData,
 } from '../shared';
 import { Fault } from '../store/fault';
 import { readIfExists, writeFileAtomic } from '../store/files';
@@ -56,15 +57,19 @@ function fileAssets(publicDir: string): HostAssets {
   };
 }
 
-/** 保存のファイル（無ければ空）。読めないのは保存先の破損 */
+/** 保存のファイル（無ければ空）。JSON として読めない・形が違うのは保存先の破損 */
 function loadData(file: string): HostData {
   const raw = readIfExists(file);
   if (raw === undefined) return emptyHostData();
+  let json: unknown;
   try {
-    return { ...emptyHostData(), ...(JSON.parse(raw.toString('utf8')) as Partial<HostData>) };
+    json = JSON.parse(raw.toString('utf8'));
   } catch (e) {
     throw new Fault(`ホストの保存 ${file} が読めません：${e instanceof Error ? e.message : String(e)}`);
   }
+  const data = parseHostData(json, 'host.json');
+  if (!data.ok) throw new Fault(`ホストの保存 ${file} が壊れています：${data.errors.join('／')}`);
+  return data.value;
 }
 
 /** JWKS のファイル（テスト・デモ用）。読むたびにファイルから（鍵を差し替えて試せる） */

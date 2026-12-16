@@ -10,7 +10,7 @@ import { useRontenStore } from '../context';
 import { layoutGraph, type Point } from '../graphLayout';
 import { issueMap, type MapEdge, type MapNode } from '../issueMap';
 import { type ConclusionMark, chapterLabel, conclusionMark } from '../issues';
-import { type Box, type LabelCandidate, type PlacedLabel, pickLabels, placeLabels, toScreen } from '../mapView';
+import { DIRECTED, issueRadius, mapScene, type PlacedLabel, pointLabel, TAG_H, tagWidth, toScreen } from '../mapView';
 import { gridSpacing, pinch, type Transform, wheelFactor, type ZoomRange, zoomAround } from '../zoom';
 import { AiText } from './AiText';
 import { Dialog } from './Dialog';
@@ -19,18 +19,6 @@ import { Dialog } from './Dialog';
 const DEFAULT_SIZE = { width: 960, height: 600 } as const;
 /** 倍率の上下限（意味の拡大：点の間が開くだけなので、図の拡大より狭い） */
 const ZOOM: ZoomRange = { min: 0.4, max: 6 };
-/** 線の曲げ具合（線の長さに対する、横へのずれ） */
-const BEND = 0.12;
-/** 章の札の高さ・字の大きさ・字間（em） */
-const TAG_H = 22;
-const TAG_FONT = 12;
-const TAG_TRACK = 0.04;
-/** 論点の題の字の大きさ・行の高さ・点から離す幅・出す字数 */
-const LABEL_FONT = 12;
-const LABEL_H = 15;
-const LABEL_GAP = 4;
-const LABEL_CHARS = 14;
-const EDGE_FONT = 11;
 /** 図の上の操作の帯の高さ（点をその下に並べる） */
 const TOOLS_H = 40;
 /** 背景の点の格子の間隔（拡大に合わせて動き、この幅の 1〜2 倍に収める） */
@@ -52,42 +40,8 @@ const EDGE_DASH: Readonly<Record<MapEdge['type'], string | undefined>> = {
   supersedes: '8 4',
   chapter: '2 3',
 };
-const DIRECTED: Readonly<Record<MapEdge['type'], boolean>> = {
-  relates: false,
-  premise: true,
-  supersedes: true,
-  chapter: false,
-};
 
 const WHOLE: Transform = { k: 1, x: 0, y: 0 };
-
-/** 点の半径：スレッドと決定の数で少しだけ大きく（上限あり） */
-const issueRadius = (weight: number): number => 7 + Math.min(5, Math.sqrt(weight) * 1.5);
-/** 文字の幅のおおよそ（全角は 1 字、半角は 0.6 字。字間 track は em） */
-const textWidth = (text: string, size: number, track = 0): number =>
-  [...text].reduce((w, ch) => w + ((ch.codePointAt(0) ?? 0) > 0xff ? size : size * 0.6) + size * track, 0);
-const tagWidth = (label: string): number => textWidth(label, TAG_FONT, TAG_TRACK) + 16;
-const edgeRadius = (n: MapNode): number => (n.kind === 'issue' ? issueRadius(n.weight) : TAG_H / 2 + 2);
-const short = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
-
-/** 少し曲げた線：始まりと終わりは点の縁で止める。文字の位置（曲線の真ん中）も返す */
-function curve(a: Point, b: Point, ra: number, rb: number): { d: string; mid: Point } {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.max(Math.hypot(dx, dy), 1);
-  const c = { x: (a.x + b.x) / 2 - (dy / len) * len * BEND, y: (a.y + b.y) / 2 + (dx / len) * len * BEND };
-  const toward = (from: Point, to: Point, r: number): Point => {
-    const l = Math.max(Math.hypot(to.x - from.x, to.y - from.y), 1);
-    return { x: from.x + ((to.x - from.x) / l) * r, y: from.y + ((to.y - from.y) / l) * r };
-  };
-  const s = toward(a, c, ra);
-  const e = toward(b, c, rb);
-  const f = (n: number) => n.toFixed(1);
-  return {
-    d: `M${f(s.x)},${f(s.y)} Q${f(c.x)},${f(c.y)} ${f(e.x)},${f(e.y)}`,
-    mid: { x: 0.25 * a.x + 0.5 * c.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * c.y + 0.25 * b.y },
-  };
-}
 
 export function IssueMap({ view }: { readonly view: View }) {
   const store = useRontenStore();
@@ -114,60 +68,7 @@ export function IssueMap({ view }: { readonly view: View }) {
   // 明るくする点：当てた点。無ければ選んだ点（その点と隣の点・線だけ明るく、ほかは薄く）
   const selectedIndex = nodes.findIndex((n) => n.id === selected);
   const focus = hot ?? (selectedIndex >= 0 ? selectedIndex : null);
-  const degree = nodes.map(() => 0);
-  const neighbors: Set<number> | null = focus === null ? null : new Set([focus]);
-  for (const e of edges) {
-    degree[e.from] = (degree[e.from] ?? 0) + 1;
-    degree[e.to] = (degree[e.to] ?? 0) + 1;
-    if (e.from === focus) neighbors?.add(e.to);
-    if (e.to === focus) neighbors?.add(e.from);
-  }
-
-  // 点と札の箱（題が避ける）
-  const shapes = nodes.map((n, i): Box | null => {
-    const p = at[i];
-    if (!p) return null;
-    const w = n.kind === 'chapter' ? tagWidth(n.label) / 2 : issueRadius(n.weight);
-    const h = n.kind === 'chapter' ? TAG_H / 2 : issueRadius(n.weight);
-    return { left: p.x - w, top: p.y - h, right: p.x + w, bottom: p.y + h };
-  });
-  // 論点の題はすべて出す：つながりの多い点から、下・上・右・左のうち重ならない所へ（当てても動かないよう、優先は数だけ）
-  const labels = placeLabels(
-    nodes.map((n, i) => {
-      const p = at[i];
-      if (!p || n.kind === 'chapter') return null;
-      return {
-        x: p.x,
-        y: p.y,
-        r: issueRadius(n.weight),
-        width: textWidth(short(n.label, LABEL_CHARS), LABEL_FONT) + 4,
-        height: LABEL_H,
-        rank: degree[i] ?? 0,
-      };
-    }),
-    shapes,
-    size,
-    LABEL_GAP,
-  );
-
-  const curves = edges.map((e) => {
-    const a = at[e.from];
-    const b = at[e.to];
-    const na = nodes[e.from];
-    const nb = nodes[e.to];
-    if (!a || !b || !na || !nb) return null;
-    return curve(a, b, edgeRadius(na) + 2, edgeRadius(nb) + (DIRECTED[e.type] ? 4 : 2));
-  });
-  // 線の種類の文字：明るい線（当てた・選んだ点の線）の関連だけ。点・札・出した題に重なるものは出さない
-  const edgeLabeled = pickLabels(
-    edges.map((e, i): LabelCandidate | null => {
-      const mid = curves[i]?.mid;
-      if (!mid || e.type === 'chapter' || focus === null || (e.from !== focus && e.to !== focus)) return null;
-      const w = textWidth(LINK_LABELS[e.type], EDGE_FONT) + 4;
-      return { box: { left: mid.x - w / 2, top: mid.y - 4 - EDGE_FONT, right: mid.x + w / 2, bottom: mid.y }, rank: 0 };
-    }),
-    [...shapes.flatMap((b) => (b ? [b] : [])), ...labels.flatMap((l) => (l ? [l.box] : []))],
-  );
+  const { neighbors, labels, curves, edgeLabeled } = mapScene(nodes, edges, at, focus, size);
 
   // 図の大きさを、枠に合わせる（文字が画面の px のまま読めるように）
   useEffect(() => {
@@ -492,7 +393,7 @@ function MapPoint({
           <Shape mark={node.mark} x={at.x} y={at.y} r={r} />
           {label !== null ? (
             <text x={label.x} y={label.baseline} textAnchor="middle" className="map-label">
-              {short(node.label, LABEL_CHARS)}
+              {pointLabel(node.label)}
             </text>
           ) : null}
         </>

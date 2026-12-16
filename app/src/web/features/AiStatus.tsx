@@ -5,17 +5,13 @@
 // 押すと、ページを押し下げない重ね表示に、印と同じ語の題・今の状態の説明・伝えることの件数と中身・『続けて』のコピー・
 // 答えを待っている問いを出す。状態の変化は aria-live で読み上げる。
 import { useRef, useState } from 'react';
-import { isOpenAsk } from '../../shared/conversation';
 import { clip } from '../../shared/labels';
 import type { View } from '../../shared/model';
-import { SAY_CONTINUE, SAY_OPEN } from '../aiTurn';
+import { type AiKind, aiState, SAY_CONTINUE, SAY_OPEN, waitingAsks } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
-import { allMessages } from '../names';
 import { PlainText } from './AiText';
 import { CopyButton } from './Copy';
 import { useDismiss } from './Menu';
-
-type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
 
 const SHORT: Readonly<Record<AiKind, string>> = {
   busy: '考え中',
@@ -25,33 +21,16 @@ const SHORT: Readonly<Record<AiKind, string>> = {
   down: '画面のサーバー停止',
 };
 
-/** 今の状態と、その全文（読み上げ・title・重ね表示の 1 行目） */
-function aiState(
-  view: View,
-  thinking: { readonly stalled: boolean } | null,
-  offline: boolean,
-): { readonly kind: AiKind; readonly text: string } {
-  if (offline) return { kind: 'down', text: '画面のサーバーにつながりません（止まっています）' };
-  if (view.inbox.count > 0 && view.ai.live) return { kind: 'busy', text: '決めたことを AI に届けています' };
-  if (thinking?.stalled) {
-    return { kind: 'quiet', text: `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください` };
-  }
-  if (thinking) return { kind: 'busy', text: 'AI が考えています' };
-  if (view.ai.live) return { kind: 'waiting', text: 'AI は画面を待っています。決めると、すぐ AI が続けます' };
-  return { kind: 'off', text: 'AI は画面を待っていません' };
-}
-
 export function AiStatus({ view }: { readonly view: View }) {
   const store = useRontenStore();
   const thinking = useRonten((s) => s.thinking);
   const offline = useRonten((s) => s.offline);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const { kind, text } = aiState(view, thinking, offline);
+  const { kind, text, stopped } = aiState(view, thinking, offline);
   const { count, changes } = view.inbox;
-  const asks = allMessages(view).filter(isOpenAsk);
+  const asks = waitingAsks(view);
   // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
-  const stopped = kind === 'off' || kind === 'quiet';
   const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;
 
   // 外を押す・Esc で閉じる

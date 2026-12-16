@@ -11,18 +11,11 @@ import type { Density, DensityMemory } from './density';
 import { type IssueFilter, NO_FILTER } from './issues';
 import { DEFAULT_LAYOUT, type IssuesView, type Layout, type LayoutMemory } from './layout';
 import { NOTIFY_OFF, type NotifyMemory, type NotifySettings } from './notify';
+import { type Opened, type Page, type Pane, placeOf, restorePlace } from './place';
+import { replyOrder } from './replyOrder';
 import type { ResumeMemory } from './resume';
-import type { BellMark, BellSeen, FirstVisit, SeenRounds } from './seen';
+import { type BellMark, type BellSeen, type FirstVisit, roundsNotice, type SeenRounds } from './seen';
 import type { Theme, ThemeMemory } from './theme';
-
-export type Page = 'home' | 'issues' | 'materials' | 'report' | 'people';
-const PAGES: readonly Page[] = ['home', 'issues', 'materials', 'report', 'people'];
-
-/** 論点の画面で開いているもの：論点か、未分類のスレッド */
-export type Opened = { readonly kind: 'issue'; readonly id: IssueId } | { readonly kind: 'unsorted' };
-
-/** 狭い幅で見せる列：論点の一覧・論点・スレッド（広い幅では並べるので、どれを見せるかにだけ使う） */
-export type Pane = 'list' | 'issue' | 'thread';
 
 /** AI に聞く対象：開いているスレッド・開いている論点・資料のタブで読んでいる資料・案件の全体 */
 export type AiScope = 'thread' | 'issue' | 'material' | 'all';
@@ -264,50 +257,25 @@ export function createRontenStore(options: {
   const { api, seen, bellSeen, firstVisit, themeMemory, densityMemory, layoutMemory, resume, notifyMemory } = options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
-  let issued = 0;
-  let applied = 0;
+  const order = replyOrder();
   // 前に開いた往復は、最初の view を読んだときに 1 度だけ思い出す。覚えるのは、見た最後の往復
-  let recalled = false;
-  let remembered: number | null = null;
+  const notice = roundsNotice(seen);
   // 書きかけ（描き直しに使わない値なので、状態に入れない）。覚える先があれば、そこにも
   const drafts = new Map<string, string>();
   // 確かめるダイアログの答えを返す先（描き直しに使わないので、状態に入れない）
   let answer: ((a: AskAnswer) => void) | null = null;
 
   /** 最後に開いていた所へ戻す（論点が無くなっていたら一覧） */
-  const restore = (view: View): Partial<RontenState> => {
-    const place = resume?.recallPlace(view.project);
-    const page = PAGES.find((p) => p === place?.page);
-    if (!place || !page) return {};
-    if (page !== 'issues') return { page };
-    const issue = view.issues.find((i) => i.id === place.opened);
-    const opened: Opened | null =
-      place.opened === 'unsorted' ? { kind: 'unsorted' } : issue ? { kind: 'issue', id: issue.id } : null;
-    return { page: 'issues', opened, pane: opened ? 'issue' : 'list', ...(opened ? { board: false } : {}) };
-  };
-
-  /** 最初の view で、前に開いた往復を思い出し、今の最後の往復を覚える。思い出した番号を返す（2 度目からは undefined） */
-  const notice = (view: View): number | null | undefined => {
-    if (!seen) return undefined;
-    const first = !recalled;
-    const since = first ? seen.recall(view.project) : undefined;
-    recalled = true;
-    const latest = view.recent[0]?.n;
-    if (latest !== undefined && latest !== remembered) {
-      seen.remember(view.project, latest);
-      remembered = latest;
-    }
-    return first ? (since ?? null) : undefined;
-  };
+  const restore = (view: View) => restorePlace(view, resume?.recallPlace(view.project) ?? null);
 
   const store = createStore<RontenState>()((set, get) => {
+    /** 応答を受け入れる：失敗は知らせに、成功は（ほかの応答より古くなければ）view を入れ替える。成功なら true */
     const accept = (seq: number, reply: Reply, from: 'poll' | 'op'): boolean => {
       if (!reply.ok) {
         set({ error: { text: reply.error, from }, offline: reply.offline === true });
         return false;
       }
-      if (seq < applied) return true;
-      applied = seq;
+      if (!order.take(seq)) return true;
       const { error, view: prev, thinking } = get();
       const since = notice(reply.view);
       const after = nextThinking(prev, reply.view, thinking, now());
@@ -492,14 +460,14 @@ export function createRontenStore(options: {
 
       refresh: async () => {
         if (!api || get().pending > 0) return;
-        const seq = ++issued;
+        const seq = order.start();
         const reply = await api.state();
         if (get().pending > 0) return; // 読んでいる間に op を送った：その結果を待つ
         accept(seq, reply, 'poll');
       },
       run: async (op) => {
         if (!api) return false;
-        const seq = ++issued;
+        const seq = order.start();
         // 新しい操作を送ったら、前の操作の「元に戻す」は消す（戻すのは、押した直後の操作だけ）
         set((s) => ({ pending: s.pending + 1, undo: null }));
         try {
@@ -552,8 +520,7 @@ export function createRontenStore(options: {
   if (resume) {
     store.subscribe((s, p) => {
       if (!s.view || (s.page === p.page && s.opened === p.opened)) return;
-      const opened = s.opened === null ? null : s.opened.kind === 'issue' ? s.opened.id : 'unsorted';
-      resume.rememberPlace(s.view.project, { page: s.page, opened: s.page === 'issues' ? opened : null });
+      resume.rememberPlace(s.view.project, placeOf(s.page, s.opened));
     });
   }
   return store;

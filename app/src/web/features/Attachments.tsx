@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { clip } from '../../shared/labels';
 import type { MaterialKind, View, ViewMaterial, ViewMessage } from '../../shared/model';
 import { useCanAct, useRontenStore } from '../context';
-import { fromText, KIND_MARKS } from '../materials';
+import { attachableMaterials, fromText, KIND_MARKS } from '../materials';
 import { issueOf, messagePlace, personOf, sourceText, threadOf } from '../names';
 import { Dialog } from './Dialog';
 import { Menu } from './Menu';
@@ -91,16 +91,7 @@ export function AttachDialog({
 }) {
   const store = useRontenStore();
   const [query, setQuery] = useState('');
-  const issue = threadOf(view, message.thread)?.issue ?? null;
-  const words = query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-  const choices = view.materials
-    .filter((m) => !m.attached.includes(message.id))
-    .filter((m) => words.every((w) => `${m.title} ${fromText(m)}`.toLowerCase().includes(w)))
-    .sort(
-      (a, b) =>
-        Number(issue !== null && b.issues.includes(issue)) - Number(issue !== null && a.issues.includes(issue)) ||
-        b.updated.localeCompare(a.updated),
-    );
+  const choices = attachableMaterials(view, message, query);
   const attach = async (m: ViewMaterial) => {
     const done = await store.getState().act(
       { op: 'attach_material', material: m.id, message: message.id },

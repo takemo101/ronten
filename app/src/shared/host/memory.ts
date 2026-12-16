@@ -4,10 +4,10 @@ import type { MaterialBody } from '../ops/context';
 import {
   type AttemptLog,
   EMPTY_HOST_META,
-  type HostCopy,
   type HostMeta,
   type HostStore,
   type HostWrite,
+  type StoredCopy,
   type StoredKey,
 } from './ports';
 import { THROTTLE_WINDOW_MS } from './throttle';
@@ -16,7 +16,7 @@ import type { HostOpEntry } from './wire';
 /** 保存の全体 */
 export interface HostData {
   meta: HostMeta;
-  copy: HostCopy | null;
+  copy: StoredCopy | null;
   materials: Record<string, MaterialBody>;
   ops: HostOpEntry[];
   keys: StoredKey[];
@@ -61,7 +61,7 @@ export class InMemoryHostStore implements HostStore {
   async readMeta(): Promise<HostMeta> {
     return { ...this.data.meta };
   }
-  async readCopy(): Promise<HostCopy | undefined> {
+  async readCopy(): Promise<StoredCopy | undefined> {
     return this.data.copy === null ? undefined : structuredClone(this.data.copy);
   }
   async readMaterial(id: string): Promise<MaterialBody | undefined> {
