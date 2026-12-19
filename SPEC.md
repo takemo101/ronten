@@ -227,11 +227,12 @@ flowchart LR
 
 ### 今の自動テストの範囲
 
-- vitest（`app/test/`）：shared（op の適用・導くもの・digest・show・要件定義書）・store（ファイル・排他・書き込みの束・描画・移行）・server・cli と、画面（jsdom で操作して確かめる）。
+- vitest（`app/test/`）：shared（op の適用・導くもの・digest・show・要件定義書）・store（ファイル・排他・書き込みの束・描画・移行）・server・cli・host（ホスト型の HTTP・認証・MCP・Durable Object のアダプタ）と、画面（jsdom で操作して確かめる。受け取る view の parse も）。
 - e2e（`app/e2e/loop.spec.ts`。2 本。実際の Chrome。先に `pnpm build`）：①AI の取り込み・決定の案・結論の案・下書き・きょうの報告 → きょうで「決定にする」→「元に戻す」→ もう一度 → 論点で「結論にする」・チャットの吹き出し・「＋ 発言を記録」→ AI に聞く欄で聞く → ベル・ボード・まとめの図 → まとめ（社内向け・客先に出す版）に R-001 と結論 → AI が `pull` で受け取る → 390・320・1440・2560px でページがはみ出さない。②AI が資料を足す → 論点の「資料」から開く → Mermaid が SVG・数式が KaTeX → 図の拡大 → エディタで直して保存 → digest に「人が直した資料」→ draw.io の写しが SVG・拡大でソース。
 
 ### 確かめた記録（新しい順）
 
+- 2026-12-19（README・`references/host.md`・SKILL.md を 0.2.17〜0.2.20 の変更に合わせた：AI との会話のクリアと「前の会話」、確かめのダイアログ、AI との会話をホストに写さないことと「AI との会話 n 件」、`host pull` の接続先の確かめ、`host key add` の `--out` の先の確保と後始末、書き込みが止まったときに `.ronten/` を手で直さないこと。コードは変えていない）：`pnpm test`（68 ファイル・582 件）・`pnpm typecheck`（エラー 0）・`pnpm lint`・`pnpm build` が通った。画面は変えていないので e2e は流していない。
 - 2026-12-16（ホストの写しで、資料のもとにした AI との会話を数で示す（F118・判断 34 のその後）、画面の境界で view を zod で parse（`viewSchema`。画面の HTML は約 +5KB、大きい案件（メッセージ 5,005・JSON 2.5MB）の parse は中央値 2.2ms）、`host key add` の後始末と hostClient の失敗の分け方のテスト）：`pnpm test`（68 ファイル・582 件）・`pnpm typecheck`（エラー 0）・`pnpm lint`・`pnpm build`・`pnpm test:e2e`（2 件）が通った。`host dev` と実際の Chrome（1440 のライト・390 のダーク）で、AI との会話だけをもとにしたまとめが「もとにしたもの 2」「AI との会話 2 件（ホストには出さない。手元の画面で見られます）」と出ることを確かめた。
 - 2026-12-16（設計に沿ったリファクタ：shared の削除の判定・自分の側・view の索引・要件定義書の投影と描画、store の排他とコミットの続き、CLI のホスト（引数の文法・3 つに分ける）、HTTP の共通部品とホストの経路の分け方・保存したホストのデータの parse、web の判定の置き場と store の分け方。あわせて不具合を直した：クリアした会話が削除したスレッドの show に出る・status の問いの数がスレッドの中を数えない・ホストの取り込みで本文がちょうど ID の文字列だと書き換え／飛ばす・pull の途中で接続先が変わると別の接続先に取り込む・`host key add` の出力が書けないとホストにキーが残る・捨てられた排他を 2 人が取り直せる・コミットの続きで済んでいない組を済んだとみなす・壊れたホストのデータがあとで落ちる・添付で選ぶ欄の探し方が全角半角をそろえない。状態の版は 18 のまま）：`pnpm test`（64 ファイル・562 件）・`pnpm typecheck`（エラー 0）・`pnpm lint`・`pnpm build`（`worker.js` に `node:` は 0）・`pnpm test:e2e`（2 件）が通った。
 - 2026-12-16（AI との会話のクリア F118・判断 34。状態の版 17 → 18）：`pnpm test`（62 ファイル・534 件。clear_ai・unclear_ai（区切り・元に戻す・エラー）、区切った問いと答えが digest・show・status に出ないこと、メモは区切らないこと、`hostCopyOf` が会話を外して参照をそろえること、版 17 の実物の fixture からの移行、画面の「クリア」「元に戻す」「前の会話（n）」「答える前にクリアしました」を含む）・`pnpm typecheck`（エラー 0）・`pnpm lint`・`pnpm build`・`pnpm test:e2e`（2 件）が通った。ビルドした CLI と実際の Chrome（1440 ライト・390 ダーク）で、一時の案件に問いを送り、AI の答えを `apply` し、「クリア」→ 前の会話が畳まれ、`digest` の人からの問いと `show S-001` から消えたのを見た（コンソールのエラー 0）。`host dev` に `host publish` して、ホストの view のメッセージが発言 2 件だけ（問い・答えは写らない）なのを見た。

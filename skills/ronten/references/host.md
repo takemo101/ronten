@@ -3,7 +3,8 @@
 社内のチームが、同じ案件をブラウザで見て、確定・発言の記録・資料の直しなど人の操作をするときに使う。利用者自身の Cloudflare アカウントに、案件ごとに Worker を 1 つデプロイする。
 
 - **正本は手元の `.ronten/`**。手元が `ronten host publish` でホストに写しを置き、チームがホストで押したことを `ronten host pull` で手元に取り込む。取り込んだ操作は手元の受信箱に入り、AI は今までどおり `ronten pull` で受け取る。
-- **ホストに AI はいない**。ホストの画面には AI に聞く欄・AI に頼むボタン・「資料にする」・AI の状態が無い（`ask_ai` はホストで受けない）。AI への問いは手元の画面か会話で。
+- **ホストに AI はいない**。ホストの画面には AI に聞く欄・AI に頼むボタン・「資料にする」・AI の状態が無い（AI との会話の op（`ask_ai`・`clear_ai`・`unclear_ai`）はホストで受けない）。AI への問いは手元の画面か会話で。
+- **AI との会話（問いと答え）はホストに写さない**。写しの digest・`find`・`show` にも出ない。資料のもとにしたもの（`basis`）のうち AI との会話は写しから外れ、ホストの画面と `ronten_show` では「AI との会話 n 件（ホストには出さない）」とだけ出る（中身は手元の `show` で）。
 - **見る人は社内だけ**（Basic 認証か Cloudflare Access）。客先には見せない（社内の版の画面）。
 - **AI はホストの MCP にリモートでつなげる**（§4）。read のキーは読むだけ（digest・pull・論点の一覧・find・show・要件定義書・資料の本文・件数・検査）、write のキーは AI の op も写しに書ける（`ronten_apply`）。**人の決める op（確定・却下・取り消し・人の発言・メモ）は MCP に無い**。書いた op は手元の `ronten host pull` で手元に入る。
 
@@ -68,7 +69,8 @@ ronten host status                     # 写しの時刻・版・まだ取り込
 - `pull` の出力：`{"ok":true,"url":…,"applied":[{"seq":1,"kind":"human","by":"sato","change":"論点 I-004「…」を足した"},{"seq":2,"kind":"ai","by":"Claude Code","change":"…","round":12}],"skipped":[…],"pulled":N,"warnings":[],"next":"人の op は受信箱に入りました。AI は ronten pull で受け取ります"}`。
   - `kind: "human"`（ホストの画面で人が押した操作）は手元の受信箱に入る。取り込んだら、続けて **`ronten pull`** で受け取る（digest の「人の新しい往復」に「（sato・ホストで）」が付く）。応え方は手元の操作と同じ（`loop.md` の「受け取って応える」）。
   - `kind: "ai"`（リモートの AI が MCP の `ronten_apply` で書いた op）は、手元の AI の往復として手元で適用し直す（資料の照合も手元で）。往復の記録の一言に「（キーの名前・ホストの MCP で）」が付き、`round` がその往復の番号。受信箱には入らない（あなたへの問いではない）。中身は `ronten digest`・`show` で確かめる。
-- `status` の出力：`{"ok":true,"url":…,"auth":…,"pulled":N,"host":{"version":17,"publishedAt":…,"revision":N,"pending":N}}`。ホストの版が手元と違えば `warnings`。
+- `status` の出力：`{"ok":true,"url":…,"auth":…,"pulled":N,"host":{"version":18,"publishedAt":…,"revision":N,"pending":N}}`。ホストの版が手元と違えば `warnings`。
+- `pull` は、取ってきたときの接続先と取り込み済みの番号を、書く直前にもう一度確かめる。その間に `.ronten/host.json` が変わった（別の `host pull`・`publish --url` が先に済んだ）ら、何も書かずに失敗する（§6）。
 
 ### ID の付け替えと、飛ばした操作
 
@@ -86,7 +88,7 @@ ronten host key list                                                    # 名前
 ronten host key delete key_0123456789abcdef0123456789abcdef               # 消す（すぐ使えない）。ID は list で
 ```
 
-- `add` は `--out` が要る（既にあれば `--force` なしで失敗。キーを作る前に確かめる）。`--scope` は `read`（既定）か `write`。期限は `--days N`（今から 1〜3650 日）か `--expires <ISO 8601 の未来の時刻>`（両方は不可）。省くと無期限（出力に `"unlimited":true`）。期限を利用者に聞いてから作る。`--name` は、そのキーで書いた op の「だれ」（手元の往復の記録に「（<名前>・ホストの MCP で）」で残る）。出力：`{"ok":true,"key":{"id","name","prefix","scope":"write",…},"out":…,"note":…}`（秘密を含まない）。
+- `add` は `--out` が要る（既にあれば `--force` なしで失敗）。ホストでキーを作る**前に** `--out` のファイルを権限 600 で作る（書けない置き場なら、キーを作らずに失敗）。作ったあとに秘密を書けなければ、ホストのキーを消してから失敗する（消せなければ、そのキーの ID と `host key delete <ID>` を促す文が `errors` に出る：利用者に伝えて消してもらう）。`--scope` は `read`（既定）か `write`。期限は `--days N`（今から 1〜3650 日）か `--expires <ISO 8601 の未来の時刻>`（両方は不可）。省くと無期限（出力に `"unlimited":true`）。期限を利用者に聞いてから作る。`--name` は、そのキーで書いた op の「だれ」（手元の往復の記録に「（<名前>・ホストの MCP で）」で残る）。出力：`{"ok":true,"key":{"id","name","prefix","scope":"write",…},"out":…,"note":…}`（秘密を含まない）。
 - **あなたは、キーのファイルを開かない・中身を会話・要約・コミットに書かない**（`key.txt` を `.gitignore` に足すよう勧める）。利用者には「`key.txt` に書きました」とファイルの場所だけを伝える。
 - **利用者の MCP の設定（エージェントの設定ファイル・`claude mcp add` など）を、あなたが書き換えない・実行しない**。例を見せ、利用者が自分の端末でする。キーは環境変数（例：`export RONTEN_MCP_AUTH=$(cat key.txt)`）で渡すよう勧める：
   - Claude Code：`claude mcp add --transport http ronten https://<ホスト>/mcp --header 'Authorization: Bearer ${RONTEN_MCP_AUTH}'`（シングルクォート）
@@ -99,7 +101,7 @@ ronten host key delete key_0123456789abcdef0123456789abcdef               # 消�
 |---|---|---|
 | `ronten_digest` | read | 写しの digest（手元の `ronten digest` と同じ）。最初に読む |
 | `ronten_pull` | read | ホストの画面で人が押した操作を 1 つの往復にした digest（「人の新しい往復」）。無ければ「人の新しい往復はありません」。待たない（待つなら間をあけて呼ぶ） |
-| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`deleted`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ |
+| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`deleted`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ（AI との会話は写しに無い。資料のもとにしたものの「AI との会話 n 件（ホストには出さない）」は数だけ） |
 | `ronten_status`・`ronten_check` | read | 件数と写しの印（`host.pending` は手元がまだ取り込んでいない数）・整合の検査（資料のファイルと往復の記録は手元の `ronten check` で） |
 | `ronten_apply` | write | AI の op の列。引数は手元の `ronten apply` の標準入力と同じ `{"ops":[…],"message":"…"}`（op の形は `apply.md`）。全部を検査してから書く。答えは `{"round","changes","next"}` |
 
@@ -141,6 +143,9 @@ ronten host deploy --auth access --access-aud <AUD タグ>                      
 | 「ホストにこの経路がありません」（404） | ホストの ronten が古い。上と同じ。まだ写しが無いだけなら `publish` |
 | `pull` の `skipped` | §3 の「飛ばした操作」 |
 | `pull` の `warnings` の「ホストへの知らせ（ack）に失敗しました」 | 取り込みは済んでいる。次の `pull` で直る |
+| `pull` の「ホストの op を取ってくるあいだに、接続先か取り込み済みの番号（.ronten/host.json）が変わりました。何も取り込んでいません」 | 別の `host pull`・`publish` と重なった。何も書いていないので、もう一度 `host pull` |
+| `key add` の「… に書けません（…）。キーは作っていません」 | `--out` の置き場が無い・書けない。置き場を利用者に確かめ、別の `--out` でやり直す |
+| `key add` の「… に秘密を書けませんでした」＋「ホストのキー key_… を消せませんでした … host key delete key_… で消してください」 | 秘密の無いキーがホストに残った。利用者に伝えて `host key delete <ID>` で消してから、もう一度 `key add` |
 | 「--url は https:// で始めてください」 | `http://` は 127.0.0.1・localhost（`host dev`）だけ |
 | 「… は host pull では使えません」 | そのサブコマンドで使わないオプション。`ronten --help` の `host` の行のオプションだけを書く |
 
