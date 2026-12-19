@@ -31029,7 +31029,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.20" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.21" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -34845,7 +34845,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.20" : "0.0.0-dev";
+var VERSION = true ? "0.2.21" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json4 = (out, code = out.ok ? 0 : 1, stderr = "") => ({
