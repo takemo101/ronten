@@ -24,8 +24,9 @@ import { IssueBoard } from './IssueBoard';
 import { IssueDialog } from './IssueDialog';
 import { IssueList } from './IssueList';
 import { IssueMaterials } from './IssueMaterials';
+import { useLinkChoice } from './LinkCopy';
 import { MemoPanel } from './MemoPanel';
-import { Menu } from './Menu';
+import { Menu, type MenuChoice } from './Menu';
 import { MemoCard } from './Messages';
 import { ThreadCard } from './ThreadCard';
 import { ThreadDialog } from './ThreadDialog';
@@ -128,12 +129,13 @@ function MidHead({
   title,
   chapter,
   onEdit,
-  onDelete,
+  choices = [],
 }: {
   readonly title: string | null;
   readonly chapter: string | null;
   readonly onEdit?: () => void;
-  readonly onDelete?: () => void;
+  /** 「…」の選択肢（空なら出さない） */
+  readonly choices?: readonly MenuChoice[];
 }) {
   const store = useRontenStore();
   const boardFirst = useRonten((s) => s.side.view === 'board');
@@ -195,12 +197,12 @@ function MidHead({
           <Pencil className="ic-s" aria-hidden="true" />
         </button>
       ) : null}
-      {onDelete ? (
+      {choices.length > 0 ? (
         <Menu
           label="論点の操作"
           className="icon-btn small-icon"
           button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
-          choices={[{ key: 'delete', label: '削除', onSelect: onDelete }]}
+          choices={choices}
         />
       ) : null}
     </header>
@@ -280,6 +282,7 @@ function IssuePane({
   const store = useRontenStore();
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
+  const link = useLinkChoice(issue);
   const loose = looseDecisions(view, issue);
   const remove = async () => {
     const n = threads.length;
@@ -307,7 +310,9 @@ function IssuePane({
       <MidHead
         title={issue.title}
         chapter={issue.chapter}
-        {...(can ? { onEdit: () => setEditing(true), onDelete: remove } : {})}
+        {...(can
+          ? { onEdit: () => setEditing(true), choices: [...link, { key: 'delete', label: '削除', onSelect: remove }] }
+          : {})}
       />
       <div className="mid-body">
         <ConclusionCard view={view} issue={issue} primary={issue.conclusion?.state === 'proposed'} />

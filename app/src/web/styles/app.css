@@ -414,8 +414,8 @@
   .bubble-meta { display: flex; flex: none; flex-direction: column; align-items: center; gap: 0; font-size: var(--fs-cap); line-height: 1.4; color: var(--ink-3); white-space: nowrap; }
   .bubble-meta .small-icon { width: 28px; height: 28px; }
   .bubble-dec { width: min(560px, 100%); }
-  /* 資料の読む画面から開いた発言：吹き出しに藍の輪 */
-  .said-item[data-focus] .bubble { box-shadow: 0 0 0 2px var(--accent); }
+  /* リンク（文の中・URL・資料のもとにしたもの）から開いた発言・解説・下書き・メモ：藍の輪 */
+  .said-item[data-focus] .bubble, .log-item[data-focus] > * { box-shadow: 0 0 0 2px var(--accent); }
   /* 発言に添付された資料のカード（吹き出しの下。押すと読む画面・「…」で外す） */
   .att-list { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); width: min(var(--bubble-w), 100%); }
   .said[data-own] .att-list { justify-content: flex-end; }
@@ -431,6 +431,7 @@
   .attach-pick { display: grid; gap: var(--s-3); min-width: 0; }
   .attach-quote { margin: 0; padding-left: var(--s-3); border-left: 3px solid var(--line-strong); color: var(--ink-2); }
   /* AI の解説・送る文の下書き：真ん中寄せの点線のカード */
+  .log-item { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
   .ai-note-card, .draft { justify-self: center; display: grid; gap: var(--s-1); width: min(var(--bubble-w), 100%); min-width: 0; padding: var(--s-2) var(--s-4) var(--s-3); border: 1px dashed var(--ai); border-radius: var(--r-m); color: var(--ink-2); }
   .draft { border: 1.5px dashed var(--accent); background: var(--surface); color: var(--ink); }
   /* きょうの下書きは、ほかのカードと同じ幅（真ん中寄せはチャットの中だけ） */
@@ -1089,6 +1090,7 @@
   .toast > .icon-btn { margin-left: auto; }
   .undobar .toast-text { flex: 0 1 auto; }
   .undo-about { color: var(--ink-2); }
+  .link-manual { width: 100%; margin-top: var(--s-1); }
   .toast-sub { display: block; font-size: var(--fs-cap); color: var(--ink-2); }
   .stopbar { border-left-color: var(--accent); }
   .errbar { border-left-color: var(--warn); }
@@ -1128,6 +1130,8 @@
     .three > .handle, .three .side-show, .three[data-hidden] .side-show, .side-hide, .side-close, .three > .drawer-scrim { display: none; }
     .three > .side, .three[data-hidden] > .side { position: static; display: grid; flex: 1 1 auto; width: auto; box-shadow: none; animation: none; border-right: 0; }
     .mid { flex: 1 1 auto; min-width: 0; border-right: 0; }
+    /* 一覧は引き出しでなく列：引き出しの重なりを残すと、画面の下の知らせ（.toasts）を隠す */
+    .three > .side, .three[data-hidden] > .side { z-index: auto; }
     .three[data-pane="list"] > :is(.mid, .chat) { display: none; }
     .three[data-pane="issue"] > :is(.side, .chat) { display: none; }
     .three[data-pane="thread"] > :is(.side, .mid) { display: none; }

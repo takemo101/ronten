@@ -101,7 +101,7 @@ ronten host key delete key_0123456789abcdef0123456789abcdef               # 消�
 |---|---|---|
 | `ronten_digest` | read | 写しの digest（手元の `ronten digest` と同じ）。最初に読む |
 | `ronten_pull` | read | ホストの画面で人が押した操作を 1 つの往復にした digest（「人の新しい往復」）。無ければ「人の新しい往復はありません」。待たない（待つなら間をあけて呼ぶ） |
-| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`deleted`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ（AI との会話は写しに無い。資料のもとにしたものの「AI との会話 n 件（ホストには出さない）」は数だけ） |
+| `ronten_list_issues`・`ronten_find`（`query`・`limit`・`deleted`）・`ronten_show`（`id`）・`ronten_report`（`audience`：`team`・`client`・`ai`）・`ronten_read_material`（`id`） | read | 手元の `find`・`show`・`report` と同じ。一覧・`find` の `url` と `show` の「画面で開く」は、ホストの画面でそこを開くリンク（人への答えに添える。開くにはログインが要る。手元に取り込む前の新しいものは、あとで番号が変わりうる）（AI との会話は写しに無い。資料のもとにしたものの「AI との会話 n 件（ホストには出さない）」は数だけ） |
 | `ronten_status`・`ronten_check` | read | 件数と写しの印（`host.pending` は手元がまだ取り込んでいない数）・整合の検査（資料のファイルと往復の記録は手元の `ronten check` で） |
 | `ronten_apply` | write | AI の op の列。引数は手元の `ronten apply` の標準入力と同じ `{"ops":[…],"message":"…"}`（op の形は `apply.md`）。全部を検査してから書く。答えは `{"round","changes","next"}` |
 

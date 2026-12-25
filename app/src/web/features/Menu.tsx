@@ -21,7 +21,7 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, se
   }, [ref, open, setOpen]);
 }
 
-interface MenuChoice {
+export interface MenuChoice {
   readonly key: string;
   readonly label: string;
   /** 選んでいるもの（✓ を付ける）。省くと、選ぶものでなく操作（menuitem） */

@@ -62,6 +62,7 @@ export function mcpRoute(deps: HostDeps, ipOf: (c: Context) => string): (c: Cont
                 materials: await hostMaterialReader(core),
                 now: core.clock.now(),
                 host: await hostStatus(core),
+                origin: new URL(c.req.url).origin,
               },
             };
           },

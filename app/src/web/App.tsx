@@ -15,6 +15,7 @@ import { CopyButton } from './features/Copy';
 import { Header } from './features/Header';
 import { HomePage } from './features/HomePage';
 import { IssuesPage } from './features/IssuesPage';
+import { CopiedBar } from './features/LinkCopy';
 import { MaterialsPage } from './features/MaterialsPage';
 import { PeoplePage } from './features/PeoplePage';
 import { ReportPage } from './features/ReportPage';
@@ -90,6 +91,7 @@ export function App() {
       <div className="toasts">
         <UndoBar />
         <SharedBar />
+        <CopiedBar />
         <StoppedBar />
         <ErrorBar />
       </div>

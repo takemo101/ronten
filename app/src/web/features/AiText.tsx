@@ -2,8 +2,10 @@
 // Markdown として描く・長い文は畳む。ID は画面の文に出さず、title（ホバー）にだけ残す。
 import { useState } from 'react';
 import type { View } from '../../shared/model';
+import { hashOf, idTarget } from '../../shared/placeLink';
 import { useRontenStore } from '../context';
-import { idParts, idTarget, issueOf, materialOf } from '../names';
+import { idParts } from '../names';
+import { openTarget } from '../route';
 import { RichText } from './RichText';
 
 /**
@@ -33,22 +35,14 @@ function IdLinks({ view, text }: { readonly view: View; readonly text: string })
           <a
             // biome-ignore lint/suspicious/noArrayIndexKey: 本文を切った並び（変わらない）
             key={i}
-            href={`#${part.id}`}
+            href={hashOf(part.id)}
             className="jump jump-inline"
             title={part.id}
             onClick={(e) => {
+              // 新しいタブ・ウィンドウで開く押し方は、ブラウザに任せる（URL から同じ場所が開く）
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
               e.preventDefault();
-              const s = store.getState();
-              if (target.kind === 'issue') {
-                const issue = issueOf(view, target.issue);
-                if (issue) s.openIssue(issue.id);
-              } else if (target.kind === 'thread') {
-                const thread = view.threads.find((t) => t.id === target.thread);
-                if (thread) s.openThread(thread.id, target.message);
-              } else if (target.kind === 'material') {
-                const material = materialOf(view, target.material);
-                if (material) s.openMaterial(material.id);
-              } else s.go('people');
+              openTarget(store.getState(), target);
             }}
           >
             {part.label}

@@ -251,6 +251,7 @@
 | AI との会話（会話の鍵・クリアで区切った前の会話・答えていない問い） | `shared/conversation.ts`（`conversationKey`・`clearedMessages`・`openAsks`・`isOpenAsk`）。クリアの op は `shared/ops/conversation.ts` |
 | 削除（ゴミ箱）：消えている理由（自分・スレッドごと・論点ごと）と、削除したものの一覧 | `shared/trash.ts`（`whyGone`。表示・参照の解決・会話が同じ判定を使う） |
 | 点検（機械で分かるもの。view の決定・資料から導く） | `shared/lint.ts`（`buildView` が呼び、digest・画面は `View.lint` を読む） |
+| 画面の場所を指すリンク（書き方・ID を開いたときの行き先・開けない理由・URL） | `shared/placeLink.ts`（画面・CLI の `open`・`find`・`show`・ホストの MCP で同じ） |
 | 語彙の表示名と短い引用 | `shared/labels.ts` |
 | Markdown（AI が書く文・資料の本文）の字句の規則（GitHub の表記・数式・脚注。画面と平文で同じ）と 1 行の平文（描き方は `web` の `features/RichText.tsx`、目次と脚注の番号は `markdown/lex.ts`） | `shared/markdown.ts`・`shared/mathLex.ts` |
 | 資料の件数 | `shared/sources.ts` |
@@ -295,6 +296,7 @@
 | AI が答えた・止まったときに知らせるかと、その文 | `web/aiNotice.ts`（純粋） |
 | 知らせの出し方（OS の通知・音・タブの題）と、その設定 | `web/notify.ts`（ブラウザのアダプタ） |
 | 画面の場所（ページ・開いている論点）と、最後に開いていた所へ戻す | `web/place.ts` |
+| 画面の場所と URL（`#/S-012`・履歴）をつなぐ | `web/route.ts` |
 | サーバーの応答の順（遅れて届いた古い応答で、新しい結果を戻さない） | `web/replyOrder.ts` |
 | フォームの検査（zod。欄ごとの日本語のエラー） | `web/form.ts`（部品は `features/Field.tsx`） |
 | MCP の API キーの期限の選び方・書き方と、エージェント別の接続の設定の例 | `web/mcpKeys.ts`・`web/mcpSetup.ts` |

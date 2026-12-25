@@ -12,6 +12,7 @@ import { decisionOf, issueOf, materialOf } from '../names';
 import { formatDay } from '../when';
 import { KindMark, MessageLink } from './Attachments';
 import { DocTitleContext } from './Embeds';
+import { useLinkChoice } from './LinkCopy';
 import { MaterialBody } from './MaterialBody';
 import { MaterialDialog } from './MaterialDialog';
 import { MaterialEditor } from './MaterialEditor';
@@ -59,6 +60,7 @@ export function MaterialReader({
   const text = reply?.ok ? reply.text : null;
   const outline = `mat-${m.id}`;
   const [meta, setMeta] = useState(false);
+  const link = useLinkChoice(m);
   const saveText = useCallback(
     (body: string) => store.getState().run({ op: 'edit_material', material: m.id, text: body }),
     [store, m.id],
@@ -145,6 +147,7 @@ export function MaterialReader({
               className="icon-btn small-icon"
               button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
               choices={[
+                ...link,
                 { key: 'meta', label: '題・論点を直す', onSelect: () => setMeta(true) },
                 { key: 'delete', label: '削除', onSelect: remove },
               ]}

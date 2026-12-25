@@ -1,5 +1,7 @@
 // CLI の振り分けとコマンド（runCli をそのまま呼ぶ。process に触らない）。
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { CliContext } from '../../src/cli/context';
@@ -8,6 +10,7 @@ import { humanOpSchema } from '../../src/shared';
 import { Fault } from '../../src/store/fault';
 import { aiWaiting } from '../../src/store/live';
 import { applyHuman } from '../../src/store/project';
+import { writeServerInfo } from '../../src/store/repository';
 import { fixedClock, tempDir, writeFile } from '../support/project';
 
 const QA = [
@@ -203,6 +206,44 @@ describe('CLI', () => {
     });
     expect((await run(['find'])).code).toBe(1);
     expect((await run(['find', '連絡', '--wait', '1'])).code).toBe(1);
+  });
+
+  test('open <ID|画面>：合言葉つきの URL の後ろに場所。開けないものは、ブラウザを開かずに理由を返す', async () => {
+    const opened: string[] = [];
+    const { root, run } = await seeded({
+      openUrl: async (url) => {
+        opened.push(url);
+        return true;
+      },
+    });
+    const server = http.createServer((_req, res) => res.end('{}')).listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    try {
+      const { port } = server.address() as AddressInfo;
+      // 画面のサーバーが動いていないうちは、find・show に URL を付けない
+      expect((await run(['show', 'S-001'])).out).not.toHaveProperty('url');
+      writeServerInfo(root, { pid: process.pid, port, token: 'secret-token', startedAt: '2026-04-01T00:00:00.000Z' });
+
+      expect((await run(['open', 'M-0002'])).out).toMatchObject({ ok: true, reused: true, opened: true });
+      expect((await run(['open', 'report'])).out.ok).toBe(true);
+      const base = `http://127.0.0.1:${port}/`;
+      expect(opened).toEqual([`${base}?t=secret-token#/M-0002`, `${base}?t=secret-token#/report`]);
+      for (const place of ['S-099', 'R-001', 'settings']) expect((await run(['open', place])).code).toBe(1);
+      await run(['apply'], JSON.stringify({ ops: [{ op: 'delete_thread', thread: 'S-001', reason: '重複' }] }));
+      expect(String((await run(['open', 'S-001'])).out.errors)).toContain('削除したもの');
+      expect(opened).toHaveLength(2);
+
+      // 会話に添える URL：合言葉は入れない。削除したものには付けない
+      expect((await run(['show', 'I-001'])).out.url).toBe(`${base}#/I-001`);
+      expect((await run(['show', 'S-001'])).out).not.toHaveProperty('url');
+      const found = await run(['find', '電話', '--deleted']);
+      expect(found.raw).not.toContain('secret-token');
+      const hits = found.out.hits as { id: string; url?: string }[];
+      expect(hits.find((x) => x.id === 'M-0002')).not.toHaveProperty('url');
+      expect(hits.find((x) => x.id === 'D-0001')?.url).toBe(`${base}#/D-0001`);
+    } finally {
+      server.close();
+    }
   });
 
   test('資料：show A-001 は本文まで、digest に資料の節、build の起動データに本文（materialTexts）', async () => {

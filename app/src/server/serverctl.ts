@@ -12,7 +12,11 @@ export interface Launcher {
   readonly args: readonly string[];
 }
 
-export const serverUrl = (info: ServerInfo): string => `http://127.0.0.1:${info.port}/?t=${info.token}`;
+/** 画面の URL の頭（合言葉なし。会話に添えるリンクに使う：画面を 1 度開いたブラウザなら Cookie で開ける） */
+export const serverOrigin = (info: ServerInfo): string => `http://127.0.0.1:${info.port}`;
+
+/** 画面を開く URL（合言葉つき）。hash は開く場所（`#/S-012`。合言葉を Cookie に移す転送のあとも、ブラウザが引き継ぐ） */
+export const serverUrl = (info: ServerInfo, hash = ''): string => `${serverOrigin(info)}/?t=${info.token}${hash}`;
 
 /** 合言葉つきの GET /api/ping */
 function ping(info: ServerInfo): Promise<boolean> {

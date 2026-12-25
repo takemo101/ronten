@@ -10,6 +10,7 @@ import { browserDensityMemory } from './density';
 import { browserLayoutMemory } from './layout';
 import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
+import { startRouting } from './route';
 import { browserBellSeen, browserFirstVisit, browserSeenRounds } from './seen';
 import { createRontenStore, startPolling } from './store';
 import { browserThemeMemory } from './theme';
@@ -76,6 +77,7 @@ async function boot(): Promise<void> {
     ...(mode === 'static' ? {} : { firstVisit: browserFirstVisit() }),
     ...(notifier ? { notifyMemory: browserNotifyMemory(), onView: notifier.heard } : {}),
   });
+  startRouting(store);
   if (api) {
     if (!view) await store.getState().refresh();
     // 知らせがオンなら、画面が隠れていても読み直す（AI が答えたことに気づけるように。ホストは知らせが無いので、隠れている間は読まない）

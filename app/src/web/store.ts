@@ -72,6 +72,15 @@ export interface Ask {
 /** 確かめた答え（やめる・Esc・× は ok:false） */
 export type AskAnswer = { readonly ok: false } | { readonly ok: true; readonly reason: string | null };
 
+/** 場所のリンクをコピーした結果 */
+export interface CopiedLink {
+  readonly url: string;
+  /** 写せたか（写せないブラウザでは、文を選べる形で出す） */
+  readonly ok: boolean;
+  /** まだ手元に取り込まれていないもの：取り込むと番号が変わることがある */
+  readonly unsettled: boolean;
+}
+
 export interface RontenState {
   readonly mode: ViewMode;
   readonly view: View | null;
@@ -122,7 +131,7 @@ export interface RontenState {
   /** 「はじめに」を出すか（初めて開いたときだけ） */
   readonly intro: boolean;
   readonly thinking: Thinking | null;
-  readonly error: { readonly text: string; readonly from: 'poll' | 'op' } | null;
+  readonly error: { readonly text: string; readonly from: 'poll' | 'op' | 'link' } | null;
   /** 画面のサーバーにつながらない（止まっている）。つながらない間は、決めるボタンを押せない */
   readonly offline: boolean;
   /** 送っている op の数 */
@@ -133,10 +142,15 @@ export interface RontenState {
   readonly stopped: string | null;
   /** host：op が共有の写しに入った知らせ（入れた順の番号。null は出さない） */
   readonly shared: number | null;
+  /** 場所のリンクをコピーした知らせ（host。押すたびに新しい値。null は出さない） */
+  readonly copied: CopiedLink | null;
   /** 出している確かめるダイアログ（null は出していない） */
   readonly asking: Ask | null;
 
   go(page: Page): void;
+  /** リンクの場所を開けなかった：理由を知らせて、その一覧を開く */
+  missLink(page: Page, text: string): void;
+  setCopied(copied: CopiedLink | null): void;
   /** 論点を開く（thread を渡すと、そのスレッドも開いて見せる） */
   openIssue(id: IssueId, thread?: ThreadId | null): void;
   openUnsorted(): void;
@@ -345,6 +359,7 @@ export function createRontenStore(options: {
       undo: null,
       stopped: null,
       shared: null,
+      copied: null,
       asking: null,
       ...(options.view ? restore(options.view) : {}),
 
@@ -358,6 +373,12 @@ export function createRontenStore(options: {
           materialFrom: null,
           board: page === 'issues' ? s.side.view === 'board' : s.board,
         })),
+      missLink: (page, text) => {
+        set({ opened: null, thread: null, focus: null, material: null });
+        get().go(page);
+        set({ error: { text, from: 'link' } });
+      },
+      setCopied: (copied) => set({ copied }),
       openIssue: (id, thread = null) =>
         set({ ...opening, opened: { kind: 'issue', id }, thread, pane: thread ? 'thread' : 'issue' }),
       openUnsorted: () => set({ ...opening, opened: { kind: 'unsorted' }, thread: null, pane: 'issue' }),

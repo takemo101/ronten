@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadTemplate } from '../server/html';
-import { ensureServer, runningServer, serverUrl, stopServer } from '../server/serverctl';
+import { ensureServer, runningServer, serverOrigin, serverUrl, stopServer } from '../server/serverctl';
 import {
   applyInputSchema,
   buildDigest,
@@ -12,10 +12,16 @@ import {
   DATA_NOTICE,
   FIND_LIMIT,
   findRecords,
+  hashOf,
+  idTarget,
+  LINK_PAGES,
+  linker,
+  parsePlace,
   type Result,
   renderPage,
   showRecord,
   statusCounts,
+  unopenable,
 } from '../shared';
 import { sourceReader } from '../store/evidence';
 import { clearAiWaiting, markAiWaiting } from '../store/live';
@@ -27,6 +33,7 @@ import {
   applyAi,
   checkProject,
   initProject,
+  type ProjectData,
   projectView,
   pullHumanRounds,
   readProject,
@@ -97,26 +104,41 @@ export function digest(root: string, ctx: CliContext): Output {
   };
 }
 
+/** 画面の view（開けるかを確かめる・URL を作るため） */
+const viewFor = (root: string, { state, config }: ProjectData, now: string) =>
+  buildView(state, config, { mode: 'static', now, materials: materialReader(root) });
+
+/** ID → 画面の URL（合言葉なし）。画面のサーバーが動いていなければ undefined（つながらない URL を渡さない） */
+async function pageLinker(root: string, data: ProjectData, now: string) {
+  const server = await runningServer(root);
+  return server && linker(viewFor(root, data, now), serverOrigin(server));
+}
+
 /** `show <ID>`：論点・スレッド・人・決定・資料の 1 件を、AI が読む Markdown で */
-export function show(root: string, args: Args, ctx: CliContext): Output {
+export async function show(root: string, args: Args, ctx: CliContext): Promise<Output> {
   const id = args.pos[0];
   if (id === undefined) return failure(['show には ID を書いてください（例：show S-001）']);
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
   const text = showRecord(data.value.state, data.value.config, id, now, materialReader(root));
-  return text.ok ? { ok: true, text: text.value } : failure(text.errors);
+  if (!text.ok) return failure(text.errors);
+  const url = (await pageLinker(root, data.value, now))?.(id);
+  return { ok: true, ...(url === undefined ? {} : { url }), text: text.value };
 }
 
 /** `find <語…>`：言葉で探す（状態と資料の本文。元の資料のファイルは next で読む）。先頭にデータの注意 */
-export function find(root: string, args: Args, ctx: CliContext): Output {
-  const data = readProject(root, ctx.clock.now());
+export async function find(root: string, args: Args, ctx: CliContext): Promise<Output> {
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
+  const link = await pageLinker(root, data.value, now);
   const found = findRecords(data.value.state, args.pos.join(' '), {
     materials: materialReader(root),
     timezone: data.value.config.timezone,
     limit: args.flags.limit ?? FIND_LIMIT,
     deleted: args.flags.deleted,
+    ...(link ? { link } : {}),
   });
   return found.ok ? { ok: true, notice: DATA_NOTICE, ...found.value } : failure(found.errors);
 }
@@ -155,8 +177,8 @@ export async function status(root: string, ctx: CliContext): Promise<Output> {
   const now = ctx.clock.now();
   const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
-  const { config, state } = data.value;
-  const view = buildView(state, config, { mode: 'static', now, materials: materialReader(root) });
+  const { state } = data.value;
+  const view = viewFor(root, data.value, now);
   const server = await runningServer(root);
   return {
     ok: true,
@@ -191,11 +213,25 @@ export function build(root: string, args: Args, ctx: CliContext): Output {
   return { ok: true, file };
 }
 
+/** `open [ID|画面]`：画面を開く。場所を書けば、確かめてからそこを開く（無い・削除したものは開かずにエラー） */
 export async function open(root: string, args: Args, ctx: CliContext): Promise<Output> {
-  const data = readProject(root, ctx.clock.now());
+  const now = ctx.clock.now();
+  const data = readProject(root, now);
   if (!data.ok) return failure(data.errors);
+  const place = args.pos[0];
+  if (place !== undefined) {
+    const link = parsePlace(place);
+    if (!link)
+      return failure([
+        `「${place}」は開けません。ID（I-…・S-…・M-…・D-…・A-…・P-…）か画面の名前（${LINK_PAGES.join('・')}）を書いてください`,
+      ]);
+    if (link.kind === 'id') {
+      const view = viewFor(root, data.value, now);
+      if (idTarget(view, link.id) === null) return failure([unopenable(view, link.id)]);
+    }
+  }
   const { info, reused } = await ensureServer(root, ctx.launcher);
-  const url = serverUrl(info);
+  const url = serverUrl(info, place === undefined ? '' : hashOf(place));
   const opened = args.flags.noOpen ? false : await ctx.openUrl(url);
   return { ok: true, url, port: info.port, pid: info.pid, reused, opened };
 }

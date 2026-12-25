@@ -125,16 +125,18 @@ describe('MCP のツール（読む）', () => {
   test('論点の一覧・探す・1 件・要件定義書・資料の本文が答える', async () => {
     const { h, secret } = await withKey();
     const issues = JSON.parse((await tool(h, secret, 'ronten_list_issues')).text) as { id: string; title: string }[];
-    expect(issues).toMatchObject([{ id: 'I-001', title: '予約の連絡手段' }]);
+    expect(issues).toMatchObject([{ id: 'I-001', title: '予約の連絡手段', url: `${ORIGIN}/#/I-001` }]);
 
     const found = JSON.parse((await tool(h, secret, 'ronten_find', { query: 'メール' })).text) as {
-      hits: { id: string }[];
+      hits: { id: string; url?: string }[];
     };
-    expect(found.hits.map((x) => x.id)).toContain('M-0001');
+    expect(found.hits).toContainEqual(expect.objectContaining({ id: 'M-0001', url: `${ORIGIN}/#/M-0001` }));
 
     expect((await tool(h, secret, 'ronten_show', { id: 'D-0001' })).text).toContain('予約の連絡はメールで送る');
     expect((await tool(h, secret, 'ronten_report', { audience: 'team' })).text).toContain('予約の連絡手段');
     expect((await tool(h, secret, 'ronten_read_material', { id: 'A-001' })).text).toContain('SMS は次期');
+
+    expect((await tool(h, secret, 'ronten_show', { id: 'S-001' })).text).toContain(`画面で開く：${ORIGIN}/#/S-001`);
 
     const missing = await tool(h, secret, 'ronten_show', { id: 'I-099' });
     expect(missing.isError).toBe(true);
