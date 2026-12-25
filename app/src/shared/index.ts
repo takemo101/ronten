@@ -15,6 +15,7 @@ export * from './notice';
 export * from './ops/context';
 export * from './page';
 export * from './people';
+export * from './placeLink';
 export * from './report';
 export * from './reportMarkdown';
 export * from './result';

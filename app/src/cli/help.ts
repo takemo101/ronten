@@ -46,10 +46,11 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   apply                                標準入力の {"ops": [...], "message"?: "..."} を検査して書く（1 つでも失敗したら何も書かない）
   pull [--wait SEC]                    画面で決めたこと（受信箱）を受け取り、digest にして返す。--wait は届くまで待つ（画面に「AI 待機中」）
   digest                               AI 向けの要約（Markdown）：人からの問い・AI の番・論点とスレッド・人の名簿・資料
-  show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の中身を全部（Markdown）
+  show <ID>                            論点（I-…）・スレッド（S-…）・人（P-…）・決定（D-…）・資料（A-…）の中身を全部（Markdown）。
+                                       画面のサーバーが動いていれば、画面で開く URL（url）も
   find <語…> [--limit N] [--deleted]   言葉で探す：発言・問い・AI の解説・下書き・メモ・論点・スレッド・決定・資料（本文まで）。
                                        空白で区切った語をすべて含むもの（全角・半角と大文字・小文字はそろえる）を、
-                                       ID・場所（論点・スレッド）・発言者・日時・当たった所の前後で（既定 20 件）。
+                                       ID・場所（論点・スレッド）・発言者・日時・当たった所の前後・画面で開く URL で（既定 20 件）。
                                        --deleted は削除したもの（ゴミ箱）・取り下げた決定の案・まとめて閉じた論点も
   report [--audience team|client|ai] [-o FILE]
                                        案件のまとめ（要件定義書の Markdown）。既定は ai（データの注意と ID つき）、
@@ -57,7 +58,8 @@ export const HELP = `ronten — 客先とのやり取り（QA表・Backlog・Sla
   status                               件数（論点・スレッド・決定・あなたの確認待ち・受信箱）と、動いているサーバー
   check                                整合の検査（参照の実在・ID と採番・要件の番号の重複・根拠の資料・往復の記録）
   build [-o FILE]                      見るだけの単体 HTML（既定 .ronten/board.html）
-  open [--no-open]                     画面のサーバーを裏で起動し、URL を返す
+  open [ID|画面] [--no-open]           画面のサーバーを裏で起動し、ブラウザで開いて URL を返す。ID（I-・S-・M-・D-・A-・P-）か
+                                       画面の名前（home・issues・board・unsorted・materials・report・map・people）でその場所を開く
   stop                                 サーバーを止める
   serve                                サーバーを前で動かす（open が使う）
   host init [--name WORKER] [--force]  ホスト型（Cloudflare Workers）のデプロイの材料を .ronten/host/ に作る。

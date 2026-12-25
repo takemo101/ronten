@@ -27,6 +27,7 @@ import { CopyButton } from './Copy';
 import { DecisionCard } from './Decision';
 import { Dialog } from './Dialog';
 import { Field, useForm } from './Field';
+import { useLinkChoice } from './LinkCopy';
 import { Crumb, Who } from './Marks';
 import { Menu } from './Menu';
 
@@ -48,6 +49,7 @@ export function ChatLog({
   /** 「決定にする」を主ボタンにする決定 */
   readonly primary: string | null;
 }) {
+  const focus = useRonten((s) => s.focus);
   const list = chatMessages(t);
   if (list.length === 0) return <p className="muted small chat-empty">まだ発言がありません。</p>;
   const attached = attachedByMessage(view);
@@ -71,7 +73,14 @@ export function ChatLog({
                 primary={primary}
               />
             ) : (
-              <OtherMessage key={run.message.id} view={view} thread={t} message={run.message} />
+              <div
+                key={run.message.id}
+                className="log-item"
+                data-message={run.message.id}
+                data-focus={run.message.id === focus ? '' : undefined}
+              >
+                <OtherMessage view={view} thread={t} message={run.message} />
+              </div>
             ),
           )}
         </section>
@@ -232,6 +241,7 @@ function MessageMenu({
   const store = useRontenStore();
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
+  const link = useLinkChoice(message);
   if (!can) return null;
   const memo = message.kind === 'memo';
   const remove = {
@@ -261,6 +271,7 @@ function MessageMenu({
         button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
         choices={[
           ...(onAttach ? [{ key: 'attach', label: '資料を添付', onSelect: onAttach }] : []),
+          ...link,
           ...(onAsk ? [{ key: 'ask', label: 'この発言について AI に聞く', onSelect: onAsk }] : []),
           // 直せるのは画面で入れた発言とメモだけ（取り込んだ発言・AI のもの・問いは直さない）
           ...(message.author === 'human' && (message.kind === 'said' || message.kind === 'memo')

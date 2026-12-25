@@ -8,6 +8,7 @@ import { chatMessages, threadDecisions } from '../chat';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import { issueOf } from '../names';
 import { DecisionCard } from './Decision';
+import { useLinkChoice } from './LinkCopy';
 import { ChannelMark, StateMark, Who } from './Marks';
 import { Menu } from './Menu';
 import { ChatLog, SayRecord } from './Messages';
@@ -29,6 +30,7 @@ export function ThreadPane({
   const store = useRontenStore();
   const can = useCanAct();
   const [editing, setEditing] = useState(false);
+  const link = useLinkChoice(t);
   const focus = useRonten((s) => s.focus);
   const body = useRef<HTMLDivElement>(null);
   const near = useRef(true);
@@ -42,7 +44,7 @@ export function ThreadPane({
     const el = body.current;
     if (el && near.current) el.scrollTop = el.scrollHeight;
   }, [count]);
-  // 目立たせる発言（資料の「添付されたメッセージ」「もとにしたもの」から開いた）があれば、その発言へ
+  // 目立たせる発言（文の中のリンク・URL・資料の「もとにしたもの」などから開いた）があれば、その発言へ
   useLayoutEffect(() => {
     const item = focus === null ? null : body.current?.querySelector(`[data-message="${focus}"]`);
     if (!item) return;
@@ -78,6 +80,7 @@ export function ThreadPane({
               className="icon-btn small-icon"
               button={<MoreHorizontal className="ic-s" aria-hidden="true" />}
               choices={[
+                ...link,
                 { key: 'edit', label: 'スレッドを直す', onSelect: () => setEditing(true) },
                 {
                   key: 'delete',

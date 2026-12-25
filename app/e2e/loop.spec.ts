@@ -385,3 +385,64 @@ test('資料：論点の欄から開くと、図（Mermaid）が SVG に・数�
   const pulled = ronten<{ digest: string }>(root, ['pull']);
   expect(pulled.digest).toContain('予約の知らせの流れ');
 });
+
+test('場所を指して開く：open <ID> でその発言が出る → 戻る・再読み込み・合言葉の無いリンクでも同じ場所', async ({
+  page,
+}) => {
+  const lines = Array.from({ length: 40 }, (_, i) => ({ key: `c${i}`, by: '山田', text: `${i + 1} 件目の連絡です。` }));
+  ronten(
+    root,
+    ['apply'],
+    JSON.stringify({
+      ops: [
+        { op: 'add_issue', ref: 'notice', title: '予約の連絡手段' },
+        { op: 'add_issue', title: 'データ移行' },
+        {
+          op: 'ingest',
+          thread: {
+            key: 'backlog:LIB-12',
+            issue: '@notice',
+            channel: 'backlog',
+            label: 'LIB-12',
+            about: '予約の知らせ',
+          },
+          messages: lines,
+        },
+      ],
+      message: '取り込み',
+    }),
+  );
+  const { url } = ronten<{ url: string }>(root, ['open', 'M-0003', '--no-open']);
+  await page.goto(url);
+  const said = page.locator('[data-message="M-0003"]');
+  // 合言葉は URL に残らず、場所だけが残る。長いスレッドの上の方の発言まで送る
+  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/#\/M-0003$/);
+  await expect(said).toBeInViewport();
+  await expect(said).toHaveAttribute('data-focus', '');
+
+  await page.getByRole('navigation', { name: '画面' }).getByRole('button', { name: 'まとめ' }).click();
+  await expect(page).toHaveURL(/#\/report$/);
+  await page.goBack();
+  await expect(said).toBeInViewport();
+  await page.reload();
+  await expect(said).toBeInViewport();
+
+  // 無いもののリンク：スマホ幅の一覧でも、知らせが隠れない
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(page.url().replace(/#.*/, '#/S-099'));
+  const notice = page.getByRole('alert');
+  await expect(notice).toContainText('S-099 は開けません');
+  await expect(page).toHaveURL(/#\/issues$/);
+  await notice.getByRole('button', { name: '閉じる' }).click({ timeout: 3000 });
+  await expect(notice).toHaveCount(0);
+
+  // find が返す URL（合言葉なし）：画面を 1 度開いたブラウザなら、新しいタブで開ける
+  const found = ronten<{ hits: { id: string; url: string }[] }>(root, ['find', 'データ移行']);
+  const link = found.hits.find((h) => h.id === 'I-002')?.url ?? '';
+  expect(link).not.toContain('t=');
+  const tab = await page.context().newPage();
+  await tab.goto(link);
+  await expect(tab.getByRole('region', { name: '論点', exact: true }).getByRole('heading', { level: 2 })).toHaveText(
+    'データ移行',
+  );
+});

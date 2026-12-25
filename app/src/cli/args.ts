@@ -153,7 +153,7 @@ const COMMAND_SPECS: Readonly<Record<CommandName, CommandSpec>> = {
   status: { options: [], args: 0 },
   check: { options: [], args: 0 },
   build: { options: ['out'], args: 0 },
-  open: { options: ['no-open'], args: 0 },
+  open: { options: ['no-open'], args: 1 },
   stop: { options: [], args: 0 },
   serve: { options: [], args: 0 },
   // host <サブコマンド> [key のサブコマンド [キーの ID]]。サブコマンドごとのオプション・位置の引数は hostCommandOf で確かめる

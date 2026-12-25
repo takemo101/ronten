@@ -99,7 +99,10 @@ export function createApp(opts: AppOptions): Hono {
       return c.redirect('/', 302);
     }
     if (!authed(c))
-      return c.text('合言葉がありません。ronten open が返した URL（?t= つき）から開き直してください\n', 401);
+      return c.text(
+        '合言葉がありません（このブラウザでまだ開いていないか、画面のサーバーを起動し直しました）。会話で「画面を開いて」と言うか、ronten open が返した URL（?t= つき）から開き直してください\n',
+        401,
+      );
     const data = readProject(root, clock.now());
     if (!data.ok) return c.text(`${data.errors.join('\n')}\n`, 400);
     const view = viewOf(data.value);

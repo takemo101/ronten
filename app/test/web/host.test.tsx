@@ -318,3 +318,46 @@ describe('ホストとの通信（api）', () => {
     });
   });
 });
+
+describe('ホスト型の画面：リンクをコピー', () => {
+  it('論点・スレッド・発言・資料の「…」から、場所の URL を写す。まだ取り込まれていないものは番号が変わりうると書く', async () => {
+    const view = hostView();
+    const user = userEvent.setup();
+    const { store } = renderHost({
+      ...view,
+      threads: view.threads.map((t) => (t.id === S_BACKLOG ? { ...t, created: '2026-12-02T03:00:00.000Z' } : t)),
+    });
+    const copyFrom = async (menu: string) => {
+      const [button] = screen.getAllByRole('button', { name: menu });
+      if (!button) throw new Error(`${menu} がない`);
+      await user.click(button);
+      await user.click(screen.getByRole('menuitem', { name: 'リンクをコピー' }));
+      return navigator.clipboard.readText();
+    };
+    act(() => store.getState().openIssue(I_NOTICE, S_BACKLOG));
+    expect(await copyFrom('論点の操作')).toBe(`${location.origin}/#/${I_NOTICE}`);
+    expect(screen.getByRole('status')).toHaveTextContent('リンクをコピーしました');
+    expect(screen.getByRole('status')).not.toHaveTextContent('番号が変わる');
+    expect(await copyFrom('スレッドの操作')).toBe(`${location.origin}/#/${S_BACKLOG}`);
+    expect(screen.getByRole('status')).toHaveTextContent('番号が変わることがあります');
+    expect(await copyFrom('発言の操作')).toBe(`${location.origin}/#/M-0001`);
+    act(() => store.getState().openMaterial(A_FLOW));
+    expect(await copyFrom('資料の操作')).toBe(`${location.origin}/#/${A_FLOW}`);
+  });
+
+  it('写せないときは、選んでコピーできる URL を出す。手元の画面には出さない', async () => {
+    const user = userEvent.setup();
+    const { store, unmount } = renderHost();
+    act(() => store.getState().openIssue(I_NOTICE));
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new DOMException('denied'));
+    await user.click(screen.getByRole('button', { name: '論点の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: 'リンクをコピー' }));
+    expect(screen.getByRole('textbox', { name: 'リンク' })).toHaveValue(`${location.origin}/#/${I_NOTICE}`);
+    unmount();
+
+    const live = renderApp({ view: sampleView(), server: fakeServer(sampleView()) });
+    act(() => live.store.getState().openIssue(I_NOTICE));
+    await user.click(screen.getByRole('button', { name: '論点の操作' }));
+    expect(screen.queryByRole('menuitem', { name: 'リンクをコピー' })).toBeNull();
+  });
+});

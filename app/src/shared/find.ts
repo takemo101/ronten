@@ -32,6 +32,8 @@ export interface FindHit {
   readonly at: string | null;
   /** 当たった所の前後 */
   readonly snippet: string;
+  /** 画面でそこを開く URL（link を渡したとき。画面に出ていないものには付かない） */
+  readonly url?: string;
   /** 決定の状態（決定だけ）と要件の番号（確定したものだけ） */
   readonly state?: string;
   readonly requirement?: string;
@@ -52,6 +54,8 @@ export interface FindOptions {
   readonly timezone: string;
   readonly limit: number;
   readonly deleted: boolean;
+  /** ID → 画面の URL（placeLink.ts の linker。画面のサーバーが動いていなければ省く） */
+  readonly link?: (id: string) => string | undefined;
 }
 
 export const FIND_LIMIT = 20;
@@ -61,7 +65,7 @@ const GROUP = { title: 0, decision: 1, record: 2, message: 3, body: 4 } as const
 type Group = (typeof GROUP)[keyof typeof GROUP];
 
 interface Candidate {
-  readonly hit: Omit<FindHit, 'snippet'>;
+  readonly hit: Omit<FindHit, 'snippet' | 'url'>;
   /** 題（論点・スレッド・資料。当たれば先に並ぶ） */
   readonly title: string | null;
   /** 当たった所を切り出す文（題のあとに見る） */
@@ -279,5 +283,9 @@ export function findRecords(state: State, query: string, opts: FindOptions): Res
     });
   }
   found.sort((a, b) => a.group - b.group || newerFirst(a, b));
-  return ok({ words, total: found.length, hits: found.slice(0, opts.limit).map((f) => f.hit) });
+  const hits = found.slice(0, opts.limit).map(({ hit }) => {
+    const url = opts.link?.(hit.id);
+    return url === undefined ? hit : { ...hit, url };
+  });
+  return ok({ words, total: found.length, hits });
 }
