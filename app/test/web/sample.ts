@@ -350,6 +350,7 @@ export function emptyView(extra: Partial<View> = {}): View {
     recent: [],
     inbox: { count: 0, changes: [], issues: [] },
     replyDays: 7,
+    timezone: 'Asia/Tokyo',
     ...extra,
   };
 }
@@ -657,5 +658,6 @@ export function sampleView(mode: View['mode'] = 'live'): View {
     ],
     inbox: { count: 0, changes: [], issues: [] },
     replyDays: 7,
+    timezone: 'Asia/Tokyo',
   };
 }

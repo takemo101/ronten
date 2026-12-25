@@ -30,7 +30,9 @@ import {
 const config = testConfig();
 const view = (s: State) => buildView(s, config, { mode: 'static', now: LATER, materials: noMaterials });
 const found = (s: State, query: string, deleted = false) =>
-  unwrap(findRecords(s, query, { materials: noMaterials, limit: FIND_LIMIT, deleted })).hits.map((h) => h.id);
+  unwrap(
+    findRecords(s, query, { materials: noMaterials, timezone: 'Asia/Tokyo', limit: FIND_LIMIT, deleted }),
+  ).hits.map((h) => h.id);
 
 /** 見本に：論点 I-001 のスレッド S-001（山田の発言 M-0001）、同じ論点の S-002（佐藤の発言 M-0002）、論点のメモ M-0003、確定した決定 D-0001 */
 function project(): State {
@@ -293,12 +295,14 @@ describe('資料の削除と点検・digest', () => {
     const md = buildDigest(d, config, { now: LATER, materials: files });
     expect(md).not.toContain('A-001「見積の条件」（');
     expect(md).toContain('- 削除した資料 1 件（find --deleted で探せる）');
-    expect(unwrap(findRecords(d, '見積', { materials: files, limit: FIND_LIMIT, deleted: false })).hits).toEqual([]);
     expect(
-      unwrap(findRecords(d, '見積', { materials: files, limit: FIND_LIMIT, deleted: true })).hits.map((h) => [
-        h.id,
-        h.deleted,
-      ]),
+      unwrap(findRecords(d, '見積', { materials: files, timezone: 'Asia/Tokyo', limit: FIND_LIMIT, deleted: false }))
+        .hits,
+    ).toEqual([]);
+    expect(
+      unwrap(
+        findRecords(d, '見積', { materials: files, timezone: 'Asia/Tokyo', limit: FIND_LIMIT, deleted: true }),
+      ).hits.map((h) => [h.id, h.deleted]),
     ).toEqual([['A-001', true]]);
     expect(view(d).trash.map((t) => [t.kind, t.id, t.deleted.at])).toEqual([['material', 'A-001', LATER]]);
     expect(NOW < LATER).toBe(true);

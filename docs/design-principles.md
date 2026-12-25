@@ -247,6 +247,7 @@
 | 人の名簿の照らし合わせ（名前・別名 → 人・だれか分からない発言者の束ね方） | `shared/people.ts` |
 | 導くもの（スレッドの状態・遅れ・AI が読んでいない・置き換え済み・結論の見直し・あなたの確認） | `shared/view.ts`（digest・まとめ・show も view から読む） |
 | メッセージの規則（自分の側＝あなた・社内・送った下書き） | `shared/messages.ts`（`isOwnSide`・`sentDrafts`。op・view・画面が同じものを使う） |
+| 日時をそろえる（案件のタイムゾーン・比べる時刻・AI に見せる時刻・暦の日） | `shared/timezone.ts`（`instantOf`・`toUtc`・`zonedTime`・`zonedDay`）。画面の見せ方は `web/when.ts` |
 | AI との会話（会話の鍵・クリアで区切った前の会話・答えていない問い） | `shared/conversation.ts`（`conversationKey`・`clearedMessages`・`openAsks`・`isOpenAsk`）。クリアの op は `shared/ops/conversation.ts` |
 | 削除（ゴミ箱）：消えている理由（自分・スレッドごと・論点ごと）と、削除したものの一覧 | `shared/trash.ts`（`whyGone`。表示・参照の解決・会話が同じ判定を使う） |
 | 点検（機械で分かるもの。view の決定・資料から導く） | `shared/lint.ts`（`buildView` が呼び、digest・画面は `View.lint` を読む） |

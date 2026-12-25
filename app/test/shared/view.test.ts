@@ -18,7 +18,7 @@ describe('スレッドの状態', () => {
     const s = ai(seeded(), [{ op: 'reviewed', threads: ['S-001'] }]);
     expect(thread(s).state).toBe('open');
     const asked = human(s, say('P-003', '文面の案を送ります。ご確認ください。', '2026-04-01T10:00'));
-    expect(thread(asked)).toMatchObject({ state: 'waiting', waitingSince: '2026-04-01T10:00', late: false });
+    expect(thread(asked)).toMatchObject({ state: 'waiting', waitingSince: '2026-04-01T01:00:00.000Z', late: false });
     const settled = human(asked, { op: 'settle_thread', thread: 'S-001', settled: true });
     expect(thread(settled).state).toBe('settled');
   });
@@ -27,6 +27,33 @@ describe('スレッドの状態', () => {
     const asked = human(seeded(), say('P-001', 'いかがでしょうか。', '2026-04-01'));
     expect(thread(asked, '2026-04-03T00:00:00.000Z').late).toBe(false);
     expect(thread(asked, '2026-04-05T00:00:00.000Z').late).toBe(true);
+  });
+
+  test('書き方の違う時刻（タイムゾーンなし・+09:00・UTC）を、案件のタイムゾーンでそろえて並べる：返事のあとに送れば返事待ち', () => {
+    for (const at of ['2026-04-02T11:20', '2026-04-02T11:20+09:00', '2026-04-02T02:20Z']) {
+      const replied = ai(seeded(), [
+        {
+          op: 'ingest',
+          thread: { key: 'slack:C01/1', channel: 'slack', label: '#lib-dev', about: '予約の連絡はメールか' },
+          messages: [{ key: 'reply', by: '山田', at, text: 'メールでお願いします。' }],
+        },
+      ]);
+      // 日本の 18:42 に画面で送った
+      const t = thread(human(replied, say('P-001', '承知しました。', '2026-04-02T09:42:30.508Z')));
+      expect(t.messages.map((m) => m.text).slice(-2)).toEqual(['メールでお願いします。', '承知しました。']);
+      expect(t.messages.at(-2)?.at).toBe('2026-04-02T02:20:00.000Z');
+      expect(t).toMatchObject({ state: 'waiting', waitingSince: '2026-04-02T09:42:30.508Z' });
+    }
+  });
+
+  test('日付だけの発言は暦の日のまま、その日の時刻つきの発言の前に並ぶ。日時の無い発言は入った時刻で', () => {
+    // NOW（日本の 4/1 18:00）に入れる
+    let s = human(seeded(), say('P-001', '日時なし'));
+    s = human(s, say('P-001', '4/2 の朝', '2026-04-01T22:00:00.000Z'));
+    s = human(s, say('P-001', '4/2', '2026-04-02'));
+    const messages = thread(s).messages.filter((m) => m.by === 'P-001');
+    expect(messages.map((m) => m.text)).toEqual(['日時なし', '4/2', '4/2 の朝']);
+    expect(messages[1]?.at).toBe('2026-04-02');
   });
 
   test('削除した発言は状態に効かない（一覧からも外れる）。だれか分からない発言者の発言はやり取り中', () => {

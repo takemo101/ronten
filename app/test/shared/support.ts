@@ -23,7 +23,7 @@ export const NOW = '2026-04-01T09:00:00.000Z';
 export const LATER = '2026-04-02T09:00:00.000Z';
 
 export function testConfig(input: Record<string, unknown> = {}): Config {
-  return configSchema.parse({ name: '見本図書館の予約システム', ...input });
+  return configSchema.parse({ name: '見本図書館の予約システム', timezone: 'Asia/Tokyo', ...input });
 }
 
 /** 資料の本文のハッシュ（作り物：本文そのものを印にする） */

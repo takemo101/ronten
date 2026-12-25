@@ -86,9 +86,11 @@ describe('メモを残す（人の memo）', () => {
   test('show のスレッド・論点にメモが出る（メモ・あなた）。論点の問いと答えの節には入れない', () => {
     const s = withMemos();
     const thread = unwrap(showRecord(s, config, 'S-001', LATER, noMaterials));
-    expect(thread).toContain(`- M-0002 メモ・私（社内）・${NOW}\n  ${THREAD_MEMO}`);
+    expect(thread).toContain(`- M-0002 メモ・私（社内）・2026-04-01T18:00+09:00\n  ${THREAD_MEMO}`);
     const issue = unwrap(showRecord(s, config, 'I-001', LATER, noMaterials));
-    expect(issue).toContain(`## メモ（人の覚え書き）\n\n- M-0003 メモ・私（社内）・${LATER}\n  ${ISSUE_MEMO}`);
+    expect(issue).toContain(
+      `## メモ（人の覚え書き）\n\n- M-0003 メモ・私（社内）・2026-04-02T18:00+09:00\n  ${ISSUE_MEMO}`,
+    );
     expect(issue).not.toContain('## AI との問いと答え');
   });
 

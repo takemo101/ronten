@@ -342,4 +342,22 @@ describe('digest', () => {
       '- 全 1 件・未読 1・変更 0・無い 0\n  - docs/要件.xlsx（未読）',
     );
   });
+
+  test('確定日・返事待ちの日付は、案件のタイムゾーンの日（日本の朝 9 時前でも前の日にしない）', () => {
+    const early = '2026-04-01T23:30:00.000Z'; // 日本の 4/2 8:30
+    let s = ai(seeded(), [
+      {
+        op: 'propose_decision',
+        thread: 'S-001',
+        message: 'M-0001',
+        text: '予約の連絡はメールで送る',
+        agreed: ['山田'],
+      },
+    ]);
+    s = human(s, { op: 'confirm_decision', decision: 'D-0001' }, early);
+    s = human(s, { op: 'say', thread: 'S-001', by: 'P-001', at: early, text: '文面はいかがですか。' }, early);
+    const d = requirementsDoc(buildView(s, config, { mode: 'static', now: LATER }), 'team');
+    expect(d.chapters[0]?.issues[0]?.requirements[0]?.at).toBe('2026-04-02');
+    expect(d.open[0]?.waiting[0]?.since).toBe('2026-04-02');
+  });
 });

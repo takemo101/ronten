@@ -9,7 +9,7 @@
 // 常設の入力は置かない（チャット風の入力は AI に聞く欄だけ）。ログの最後の控えめな「＋ 発言を記録」から、記録のカードの形のフォーム
 // （だれの発言（必須）・日付・本文。相手には送られない）で、会議・電話で言われたことを残す（say）。
 import { ExternalLink, MoreHorizontal, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { PersonId, ThreadId } from '../../shared/ids';
 import { clip } from '../../shared/labels';
@@ -20,7 +20,7 @@ import { chosen, optionalDate, requiredText } from '../form';
 import { enterKeyHint } from '../keyHint';
 import { attachedByMessage } from '../materials';
 import { personOf, sideOf, withText } from '../names';
-import { byDay, dateKey, formatClock, formatSaid } from '../when';
+import { byDay, dateKey, dayKey, formatClock, formatSaid } from '../when';
 import { AiText } from './AiText';
 import { AttachDialog, AttachedMaterials } from './Attachments';
 import { CopyButton } from './Copy';
@@ -282,15 +282,16 @@ function MessageDialog({ message: m, onClose }: { readonly message: ViewMessage;
   const store = useRontenStore();
   const pending = useRonten((s) => s.pending > 0);
   const [text, setText] = useState(m.text);
-  const [at, setAt] = useState(m.at === null ? '' : m.at.slice(0, 10));
+  const day = m.at === null ? '' : dayKey(m.at);
+  const [at, setAt] = useState(day);
   const said = m.kind === 'said';
   const name = said ? '発言を直す' : 'メモを直す';
   const form = useForm(messageForm, { text, at });
   const save = async (v: z.infer<typeof messageForm>) => {
     if (pending) return;
     // 日付を変えたときだけ送る（時刻つきの発言の時刻を、日付だけにしない）
-    const day = said && v.at !== null && v.at !== m.at?.slice(0, 10) ? { at: v.at } : {};
-    if (await store.getState().run({ op: 'edit_message', message: m.id, text: v.text, ...day })) onClose();
+    const moved = said && v.at !== null && v.at !== day ? { at: v.at } : {};
+    if (await store.getState().run({ op: 'edit_message', message: m.id, text: v.text, ...moved })) onClose();
   };
   return (
     <Dialog title={name} onClose={onClose}>
@@ -322,7 +323,8 @@ function MessageDialog({ message: m, onClose }: { readonly message: ViewMessage;
 /**
  * 送る文の下書き：宛先・本文（文字のまま）・コピー・「送った」。きょうでは頭にパンくず。送ったもの（done）は薄く「送った」の印。
  * 「送った」は、カードの中に記録の欄（本文は下書きの文で直せる・日付は今日・だれの発言は自分の側の人で既定はあなた）。
- * 記録すると say（draft つき）。「元に戻す」はその発言を削除する
+ * 記録すると say（draft つき）。「元に戻す」はその発言を削除する。
+ * 欄の本文は、開いたときの下書きの文。開いている間に AI が下書きを直したら知らせ、入れ替えるのは人（書きかけ・もう送った文を消さない）
  */
 export function DraftCard({
   view,
@@ -338,13 +340,16 @@ export function DraftCard({
   const store = useRontenStore();
   const can = useCanAct();
   const [sending, setSending] = useState(false);
-  const [text, setText] = useState(m.text);
+  const [text, setText] = useState('');
+  /** 欄に入れた下書きの文（今の下書きと違えば、開いている間に直された） */
+  const [taken, setTaken] = useState('');
   const t = thread ?? view.threads.find((x) => x.id === m.thread) ?? null;
   const to = t ? withText(view, t) : '';
   const ours = ownPeople(view);
-  const close = () => {
-    setSending(false);
+  const close = () => setSending(false);
+  const take = () => {
     setText(m.text);
+    setTaken(m.text);
   };
   const record = async (by: PersonId, at: string, body: string): Promise<boolean> => {
     if (!t) return false;
@@ -382,6 +387,16 @@ export function DraftCard({
           initialBy={ours.find((p) => p.side === 'me')?.id ?? ''}
           text={text}
           onText={setText}
+          notice={
+            taken === m.text ? null : (
+              <div className="record-notice small" role="status">
+                <span>欄を開いたあとに、AI が下書きを直しました。</span>
+                <button type="button" className="btn quiet compact" onClick={take}>
+                  直した文に入れ替える
+                </button>
+              </div>
+            )
+          }
           placeholder="送った文"
           submit="送ったとして記録"
           focus="text"
@@ -397,7 +412,10 @@ export function DraftCard({
               type="button"
               className="btn quiet compact"
               title="相手に送った：自分の側の発言として記録する"
-              onClick={() => setSending(true)}
+              onClick={() => {
+                take();
+                setSending(true);
+              }}
             >
               送った
             </button>
@@ -476,6 +494,7 @@ function RecordForm({
   initialBy,
   text,
   onText,
+  notice = null,
   placeholder,
   submit,
   focus,
@@ -491,6 +510,8 @@ function RecordForm({
   readonly initialBy: PersonId | '';
   readonly text: string;
   readonly onText: (text: string) => void;
+  /** 本文の前に出す知らせ */
+  readonly notice?: ReactNode;
   readonly placeholder: string;
   readonly submit: string;
   /** 開いたときにフォーカスする欄（null は動かさない） */
@@ -560,6 +581,7 @@ function RecordForm({
           {(c) => <input {...c} type="date" value={at} onChange={(e) => setAt(e.target.value)} />}
         </Field>
       </div>
+      {notice}
       <Field label="本文" error={checked.errors.text}>
         {(c) => (
           <textarea {...c} rows={3} value={text} placeholder={placeholder} onChange={(e) => onText(e.target.value)} />

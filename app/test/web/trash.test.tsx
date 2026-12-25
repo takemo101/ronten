@@ -287,6 +287,30 @@ describe('発言を直す', () => {
     expect(server.ops).toEqual([{ op: 'edit_message', message: messageId(2), text: '直した発言', at: '2026-11-21' }]);
   });
 
+  it('時刻つきの発言の日付は、利用者の暦の日で出る。本文だけ直せば、日時は送らない', async () => {
+    // 利用者の時刻で 11/20 の 0:30（UTC では別の日のことがある）
+    const at = new Date(2026, 10, 20, 0, 30).toISOString();
+    const base = sampleView();
+    const { user, server, store } = open({
+      ...base,
+      threads: base.threads.map((t) => ({
+        ...t,
+        messages: t.messages.map((m) => (m.id === messageId(2) ? { ...m, author: 'human', at } : m)),
+      })),
+    });
+    act(() => store.getState().openThread(S_BACKLOG));
+    const human = chat().querySelector(`[data-message="${messageId(2)}"]`) as HTMLElement;
+    await user.click(within(human).getByRole('button', { name: '発言の操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '直す' }));
+    const form = screen.getByRole('form', { name: '発言を直す' });
+    expect(within(form).getByLabelText('日付')).toHaveValue('2026-11-20');
+    const text = within(form).getByRole('textbox', { name: '本文' });
+    await user.clear(text);
+    await user.type(text, '直した発言');
+    await user.click(within(form).getByRole('button', { name: '直す' }));
+    expect(server.ops).toEqual([{ op: 'edit_message', message: messageId(2), text: '直した発言' }]);
+  });
+
   it('取り込んだ発言（AI が入れたもの）には「直す」は出ない', async () => {
     const { user, store } = open();
     act(() => store.getState().openThread(S_BACKLOG));

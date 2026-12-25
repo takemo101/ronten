@@ -114,6 +114,7 @@ export function find(root: string, args: Args, ctx: CliContext): Output {
   if (!data.ok) return failure(data.errors);
   const found = findRecords(data.value.state, args.pos.join(' '), {
     materials: materialReader(root),
+    timezone: data.value.config.timezone,
     limit: args.flags.limit ?? FIND_LIMIT,
     deleted: args.flags.deleted,
   });

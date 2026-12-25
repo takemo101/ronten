@@ -80,7 +80,7 @@ describe('発言について AI に聞く（ask_ai の message）', () => {
     );
     const digest = buildDigest(s, config, { now: LATER, materials: noMaterials });
     expect(digest).toContain(
-      `- M-0005（S-001「予約の連絡はメールか」）：要点は\n  - 対象の発言 M-0004（山田さん（発注元・生涯学習課・課長・決裁者）・2026-03-30T12:00）：「${long.slice(0, 200)}…」`,
+      `- M-0005（S-001「予約の連絡はメールか」）：要点は\n  - 対象の発言 M-0004（山田さん（発注元・生涯学習課・課長・決裁者）・2026-03-30T12:00+09:00）：「${long.slice(0, 200)}…」`,
     );
     expect(digest).not.toContain('最後');
     const show = unwrap(showRecord(s, config, 'S-001', LATER, noMaterials));

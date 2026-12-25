@@ -18,6 +18,7 @@ import {
   type ViewThread,
 } from './model';
 import { renderReport } from './reportMarkdown';
+import { zonedDay } from './timezone';
 import { buildView } from './view';
 
 /** 章の無い論点を入れる章 */
@@ -29,6 +30,8 @@ const IN_SCOPE: ReadonlySet<string> = new Set(DECISION_KINDS.slice(0, 2));
 interface Disclosure {
   readonly people: ReadonlyMap<string, ViewPerson>;
   readonly threads: ReadonlyMap<string, ViewThread>;
+  /** 確定日を切る、案件のタイムゾーン */
+  readonly timezone: string;
   /** 決定を出すか：客先に出す版は、客先の合意がある決定だけ */
   readonly decision: (d: ViewDecision) => boolean;
   /** スレッドの出どころ・返事待ちを出すか：客先に出す版は、相手に客先がいるスレッドだけ */
@@ -43,11 +46,20 @@ function disclosureOf(view: View, audience: ReportAudience): Disclosure {
   const people = new Map<string, ViewPerson>(view.people.map((p) => [p.id, p]));
   const threads = new Map<string, ViewThread>(view.threads.map((t) => [t.id, t]));
   if (audience !== 'client')
-    return { people, threads, decision: () => true, thread: () => true, named: () => true, counterpart: () => true };
+    return {
+      people,
+      threads,
+      timezone: view.timezone,
+      decision: () => true,
+      thread: () => true,
+      named: () => true,
+      counterpart: () => true,
+    };
   const isClient = (id: string): boolean => people.get(id)?.side === 'client';
   return {
     people,
     threads,
+    timezone: view.timezone,
     decision: (d) => d.agreed.some(isClient),
     thread: (t) => t.with.some(isClient),
     named: (p) => p.side === 'client' || p.side === 'me',
@@ -67,7 +79,7 @@ function requirementOf(rule: Disclosure, d: ViewDecision): ReportRequirement {
       const p = rule.people.get(id);
       return p && rule.named(p) ? [personTitle(p)] : [];
     }),
-    at: d.decidedAt?.slice(0, 10) ?? null,
+    at: d.decidedAt === null ? null : zonedDay(d.decidedAt, rule.timezone),
     source: thread && rule.thread(thread) ? sourceLabel(thread) : null,
   };
 }
@@ -120,7 +132,7 @@ function openOf(view: View, rule: Disclosure): ReportOpen[] {
             return person && rule.counterpart(person) ? [personTitle(person)] : [];
           }),
           asked: t.last?.text ?? '',
-          since: t.waitingSince,
+          since: t.waitingSince === null ? null : zonedDay(t.waitingSince, view.timezone),
         },
       ];
     });

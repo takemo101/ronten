@@ -44,6 +44,9 @@ export function formatDay(iso: string): string {
 /** 利用者の暦の日 `YYYY-MM-DD`（発言の日付の既定） */
 export const dateKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** 発言の日時の、利用者の暦の日（日付だけのものはそのまま） */
+export const dayKey = (at: string): string => (/^\d{4}-\d{2}-\d{2}$/u.test(at) ? at : dateKey(new Date(at)));
+
 /** 並びを日ごとにまとめる（並びの順のまま。日の見出しは dayLabel。日時の無いものは前の日に続ける） */
 export function byDay<T>(
   list: readonly T[],
