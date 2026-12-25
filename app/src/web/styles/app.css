@@ -460,6 +460,7 @@
   .record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12em, 100%), 1fr)); gap: var(--s-3); min-width: 0; }
   .record-fields select { width: 100%; height: var(--control-h); }
   .record-card .actions { margin-top: 0; }
+  .record-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
   .seg { display: inline-flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--r-s); background: var(--sunken); }
   .seg button { min-height: calc(var(--control-h-s) - 4px); padding: 0 var(--s-3); border: 0; border-radius: 5px; background: none; color: var(--ink-2); font-size: var(--fs-note); white-space: nowrap; }
   .seg button[aria-pressed="true"] { color: var(--ink); background: var(--surface); font-weight: 600; box-shadow: 0 1px 2px oklch(20% 0.02 265 / 0.15); }

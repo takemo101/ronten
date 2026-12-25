@@ -207,6 +207,39 @@ describe('論点とスレッド', () => {
     expect(within(chat()).getAllByText('今日')).toHaveLength(1);
   });
 
+  it('画面を開いたまま AI が下書きを直したら：「送った」は今の文で開く。欄を開いている間に直されたら知らせ、入れ替えるのは押したとき', async () => {
+    const user = userEvent.setup();
+    const { server, store } = openIssues();
+    act(() => store.getState().openThread(S_BACKLOG));
+    const rewrite = async (text: string) => {
+      server.view = {
+        ...server.view,
+        threads: server.view.threads.map((t) => ({
+          ...t,
+          messages: t.messages.map((m) => (m.id === M_DRAFT ? { ...m, text } : m)),
+        })),
+      };
+      await act(() => store.getState().refresh());
+    };
+    await rewrite('版 2 の文');
+    const draft = within(chat()).getByRole('article', { name: '送る文の下書き' });
+    expect(draft).toHaveTextContent('版 2 の文');
+    await user.click(within(draft).getByRole('button', { name: '送った' }));
+    const body = within(draft).getByRole('textbox', { name: '本文' });
+    expect(body).toHaveValue('版 2 の文');
+    expect(within(draft).queryByRole('status')).toBeNull();
+    // 欄を開いている間に、また直された：書きかけは残る
+    await user.type(body, '（追記）');
+    await rewrite('版 3 の文');
+    expect(body).toHaveValue('版 2 の文（追記）');
+    expect(within(draft).getByRole('status')).toHaveTextContent('欄を開いたあとに、AI が下書きを直しました。');
+    await user.click(within(draft).getByRole('button', { name: '直した文に入れ替える' }));
+    expect(body).toHaveValue('版 3 の文');
+    expect(within(draft).queryByRole('status')).toBeNull();
+    await user.click(within(draft).getByRole('button', { name: '送ったとして記録' }));
+    expect(server.ops).toMatchObject([{ op: 'say', text: '版 3 の文', draft: M_DRAFT }]);
+  });
+
   it('送る文の下書きの「送った」：カードの中の記録の欄（本文は下書き・日付は今日・だれは自分の側で既定はあなた）→ say（draft つき。今日でない日付は日付だけ）→ 元に戻すは発言を削除', async () => {
     const user = userEvent.setup();
     const { server, store } = openIssues();
