@@ -220,6 +220,7 @@ export const viewSchema = shapeOf<View>()(
     recent: z.array(viewRoundSchema),
     inbox: inboxSchema,
     replyDays: z.number(),
+    timezone: z.string(),
   }),
 );
 

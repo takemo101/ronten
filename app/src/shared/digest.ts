@@ -33,6 +33,7 @@ import {
 } from './model';
 import { DATA_NOTICE } from './notice';
 import type { MaterialReader } from './ops/context';
+import { zonedTime } from './timezone';
 import { buildView, isUnread } from './view';
 
 export interface DigestOptions {
@@ -104,7 +105,7 @@ function asks(input: DigestInput): string[] {
         // 発言についての問いは、対象の発言を原文で添える（長ければ切る）
         const about = m.about === null ? undefined : input.state.messages[m.about];
         const quote = about
-          ? `\n  - 対象の発言 ${about.id}（${speakerTitle(about, input.people)}・${about.at ?? about.created}）：「${clip(about.text, 200)}」`
+          ? `\n  - 対象の発言 ${about.id}（${speakerTitle(about, input.people)}・${zonedTime(about.at ?? about.created, input.config.timezone)}）：「${clip(about.text, 200)}」`
           : '';
         return `- ${m.id}（${placeOf(input, m)}）：${m.text}${quote}`;
       }),

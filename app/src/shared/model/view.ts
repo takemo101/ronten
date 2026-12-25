@@ -217,6 +217,8 @@ export interface View {
   /** 受信箱：まだ AI に渡していない人の操作の数・変更の文・触った論点（ID の順） */
   readonly inbox: { readonly count: number; readonly changes: readonly string[]; readonly issues: readonly IssueId[] };
   readonly replyDays: number;
+  /** 案件のタイムゾーン（まとめの日付・AI に見せる日時）。発言の `at` は、時刻つきなら UTC にそろえてある */
+  readonly timezone: string;
 }
 
 /** 画面の雛形に埋め込む起動データ */

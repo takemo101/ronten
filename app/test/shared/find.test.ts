@@ -77,6 +77,7 @@ function find(query: string, opts: { limit?: number; deleted?: boolean } = {}): 
   return unwrap(
     findRecords(state, query, {
       materials: memoryMaterials(files),
+      timezone: 'Asia/Tokyo',
       limit: opts.limit ?? FIND_LIMIT,
       deleted: opts.deleted ?? false,
     }),
@@ -98,7 +99,7 @@ describe('find', () => {
           thread: { id: 'S-001', title: '予約の連絡はメールか', source: 'Slack #lib-dev' },
         },
         by: '山田',
-        at: '2026-03-30T10:00',
+        at: '2026-03-30T10:00+09:00',
         snippet: '予約の連絡はメールで送ってください。SMS は不要です。',
       },
     ]);
@@ -131,7 +132,7 @@ describe('find', () => {
         kind: 'material',
         where: { issue: { id: 'I-001', title: '予約の連絡手段' }, thread: null },
         by: null,
-        at: LATER,
+        at: '2026-04-02T18:00+09:00',
         snippet:
           '…はメールだけ - 窓口の受付は平日のみ。土日の受付は次期に回す - 備考：窓口の時間は条例で決まっているため、変えるときは別の手続きが要る。',
       },
@@ -157,7 +158,35 @@ describe('find', () => {
     expect(find('存在しない語')).toEqual({ words: ['存在しない語'], total: 0, hits: [] });
     const { state } = project();
     expect(
-      errorsOf(findRecords(state, '  ', { materials: memoryMaterials(new Map()), limit: 20, deleted: false })),
+      errorsOf(
+        findRecords(state, '  ', {
+          materials: memoryMaterials(new Map()),
+          timezone: 'Asia/Tokyo',
+          limit: 20,
+          deleted: false,
+        }),
+      ),
     ).toEqual(['find には探す語を書いてください（例：find 予約 メール）']);
+  });
+
+  test('新しい順は、日時の書き方が違っても案件のタイムゾーンでそろえる。日時はその地域の時刻で返す', () => {
+    let s = ai(seeded(), [
+      {
+        op: 'ingest',
+        thread: { key: 'slack:C01/1', channel: 'slack', label: '#lib-dev', about: '予約の連絡はメールか' },
+        messages: [{ key: 'reply', by: '山田', at: '2026-04-02T11:20', text: '到着の順の確かめ' }],
+      },
+    ]);
+    const at = '2026-04-02T09:42:30.508Z';
+    s = human(s, { op: 'say', thread: 'S-001', by: 'P-001', at, text: '到着の順の返事' }, LATER);
+    const r = unwrap(
+      findRecords(s, '到着の順', {
+        materials: memoryMaterials(new Map()),
+        timezone: 'Asia/Tokyo',
+        limit: FIND_LIMIT,
+        deleted: false,
+      }),
+    );
+    expect(r.hits.map((h) => h.at)).toEqual(['2026-04-02T18:42+09:00', '2026-04-02T11:20+09:00']);
   });
 });

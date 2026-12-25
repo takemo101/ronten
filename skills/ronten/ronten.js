@@ -21027,6 +21027,66 @@ function invariant(cond, message) {
   if (!cond) throw new DefectError(message);
 }
 
+// src/shared/timezone.ts
+var DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
+var WALL_CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/u;
+var formats = /* @__PURE__ */ new Map();
+function formatOf(zone) {
+  const known = formats.get(zone);
+  if (known) return known;
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric"
+  });
+  formats.set(zone, format);
+  return format;
+}
+var localTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+function isTimeZone(zone) {
+  try {
+    formatOf(zone);
+    return true;
+  } catch (e) {
+    if (e instanceof RangeError) return false;
+    throw e;
+  }
+}
+function offsetAt(ms, zone) {
+  const parts = {};
+  for (const p of formatOf(zone).formatToParts(ms)) parts[p.type] = Number(p.value);
+  const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
+  return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(ms / 1e3) * 1e3;
+}
+function instantOf(at2, zone) {
+  const day = DAY_ONLY.test(at2);
+  if (!day && !WALL_CLOCK.test(at2)) return Date.parse(at2);
+  const wall = Date.parse(day ? `${at2}T00:00Z` : `${at2}Z`);
+  if (Number.isNaN(wall)) return wall;
+  return wall - offsetAt(wall - offsetAt(wall, zone), zone);
+}
+function toUtc(at2, zone) {
+  if (DAY_ONLY.test(at2)) return at2;
+  const ms = instantOf(at2, zone);
+  return Number.isNaN(ms) ? at2 : new Date(ms).toISOString();
+}
+function zonedTime(at2, zone) {
+  if (DAY_ONLY.test(at2)) return at2;
+  const ms = instantOf(at2, zone);
+  if (Number.isNaN(ms)) return at2;
+  const offset = offsetAt(ms, zone);
+  const minutes = Math.round(Math.abs(offset) / 6e4);
+  const pad = (n) => String(n).padStart(2, "0");
+  const sign = offset < 0 ? "-" : "+";
+  return `${new Date(ms + offset).toISOString().slice(0, 16)}${sign}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+var zonedDay = (at2, zone) => zonedTime(at2, zone).slice(0, 10);
+
 // src/shared/model/vocab.ts
 var SOURCE_ROLES = ["material", "settled"];
 var SOURCE_KINDS = ["text", "xlsx", "docx", "pptx", "drawio", "pdf", "binary"];
@@ -21090,6 +21150,11 @@ var configSchema = external_exports.object({
   includeHidden: external_exports.boolean().default(false),
   /** 返事待ちのスレッドが、この日数を過ぎても返事が無ければ「遅れ」と出す */
   replyDays: external_exports.number().int().positive().default(7),
+  /**
+   * 案件のタイムゾーン（`Asia/Tokyo` など）。タイムゾーンの無い発言の時刻は、この地域の時刻として読む。
+   * 既定は設定を読んだ環境のもの（ホストには、手元で決まった値を publish で送る）
+   */
+  timezone: external_exports.string().refine(isTimeZone, "timezone \u306F Asia/Tokyo \u306E\u3088\u3046\u306A\u5730\u57DF\u306E\u540D\u524D\u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044").default(localTimeZone),
   maxChunkChars: external_exports.number().int().min(1e3).default(12e3),
   /** AI が毎回読む、案件の注意（相手に見せる文の書き方など）。客先に出す版には入れない */
   notes: external_exports.string().default("")
@@ -21851,7 +21916,8 @@ var viewSchema = shapeOf()(
     ai: external_exports.object({ live: external_exports.boolean() }),
     recent: external_exports.array(viewRoundSchema),
     inbox: inboxSchema,
-    replyDays: external_exports.number()
+    replyDays: external_exports.number(),
+    timezone: external_exports.string()
   })
 );
 var bootSchema = shapeOf()(
@@ -26045,11 +26111,14 @@ function countSources(state) {
 var RECENT_ROUNDS = 30;
 var DAY_MS = 24 * 60 * 60 * 1e3;
 var isUnread = (m, reviewedAt) => (m.kind === "said" || m.kind === "ask") && (reviewedAt === null || m.created > reviewedAt);
-var messageOrder = (a, b3) => {
-  const ka = a.at ?? a.created;
-  const kb = b3.at ?? b3.created;
-  return ka < kb ? -1 : ka > kb ? 1 : byId(a, b3);
-};
+function messageOrder(messages, zone) {
+  const times = /* @__PURE__ */ new Map();
+  for (const m of messages) {
+    const at2 = m.at === null ? Number.NaN : instantOf(m.at, zone);
+    times.set(m.id, Number.isNaN(at2) ? Date.parse(m.created) : at2);
+  }
+  return (a, b3) => (times.get(a.id) ?? 0) - (times.get(b3.id) ?? 0) || byId(a, b3);
+}
 var latest = (times) => times.reduce((max2, t) => t !== null && t > max2 ? t : max2, "");
 function groupBy(items, key2) {
   const out = /* @__PURE__ */ new Map();
@@ -26098,12 +26167,12 @@ function viewMessages(sorted, answered, cleared, sideOf) {
     cleared: cleared.has(m.id)
   }));
 }
-function viewThread(thread, messages, decisions, sideOf, now, replyDays) {
+function viewThread(thread, messages, decisions, sideOf, now, { replyDays, timezone }) {
   const said = messages.filter((m) => m.kind === "said");
   const lastSaid = said.at(-1);
   const waiting = !thread.settled && lastSaid !== void 0 && lastSaid.by !== null && isOwnSide(sideOf.get(lastSaid.by));
   const waitingSince = waiting && lastSaid ? lastSaid.at ?? lastSaid.created : null;
-  const since = waitingSince === null ? Number.NaN : Date.parse(waitingSince);
+  const since = waitingSince === null ? Number.NaN : instantOf(waitingSince, timezone);
   const unread = messages.some((m) => isUnread(m, thread.reviewedAt));
   return {
     ...thread,
@@ -26206,7 +26275,8 @@ function viewPeople(state, threads, decisions) {
 function buildView(state, config2, opts) {
   const now = Date.parse(opts.now);
   const sideOf = new Map(Object.values(state.people).map((p) => [p.id, p.side]));
-  const messages = Object.values(state.messages).filter((m) => !messageGone(state, m));
+  const messages = Object.values(state.messages).filter((m) => !messageGone(state, m)).map((m) => m.at === null ? m : { ...m, at: toUtc(m.at, config2.timezone) });
+  const order2 = messageOrder(messages, config2.timezone);
   const answered = new Set(messages.flatMap((m) => m.kind === "note" && m.replyTo !== null ? [m.replyTo] : []));
   const cleared = clearedMessages(state);
   const byThread = groupBy(messages, (m) => m.thread);
@@ -26220,11 +26290,11 @@ function buildView(state, config2, opts) {
   const threads = Object.values(state.threads).filter((t) => t.deleted === null).sort(byId).map(
     (t) => viewThread(
       t,
-      viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, cleared, sideOf),
+      viewMessages((byThread.get(t.id) ?? []).sort(order2), answered, cleared, sideOf),
       decisionsByThread.get(t.id) ?? [],
       sideOf,
       now,
-      config2.replyDays
+      config2
     )
   );
   const threadsByIssue = groupBy(threads, (t) => t.issue);
@@ -26258,7 +26328,7 @@ function buildView(state, config2, opts) {
     threads,
     decisions,
     materials: materials2,
-    asks: viewMessages(outside.sort(messageOrder), answered, cleared, sideOf),
+    asks: viewMessages(outside.sort(order2), answered, cleared, sideOf),
     aiCleared: state.aiCleared,
     trash: trashItems(state),
     todo,
@@ -26269,7 +26339,8 @@ function buildView(state, config2, opts) {
     ai: { live: opts.aiLive ?? false },
     recent: [...opts.rounds ?? []].sort((a, b3) => b3.n - a.n).slice(0, RECENT_ROUNDS).map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
     inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
-    replyDays: config2.replyDays
+    replyDays: config2.replyDays,
+    timezone: config2.timezone
   };
 }
 
@@ -26315,7 +26386,7 @@ function asks(input2) {
       open3.map((m) => {
         const about = m.about === null ? void 0 : input2.state.messages[m.about];
         const quote = about ? `
-  - \u5BFE\u8C61\u306E\u767A\u8A00 ${about.id}\uFF08${speakerTitle(about, input2.people)}\u30FB${about.at ?? about.created}\uFF09\uFF1A\u300C${clip(about.text, 200)}\u300D` : "";
+  - \u5BFE\u8C61\u306E\u767A\u8A00 ${about.id}\uFF08${speakerTitle(about, input2.people)}\u30FB${zonedTime(about.at ?? about.created, input2.config.timezone)}\uFF09\uFF1A\u300C${clip(about.text, 200)}\u300D` : "";
         return `- ${m.id}\uFF08${placeOf3(input2, m)}\uFF09\uFF1A${m.text}${quote}`;
       })
     )
@@ -26694,13 +26765,13 @@ function candidates(state, opts) {
   }
   return out;
 }
+function timeOf(at2, zone) {
+  const ms = at2 === null ? Number.NaN : instantOf(at2, zone);
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+}
 var newerFirst = (a, b3) => {
-  if (a.at !== b3.at) {
-    if (a.at === null) return 1;
-    if (b3.at === null) return -1;
-    return a.at < b3.at ? 1 : -1;
-  }
-  return a.kind.localeCompare(b3.kind) || idNumber(a.id) - idNumber(b3.id);
+  if (a.time !== b3.time) return b3.time > a.time ? 1 : -1;
+  return a.hit.kind.localeCompare(b3.hit.kind) || idNumber(a.hit.id) - idNumber(b3.hit.id);
 };
 function findRecords(state, query, opts) {
   const words = searchWords(query);
@@ -26711,9 +26782,14 @@ function findRecords(state, query, opts) {
     if (!hasAllWords([...texts, ...c.extra], words)) continue;
     const titleHit = c.title !== null && hasAllWords([c.title], words);
     const shown = titleHit && c.title !== null ? c.title : bestText(texts, words);
-    found.push({ hit: { ...c.hit, snippet: snippetOf(shown, words) }, group: titleHit ? GROUP.title : c.group });
+    const { at: at2 } = c.hit;
+    found.push({
+      hit: { ...c.hit, at: at2 === null ? null : zonedTime(at2, opts.timezone), snippet: snippetOf(shown, words) },
+      group: titleHit ? GROUP.title : c.group,
+      time: timeOf(at2, opts.timezone)
+    });
   }
-  found.sort((a, b3) => a.group - b3.group || newerFirst(a.hit, b3.hit));
+  found.sort((a, b3) => a.group - b3.group || newerFirst(a, b3));
   return ok({ words, total: found.length, hits: found.slice(0, opts.limit).map((f) => f.hit) });
 }
 
@@ -27721,11 +27797,20 @@ function disclosureOf(view, audience) {
   const people2 = new Map(view.people.map((p) => [p.id, p]));
   const threads = new Map(view.threads.map((t) => [t.id, t]));
   if (audience !== "client")
-    return { people: people2, threads, decision: () => true, thread: () => true, named: () => true, counterpart: () => true };
+    return {
+      people: people2,
+      threads,
+      timezone: view.timezone,
+      decision: () => true,
+      thread: () => true,
+      named: () => true,
+      counterpart: () => true
+    };
   const isClient = (id) => people2.get(id)?.side === "client";
   return {
     people: people2,
     threads,
+    timezone: view.timezone,
     decision: (d) => d.agreed.some(isClient),
     thread: (t) => t.with.some(isClient),
     named: (p) => p.side === "client" || p.side === "me",
@@ -27743,7 +27828,7 @@ function requirementOf(rule, d) {
       const p = rule.people.get(id);
       return p && rule.named(p) ? [personTitle(p)] : [];
     }),
-    at: d.decidedAt?.slice(0, 10) ?? null,
+    at: d.decidedAt === null ? null : zonedDay(d.decidedAt, rule.timezone),
     source: thread && rule.thread(thread) ? sourceLabel(thread) : null
   };
 }
@@ -27782,7 +27867,7 @@ function openOf(view, rule) {
             return person && rule.counterpart(person) ? [personTitle(person)] : [];
           }),
           asked: t.last?.text ?? "",
-          since: t.waitingSince
+          since: t.waitingSince === null ? null : zonedDay(t.waitingSince, view.timezone)
         }
       ];
     });
@@ -27837,7 +27922,7 @@ function messageLine(input2, m) {
     ...m.material ? [`\u8CC7\u6599 ${m.material} \u306B\u3064\u3044\u3066`] : [],
     ...m.evidence ? [`\u8CC7\u6599 ${m.evidence.path}${m.evidence.outdated ? "\uFF08\u8CC7\u6599\u304C\u5909\u308F\u3063\u305F\uFF09" : ""}`] : []
   ];
-  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}`;
+  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${zonedTime(m.at ?? m.created, input2.view.timezone)}`;
   const attached = input2.view.materials.filter((a) => a.attached.includes(m.id)).map((a) => `
   - \u6DFB\u4ED8\u306E\u8CC7\u6599\uFF1A${materialLabel(a)}\uFF08${MATERIAL_KIND_LABELS[a.kind]}\uFF09`);
   const about = m.about === null ? void 0 : input2.state.messages[m.about];
@@ -27880,7 +27965,7 @@ function showThread(input2, t) {
     `- \u7D4C\u8DEF\uFF1A${sourceLabel(t)}\uFF08key\uFF1A${t.key}\uFF09`,
     `- \u8AD6\u70B9\uFF1A${issue2 ? issueLabel(issue2) : "\u672A\u5206\u985E"}`,
     `- \u76F8\u624B\uFF1A${peopleText(input2, t.with)}`,
-    `- \u72B6\u614B\uFF1A${THREAD_STATE_LABELS[t.state]}${t.late ? "\u30FB\u9045\u308C" : ""}${t.waitingSince ? `\uFF08${t.waitingSince} \u304B\u3089\uFF09` : ""}`,
+    `- \u72B6\u614B\uFF1A${THREAD_STATE_LABELS[t.state]}${t.late ? "\u30FB\u9045\u308C" : ""}${t.waitingSince ? `\uFF08${zonedTime(t.waitingSince, input2.view.timezone)} \u304B\u3089\uFF09` : ""}`,
     `- AI \u304C\u8AAD\u3093\u3060\uFF1A${t.reviewedAt ?? "\u307E\u3060"}${t.unread ? "\uFF08\u8AAD\u3093\u3067\u3044\u306A\u3044\u30E1\u30C3\u30BB\u30FC\u30B8\u304C\u3042\u308B\uFF09" : ""}`,
     ...t.url ? [`- URL\uFF1A${t.url}`] : [],
     ...t.path ? [`- \u8CC7\u6599\uFF1A${t.path}`] : [],
@@ -28042,7 +28127,7 @@ function showDeletedThread(input2, t, deleted) {
     "",
     ...list2(
       messages.map(
-        (m) => `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${m.at ?? m.created}${m.deleted ? "\uFF08\u524A\u9664\u3057\u305F\uFF09" : ""}
+        (m) => `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}\u30FB${speakerTitle(m, input2.people)}\u30FB${zonedTime(m.at ?? m.created, input2.view.timezone)}${m.deleted ? "\uFF08\u524A\u9664\u3057\u305F\uFF09" : ""}
   ${indent(m.text)}`
       )
     )
@@ -28278,6 +28363,7 @@ var MCP_TOOLS = [
     call: reading(findArgs, (copy, a) => {
       const r = findRecords(copy.state, a.query, {
         materials: copy.materials,
+        timezone: copy.config.timezone,
         limit: a.limit ?? FIND_LIMIT,
         deleted: a.deleted ?? false
       });
@@ -31029,7 +31115,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.21" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.22" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -31320,7 +31406,7 @@ var byNumber = (list3) => list3.sort((a, b3) => idNumber(String(a.id)) - idNumbe
 var ABOUT_CHARS = 60;
 function upgradeFrom9(s, now) {
   const seq = isObject2(s.seq) ? s.seq : {};
-  const timeOf = (v2) => textOf(v2) ?? now;
+  const timeOf2 = (v2) => textOf(v2) ?? now;
   const people2 = {};
   const personOfName = /* @__PURE__ */ new Map();
   const addPerson2 = (name, side, org) => {
@@ -31357,8 +31443,8 @@ function upgradeFrom9(s, now) {
       mergedInto: closed ? textOf(i2.mergedInto) ?? null : null,
       conclusion: null,
       links: [],
-      created: timeOf(i2.created),
-      updated: timeOf(i2.updated)
+      created: timeOf2(i2.created),
+      updated: timeOf2(i2.updated)
     };
   }
   for (const i2 of oldIssues) {
@@ -31428,8 +31514,8 @@ function upgradeFrom9(s, now) {
       replaces: [],
       by: f.by === "human" ? "human" : "ai",
       reason: textOf(f.reason),
-      created: timeOf(f.created),
-      updated: timeOf(f.updated),
+      created: timeOf2(f.created),
+      updated: timeOf2(f.updated),
       decidedAt: textOf(f.decidedAt)
     };
   }
@@ -31455,7 +31541,7 @@ function upgradeFrom9(s, now) {
       decisions: base.map((d) => d.id),
       state: c.state,
       by: c.by === "human" ? "human" : "ai",
-      at: timeOf(c.at ?? old.updated),
+      at: timeOf2(c.at ?? old.updated),
       decidedAt: textOf(c.decidedAt),
       reason: textOf(c.reason)
     };
@@ -31504,14 +31590,14 @@ function upgradeFrom9(s, now) {
       path: null,
       settled: item.status === "resolved" || item.status === "dropped",
       reviewedAt: now,
-      created: timeOf(item.created),
-      updated: timeOf(item.updated)
+      created: timeOf2(item.created),
+      updated: timeOf2(item.updated)
     };
     const draft = isObject2(item.draft) ? textOf(item.draft.text) : null;
     const asked = textOf(item.askedAt);
     if (asked !== null)
       addMessage2({ thread, issue: issue2, kind: "said", by: me2, at: asked, text: draft ?? body, created: asked });
-    else if (draft !== null) addMessage2({ thread, issue: issue2, kind: "draft", text: draft, created: timeOf(item.updated) });
+    else if (draft !== null) addMessage2({ thread, issue: issue2, kind: "draft", text: draft, created: timeOf2(item.updated) });
     for (const a of answers) {
       if (a.item !== item.id) continue;
       const by = partyPerson(a.from) ?? party;
@@ -31533,7 +31619,7 @@ function upgradeFrom9(s, now) {
           verified: e.verified,
           outdated: e.outdated
         } : null,
-        created: timeOf(a.recorded)
+        created: timeOf2(a.recorded)
       });
     }
   }
@@ -31546,7 +31632,7 @@ function upgradeFrom9(s, now) {
       at: textOf(r.at),
       text: r.text,
       author: "human",
-      created: timeOf(r.at)
+      created: timeOf2(r.at)
     });
     const answer = r.answer;
     if (isObject2(answer) && textOf(answer.text) !== null)
@@ -31556,12 +31642,12 @@ function upgradeFrom9(s, now) {
         at: textOf(answer.at),
         text: answer.text,
         replyTo: ask,
-        created: timeOf(answer.at)
+        created: timeOf2(answer.at)
       });
   }
   for (const m of objectsIn(s.messages))
     if (textOf(m.text) !== null)
-      addMessage2({ issue: liveIssue(m.issue), kind: "note", at: textOf(m.at), text: m.text, created: timeOf(m.at) });
+      addMessage2({ issue: liveIssue(m.issue), kind: "note", at: textOf(m.at), text: m.text, created: timeOf2(m.at) });
   const memos = oldIssues.flatMap((i2) => objectsIn(i2.memos).map((memo2) => ({ issue: liveIssue(i2.id), memo: memo2 })));
   memos.sort((a, b3) => String(a.memo.at).localeCompare(String(b3.memo.at)));
   for (const { issue: issue2, memo: memo2 } of memos)
@@ -31573,7 +31659,7 @@ function upgradeFrom9(s, now) {
         at: textOf(memo2.at),
         text: memo2.text,
         author: "human",
-        created: timeOf(memo2.at)
+        created: timeOf2(memo2.at)
       });
   const story = s.story;
   const cursor = isObject2(s.cursor) ? s.cursor : {};
@@ -31590,7 +31676,7 @@ function upgradeFrom9(s, now) {
       round: countOf(seq.round)
     },
     overview: null,
-    brief: isObject2(story) && textOf(story.text) !== null ? { text: story.text, at: timeOf(story.at), round: countOf(story.round) } : null,
+    brief: isObject2(story) && textOf(story.text) !== null ? { text: story.text, at: timeOf2(story.at), round: countOf(story.round) } : null,
     sources: isObject2(s.sources) ? s.sources : {},
     people: people2,
     issues: issues2,
@@ -33893,6 +33979,7 @@ function find(root, args, ctx) {
   if (!data.ok) return failure2(data.errors);
   const found = findRecords(data.value.state, args.pos.join(" "), {
     materials: materialReader(root),
+    timezone: data.value.config.timezone,
     limit: args.flags.limit ?? FIND_LIMIT,
     deleted: args.flags.deleted
   });
@@ -34845,7 +34932,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.21" : "0.0.0-dev";
+var VERSION = true ? "0.2.22" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json4 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

@@ -1,7 +1,16 @@
 // ホストで受けた人の op の取り込み（host pull の store の側）：ID の付け替え・飛ばした op・二重に取り込まない・受信箱の by。
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { applyInputSchema, type HostOpEntry, humanOpSchema, NO_CREATED_IDS, STATE_VERSION } from '../../src/shared';
-import { importHostOps, readHostConfig, saveHostTarget } from '../../src/store/host';
+import {
+  applyInputSchema,
+  type HostOpEntry,
+  humanOpSchema,
+  localTimeZone,
+  NO_CREATED_IDS,
+  STATE_VERSION,
+} from '../../src/shared';
+import { hostSnapshot, importHostOps, readHostConfig, saveHostTarget } from '../../src/store/host';
 import { applyAi, pullHumanRounds, readProject } from '../../src/store/project';
 import { readRounds } from '../../src/store/repository';
 import { fakeHost, seededProject } from '../support/host';
@@ -287,5 +296,16 @@ describe('importHostOps', () => {
     const { root, clock } = await seededProject();
     const r = await importHostOps(root, FROM_START, [], clock);
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('hostSnapshot', () => {
+  test('config.json に timezone が無くても、手元で決まった地域を写しに入れる（ホストは UTC で動くため）', async () => {
+    const { root, clock } = await seededProject();
+    const file = path.join(root, '.ronten', 'config.json');
+    const { timezone: _, ...config } = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(file, JSON.stringify(config));
+    const snap = hostSnapshot(root, clock.now());
+    expect(snap.ok && snap.value.config.timezone).toBe(localTimeZone());
   });
 });

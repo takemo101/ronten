@@ -28,6 +28,7 @@ import {
 import type { MaterialReader } from './ops/context';
 import { meOf, unknownSpeakers } from './people';
 import { countSources } from './sources';
+import { instantOf, toUtc } from './timezone';
 import { messageGone, trashItems } from './trash';
 
 export interface ViewOptions {
@@ -61,12 +62,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const isUnread = (m: Pick<Message, 'kind' | 'created'>, reviewedAt: string | null): boolean =>
   (m.kind === 'said' || m.kind === 'ask') && (reviewedAt === null || m.created > reviewedAt);
 
-/** メッセージの並び：発言の日時（無ければ入った時刻）の順。同じなら ID の順 */
-const messageOrder = (a: Message, b: Message): number => {
-  const ka = a.at ?? a.created;
-  const kb = b.at ?? b.created;
-  return ka < kb ? -1 : ka > kb ? 1 : byId(a, b);
-};
+/** メッセージの並び：発言の日時（無い・読めなければ入った時刻）の順。同じなら ID の順。書き方が違っても、案件のタイムゾーンでそろえて比べる */
+function messageOrder(messages: readonly Message[], zone: string): (a: Message, b: Message) => number {
+  const times = new Map<string, number>();
+  for (const m of messages) {
+    const at = m.at === null ? Number.NaN : instantOf(m.at, zone);
+    times.set(m.id, Number.isNaN(at) ? Date.parse(m.created) : at);
+  }
+  return (a, b) => (times.get(a.id) ?? 0) - (times.get(b.id) ?? 0) || byId(a, b);
+}
 
 const latest = (times: readonly (string | null)[]): string =>
   times.reduce<string>((max, t) => (t !== null && t > max ? t : max), '');
@@ -138,14 +142,14 @@ function viewThread(
   decisions: readonly ViewDecision[],
   sideOf: ReadonlyMap<string, PersonSide>,
   now: number,
-  replyDays: number,
+  { replyDays, timezone }: Pick<Config, 'replyDays' | 'timezone'>,
 ): ViewThread {
   const said = messages.filter((m) => m.kind === 'said');
   const lastSaid = said.at(-1);
   const waiting =
     !thread.settled && lastSaid !== undefined && lastSaid.by !== null && isOwnSide(sideOf.get(lastSaid.by));
   const waitingSince = waiting && lastSaid ? (lastSaid.at ?? lastSaid.created) : null;
-  const since = waitingSince === null ? Number.NaN : Date.parse(waitingSince);
+  const since = waitingSince === null ? Number.NaN : instantOf(waitingSince, timezone);
   const unread = messages.some((m) => isUnread(m, thread.reviewedAt));
   return {
     ...thread,
@@ -294,7 +298,11 @@ function viewPeople(state: State, threads: readonly ViewThread[], decisions: rea
 export function buildView(state: State, config: Config, opts: ViewOptions): View {
   const now = Date.parse(opts.now);
   const sideOf = new Map<string, PersonSide>(Object.values(state.people).map((p) => [p.id, p.side]));
-  const messages = Object.values(state.messages).filter((m) => !messageGone(state, m));
+  // 発言の時刻は UTC にそろえて渡す（画面は見る人の時刻で出す。日付だけのものは暦の日のまま）
+  const messages = Object.values(state.messages)
+    .filter((m) => !messageGone(state, m))
+    .map((m) => (m.at === null ? m : { ...m, at: toUtc(m.at, config.timezone) }));
+  const order = messageOrder(messages, config.timezone);
   const answered = new Set(messages.flatMap((m) => (m.kind === 'note' && m.replyTo !== null ? [m.replyTo] : [])));
   const cleared = clearedMessages(state);
   const byThread = groupBy(messages, (m) => m.thread);
@@ -312,11 +320,11 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     .map((t) =>
       viewThread(
         t,
-        viewMessages((byThread.get(t.id) ?? []).sort(messageOrder), answered, cleared, sideOf),
+        viewMessages((byThread.get(t.id) ?? []).sort(order), answered, cleared, sideOf),
         decisionsByThread.get(t.id) ?? [],
         sideOf,
         now,
-        config.replyDays,
+        config,
       ),
     );
   const threadsByIssue = groupBy(threads, (t) => t.issue);
@@ -357,7 +365,7 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
     threads,
     decisions,
     materials,
-    asks: viewMessages(outside.sort(messageOrder), answered, cleared, sideOf),
+    asks: viewMessages(outside.sort(order), answered, cleared, sideOf),
     aiCleared: state.aiCleared,
     trash: trashItems(state),
     todo,
@@ -372,5 +380,6 @@ export function buildView(state: State, config: Config, opts: ViewOptions): View
       .map((r) => ({ n: r.n, by: r.by, at: r.at, message: r.message, changes: r.changes })),
     inbox: { count: state.inbox.length, changes: inboxChanges(state), issues: inboxIssues(state) },
     replyDays: config.replyDays,
+    timezone: config.timezone,
   };
 }

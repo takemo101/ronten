@@ -37,6 +37,7 @@ import { DATA_NOTICE } from './notice';
 import { quotedPlain } from './ops/changes';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
+import { zonedTime } from './timezone';
 import { buildView, type ConversationBasis, involvesPerson } from './view';
 
 interface ShowInput {
@@ -73,7 +74,7 @@ function messageLine(input: ShowInput, m: ViewMessage): string {
     ...(m.material ? [`資料 ${m.material} について`] : []),
     ...(m.evidence ? [`資料 ${m.evidence.path}${m.evidence.outdated ? '（資料が変わった）' : ''}`] : []),
   ];
-  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}`;
+  const head = `${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${zonedTime(m.at ?? m.created, input.view.timezone)}`;
   const attached = input.view.materials
     .filter((a) => a.attached.includes(m.id))
     .map((a) => `\n  - 添付の資料：${materialLabel(a)}（${MATERIAL_KIND_LABELS[a.kind]}）`);
@@ -121,7 +122,7 @@ function showThread(input: ShowInput, t: ViewThread): string[] {
     `- 経路：${sourceLabel(t)}（key：${t.key}）`,
     `- 論点：${issue ? issueLabel(issue) : '未分類'}`,
     `- 相手：${peopleText(input, t.with)}`,
-    `- 状態：${THREAD_STATE_LABELS[t.state]}${t.late ? '・遅れ' : ''}${t.waitingSince ? `（${t.waitingSince} から）` : ''}`,
+    `- 状態：${THREAD_STATE_LABELS[t.state]}${t.late ? '・遅れ' : ''}${t.waitingSince ? `（${zonedTime(t.waitingSince, input.view.timezone)} から）` : ''}`,
     `- AI が読んだ：${t.reviewedAt ?? 'まだ'}${t.unread ? '（読んでいないメッセージがある）' : ''}`,
     ...(t.url ? [`- URL：${t.url}`] : []),
     ...(t.path ? [`- 資料：${t.path}`] : []),
@@ -315,7 +316,7 @@ function showDeletedThread(input: ShowInput, t: Thread, deleted: Deletion): stri
     ...list(
       messages.map(
         (m) =>
-          `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${m.at ?? m.created}${m.deleted ? '（削除した）' : ''}\n  ${indent(m.text)}`,
+          `- ${m.id} ${MESSAGE_KIND_LABELS[m.kind]}・${speakerTitle(m, input.people)}・${zonedTime(m.at ?? m.created, input.view.timezone)}${m.deleted ? '（削除した）' : ''}\n  ${indent(m.text)}`,
       ),
     ),
   ];

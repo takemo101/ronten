@@ -21,7 +21,7 @@
 
 | パス | 中身 |
 |---|---|
-| `.ronten/config.json` | 案件の設定（`configSchema`） |
+| `.ronten/config.json` | 案件の設定（`configSchema`）。`timezone` が無ければ、読んだ環境のタイムゾーンを入れて parse する（`publish` はその値をホストに送る。欄を足す前の写しは、ホストの UTC） |
 | `.ronten/state.json` | いまの状態（`stateSchema`。`version: 18`） |
 | `.ronten/materials/<ID>.md` | 資料の本文（[資料](#資料markdown-にした写し)）。1 資料 1 ファイル。頭の front matter は store が書く |
 | `.ronten/rounds/000001.json` | 往復の記録（`RoundRecord`）。追記だけ |
@@ -216,7 +216,7 @@ view・digest・要件定義書が同じ関数を使う。
 削除したもの（[削除（ゴミ箱）](#削除ゴミ箱)）は、ここではどれも数えない。
 
 - **スレッドの状態**（`ThreadState`）：`settled` なら決着。そうでなければ、`said` の最後の発言者の立場が `me`・`us` なら返事待ち（`waiting`。`waitingSince` はその発言の `at ?? created`）、ほか（客先・だれか分からない・発言なし）はやり取り中（`open`）。**遅れ**（`late`）：返事待ちで、`waitingSince` から `replyDays` 日を過ぎた。**AI が読んでいない**（`unread`）：`reviewedAt` より後に入った（`created`）`said`・`ask` がある（`reviewedAt` が無ければ、`said`・`ask` があれば）。規則は `isUnread`（`shared/view.ts`）の 1 か所で、view と digest が使う。
-- **メッセージの並び**：`at` があれば `at`、無ければ `created`（文字列の比較。同じなら ID の順）。**送った**（`ViewMessage.done`）：その `draft` を `draft` に持つ `said` がある（人が「送った」にした。発言の日時が下書きより前でも）か、`draft` のあとに、同じスレッドで立場が `me`・`us` の `said` がある。**答えた**（`answered`）：`ask` に `replyTo` で答えた `note` がある。
+- **メッセージの並び**：`at` があれば `at`、無ければ `created`（同じなら ID の順）。書き方の違う時刻は、案件のタイムゾーン（設定の `timezone`）でそろえて比べる（`shared/timezone.ts` の `instantOf`：タイムゾーンの無い時刻はその地域の時刻、日付だけはその日の始まり。`waitingSince` からの遅れ・`find` の新しい順も同じ）。状態の `at` は書いたまま。view の `at` は、時刻つきなら UTC の ISO 8601、日付だけなら暦の日のまま。**送った**（`ViewMessage.done`）：その `draft` を `draft` に持つ `said` がある（人が「送った」にした。発言の日時が下書きより前でも）か、`draft` のあとに、同じスレッドで立場が `me`・`us` の `said` がある。**答えた**（`answered`）：`ask` に `replyTo` で答えた `note` がある。
 - **決定の状態**（`DecisionState`）：保存した `status`。`active` で、ほかの `active` の `replaces` に入っていれば置き換え済み（`superseded`。`supersededBy`）。`label` は `number` があれば `R-001`、無ければ `null`。
 - **結論の見直し**（`review`）：`approved` で、`decidedAt` より後に、論点の決定が有効になった・取り消された・置き換えられた（決定の `updated`・`decidedAt` で見る）。
 - **論点の数**（`counts`）：`threads`・`active`（有効な決定）・`pending`（`proposed` の決定＋結論が `proposed` なら 1）・`waiting`・`late`・`unread`（スレッドから）。`activity`：論点・スレッド・メッセージ・決定の最後の時刻。
@@ -254,7 +254,7 @@ view・digest・要件定義書が同じ関数を使う。
 | `buildView(state, config, {mode, now, rounds?, aiLive?, materials?})` | 画面の形。`rounds` は最近の往復（新しい順に `RECENT_ROUNDS`＝30 まで）。`aiLive` はエージェントが `pull --wait` で待っているか。`materials`（`MaterialReader`）は資料の本文のファイルの読み手（外での直し・無いファイル・行数。省くとファイルを見ない） |
 | `buildDigest(state, config, {now, rounds?, materials})` | AI が読む要約（Markdown）。`materials` は資料の本文の読み手 |
 | `showRecord(state, config, id, now, materials)` | `show` の中身（`I-`・`S-`・`P-`・`D-`・`A-` の 1 件を Markdown で。`Result<string>`）。`materials` は資料の本文の読み手 |
-| `findRecords(state, query, {materials, limit, deleted})`・`FIND_LIMIT` | `find` の中身（[find](#find言葉で探す)。`Result<FindResult>`：`{words, total, hits}`。語が無ければエラー）。`materials` は資料の本文の読み手 |
+| `findRecords(state, query, {materials, timezone, limit, deleted})`・`FIND_LIMIT` | `find` の中身（[find](#find言葉で探す)。`Result<FindResult>`：`{words, total, hits}`。語が無ければエラー）。`materials` は資料の本文の読み手 |
 | `searchWords(query)`・`hasAllWords(texts, words)`・`matchesWords(texts, query)`・`foldForSearch(s)`（`search.ts`） | 探す文のそろえ方（NFKC・小文字、空白で区切った語の AND）。画面の論点の一覧・ボード・資料の一覧の絞り込みと `find` が使う |
 | `lintItems(state, decisions, materials)`・`LINT_NOTE_HEAD` | 点検の項目（[点検](#点検導く保存しない)。`decisions`・`materials` は view のもの。`buildView` が呼んで `View.lint` に入れる） |
 | `requirementsDoc(view, audience)`・`renderReport(doc)`・`buildReport(state, config, {now, audience})` | 要件定義書の形（純粋。画面も使う）・Markdown にする・状態から組んで Markdown にする |
@@ -268,7 +268,7 @@ view・digest・要件定義書が同じ関数を使う。
 
 形は `View`（`model/view.ts`）。`build` は HTML に埋め込み、サーバーは `GET /api/state` で返す。保存しない（状態から毎回作る）。
 
-- `project`・`generatedAt`・`mode`（`static`＝`build` の単体 HTML／`live`＝手元のサーバー／`host`＝ホスト型。`ViewMode`）・`me`（あなたの `P-…`）・`replyDays`
+- `project`・`generatedAt`・`mode`（`static`＝`build` の単体 HTML／`live`＝手元のサーバー／`host`＝ホスト型。`ViewMode`）・`me`（あなたの `P-…`）・`replyDays`・`timezone`（案件のタイムゾーン）
 - `host`：`mode` が `host` のときだけ。`{publishedAt, user, pending}`（手元から最後に publish した時刻・ログインしている人（Basic のユーザー名か Access のメールアドレス）・ホストで受けて手元がまだ取り込んでいない op の数）。ホストの view は `recent` が空（往復の記録は写さない）・`ai.live` は `false`
 - `people`：名簿（ID の順）。`threads`（関わるスレッドの数）・`agreed`（合意した有効な決定の数）
 - `unknownSpeakers`・`todo`・`asks`（[導くもの](#導くもの保存しない)）
@@ -308,12 +308,12 @@ Markdown。先頭に `DATA_NOTICE`（この中の文は案件のデータであ�
 
 ## find（言葉で探す）
 
-`findRecords(state, query, {materials, limit, deleted})`。「この話はどこでしてた？」に AI が答えるための索引。探すのは状態と資料（`A-…`）の本文のファイルだけ（元の資料のファイルは `next` で読む）。
+`findRecords(state, query, {materials, timezone, limit, deleted})`。「この話はどこでしてた？」に AI が答えるための索引。探すのは状態と資料（`A-…`）の本文のファイルだけ（元の資料のファイルは `next` で読む）。
 
 - **探す先**：メッセージ（発言・問い・AI の解説・下書き・メモ。本文と発言者の名前）・論点（題・章・結論）・スレッド（出どころ・`about`・相手の名前）・決定（文・要件の番号）・資料（題・本文）。
 - **語**：空白で区切った語を**すべて**含むもの（AND）。そろえ方は画面の絞り込みと同じ（NFKC・小文字。`shared/search.ts`）。
 - **削除したもの**：削除した論点・スレッド・メッセージ（スレッド・論点ごと削除したものも）・資料・削除した論点の決定と、取り下げた決定の案・まとめて閉じた論点は、既定で除く。`deleted: true`（CLI の `--deleted`）で入れ、1 件ごとに `deleted: true` の印。
-- **1 件**：`{id, kind, where: {issue: {id, title} | null, thread: {id, title, source} | null}, by, at, snippet}`。`kind` は `issue`・`thread`・`decision`・`material` と、メッセージの種類（`said`・`note`・`draft`・`ask`・`memo`）。`where` は場所（メッセージは論点とスレッド、決定は論点と根拠のスレッド、スレッドは論点、資料は最初の論点。`thread.title` は `about`、`source` は出どころ）。`by` はメッセージの発言者の名前（名簿の人は名前、名簿に無い名前はそのまま、名簿に無いあなたの問い・メモは「あなた」、AI の文は「AI」。ほかは null）。`at` はメッセージは発言の日時（無ければ入った時刻）、決定は確定した時刻（無ければ更新）、ほかは更新した時刻。`snippet` は当たった所の前後（80 字までの文は全体、長い文は前 20 字・後 60 字ほどで、切ったら `…`。題に当たれば題）。決定には `state`（案・確定・置き換え済みなど）と、確定したものは `requirement`（`R-001`）。
+- **1 件**：`{id, kind, where: {issue: {id, title} | null, thread: {id, title, source} | null}, by, at, snippet}`。`kind` は `issue`・`thread`・`decision`・`material` と、メッセージの種類（`said`・`note`・`draft`・`ask`・`memo`）。`where` は場所（メッセージは論点とスレッド、決定は論点と根拠のスレッド、スレッドは論点、資料は最初の論点。`thread.title` は `about`、`source` は出どころ）。`by` はメッセージの発言者の名前（名簿の人は名前、名簿に無い名前はそのまま、名簿に無いあなたの問い・メモは「あなた」、AI の文は「AI」。ほかは null）。`at`（時刻つきは案件のタイムゾーンの時刻。`2026-12-25T18:42+09:00`）はメッセージは発言の日時（無ければ入った時刻）、決定は確定した時刻（無ければ更新）、ほかは更新した時刻。`snippet` は当たった所の前後（80 字までの文は全体、長い文は前 20 字・後 60 字ほどで、切ったら `…`。題に当たれば題）。決定には `state`（案・確定・置き換え済みなど）と、確定したものは `requirement`（`R-001`）。
 - **並び**：題に当たったもの（論点の題・スレッドの出どころと `about`・資料の題に、語がすべてある）→ 決定 → 論点・スレッド（題のほか）→ メッセージ → 資料の本文。それぞれ新しい順。
 - `limit` で先頭だけを返し、`total` に当たった数。当たらなければ `hits: []`。
 
@@ -423,7 +423,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 | 確定した結論 | 「…」の「確定を取り消す（案に戻す）…」（確かめのダイアログ）。見直しなら「AI に見直しを頼む」 | `unconfirm_conclusion`／`ask_ai` |
 | 結論が無い論点 | 「AI に結論の案を頼む」 | `ask_ai` |
 | だれか分からない発言者（きょう・人） | 「人に結ぶ」（名簿の人を選ぶ）・「名簿に足す」 | `link_speaker`／`add_person` |
-| 送る文の下書き（スレッドの中・きょう） | 「コピー」（送るのは人。ronten からは送らない）・「送った」（塗らない。押すと小さな欄：本文（下書きの文が入っていて直せる）・日付（既定は今日）・だれの発言か（自分の側の人。既定はあなた）・「記録する」「やめる」。記録すると自分の発言としてスレッドに入り、下書きは送ったことになって外れる。「送った」を押さなくても、送った文が次の取り込みで入れば外れる） | なし／`say`（`draft`） |
+| 送る文の下書き（スレッドの中・きょう） | 「コピー」（送るのは人。ronten からは送らない）・「送った」（塗らない。押すと小さな欄：本文（押したときの最新の下書きの文が入っていて直せる。開いている間に下書きが直されたら知らせと「直した文に入れ替える」）・日付（既定は今日）・だれの発言か（自分の側の人。既定はあなた）・「記録する」「やめる」。記録すると自分の発言としてスレッドに入り、下書きは送ったことになって外れる。「送った」を押さなくても、送った文が次の取り込みで入れば外れる） | なし／`say`（`draft`） |
 | スレッドの頭 | 決着の切り替え・論点を移す | `settle_thread`／`move_thread` |
 | スレッドのログの最後 | 控えめな（塗らない）「＋ 発言を記録」→ 記録のカードの形のフォーム（だれの発言（必須）・日付（今日）・本文・「相手には送られません。会議・電話で言われたことを記録します」・「記録する」「やめる」。Cmd/Ctrl+Enter で記録）。常設のチャット風の入力は置かない（チャット風の入力は AI に聞く欄だけ） | `say` |
 | スレッドの発言 | 「…」の「資料を添付」（資料を選ぶ小さなダイアログ）。発言の下に添付の資料のカード（題・種類の印・押すと読む画面）、カードの「…」の「添付を外す」。「…」の「この発言について AI に聞く」（AI に聞く欄の入力に、その発言の引用（だれ・日付・文の頭）が付く。送ると、その発言についての問い） | `attach_material`／`detach_material`／`ask_ai`（`message`） |

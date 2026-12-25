@@ -199,6 +199,7 @@ export const MCP_TOOLS: readonly Tool[] = [
     call: reading(findArgs, (copy, a) => {
       const r = findRecords(copy.state, a.query, {
         materials: copy.materials,
+        timezone: copy.config.timezone,
         limit: a.limit ?? FIND_LIMIT,
         deleted: a.deleted ?? false,
       });

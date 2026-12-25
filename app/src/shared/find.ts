@@ -8,6 +8,7 @@ import type { MessageKind, State } from './model';
 import type { MaterialReader } from './ops/context';
 import { fail, ok, type Result } from './result';
 import { foldForSearch, hasAllWords, searchWords } from './search';
+import { instantOf, zonedTime } from './timezone';
 import { messageGone } from './trash';
 import { supersededMap } from './view';
 
@@ -47,6 +48,8 @@ export interface FindResult {
 
 export interface FindOptions {
   readonly materials: MaterialReader;
+  /** 案件のタイムゾーン（設定の timezone）：新しい順に比べる・日時を書く */
+  readonly timezone: string;
   readonly limit: number;
   readonly deleted: boolean;
 }
@@ -240,28 +243,41 @@ function candidates(state: State, opts: FindOptions): Candidate[] {
   return out;
 }
 
+interface Found {
+  readonly hit: FindHit;
+  readonly group: Group;
+  /** 並べるための時刻（日時の無い・読めないものは -Infinity） */
+  readonly time: number;
+}
+
+function timeOf(at: string | null, zone: string): number {
+  const ms = at === null ? Number.NaN : instantOf(at, zone);
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+}
+
 /** 新しい順（日時の無いものは後ろ）、同じなら ID の順 */
-const newerFirst = (a: FindHit, b: FindHit): number => {
-  if (a.at !== b.at) {
-    if (a.at === null) return 1;
-    if (b.at === null) return -1;
-    return a.at < b.at ? 1 : -1;
-  }
-  return a.kind.localeCompare(b.kind) || idNumber(a.id) - idNumber(b.id);
+const newerFirst = (a: Found, b: Found): number => {
+  if (a.time !== b.time) return b.time > a.time ? 1 : -1;
+  return a.hit.kind.localeCompare(b.hit.kind) || idNumber(a.hit.id) - idNumber(b.hit.id);
 };
 
 /** 語で探す。語が無ければエラー。materials は資料の本文のファイル */
 export function findRecords(state: State, query: string, opts: FindOptions): Result<FindResult, string> {
   const words = searchWords(query);
   if (words.length === 0) return fail('find には探す語を書いてください（例：find 予約 メール）');
-  const found: { readonly hit: FindHit; readonly group: Group }[] = [];
+  const found: Found[] = [];
   for (const c of candidates(state, opts)) {
     const texts = c.title === null ? c.texts : [c.title, ...c.texts];
     if (!hasAllWords([...texts, ...c.extra], words)) continue;
     const titleHit = c.title !== null && hasAllWords([c.title], words);
     const shown = titleHit && c.title !== null ? c.title : bestText(texts, words);
-    found.push({ hit: { ...c.hit, snippet: snippetOf(shown, words) }, group: titleHit ? GROUP.title : c.group });
+    const { at } = c.hit;
+    found.push({
+      hit: { ...c.hit, at: at === null ? null : zonedTime(at, opts.timezone), snippet: snippetOf(shown, words) },
+      group: titleHit ? GROUP.title : c.group,
+      time: timeOf(at, opts.timezone),
+    });
   }
-  found.sort((a, b) => a.group - b.group || newerFirst(a.hit, b.hit));
+  found.sort((a, b) => a.group - b.group || newerFirst(a, b));
   return ok({ words, total: found.length, hits: found.slice(0, opts.limit).map((f) => f.hit) });
 }
