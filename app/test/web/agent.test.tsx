@@ -15,16 +15,25 @@ beforeEach(() => installBrowserFakes());
 
 const OFF: AgentView = {
   agents: [
-    { id: 'codex', label: 'Codex', provider: 'OpenAI', ready: true, why: null, install: null },
+    { id: 'codex', label: 'Codex', provider: 'OpenAI', silent: null, ready: true, why: null, install: null },
     {
       id: 'claude',
       label: 'Claude Code',
       provider: 'Anthropic',
+      silent: null,
       ready: false,
       why: '画面から動かすためのアダプターが要ります',
       install: 'npm install -g some-adapter',
     },
-    { id: 'grok', label: 'Grok', provider: 'xAI', ready: false, why: 'grok が入っていません', install: null },
+    {
+      id: 'grok',
+      label: 'Grok',
+      provider: 'xAI',
+      silent: null,
+      ready: false,
+      why: 'grok が入っていません',
+      install: null,
+    },
   ],
   selected: null,
   status: 'off',

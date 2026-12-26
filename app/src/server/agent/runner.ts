@@ -315,15 +315,14 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     });
     if (stopping) return;
     const reason = get(done, 'stopReason');
-    await recordAnswer(asks, reason === 'end_turn' ? text.trim() : '');
     if (reason === 'refusal') throw new AgentProblem(`${profile.label} が答えを断りました`);
     if (reason === 'max_tokens' || reason === 'max_turn_requests')
       throw new AgentProblem(`${profile.label} が上限に達して途中で止まりました。「続けて」で続けられます`);
+    await recordAnswer(asks, reason === 'end_turn' ? text.trim() : '');
   }
 
   /** 頼んだ問いに、AI が note で答えていなければ、最後の文を答えとして残す（答えが画面から消えないように） */
   async function recordAnswer(asks: readonly ViewMessage[], last: string): Promise<void> {
-    if (last === '') return;
     const now = clock.now();
     const data = readProject(root, now);
     if (!data.ok) throw new AgentProblem(data.errors.join('／'));
@@ -332,6 +331,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       buildView(data.value.state, data.value.config, { mode: 'live', now, materials: materialReader(root) }),
     ).filter((m) => asked.has(m.id));
     if (open.length === 0) return;
+    // 操作を断られると、何も言わずに終わるものがある（agy）
+    if (last === '') throw new AgentProblem('問いに答えずに終わりました。もう一度頼むか、聞き方を変えてください');
     // 道具を 1 つも使わずに返した文は、案件を読んだ答えではない（アカウントの確認・利用の上限の知らせなど）
     if (steps.length === 0) throw new AgentProblem(`問いに答えずに終わりました：${last}`);
     const input = applyInputSchema.parse({ ops: open.map((m) => ({ op: 'note', replyTo: m.id, text: last })) });
@@ -400,6 +401,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
             id: p.id,
             label: p.label,
             provider: p.provider,
+            silent: p.silent ?? null,
             ready: located.ok,
             why: located.ok ? null : located.why,
             install: located.ok ? null : located.install,
