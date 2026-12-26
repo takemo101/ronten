@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AgentId } from '../../shared';
 import type { ToolCall } from './permission';
+import { type Bridge, piBridge } from './pi';
 
 /** MCP のサーバーの名前（道具は ronten_…） */
 export const MCP_NAME = 'ronten';
@@ -17,6 +18,8 @@ export interface AgentProfile {
   /** 起こすコマンド（PATH と、よくある置き場から探す）と引数 */
   readonly command: string;
   readonly args: readonly string[];
+  /** ACP を話さないもの：起動のたびに足す引数・環境と、訳し役 */
+  readonly bridge?: (before: string | null, mcp: { readonly url: string; readonly token: string }) => Bridge;
   /** command が別に入れるアダプターのとき：その入れ方と、包む本体（本体の場所を env で渡す） */
   readonly adapter?: { readonly install: string; readonly cli: string; readonly env: string };
   /** ログインの切れたときに打つもの */
@@ -119,6 +122,21 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     mode: 'build',
     asks: true,
     stateDirs: ['.local/share/opencode', '.local/state/opencode', '.cache/opencode', '.config/opencode', '.opencode'],
+    isRonten: never,
+  },
+  {
+    id: 'pi',
+    label: 'pi',
+    provider: 'pi で選んだモデルの提供元',
+    command: 'pi',
+    // --no-approve：案件のフォルダの .pi（拡張・設定）を読ませない
+    args: ['--mode', 'rpc', '--no-approve'],
+    // 確認は、こちらの拡張が出す（読み込めなければ動かさない）。ronten の道具は、拡張が自分の足したものと分かるので聞いてこない
+    bridge: piBridge,
+    login: 'pi（起動して /login）',
+    mode: null,
+    asks: true,
+    stateDirs: ['.pi', '.cache'],
     isRonten: never,
   },
   {

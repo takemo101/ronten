@@ -20,6 +20,7 @@ import { applyAi, readProject } from '../../src/store/project';
 import { fixedClock, makeProject } from '../support/project';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'support', 'fakeAgent.mjs');
+const FAKE_PI = path.join(path.dirname(FAKE), 'fakePi.mjs');
 const TOKEN = 'page-token';
 const AGENT_TOKEN = 'agent-token';
 const closers: (() => void)[] = [];
@@ -29,7 +30,7 @@ afterEach(() => {
 
 const [CLAUDE, , OMP] = AGENT_PROFILES as readonly [AgentProfile, AgentProfile, AgentProfile];
 
-async function setup(act: string) {
+async function setup(act: string, id: 'claude' | 'pi' = 'claude') {
   const clock = fixedClock();
   const root = makeProject({ 'docs/memo.md': '# メモ\n' });
   const made = await applyAi(
@@ -44,8 +45,8 @@ async function setup(act: string) {
   );
   expect(made.ok).toBe(true);
   const log = path.join(root, '.ronten', 'fake.log');
-  const { adapter: _, ...claude } = CLAUDE;
-  const profile: AgentProfile = { ...claude, command: 'node', args: [FAKE, act, log] };
+  const { adapter: _, ...base } = AGENT_PROFILES.find((p) => p.id === id) as AgentProfile;
+  const profile: AgentProfile = { ...base, command: 'node', args: [id === 'pi' ? FAKE_PI : FAKE, act, log] };
   const server = http.createServer().listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const { port } = server.address() as AddressInfo;
@@ -90,7 +91,7 @@ async function setup(act: string) {
     call,
     op,
     askAi,
-    select: () => call('POST', '/api/agent/select', { agent: 'claude' }),
+    select: () => call('POST', '/api/agent/select', { agent: id }),
     view: () => runner.view(),
     /** その状態になるまで待つ */
     until: (status: string) => vi.waitFor(() => expect(runner.view().status).toBe(status), { timeout: 8000 }),
@@ -262,6 +263,55 @@ describe('画面から動かすエージェント', () => {
     await t.askAi('決まったことは？');
     expect(t.view().status).toBe('idle');
     expect(t.seen()).toEqual([]);
+  });
+});
+
+describe('pi（ACP を話さない：RPC を訳し、こちらの拡張で道具と確認を足す）', () => {
+  test('ronten の道具は聞かずに使え、書くのは断り、コマンドは人に聞く。利用者の拡張の画面は待たせない。続きからも話せる', async () => {
+    const t = await setup('ok', 'pi');
+    await t.select();
+    await t.askAi('調べて');
+    await t.until('asking');
+    expect(t.view().request).toMatchObject({ text: 'コマンドを実行します', detail: 'ls' });
+    await t.call('POST', '/api/agent/answer', { request: t.view().request?.id, allow: true });
+    await t.until('idle');
+    const outcomes = Object.fromEntries(t.seen().map(([k, v]) => [k, v]));
+    expect(outcomes).toMatchObject({
+      token: null, // pi の動かすコマンドには、合言葉が見えない
+      'user-dialog': 'cancelled',
+      ronten_digest: 'ran',
+      edit: 'blocked',
+      bash: 'ran',
+    });
+    // 行を分けない U+2028 が入っていても、文が欠けない
+    expect(t.messages().at(-1)).toMatchObject({ kind: 'note', replyTo: 'M-0001', text: '前半\u2028後半です。' });
+
+    t.restart();
+    await t.askAi('続き');
+    await t.until('asking');
+    await t.call('POST', '/api/agent/answer', { request: t.view().request?.id, allow: false });
+    await t.until('idle');
+    const sessions = t.seen().filter(([k]) => k === 'prompt');
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]).toEqual(sessions[0]);
+    expect(t.seen().filter(([k]) => k === 'bash')).toEqual([
+      ['bash', 'ran'],
+      ['bash', 'blocked'],
+    ]);
+  });
+
+  test('確認の拡張を読み込めない pi は動かさない。提供元の失敗は、理由を出す（答えにしない）', async () => {
+    for (const [act, text] of [
+      ['nogate', '確認を求める拡張を読み込めない'],
+      ['error', '混んでいます'],
+    ] as const) {
+      const t = await setup(act, 'pi');
+      await t.select();
+      await t.askAi('調べて');
+      await t.until('failed');
+      expect(t.view().error?.text).toContain(text);
+      expect(t.messages().some((m) => m.kind === 'note')).toBe(false);
+    }
   });
 });
 

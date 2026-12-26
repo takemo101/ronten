@@ -1,12 +1,14 @@
 // ACP（Agent Client Protocol）の接続：エージェントを子プロセスとして起こし、標準入出力の JSON-RPC 2.0（1 行 1 つ）で話す。
-// シェルは使わない。相手が終わったら、待っている要求はすべて AcpClosed で終わる。子孫も一緒に止める（プロセスのまとまりごと）。
+// ACP を話さない相手は、訳し役（Dialect）を通す。シェルは使わない。相手が終わったら、待っている要求はすべて AcpClosed で終わる。子孫も一緒に止める（プロセスのまとまりごと）。
 import cp from 'node:child_process';
-import readline from 'node:readline';
+import type { Dialect, Translated } from './pi';
 
 export interface AcpLaunch {
   readonly argv: readonly string[];
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
+  /** ACP を話さない相手の訳し役 */
+  readonly dialect?: Dialect;
 }
 
 export interface AcpHandlers {
@@ -76,8 +78,17 @@ export function connectAcp(launch: AcpLaunch, handlers: AcpHandlers): AcpConnect
     for (const w of waiting.values()) w.reject(closed);
     waiting.clear();
   };
+  const { dialect } = launch;
+  const write = (record: Json): void => {
+    if (!closed && child.stdin.writable) child.stdin.write(`${JSON.stringify(record)}\n`);
+  };
+  const deliver = (t: Translated): void => {
+    t.toAgent?.forEach(write);
+    t.toClient?.forEach(receive);
+  };
   const send = (message: Json): void => {
-    if (!closed && child.stdin.writable) child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+    if (dialect) deliver(dialect.outgoing(message));
+    else write({ jsonrpc: '2.0', ...message });
   };
   const answer = async (id: unknown, method: string, params: unknown): Promise<void> => {
     const result = await handlers.onRequest(method, params);
@@ -85,7 +96,7 @@ export function connectAcp(launch: AcpLaunch, handlers: AcpHandlers): AcpConnect
       result === undefined ? { id, error: { code: -32601, message: `method not found: ${method}` } } : { id, result },
     );
   };
-  const receive = (line: string): void => {
+  const readLine = (line: string): void => {
     let m: unknown;
     try {
       m = JSON.parse(line);
@@ -94,6 +105,10 @@ export function connectAcp(launch: AcpLaunch, handlers: AcpHandlers): AcpConnect
       return;
     }
     if (!isObject(m)) return;
+    if (dialect) deliver(dialect.incoming(m));
+    else receive(m);
+  };
+  const receive = (m: Json): void => {
     if (typeof m.method === 'string') {
       if (m.id === undefined) handlers.onNotify(m.method, m.params);
       else void answer(m.id, m.method, m.params);
@@ -117,7 +132,13 @@ export function connectAcp(launch: AcpLaunch, handlers: AcpHandlers): AcpConnect
   child.stderr.on('data', (d: Buffer) => {
     stderr = (stderr + d.toString('utf8')).slice(-STDERR_KEEP);
   });
-  readline.createInterface({ input: child.stdout }).on('line', receive);
+  // 行を分けるのは LF だけ（node の readline は、JSON の文字の中にそのまま入る U+2028・U+2029 でも分けてしまう）
+  let rest = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    const lines = (rest + chunk).split('\n');
+    rest = lines.pop() ?? '';
+    lines.forEach(readLine);
+  });
 
   return {
     request(method, params, timeoutMs) {

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 /** 使えるエージェント */
-export const AGENT_IDS = ['claude', 'codex', 'omp', 'opencode', 'grok'] as const;
+export const AGENT_IDS = ['claude', 'codex', 'omp', 'opencode', 'pi', 'grok'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 export const agentIdSchema = z.enum(AGENT_IDS);
 

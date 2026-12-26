@@ -18,6 +18,7 @@ import { readAgentChoice, writeAgentChoice } from '../../store/agent';
 import { isFault } from '../../store/fault';
 import { aiWaiting } from '../../store/live';
 import { isProjectFile, materialReader } from '../../store/materials';
+import { RONTEN_DIR } from '../../store/paths';
 import { applyAi, pullHumanRounds, readProject } from '../../store/project';
 import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection';
 import { decide, outcomeOf, readToolCall, requestText, stepText, type ToolCall } from './permission';
@@ -92,9 +93,12 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   const dirs = opts.dirs ?? searchDirs();
   const inProject = isProjectFile(root);
   const isReadable = (file: string): boolean => {
-    const rel = path.relative(root, path.resolve(root, file));
-    if (rel === '') return true;
+    const abs = path.resolve(root, file);
+    const folder = fs.statSync(abs, { throwIfNoEntry: false })?.isDirectory() === true;
+    const rel = path.relative(root, folder ? fs.realpathSync(abs) : abs);
     if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+    // フォルダの中を探すと `.ronten/` の合言葉にも届きうる：OS の制限（読めない）があるときだけ
+    if (folder) return sandbox && rel.split(path.sep)[0] !== RONTEN_DIR;
     return inProject(rel.split(path.sep).join('/'));
   };
 
@@ -180,9 +184,16 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   async function connect(profile: AgentProfile): Promise<Session> {
     const located = locateAgent(profile, dirs, sandbox);
     if (!located.ok) throw new AgentProblem(located.why, located.install);
-    const argv = [located.file, ...profile.args];
+    const before = readAgentChoice(root)?.session ?? null;
+    const bridge = profile.bridge?.(before, opts.mcp);
+    const argv = [located.file, ...profile.args, ...(bridge?.args ?? [])];
     const connection = connectAcp(
-      { argv: sandbox ? sandboxed(argv, profile, root) : argv, cwd: root, env: located.env },
+      {
+        argv: sandbox ? sandboxed(argv, profile, root) : argv,
+        cwd: root,
+        env: { ...located.env, ...bridge?.env },
+        ...(bridge ? { dialect: bridge.dialect } : {}),
+      },
       { onRequest, onNotify },
     );
     try {
@@ -212,7 +223,6 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         ],
         ...(profile.meta ? { _meta: profile.meta } : {}),
       };
-      const before = readAgentChoice(root)?.session ?? null;
       const resumed = before === null ? null : await resume(connection, init, before, params);
       const opened = resumed ?? (await connection.request('session/new', params, START_MS));
       const id = resumed ? before : get(opened, 'sessionId');
@@ -223,6 +233,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     } catch (e) {
       connection.close();
       throw e;
+    } finally {
+      bridge?.dispose();
     }
   }
 

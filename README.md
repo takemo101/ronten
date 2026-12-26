@@ -181,9 +181,9 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 
 | エージェント | 要るもの |
 |---|---|
-| omp・OpenCode・Grok | 本体だけ |
+| omp・pi・OpenCode・Grok | 本体だけ |
 | Codex | `npm install -g @agentclientprotocol/codex-acp` |
-| Claude Code（答えまでは未確認） | `npm install -g @agentclientprotocol/claude-agent-acp` |
+| Claude Code | `npm install -g @agentclientprotocol/claude-agent-acp` |
 
 - 画面で決めたこと（「決定にする」など）は、次に聞いたときか「続けて」を押したときに AI に渡ります。決めるたびに AI が動くことはありません。
 - 聞くと、案件の内容がそのエージェントの提供元に送られます。ログインと料金は、ふだん使っているそのエージェントのものです。ronten は鍵やパスワードを扱いません。
