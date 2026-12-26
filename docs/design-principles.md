@@ -267,6 +267,8 @@
 | 状態の版の移行 | `store/migrate/`（`index.ts`：入口の `upgradeState` と版の表／`legacy.ts`：版 2〜9（0.1）／`to02.ts`：9 → 10／`current.ts`：10 → 18／`json.ts`：移行が共有する JSON の読み方） |
 | ホスト型のユースケース（写しを置く・人の op を写しに適用して列に積む・ID の付け替え・認証の照合・API キー・MCP のツール。純粋） | `shared/host/`（ポートは `ports.ts` の `HostStore`。写す状態は `copy.ts`、保存した写し・メタ・キーの zod の parse は `stored.ts`） |
 | ホスト型の HTTP と Cloudflare のアダプタ（Durable Object とその保存・Worker の入口・Access の公開鍵） | `host/`（`node:*` を使わない）。組み立てと守りの順は `app.ts`、経路は `mcp-route.ts`（API キー）・`cli-routes.ts`（手元の CLI の `/api/host`）、人の認証は `user-auth.ts`、エラーの応答は `reply.ts`。Node で動かすのは `server/hostDev.ts` |
+| 画面から動かすエージェント（ACP）：エージェントごとの違い・許可の規則・OS の制限・接続・道具・頼みの文・1 回の流れ | `server/agent/` の `profiles.ts`・`permission.ts`・`sandbox.ts`・`connection.ts`・`tools.ts`・`prompt.ts`・`runner.ts`。選びの保存は `store/agent.ts`、画面に渡す形は `shared/model/agentView.ts` |
+| MCP の JSON-RPC の受け答え | `shared/mcpRpc.ts`（ホストの MCP と、画面から動かすエージェントの MCP で同じ） |
 | 画面のサーバーとホストが同じにする HTTP の部品（上限つきで本文を読む・資料の名前と MIME） | `host/request-body.ts`・`host/page-assets.ts`（Web 標準の API だけ。`server/app.ts` も使う。合言葉・認証・上限の大きさ・文字の読み方は各アダプタ） |
 | 手元の取り込みと接続先（`.ronten/host.json`） | `store/host.ts`（書き手は store の 1 か所のまま） |
 
@@ -297,6 +299,7 @@
 | 知らせの出し方（OS の通知・音・タブの題）と、その設定 | `web/notify.ts`（ブラウザのアダプタ） |
 | 画面の場所（ページ・開いている論点）と、最後に開いていた所へ戻す | `web/place.ts` |
 | 画面の場所と URL（`#/S-012`・履歴）をつなぐ | `web/route.ts` |
+| 画面から動かすエージェントの欄（選ぶ・していること・許可の確認・止まった理由） | `web/features/AgentDesk.tsx`（状態の言い方は `web/aiTurn.ts`） |
 | サーバーの応答の順（遅れて届いた古い応答で、新しい結果を戻さない） | `web/replyOrder.ts` |
 | フォームの検査（zod。欄ごとの日本語のエラー） | `web/form.ts`（部品は `features/Field.tsx`） |
 | MCP の API キーの期限の選び方・書き方と、エージェント別の接続の設定の例 | `web/mcpKeys.ts`・`web/mcpSetup.ts` |

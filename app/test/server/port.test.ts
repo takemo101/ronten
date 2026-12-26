@@ -34,7 +34,7 @@ function squat(port: number): Promise<net.Server | null> {
 const publicDir = path.join(os.tmpdir(), 'ronten-no-public');
 
 async function start(ports: readonly number[]): Promise<number> {
-  const running = await startServer({ root: os.tmpdir(), publicDir, ports });
+  const running = await startServer({ root: os.tmpdir(), publicDir, ports, version: '0.0.0' });
   cleanups.push(() => running.close());
   return running.port;
 }

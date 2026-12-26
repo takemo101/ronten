@@ -16,6 +16,8 @@ export const serverFile = (root: string): string => path.join(root, RONTEN_DIR, 
 export const portFile = (root: string): string => path.join(root, RONTEN_DIR, 'port');
 /** エージェントが `pull --wait` で待っている間だけある（中身は pid） */
 export const aiWaitingFile = (root: string): string => path.join(root, RONTEN_DIR, 'ai-waiting');
+/** 画面から動かすエージェントの選び（と、続きから始めるための会話の番号）。この PC だけのもの */
+export const agentFile = (root: string): string => path.join(root, RONTEN_DIR, 'agent.json');
 export const lockFile = (root: string): string => path.join(root, RONTEN_DIR, 'lock');
 /** 書き込みの途中の記録（rename する組の一覧）。コミットの間だけある（commit.ts） */
 export const commitFile = (root: string): string => path.join(root, RONTEN_DIR, 'commit.json');

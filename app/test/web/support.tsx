@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { HumanOp, View } from '../../src/shared/model';
 import { App } from '../../src/web/App';
 import type { ViewChange } from '../../src/web/aiNotice';
-import type { Reply, RontenApi, TextReply } from '../../src/web/api';
+import type { AgentApi, Reply, RontenApi, TextReply } from '../../src/web/api';
 import { StoreProvider } from '../../src/web/context';
 import type { DensityMemory } from '../../src/web/density';
 import { DEFAULT_LAYOUT, type Layout, type LayoutMemory } from '../../src/web/layout';
@@ -154,6 +154,8 @@ export function renderApp(options: {
   layoutMemory?: LayoutMemory;
   resume?: ResumeMemory;
   notifier?: Notifier;
+  /** 画面から動かすエージェント（省くと無い） */
+  agentApi?: AgentApi;
   notifyMemory?: NotifyMemory;
   onView?: (change: ViewChange) => void;
   /** static の起動データの資料の本文 */
@@ -165,6 +167,7 @@ export function renderApp(options: {
     mode: options.view.mode,
     view: options.view,
     api: options.server?.api ?? null,
+    ...(options.agentApi ? { agentApi: options.agentApi } : {}),
     ...(options.seen ? { seen: options.seen } : {}),
     ...(options.bellSeen ? { bellSeen: options.bellSeen } : {}),
     ...(options.firstVisit ? { firstVisit: options.firstVisit } : {}),

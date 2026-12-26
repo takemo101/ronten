@@ -5,10 +5,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import type { Clock } from '../shared';
 import { errnoOf } from '../store/files';
 import { readLastPort, readServerInfo, removeServerInfo, writeLastPort, writeServerInfo } from '../store/repository';
+import { createAgentRunner } from './agent/runner';
 import { createApp } from './app';
 import { portCandidates } from './port';
 
@@ -24,6 +26,8 @@ export interface StartOptions {
   readonly root: string;
   readonly publicDir: string;
   readonly clock?: Clock;
+  /** ronten の版（エージェントに名乗る） */
+  readonly version: string;
   /** 先に試すポート（使われていれば次の候補。最後は空いているもの） */
   readonly ports?: readonly number[];
 }
@@ -61,7 +65,23 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
   const server = http.createServer();
   await listenFirstFree(server, opts.ports ?? []);
   const { port } = server.address() as AddressInfo;
-  const app = createApp({ root: opts.root, token, port, publicDir: opts.publicDir, clock: opts.clock ?? systemClock });
+  const clock = opts.clock ?? systemClock;
+  const agentToken = crypto.randomBytes(24).toString('hex');
+  const runner = createAgentRunner({
+    root: opts.root,
+    clock,
+    version: opts.version,
+    mcp: { url: `http://127.0.0.1:${port}/mcp`, token: agentToken },
+  });
+  const app = createApp({
+    root: opts.root,
+    token,
+    port,
+    publicDir: opts.publicDir,
+    clock,
+    // 手順（SKILL.md・references/）は、画面の雛形（public/）の隣
+    agent: { runner, token: agentToken, version: opts.version, skillDir: path.dirname(opts.publicDir) },
+  });
   const listener = getRequestListener((req) => app.fetch(req));
   server.on('request', (incoming, outgoing) => {
     // node-server は Host から URL を組み、おかしな Host を 400 で断る。Host の検査は app が行う（403）ので、URL は自分の待ち受け先にそろえる
@@ -79,6 +99,7 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     port,
     token,
     close: () => {
+      runner.close();
       const { promise, resolve } = Promise.withResolvers<void>();
       server.close(() => resolve());
       server.closeAllConnections();

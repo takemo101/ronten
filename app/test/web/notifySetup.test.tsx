@@ -22,6 +22,7 @@ function fakeNotifier(permission: NotifyPermission, answer: NotifyPermission): N
       notifier.now = answer;
       return answer;
     }),
+    attention: vi.fn(),
     stop: vi.fn(),
   };
   return notifier;

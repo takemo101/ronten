@@ -54,8 +54,14 @@ function recentRounds(root: string, state: State): Result<RoundRecord[], string>
   return readRounds(root, Math.max(0, state.seq.round - RECENT_ROUNDS));
 }
 
-/** 画面の形（最近の往復つき・AI が待っているか）。CLI の build・サーバーが使う */
-export function projectView(root: string, data: ProjectData, mode: View['mode'], now: string): Result<View, string> {
+/** 画面の形（最近の往復つき・AI が待っているか。agent は、画面から動かすエージェントを選んでいるか）。CLI の build・サーバーが使う */
+export function projectView(
+  root: string,
+  data: ProjectData,
+  mode: View['mode'],
+  now: string,
+  agent = false,
+): Result<View, string> {
   const rounds = recentRounds(root, data.state);
   if (!rounds.ok) return rounds;
   return ok(
@@ -63,7 +69,7 @@ export function projectView(root: string, data: ProjectData, mode: View['mode'],
       mode,
       now,
       rounds: rounds.value,
-      aiLive: mode === 'live' && aiWaiting(root),
+      aiLive: mode === 'live' && (agent || aiWaiting(root)),
       materials: materialReader(root),
     }),
   );

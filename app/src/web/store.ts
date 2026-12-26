@@ -4,8 +4,10 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { IssueId, MaterialId, MessageId, ThreadId } from '../shared/ids';
 import { clip } from '../shared/labels';
 import type { HumanOp, ReportAudience, View, ViewMode } from '../shared/model';
+import type { AgentId, AgentView } from '../shared/model/agentView';
 import type { ViewChange } from './aiNotice';
-import type { Reply, RontenApi, TextReply } from './api';
+import { agentBusy } from './aiTurn';
+import type { AgentApi, Answer, Reply, RontenApi, TextReply } from './api';
 import { bellMarkOf } from './bell';
 import type { Density, DensityMemory } from './density';
 import { type IssueFilter, NO_FILTER } from './issues';
@@ -142,6 +144,8 @@ export interface RontenState {
   readonly stopped: string | null;
   /** host：op が共有の写しに入った知らせ（入れた順の番号。null は出さない） */
   readonly shared: number | null;
+  /** 画面から動かすエージェントの今（live だけ。読むまで・ほかの画面では null） */
+  readonly agent: AgentView | null;
   /** 場所のリンクをコピーした知らせ（host。押すたびに新しい値。null は出さない） */
   readonly copied: CopiedLink | null;
   /** 出している確かめるダイアログ（null は出していない） */
@@ -151,6 +155,13 @@ export interface RontenState {
   /** リンクの場所を開けなかった：理由を知らせて、その一覧を開く */
   missLink(page: Page, text: string): void;
   setCopied(copied: CopiedLink | null): void;
+  /** エージェントの今を読む（終わっていたら、案件も読み直す） */
+  refreshAgent(): Promise<void>;
+  selectAgent(id: AgentId | null): Promise<void>;
+  /** 「続けて」：画面で決めたことを渡して、AI の番を進めてもらう */
+  runAgent(): Promise<void>;
+  stopAgent(): Promise<void>;
+  answerAgent(request: number, allow: boolean): Promise<void>;
   /** 論点を開く（thread を渡すと、そのスレッドも開いて見せる） */
   openIssue(id: IssueId, thread?: ThreadId | null): void;
   openUnsorted(): void;
@@ -245,6 +256,8 @@ export function createRontenStore(options: {
   readonly mode: ViewMode;
   readonly view: View | null;
   readonly api: RontenApi | null;
+  /** 画面から動かすエージェント（live だけ。省くと無い） */
+  readonly agentApi?: AgentApi;
   /** 資料の本文（static の起動データ。資料 ID → 本文）。live は api で読む */
   readonly materialTexts?: Readonly<Record<string, string>>;
   /** 前に開いた往復を覚える先（省くと覚えない・印を出さない） */
@@ -268,7 +281,8 @@ export function createRontenStore(options: {
   /** 時刻（テストで差し替える） */
   readonly now?: () => number;
 }): RontenStore {
-  const { api, seen, bellSeen, firstVisit, themeMemory, densityMemory, layoutMemory, resume, notifyMemory } = options;
+  const { api, agentApi, seen, bellSeen, firstVisit, themeMemory, densityMemory, layoutMemory, resume, notifyMemory } =
+    options;
   const now = options.now ?? Date.now;
   // 応答の順序：新しく始めた呼び出しの結果だけを使う（遅れて届いた古い state で、op の結果を戻さない）
   const order = replyOrder();
@@ -302,8 +316,22 @@ export function createRontenStore(options: {
         // 起動データに view が無かった（live で読み直した）ときは、最初の view で戻す
         ...(prev === null ? { ...restore(reply.view), bell: bellSeen?.recall(reply.view.project) ?? null } : {}),
       });
-      options.onView?.({ prev, next: reply.view, before: thinking, after, own: from === 'op' });
+      const agent = get().agent?.selected != null;
+      options.onView?.({ prev, next: reply.view, before: thinking, after, own: from === 'op', agent });
       return true;
+    };
+
+    /** エージェントの今を受け入れる。人が押したもの（loud）の失敗は知らせる */
+    const acceptAgent = async (reply: Promise<Answer<AgentView>> | undefined, loud: boolean): Promise<void> => {
+      const r = await reply;
+      if (!r) return;
+      if (!r.ok) {
+        if (loud) set({ error: { text: r.error, from: 'op' }, offline: r.offline === true });
+        return;
+      }
+      const before = agentBusy(get().agent);
+      set({ agent: r.value });
+      if (before && !agentBusy(r.value)) await get().refresh();
     };
 
     const layout = (patch: Partial<Layout>) => {
@@ -359,6 +387,7 @@ export function createRontenStore(options: {
       undo: null,
       stopped: null,
       shared: null,
+      agent: null,
       copied: null,
       asking: null,
       ...(options.view ? restore(options.view) : {}),
@@ -379,6 +408,11 @@ export function createRontenStore(options: {
         set({ error: { text, from: 'link' } });
       },
       setCopied: (copied) => set({ copied }),
+      refreshAgent: () => acceptAgent(agentApi?.state(), false),
+      selectAgent: (id) => acceptAgent(agentApi?.select(id), true),
+      runAgent: () => acceptAgent(agentApi?.run(), true),
+      stopAgent: () => acceptAgent(agentApi?.stop(), true),
+      answerAgent: (request, allow) => acceptAgent(agentApi?.answer(request, allow), true),
       openIssue: (id, thread = null) =>
         set({ ...opening, opened: { kind: 'issue', id }, thread, pane: thread ? 'thread' : 'issue' }),
       openUnsorted: () => set({ ...opening, opened: { kind: 'unsorted' }, thread: null, pane: 'issue' }),
@@ -494,6 +528,7 @@ export function createRontenStore(options: {
         try {
           const ok = accept(seq, await api.op(op), 'op');
           if (ok && options.mode === 'host') set({ shared: seq });
+          if (ok && op.op === 'ask_ai') void get().refreshAgent();
           return ok;
         } finally {
           set((s) => ({ pending: s.pending - 1 }));
@@ -556,4 +591,19 @@ export function startPolling(store: RontenStore, everyMs = 3000, whileHidden: ()
     if (document.visibilityState !== 'hidden' || whileHidden()) void store.getState().refresh();
   }, everyMs);
   return () => clearInterval(timer);
+}
+
+/** エージェントの今を読み続ける：動いている間は細かく（途中の文・許可の確認）、ほかは画面の読み直しと同じ間で */
+export function startAgentPolling(store: RontenStore, busyMs = 700, idleMs = 3000): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const tick = async (): Promise<void> => {
+    await store.getState().refreshAgent();
+    if (!stopped) timer = setTimeout(() => void tick(), agentBusy(store.getState().agent) ? busyMs : idleMs);
+  };
+  void tick();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

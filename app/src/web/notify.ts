@@ -58,6 +58,8 @@ export interface Notifier {
   unlock(): void;
   /** 試しに鳴らす（通知がオンで許可済みなら、通知も出す）。音を出せたら true */
   test(title: string): Promise<boolean>;
+  /** 人の手が要る（許可の確認・AI が止まった）：設定がオンなら、通知と音で */
+  attention(title: string, body: string): void;
   permission(): NotifyPermission;
   /** 通知の許可を求める（オンにしたときに初めて） */
   ask(): Promise<NotifyPermission>;
@@ -223,6 +225,10 @@ export function createNotifier(deps: {
       const settings = deps.settings();
       if (settings.popup) popup({ title, body: 'AI：試しの知らせです', issue: null, thread: null, stopped: false });
       return chime(VOLUME_AWAY, TONES_UP);
+    },
+    attention: (title, body) => {
+      const { sound, popup: shown } = deps.settings();
+      if (sound || shown) deliver({ title, body: `AI：${body}`, issue: null, thread: null, stopped: true });
     },
     permission: () => (supported() ? Notification.permission : 'unsupported'),
     ask: async () => (supported() ? Notification.requestPermission() : 'unsupported'),

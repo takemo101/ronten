@@ -3,10 +3,11 @@
 // その POST の合図）。ログインが切れた・入る権限が無い（401・403）は、開き直してログインするよう知らせる。
 // 案件のまとめは、画面が view から組む（shared の requirementsDoc）ので、サーバーには聞かない。
 // host だけ：MCP の API キー（`/api/host/keys`）の一覧・作る・消す（createHostKeysApi。応答は wire の形で 1 回だけ確かめる）。
-import type { ZodType } from 'zod';
+import { type ZodType, z } from 'zod';
 import { type HostKey, type KeyAddBody, type KeyCreated, keyCreatedSchema, keyListSchema } from '../shared/host/wire';
 import type { MaterialId } from '../shared/ids';
 import type { HumanOp, View } from '../shared/model';
+import { type AgentId, type AgentView, agentViewSchema } from '../shared/model/agentView';
 import { viewSchema } from '../shared/model/viewSchema';
 import { firstProblem } from './boot';
 
@@ -62,6 +63,31 @@ export function createHostKeysApi(base = ''): HostKeysApi {
       const r = await callOf('host', 'DELETE', `${base}/api/host/keys/${encodeURIComponent(id)}`);
       return r.ok ? { ok: true, value: true } : r;
     },
+  };
+}
+
+/** 画面から動かすエージェント（live だけ。どの操作も、そのあとの今を返す） */
+export interface AgentApi {
+  state(): Promise<Answer<AgentView>>;
+  select(agent: AgentId | null): Promise<Answer<AgentView>>;
+  run(): Promise<Answer<AgentView>>;
+  stop(): Promise<Answer<AgentView>>;
+  answer(request: number, allow: boolean): Promise<Answer<AgentView>>;
+}
+
+const agentReplySchema = z.object({ agent: agentViewSchema });
+
+export function createAgentApi(base = ''): AgentApi {
+  const call = async (method: 'GET' | 'POST', path: string, payload?: unknown): Promise<Answer<AgentView>> => {
+    const r = await parsed(callOf('live', method, `${base}/api/agent${path}`, payload), agentReplySchema);
+    return r.ok ? { ok: true, value: r.value.agent } : r;
+  };
+  return {
+    state: () => call('GET', ''),
+    select: (agent) => call('POST', '/select', { agent }),
+    run: () => call('POST', '/run'),
+    stop: () => call('POST', '/stop'),
+    answer: (request, allow) => call('POST', '/answer', { request, allow }),
   };
 }
 

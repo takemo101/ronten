@@ -1,0 +1,145 @@
+// エージェントが道具を使う前の確認（session/request_permission）にどう答えるか。純粋な規則：
+//   ronten の道具（AI の op だけ）・案件のファイルを読む → 許す／ファイルを書く・消す・移す・モードを変える → 断る／
+//   ほか（コマンド・Web・案件の外を読む・知らないもの）→ 人に聞く。
+// エージェントの文字は信頼しない：人に見せる前に、見えない文字を見える形にする。
+import { z } from 'zod';
+
+const callSchema = z.object({
+  toolCallId: z.string(),
+  kind: z.string().optional(),
+  title: z.string().nullish(),
+  name: z.string().nullish(),
+  status: z.string().nullish(),
+  rawInput: z.unknown().optional(),
+  locations: z.array(z.object({ path: z.string() })).nullish(),
+  _meta: z.unknown().optional(),
+});
+
+/** エージェントが使う道具 1 つ（境界で 1 度だけ形にする） */
+export interface ToolCall {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly name: string;
+  readonly status: string | null;
+  readonly path: string | null;
+  readonly input: unknown;
+  readonly meta: unknown;
+}
+
+const isEmpty = (v: unknown): boolean =>
+  v === undefined || v === null || (typeof v === 'object' && Object.keys(v).length === 0);
+
+/**
+ * 届いた形を読む。before は同じ番号の前の知らせ：題・入力はあとから届くことがあり（Claude・opencode）、
+ * 確認には番号と種類しか入っていないことがある（Codex）ので、無い欄は前のものを使う
+ */
+export function readToolCall(raw: unknown, before: (id: string) => ToolCall | undefined): ToolCall | null {
+  const parsed = callSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const c = parsed.data;
+  const old = before(c.toolCallId);
+  return {
+    id: c.toolCallId,
+    kind: c.kind ?? old?.kind ?? 'other',
+    title: c.title || old?.title || '',
+    name: c.name || old?.name || '',
+    status: c.status ?? old?.status ?? null,
+    path: c.locations?.[0]?.path ?? old?.path ?? null,
+    input: isEmpty(c.rawInput) ? old?.input : c.rawInput,
+    meta: isEmpty(c._meta) ? old?.meta : c._meta,
+  };
+}
+
+export type Verdict = 'allow' | 'ask' | 'reject';
+
+const WRITES: ReadonlySet<string> = new Set(['edit', 'delete', 'move', 'switch_mode']);
+/** フォルダの中を探すだけの道具（種類の search には、Web の検索も入る） */
+const LOCAL_SEARCH: ReadonlySet<string> = new Set(['grep', 'glob', 'list', 'ls']);
+
+export function decide(
+  call: ToolCall,
+  rules: {
+    readonly isRonten: (call: ToolCall) => boolean;
+    /** 案件の中の、読んでよいファイル・フォルダか */
+    readonly isReadable: (file: string) => boolean;
+  },
+): Verdict {
+  if (rules.isRonten(call)) return 'allow';
+  if (WRITES.has(call.kind)) return 'reject';
+  if (call.kind === 'think') return 'allow';
+  const reads = call.kind === 'read' || (call.kind === 'search' && LOCAL_SEARCH.has(call.name.toLowerCase()));
+  return reads && call.path !== null && rules.isReadable(call.path) ? 'allow' : 'ask';
+}
+
+/** 制御文字・見えない文字・向きを変える文字を、見える形（⟨U+202E⟩）に。改行・タブは残す */
+export const visible = (text: string): string =>
+  text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (ch) =>
+    ch === '\n' || ch === '\t' ? ch : `⟨U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}⟩`,
+  );
+
+/** コマンドの文字（エージェントごとに欄の名前が違う） */
+function commandOf(input: unknown): string | null {
+  if (typeof input !== 'object' || input === null) return null;
+  for (const key of ['command', 'cmd', 'CommandLine', 'commandLine', 'code']) {
+    const v = (input as Record<string, unknown>)[key];
+    if (typeof v === 'string' && v !== '') return v;
+    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.join(' ');
+  }
+  return null;
+}
+
+/** 許可を聞く文：何をするかと、中身（コマンドの全文・場所・入力。省かない） */
+export function requestText(call: ToolCall): { readonly text: string; readonly detail: string | null } {
+  const command = commandOf(call.input);
+  if (command !== null) return { text: 'コマンドを実行します', detail: visible(command) };
+  const what =
+    call.kind === 'fetch' || call.kind === 'search'
+      ? '外のページを見る・検索します'
+      : call.kind === 'read'
+        ? '案件の外を読みます'
+        : '道具を使います';
+  const detail = [
+    call.title || call.name,
+    ...(call.path === null ? [] : [call.path]),
+    ...(isEmpty(call.input) ? [] : [JSON.stringify(call.input, null, 1)]),
+  ].join('\n');
+  return { text: what, detail: detail === '' ? null : visible(detail) };
+}
+
+/** ronten の道具の言い方（画面の「していること」） */
+const RONTEN_STEPS: Readonly<Record<string, string>> = {
+  guide: '手順を読む',
+  digest: '案件の全体を読む',
+  show: '中身を読む',
+  find: '言葉で探す',
+  next: '資料を読む',
+  scan: '資料の変わった所を調べる',
+  apply: '論点・決定の案などを書く',
+  report: 'まとめを読む',
+  status: '件数を見る',
+  check: '整合を検査する',
+};
+
+const RONTEN_TOOL = new RegExp(`ronten_(${Object.keys(RONTEN_STEPS).join('|')})\\b`, 'u');
+
+/** していることの 1 行（ronten の道具は日本語で、ほかはエージェントの題） */
+export function stepText(call: ToolCall): string {
+  const hit = RONTEN_TOOL.exec(`${call.title} ${isEmpty(call.input) ? '' : JSON.stringify(call.input)}`)?.[1];
+  const ronten = hit === undefined ? undefined : RONTEN_STEPS[hit];
+  if (ronten !== undefined) return ronten;
+  const text = visible(call.title || call.name || '道具を使う').replace(/\s+/gu, ' ');
+  return text.length > 100 ? `${text.slice(0, 100)}…` : text;
+}
+
+const optionsSchema = z.array(z.object({ optionId: z.string(), kind: z.string() }));
+
+/** 確認への答え（ACP の形）。「いつも許可」は選ばない。合う選択肢が無ければ取りやめ */
+export function outcomeOf(allow: boolean, options: unknown): unknown {
+  const parsed = optionsSchema.safeParse(options);
+  const kind = allow ? 'allow_once' : 'reject_once';
+  const option = parsed.success ? parsed.data.find((o) => o.kind === kind) : undefined;
+  return option
+    ? { outcome: { outcome: 'selected', optionId: option.optionId } }
+    : { outcome: { outcome: 'cancelled' } };
+}

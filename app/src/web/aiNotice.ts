@@ -16,6 +16,8 @@ export interface ViewChange {
   readonly before: { readonly stalled: boolean } | null;
   readonly after: { readonly stalled: boolean } | null;
   readonly own: boolean;
+  /** 画面から動かすエージェントを選んでいる（頼むと動くので、つながりの切れは無い） */
+  readonly agent?: boolean;
 }
 
 /**
@@ -139,6 +141,7 @@ export function linkOf(
   now: number,
 ): { readonly link: Link; readonly notice: Notice | null } {
   const { prev, next, after } = change;
+  if (change.agent) return { link: NO_LINK, notice: null };
   if (linked(change)) {
     return { link: { seen: true, last: now, told: false }, notice: null };
   }

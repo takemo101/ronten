@@ -4,7 +4,7 @@
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStore } from 'zustand';
 import type { ViewMode } from '../shared/model';
-import { aiWorkingOn } from './aiTurn';
+import { agentBusy, aiWorkingOn } from './aiTurn';
 import type { Notifier } from './notify';
 import type { RontenState, RontenStore } from './store';
 
@@ -88,5 +88,5 @@ export function useCanAct(): boolean {
  * `issue` を渡すと、その論点を作業しているか（渡した受信箱が触った論点・答えていない問いのある論点）。null は、どれかを作業している
  */
 export function useAiWorking(issue: string | null): boolean {
-  return useRonten((s) => aiWorkingOn(s.view, s.thinking, issue));
+  return useRonten((s) => aiWorkingOn(s.view, agentBusy(s.agent) ?? s.thinking, issue));
 }

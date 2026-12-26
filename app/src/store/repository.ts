@@ -45,7 +45,7 @@ export const stateWrite = (root: string, state: State): FileWrite => ({
   data: `${JSON.stringify(state, null, 2)}\n`,
 });
 
-const GITIGNORE = 'server.json\nlock\nsnap/\nport\nai-waiting\ncommit.json\n*.tmp\nhost-dev/\n';
+const GITIGNORE = 'server.json\nlock\nsnap/\nport\nai-waiting\ncommit.json\nagent.json\n*.tmp\nhost-dev/\n';
 
 /** `.ronten/` と、その `.gitignore` を用意する */
 export function ensureRontenDir(root: string): void {
