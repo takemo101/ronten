@@ -567,11 +567,14 @@ sequenceDiagram
 
 | エージェント | 起こすもの | 書く前に聞いてくるようにする | 実測 |
 |---|---|---|---|
-| Claude Code | アダプター `claude-agent-acp` | モード `default`（初めは `auto`＝聞かない） | つなぐ・ログイン切れまで |
+| Claude Code | アダプター `claude-agent-acp` | モード `default`（初めは `auto`＝聞かない） | 答えまで |
 | Codex | アダプター `codex-acp` | モード `read-only` | 答えまで |
 | omp | `omp acp` | コマンドは聞く。ファイルは聞かない | 答えまで |
 | OpenCode | `opencode acp` | 設定を環境変数で渡す（何もしないと聞かない） | 答えまで |
+| pi | `pi --mode rpc` | 拡張が、道具の前に聞く（下） | 答えまで |
 | Grok | `grok agent --no-leader stdio` | `_meta.yoloMode: false` | 答えまで |
+
+**pi**（`server/agent/pi.ts`）は ACP を話さないので、接続の出入り口で RPC と訳す（`Dialect`）。pi には道具の前の確認も、HTTP の MCP の渡し口も無いので、起動のたびに小さな拡張（一時フォルダに書き、起動が済んだら消す）を読ませる：`POST /mcp` から ronten の道具を足し、**それ以外のすべての道具**（利用者の拡張が足したものも）の前に確認を出す。確認を先に置き、道具を足し終えた印（命令 `ronten-gate`）が無ければ動かさない。利用者の拡張の出した確認・選ぶ画面は、取りやめで返す。案件のフォルダの `.pi` は読ませない（`--no-approve`）。会話は `--session-id` で続きから。
 
 起こすのは、この PC に入っているものだけ（`PATH` と、よくある置き場。アダプターは取りに行かず、入れ方を画面に出す）。モードを決められない・HTTP の MCP を使えない版は、動かさない。
 
