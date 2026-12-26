@@ -11,6 +11,8 @@ const callSchema = z.object({
   name: z.string().nullish(),
   status: z.string().nullish(),
   rawInput: z.unknown().optional(),
+  rawOutput: z.unknown().optional(),
+  content: z.unknown().optional(),
   locations: z.array(z.object({ path: z.string() })).nullish(),
   _meta: z.unknown().optional(),
 });
@@ -24,11 +26,26 @@ export interface ToolCall {
   readonly status: string | null;
   readonly path: string | null;
   readonly input: unknown;
+  /** 結果の文字（まだ無ければ null） */
+  readonly output: string | null;
   readonly meta: unknown;
 }
 
 const isEmpty = (v: unknown): boolean =>
   v === undefined || v === null || (typeof v === 'object' && Object.keys(v).length === 0);
+
+const textBlocks = z.array(
+  z.object({ type: z.string(), content: z.object({ type: z.string(), text: z.string().optional() }).optional() }),
+);
+
+/** 結果の文字：見せるための文（content の文字）があればそれ、無ければ生の結果 */
+function outputOf(content: unknown, raw: unknown): string | null {
+  const blocks = textBlocks.safeParse(content);
+  const texts = blocks.success ? blocks.data.flatMap((b) => b.content?.text ?? []) : [];
+  if (texts.length > 0) return texts.join('\n');
+  if (typeof raw === 'string') return raw;
+  return isEmpty(raw) ? null : JSON.stringify(raw, null, 2);
+}
 
 /**
  * 届いた形を読む。before は同じ番号の前の知らせ：題・入力はあとから届くことがあり（Claude・opencode）、
@@ -47,6 +64,7 @@ export function readToolCall(raw: unknown, before: (id: string) => ToolCall | un
     status: c.status ?? old?.status ?? null,
     path: c.locations?.[0]?.path ?? old?.path ?? null,
     input: isEmpty(c.rawInput) ? old?.input : c.rawInput,
+    output: outputOf(c.content, c.rawOutput) ?? old?.output ?? null,
     meta: isEmpty(c._meta) ? old?.meta : c._meta,
   };
 }
@@ -79,7 +97,7 @@ export const visible = (text: string): string =>
   );
 
 /** コマンドの文字（エージェントごとに欄の名前が違う） */
-function commandOf(input: unknown): string | null {
+export function commandOf(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) return null;
   for (const key of ['command', 'cmd', 'CommandLine', 'commandLine', 'code']) {
     const v = (input as Record<string, unknown>)[key];
@@ -123,12 +141,32 @@ const RONTEN_STEPS: Readonly<Record<string, string>> = {
 
 const RONTEN_TOOL = new RegExp(`ronten_(${Object.keys(RONTEN_STEPS).join('|')})\\b`, 'u');
 
-/** していることの 1 行（ronten の道具は日本語で、ほかはエージェントの題） */
+/** 題・名前の全体が ronten の道具の名前（mcp__ronten__ronten_show・mcp.ronten.ronten_show・ronten_ronten_show など） */
+const RONTEN_NAME = new RegExp(`^(?:mcp[._]+)?(?:ronten[._]+)*${RONTEN_TOOL.source}$`, 'u');
+
+/**
+ * ronten のどの道具か（ronten_show など。ronten の道具でなければ null）。見せ方のためだけで、許可には使わない。
+ * 許可の見分け方（isRonten）が認めたものは入力の中の名前も見る。ほかは、題・名前の全体が道具の名前のときだけ
+ * （コマンド・探す言葉・道具の説明のファイルの中に、名前があるだけのものを混ぜない）
+ */
+export function rontenToolOf(call: ToolCall, isRonten: boolean): string | null {
+  const names = [call.name, call.title];
+  const hit = isRonten
+    ? RONTEN_TOOL.exec([...names, isEmpty(call.input) ? '' : JSON.stringify(call.input)].join(' '))
+    : names.map((n) => RONTEN_NAME.exec(n)).find((m) => m !== null);
+  return hit?.[1] === undefined ? null : `ronten_${hit[1]}`;
+}
+
+/** ronten の道具の、中身の分かる前の言い方 */
+export const rontenStep = (tool: string): string => RONTEN_STEPS[tool.slice('ronten_'.length)] ?? tool;
+
+/** ほかの道具の 1 行（エージェントの題） */
 export function stepText(call: ToolCall): string {
-  const hit = RONTEN_TOOL.exec(`${call.title} ${isEmpty(call.input) ? '' : JSON.stringify(call.input)}`)?.[1];
-  const ronten = hit === undefined ? undefined : RONTEN_STEPS[hit];
-  if (ronten !== undefined) return ronten;
-  const text = visible(call.title || call.name || '道具を使う').replace(/\s+/gu, ' ');
+  // 題が道具の名前だけなら、動かすコマンドを。コード（OpenCode の execute）は長いので、開いて見る
+  const named = !/\s/u.test(call.title.trim());
+  const code = typeof call.input === 'object' && call.input !== null && 'code' in call.input;
+  const said = !named ? call.title : code ? 'コードを実行' : (commandOf(call.input) ?? (call.title || call.name));
+  const text = visible(said || '道具を使う').replace(/\s+/gu, ' ');
   return text.length > 100 ? `${text.slice(0, 100)}…` : text;
 }
 

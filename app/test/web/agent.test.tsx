@@ -40,8 +40,8 @@ const OFF: AgentView = {
   status: 'off',
   since: null,
   issues: [],
-  text: '',
-  steps: [],
+  until: null,
+  log: [],
   request: null,
   error: null,
 };
@@ -120,27 +120,50 @@ describe('画面から AI を動かす', () => {
     await waitFor(() => expect(t.fake.calls).toEqual([['select', 'codex']]));
   });
 
-  it('聞くと、していることと途中の文が出て、止められる。終わったら案件を読み直す', async () => {
+  it('聞くと、考え・文・道具が起きた順に流れ、止められる。終わったら案件を読み直し、したことは畳んで残る', async () => {
     const t = await open(IDLE);
-    t.fake.now = {
-      ...IDLE,
-      status: 'working',
-      text: '**山田さん**の返事を読みました',
-      steps: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`, text: `手順 ${i + 1}`, state: 'done' as const })),
-    };
+    const tool = { kind: 'tool' as const, lines: [], input: null, output: null, state: 'done' as const };
+    const log: AgentView['log'] = [
+      { kind: 'thought', id: 's1', text: '返事から見る' },
+      { ...tool, id: 't1', title: 'I-001 を読む', output: '# <b>結果</b>' },
+      { kind: 'text', id: 's2', text: '**山田さん**の返事を読みました' },
+      {
+        ...tool,
+        id: 't2',
+        title: '決定の案 8 を書く',
+        lines: Array.from({ length: 8 }, (_, i) => `決定の案：その ${i + 1}`),
+      },
+      { ...tool, id: 't3', title: 'ls', input: 'ls -la', state: 'running' },
+    ];
+    t.fake.now = { ...IDLE, status: 'working', since: new Date(Date.now() - 65_000).toISOString(), log };
     await t.user.type(t.panel().getByRole('textbox', { name: 'AI に聞くこと' }), '決まったことは？');
     await t.user.click(t.panel().getByRole('button', { name: '聞く' }));
-    expect(await t.panel().findByText('Codex が作業しています')).toBeInTheDocument();
-    expect(t.panel().getByText('山田さん').closest('strong')).not.toBeNull();
-    expect(t.panel().getByText('前にしたこと（2）')).toBeInTheDocument();
+    expect(await t.panel().findByText('Codex が作業中')).toBeInTheDocument();
+    expect(t.panel().getByText(/^1 分 [5-9] 秒$/u)).toBeInTheDocument();
+    const list = within(t.panel().getByRole('list', { name: 'していること' }));
+    expect(list.getByText('山田さん').closest('strong')).not.toBeNull();
+    // ID でなく題で、結果は押すと開く（文字のまま）
+    const read = list.getByText(/を読む$/u);
+    expect(read).not.toHaveTextContent('I-001');
+    expect(list.getByText('# <b>結果</b>')).not.toBeVisible();
+    await t.user.click(read);
+    expect(list.getByText('# <b>結果</b>')).toBeVisible();
+    // 書いた中身は、開かなくても見える（多ければ初めの 6 つ）
+    expect(list.getByText('決定の案：その 6')).toBeVisible();
+    expect(list.getByText('決定の案：その 7')).not.toBeVisible();
+    expect(list.getByText('ほか 2 件')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Codex が作業しています' })).toHaveTextContent('考え中');
     await t.user.click(t.panel().getByRole('button', { name: '止める' }));
     expect(t.fake.calls).toEqual([['stop']]);
 
     const reads = vi.mocked(t.server.api.state).mock.calls.length;
-    await t.set({ status: 'idle', text: '', steps: [] });
+    await t.set({ status: 'idle', until: new Date().toISOString() });
     expect(vi.mocked(t.server.api.state).mock.calls.length).toBe(reads + 1);
-    expect(t.panel().queryByText('Codex が作業しています')).toBeNull();
+    expect(t.panel().queryByText('Codex が作業中')).toBeNull();
+    const trail = t.panel().getByText(/^したこと（3 件・1 分/u);
+    expect(t.panel().getByText('途中まで')).not.toBeVisible();
+    await t.user.click(trail);
+    expect(t.panel().getByText('途中まで')).toBeVisible();
   });
 
   it('許可の確認：コマンドの全文を文字のまま見せ、断る・今回だけ許可する', async () => {

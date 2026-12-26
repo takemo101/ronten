@@ -157,7 +157,7 @@ export function createApp(opts: AppOptions): Hono {
       } catch {
         return c.json(mcpParseError().body, 400);
       }
-      const reply = await handleMcp(mcp, { root, clock, skillDir: agent.skillDir }, json);
+      const reply = await handleMcp(mcp, { root, clock, skillDir: agent.skillDir, watch: agent.runner.watch }, json);
       return reply.body === undefined
         ? new Response(null, { status: reply.status })
         : new Response(JSON.stringify(reply.body), {
