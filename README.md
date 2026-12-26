@@ -147,6 +147,19 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 
 置き場を変えるときは `CLAUDE_SKILLS_DIR=<ディレクトリ> bash install.sh`（`<ディレクトリ>/ronten/` にコピーします）。アンインストールは、置いたディレクトリを消します。
 
+### コマンドとして入れる（画面だけで使う）
+
+エージェントの会話を開かずに、ターミナルから `ronten open` で画面を開きたいときに入れます（[画面から AI を動かす](#画面から-ai-を動かす)）。スキルやプラグインと両方入れても構いません（更新は別々です）。
+
+| | 入れる | 新しくする | 消す |
+|---|---|---|---|
+| bun | `bun add -g github:takemo101/ronten` | `bun remove -g ronten && bun add -g github:takemo101/ronten` | `bun remove -g ronten` |
+| npm | `npm install -g --install-links github:takemo101/ronten` | 入れるときと同じ | `npm uninstall -g ronten` |
+
+- npm は `--install-links` を付けてください（無いと、`ronten` が動かない形で入ります）。bun は、`bun add` をもう一度実行するだけでは新しくなりません。
+- bun で入れても、動かすには Node.js 22 以上が要ります。
+- 新しくしたら、開いている画面は `ronten stop` のあと `ronten open` で開き直してください。
+
 ## 使い方
 
 対象のプロジェクトでエージェントを開き、話しかけます。初回は、やり取りがどこにあるか・あなたの名前と所属・客先の主な人の 3 つだけ聞かれ、設定（`.ronten/config.json`）と人の名簿の案を見せてから進みます。
@@ -175,7 +188,9 @@ bash install.sh      # ~/.claude/skills/ronten/ にコピーされる
 
 エージェントの会話を開いておかなくても、ronten の画面だけで AI に聞き、整理してもらえます（手元の画面だけ）。
 
-1. 対象プロジェクトで画面を開きます。コマンドで直接開くなら、1 度だけ `npm install -g https://github.com/takemo101/ronten/archive/refs/heads/main.tar.gz` で入れておき（新しくするときも同じコマンド）、`ronten open`（初めての案件は、先に `ronten init`）。
+1. 対象プロジェクトで画面を開きます。
+   - [コマンドを入れた](#コマンドとして入れる画面だけで使う)なら、ターミナルで `ronten open`（初めての案件は、先に `ronten init`）。
+   - スキルだけなら、エージェントに「`/ronten` 画面から直接 AI を使いたい」と頼みます。画面が開いたら、その会話は閉じて構いません（会話が画面を待っている間は、画面の問いはそちらに届きます）。
 2. 「AI に聞く」の欄の「この画面から AI を動かす」で、使うエージェントを選びます。並ぶのは、この PC に入っているものです。
    モデルや考える深さ（effort）を変えたいときは、その下のメニューから選びます（ターミナルでの設定は変わりません。選ばなければ、エージェントの設定のままです）。
 3. あとは聞くだけです。AI が起きて、案件を読み、決定の案や答えを書きます。していることと途中の文が見え、「止める」で止められます。
