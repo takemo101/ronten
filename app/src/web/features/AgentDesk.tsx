@@ -1,14 +1,15 @@
 // 画面から AI を動かす（live の AI に聞く欄だけ。判断 37）：
 //   AgentBar  欄の頭の 1 行：どのエージェント・モデル・考える深さを使うか（メニュー）と「続けて」（画面で決めたことを渡し、AI の番を進めてもらう）
-//   AgentLive 会話の終わり：動いている間の、していること・途中の文・「止める」／許可の確認／止まった理由
-// エージェントの文（途中の文・コマンド）はデータ：文字として描く（途中の文は Markdown）。
+//   AgentLive 会話の終わり：動いている間の、したこと（考え・文・道具を起きた順に）・経過時間・「止める」／許可の確認／止まった理由。
+//             終わったら、したことを畳んで残す（次に頼むまで。サーバーが覚えている間だけ）
+// エージェントの文（考え・文・道具の入力と結果）はデータ：文字として描く（文だけは Markdown）。
 import { Bot, ChevronDown, CircleAlert, Play, Square, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { View } from '../../shared/model';
 import type { AgentId, AgentSettingKind, AgentView } from '../../shared/model/agentView';
 import { agentOf, SAY_CONTINUE } from '../aiTurn';
 import { useCanAct, useRonten, useRontenStore } from '../context';
-import { AiText } from './AiText';
+import { AiText, PlainText } from './AiText';
 import { CopyButton } from './Copy';
 import { Menu } from './Menu';
 
@@ -178,14 +179,6 @@ function Command({ text }: { readonly text: string }) {
   );
 }
 
-const STEP_MARKS: Readonly<Record<AgentView['steps'][number]['state'], string>> = {
-  running: '進行中',
-  done: '済み',
-  failed: '失敗',
-};
-/** 初めから見せる、していることの数（前のものは畳む） */
-const STEPS_SHOWN = 4;
-
 export function AgentLive({ view }: { readonly view: View }) {
   const store = useRontenStore();
   const agent = useRonten((s) => s.agent);
@@ -193,47 +186,51 @@ export function AgentLive({ view }: { readonly view: View }) {
   if (!agent || !current) return null;
   if (agent.status === 'failed' && agent.error) {
     return (
-      <li className="agent-live" data-kind="failed" role="alert">
-        <p className="agent-live-head">
-          <CircleAlert className="ic-s" aria-hidden="true" />
-          {current.label} が止まりました
-        </p>
-        <p className="pre">{agent.error.text}</p>
-        {agent.error.command ? (
-          <>
-            <p className="small muted">ターミナルで次を実行してから、もう一度試してください。</p>
-            <Command text={agent.error.command} />
-          </>
-        ) : null}
-        <button type="button" className="btn second compact" onClick={() => void store.getState().runAgent()}>
-          もう一度
-        </button>
+      <li className="agent-live" data-kind="failed">
+        <div className="agent-failed" role="alert">
+          <p className="agent-live-head">
+            <CircleAlert className="ic-s" aria-hidden="true" />
+            {current.label} が止まりました
+          </p>
+          <p className="pre">{agent.error.text}</p>
+          {agent.error.command ? (
+            <>
+              <p className="small muted">ターミナルで次を実行してから、もう一度試してください。</p>
+              <Command text={agent.error.command} />
+            </>
+          ) : null}
+          <button type="button" className="btn second compact" onClick={() => void store.getState().runAgent()}>
+            もう一度
+          </button>
+        </div>
+        <Trail view={view} agent={agent} />
       </li>
     );
   }
-  if (agent.status !== 'working' && agent.status !== 'asking') return null;
+  if (agent.status !== 'working' && agent.status !== 'asking')
+    return agent.log.length > 0 ? (
+      <li className="agent-past">
+        <Trail view={view} agent={agent} />
+      </li>
+    ) : null;
   const { request } = agent;
-  const older = agent.steps.slice(0, -STEPS_SHOWN);
-  const latest = agent.steps.slice(-STEPS_SHOWN);
   return (
     <li className="agent-live">
       <p className="agent-live-head">
         <span className="ai-mark agent-spin" aria-hidden="true" />
-        {current.label} が作業しています
+        <span className="agent-live-who">{current.label} が作業中</span>
+        {agent.since ? <Elapsed since={agent.since} /> : null}
         <span className="grow" />
         <button type="button" className="btn quiet compact" onClick={() => void store.getState().stopAgent()}>
           <Square className="ic-s" aria-hidden="true" />
           止める
         </button>
       </p>
-      {older.length > 0 ? (
-        <details className="fold">
-          <summary>前にしたこと（{older.length}）</summary>
-          <Steps steps={older} />
-        </details>
-      ) : null}
-      {latest.length > 0 ? <Steps steps={latest} /> : null}
-      {agent.text ? <AiText view={view} text={agent.text} className="agent-text" /> : null}
+      {agent.log.length === 0 ? (
+        <p className="small muted">準備しています…</p>
+      ) : (
+        <ActivityList view={view} log={agent.log} live />
+      )}
       {request ? (
         <section className="agent-request" role="alert" aria-label="許可の確認">
           <p className="agent-live-head">
@@ -264,16 +261,132 @@ export function AgentLive({ view }: { readonly view: View }) {
   );
 }
 
-function Steps({ steps }: { readonly steps: AgentView['steps'] }) {
+/** 秒数（1 分から「1 分 5 秒」） */
+function duration(from: string, to: number): string {
+  const s = Math.max(0, Math.round((to - Date.parse(from)) / 1000));
+  return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+}
+
+function Elapsed({ since }: { readonly since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="num small muted agent-elapsed">{duration(since, now)}</span>;
+}
+
+/** 終わった頼みで、したこと（畳んで残す。次に頼むまで） */
+function Trail({ view, agent }: { readonly view: View; readonly agent: AgentView }) {
+  if (agent.log.length === 0) return null;
+  const tools = agent.log.filter((e) => e.kind === 'tool').length;
+  const took = agent.since && agent.until ? duration(agent.since, Date.parse(agent.until)) : null;
   return (
-    <ul className="agent-steps small" aria-label="していること">
-      {steps.map((s) => (
-        <li key={s.id} data-state={s.state}>
-          <span className="agent-step-mark" aria-hidden="true" />
-          <span className="agent-step-text">{s.text}</span>
-          {s.state === 'done' ? null : <span className="muted">{STEP_MARKS[s.state]}</span>}
+    <details className="fold agent-trail">
+      <summary>したこと（{[`${tools} 件`, ...(took ? [took] : [])].join('・')}）</summary>
+      <ActivityList view={view} log={agent.log} live={false} />
+    </details>
+  );
+}
+
+/** したことを、起きた順に：考え（畳む。いま考えている間は開く）・文・道具 */
+function ActivityList({
+  view,
+  log,
+  live,
+}: {
+  readonly view: View;
+  readonly log: AgentView['log'];
+  readonly live: boolean;
+}) {
+  return (
+    <ol className="agent-log" aria-label="していること">
+      {log.map((e, i) => {
+        if (e.kind === 'tool') return <ToolItem key={e.id} view={view} tool={e} live={live} />;
+        if (e.kind === 'text')
+          return (
+            <li key={e.id}>
+              <AiText view={view} text={e.text} className="agent-text" />
+            </li>
+          );
+        const thinking = live && i === log.length - 1;
+        return (
+          <li key={e.id} className="agent-thought small">
+            {thinking ? (
+              <>
+                <p className="muted">考えています…</p>
+                <p className="pre">{e.text.trim()}</p>
+              </>
+            ) : (
+              <details className="fold">
+                <summary>考えたこと</summary>
+                <p className="pre">{e.text.trim()}</p>
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+type Tool = Extract<AgentView['log'][number], { kind: 'tool' }>;
+/** 開かなくても見せる、書いた中身の数 */
+const LINES_SHOWN = 6;
+
+function ToolItem({ view, tool, live }: { readonly view: View; readonly tool: Tool; readonly live: boolean }) {
+  // 止めた・止まったときに、途中だったもの
+  const state = tool.state === 'running' && !live ? 'cut' : tool.state;
+  const note = { running: '進行中', done: null, failed: '失敗', cut: '途中まで' }[state];
+  const title = (
+    <>
+      <span className="agent-step-mark" aria-hidden="true" />
+      <span className="agent-step-text">
+        <PlainText view={view} text={tool.title} />
+      </span>
+      {note ? <span className="agent-step-note">{note}</span> : null}
+    </>
+  );
+  const rest = tool.lines.slice(LINES_SHOWN);
+  return (
+    <li className="agent-tool small" data-state={state}>
+      {tool.input || tool.output || rest.length > 0 ? (
+        <details>
+          <summary className="agent-step">
+            {title}
+            <ChevronDown className="ic-s agent-step-open" aria-hidden="true" />
+          </summary>
+          {rest.length > 0 ? <Lines view={view} lines={rest} /> : null}
+          {tool.input ? <Field label="入力" text={tool.input} /> : null}
+          {tool.output ? <Field label="結果" text={tool.output} /> : null}
+        </details>
+      ) : (
+        <p className="agent-step">{title}</p>
+      )}
+      {tool.lines.length > 0 ? <Lines view={view} lines={tool.lines.slice(0, LINES_SHOWN)} /> : null}
+      {rest.length > 0 ? <p className="agent-lines-more muted">ほか {rest.length} 件</p> : null}
+    </li>
+  );
+}
+
+function Lines({ view, lines }: { readonly view: View; readonly lines: readonly string[] }) {
+  return (
+    <ul className="agent-lines">
+      {lines.map((line, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 書いた op の並び（変わらない）
+        <li key={i}>
+          <PlainText view={view} text={line} />
         </li>
       ))}
     </ul>
+  );
+}
+
+function Field({ label, text }: { readonly label: string; readonly text: string }) {
+  return (
+    <div className="agent-field">
+      <p className="muted">{label}</p>
+      <pre className="agent-detail">{text}</pre>
+    </div>
   );
 }

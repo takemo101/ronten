@@ -21,6 +21,24 @@ const agentSettingSchema = z.object({
   choices: z.array(agentOptionSchema).nullable(),
 });
 
+/** したこと 1 つ。文字はどれもエージェント・案件のデータ */
+const agentActivitySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), id: z.string(), text: z.string() }),
+  z.object({ kind: z.literal('thought'), id: z.string(), text: z.string() }),
+  z.object({
+    kind: z.literal('tool'),
+    id: z.string(),
+    title: z.string(),
+    /** 書いた中身（ronten の apply の op ごとの 1 行） */
+    lines: z.array(z.string()),
+    /** ronten のほかの道具の入力（コマンドなど） */
+    input: z.string().nullable(),
+    output: z.string().nullable(),
+    state: z.enum(['running', 'done', 'failed']),
+  }),
+]);
+export type AgentActivity = z.infer<typeof agentActivitySchema>;
+
 /**
  * off＝選んでいない（ターミナルの会話から使う）、idle＝選んである（頼むと動く）、working＝動いている、
  * asking＝人の許可を待っている、failed＝動かせなかった・途中で止まった
@@ -44,14 +62,13 @@ export const agentViewSchema = z.object({
   selected: agentIdSchema.nullable(),
   settings: z.object({ model: agentSettingSchema, effort: agentSettingSchema }),
   status: z.enum(['off', 'idle', 'working', 'asking', 'failed']),
-  /** 動き始めた時刻 */
+  /** いまの（最後の）頼みの、始まりと終わりの時刻（until が null は、動いている間） */
   since: z.string().nullable(),
+  until: z.string().nullable(),
   /** いま頼んでいる操作が触った論点（「AI が作業中」を出す所） */
   issues: z.array(z.string()),
-  /** エージェントがいま書いている文（最後の道具のあと） */
-  text: z.string(),
-  /** したこと・していること（新しいものが後ろ） */
-  steps: z.array(z.object({ id: z.string(), text: z.string(), state: z.enum(['running', 'done', 'failed']) })),
+  /** いまの（終わっていれば最後の）頼みで、したこと・していること（起きた順） */
+  log: z.array(agentActivitySchema),
   /** 人に聞いている許可 */
   request: z.object({ id: z.number(), text: z.string(), detail: z.string().nullable() }).nullable(),
   error: z.object({ text: z.string(), command: z.string().nullable() }).nullable(),

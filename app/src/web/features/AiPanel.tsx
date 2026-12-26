@@ -96,6 +96,7 @@ export function AiPanel({
   } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
   const picked = useRonten((s) => agentOf(s.agent) !== null);
+  const agentLog = useRonten((s) => s.agent?.log);
   const agentStatus = useRonten((s) => s.agent?.status);
   const quoted = quotedMessage(target, aboutId);
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
@@ -133,7 +134,7 @@ export function AiPanel({
     near.current = true;
     seen.current = answered;
     setFresh(false);
-  }, [key, list.length, open, agentStatus]);
+  }, [key, list.length, open]);
   const toLatestAnswer = () => {
     const el = log.current;
     const answers = el?.querySelectorAll<HTMLElement>('.ai-msg[data-side="ai"]');
@@ -152,6 +153,18 @@ export function AiPanel({
     if (near.current) toLatestAnswer();
     else setFresh(true);
   }, [answered]);
+  // 画面から動かすエージェントのしていることが増える間は、下の方を見ていれば付いていく。終わったら、答えの頭へ
+  const wasBusy = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: していることと状態が変わったときだけ動かす
+  useLayoutEffect(() => {
+    const busy = agentStatus === 'working' || agentStatus === 'asking';
+    const el = log.current;
+    if (el && near.current) {
+      if (busy || agentStatus === 'failed') el.scrollTop = el.scrollHeight;
+      else if (wasBusy.current) toLatestAnswer();
+    }
+    wasBusy.current = busy;
+  }, [agentLog, agentStatus]);
 
   const setText = (next: string) => {
     setTextState(next);

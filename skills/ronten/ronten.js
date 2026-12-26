@@ -28848,6 +28848,21 @@ var agentSettingSchema = external_exports.object({
   current: agentOptionSchema.nullable(),
   choices: external_exports.array(agentOptionSchema).nullable()
 });
+var agentActivitySchema = external_exports.discriminatedUnion("kind", [
+  external_exports.object({ kind: external_exports.literal("text"), id: external_exports.string(), text: external_exports.string() }),
+  external_exports.object({ kind: external_exports.literal("thought"), id: external_exports.string(), text: external_exports.string() }),
+  external_exports.object({
+    kind: external_exports.literal("tool"),
+    id: external_exports.string(),
+    title: external_exports.string(),
+    /** 書いた中身（ronten の apply の op ごとの 1 行） */
+    lines: external_exports.array(external_exports.string()),
+    /** ronten のほかの道具の入力（コマンドなど） */
+    input: external_exports.string().nullable(),
+    output: external_exports.string().nullable(),
+    state: external_exports.enum(["running", "done", "failed"])
+  })
+]);
 var agentViewSchema = external_exports.object({
   agents: external_exports.array(
     external_exports.object({
@@ -28867,14 +28882,13 @@ var agentViewSchema = external_exports.object({
   selected: agentIdSchema.nullable(),
   settings: external_exports.object({ model: agentSettingSchema, effort: agentSettingSchema }),
   status: external_exports.enum(["off", "idle", "working", "asking", "failed"]),
-  /** 動き始めた時刻 */
+  /** いまの（最後の）頼みの、始まりと終わりの時刻（until が null は、動いている間） */
   since: external_exports.string().nullable(),
+  until: external_exports.string().nullable(),
   /** いま頼んでいる操作が触った論点（「AI が作業中」を出す所） */
   issues: external_exports.array(external_exports.string()),
-  /** エージェントがいま書いている文（最後の道具のあと） */
-  text: external_exports.string(),
-  /** したこと・していること（新しいものが後ろ） */
-  steps: external_exports.array(external_exports.object({ id: external_exports.string(), text: external_exports.string(), state: external_exports.enum(["running", "done", "failed"]) })),
+  /** いまの（終わっていれば最後の）頼みで、したこと・していること（起きた順） */
+  log: external_exports.array(agentActivitySchema),
   /** 人に聞いている許可 */
   request: external_exports.object({ id: external_exports.number(), text: external_exports.string(), detail: external_exports.string().nullable() }).nullable(),
   error: external_exports.object({ text: external_exports.string(), command: external_exports.string().nullable() }).nullable()
@@ -31222,7 +31236,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.28" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.29" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -33319,6 +33333,215 @@ function checkProject(root, now) {
   });
 }
 
+// src/server/agent/activity.ts
+var import_node_os = __toESM(require("node:os"), 1);
+
+// src/server/agent/permission.ts
+var callSchema = external_exports.object({
+  toolCallId: external_exports.string(),
+  kind: external_exports.string().optional(),
+  title: external_exports.string().nullish(),
+  name: external_exports.string().nullish(),
+  status: external_exports.string().nullish(),
+  rawInput: external_exports.unknown().optional(),
+  rawOutput: external_exports.unknown().optional(),
+  content: external_exports.unknown().optional(),
+  locations: external_exports.array(external_exports.object({ path: external_exports.string() })).nullish(),
+  _meta: external_exports.unknown().optional()
+});
+var isEmpty = (v2) => v2 === void 0 || v2 === null || typeof v2 === "object" && Object.keys(v2).length === 0;
+var textBlocks = external_exports.array(
+  external_exports.object({ type: external_exports.string(), content: external_exports.object({ type: external_exports.string(), text: external_exports.string().optional() }).optional() })
+);
+function outputOf(content, raw2) {
+  const blocks = textBlocks.safeParse(content);
+  const texts = blocks.success ? blocks.data.flatMap((b3) => b3.content?.text ?? []) : [];
+  if (texts.length > 0) return texts.join("\n");
+  if (typeof raw2 === "string") return raw2;
+  return isEmpty(raw2) ? null : JSON.stringify(raw2, null, 2);
+}
+function readToolCall(raw2, before) {
+  const parsed = callSchema.safeParse(raw2);
+  if (!parsed.success) return null;
+  const c = parsed.data;
+  const old = before(c.toolCallId);
+  return {
+    id: c.toolCallId,
+    kind: c.kind ?? old?.kind ?? "other",
+    title: c.title || old?.title || "",
+    name: c.name || old?.name || "",
+    status: c.status ?? old?.status ?? null,
+    path: c.locations?.[0]?.path ?? old?.path ?? null,
+    input: isEmpty(c.rawInput) ? old?.input : c.rawInput,
+    output: outputOf(c.content, c.rawOutput) ?? old?.output ?? null,
+    meta: isEmpty(c._meta) ? old?.meta : c._meta
+  };
+}
+var WRITES = /* @__PURE__ */ new Set(["edit", "delete", "move", "switch_mode"]);
+var LOCAL_SEARCH = /* @__PURE__ */ new Set(["grep", "glob", "list", "ls"]);
+function decide(call, rules) {
+  if (rules.isRonten(call)) return "allow";
+  if (WRITES.has(call.kind)) return "reject";
+  if (call.kind === "think") return "allow";
+  const reads = call.kind === "read" || call.kind === "search" && LOCAL_SEARCH.has(call.name.toLowerCase());
+  return reads && call.path !== null && rules.isReadable(call.path) ? "allow" : "ask";
+}
+var visible = (text2) => text2.replace(
+  /[\p{Cc}\p{Cf}\u2028\u2029]/gu,
+  (ch) => ch === "\n" || ch === "	" ? ch : `\u27E8U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}\u27E9`
+);
+function commandOf(input2) {
+  if (typeof input2 !== "object" || input2 === null) return null;
+  for (const key2 of ["command", "cmd", "CommandLine", "commandLine", "code"]) {
+    const v2 = input2[key2];
+    if (typeof v2 === "string" && v2 !== "") return v2;
+    if (Array.isArray(v2) && v2.every((x2) => typeof x2 === "string")) return v2.join(" ");
+  }
+  return null;
+}
+function requestText(call) {
+  const command = commandOf(call.input);
+  if (command !== null) return { text: "\u30B3\u30DE\u30F3\u30C9\u3092\u5B9F\u884C\u3057\u307E\u3059", detail: visible(command) };
+  const what = call.kind === "fetch" || call.kind === "search" ? "\u5916\u306E\u30DA\u30FC\u30B8\u3092\u898B\u308B\u30FB\u691C\u7D22\u3057\u307E\u3059" : call.kind === "read" ? "\u6848\u4EF6\u306E\u5916\u3092\u8AAD\u307F\u307E\u3059" : "\u9053\u5177\u3092\u4F7F\u3044\u307E\u3059";
+  const detail = [
+    call.title || call.name,
+    ...call.path === null ? [] : [call.path],
+    ...isEmpty(call.input) ? [] : [JSON.stringify(call.input, null, 1)]
+  ].join("\n");
+  return { text: what, detail: detail === "" ? null : visible(detail) };
+}
+var RONTEN_STEPS = {
+  guide: "\u624B\u9806\u3092\u8AAD\u3080",
+  digest: "\u6848\u4EF6\u306E\u5168\u4F53\u3092\u8AAD\u3080",
+  show: "\u4E2D\u8EAB\u3092\u8AAD\u3080",
+  find: "\u8A00\u8449\u3067\u63A2\u3059",
+  next: "\u8CC7\u6599\u3092\u8AAD\u3080",
+  scan: "\u8CC7\u6599\u306E\u5909\u308F\u3063\u305F\u6240\u3092\u8ABF\u3079\u308B",
+  apply: "\u8AD6\u70B9\u30FB\u6C7A\u5B9A\u306E\u6848\u306A\u3069\u3092\u66F8\u304F",
+  report: "\u307E\u3068\u3081\u3092\u8AAD\u3080",
+  status: "\u4EF6\u6570\u3092\u898B\u308B",
+  check: "\u6574\u5408\u3092\u691C\u67FB\u3059\u308B"
+};
+var RONTEN_TOOL = new RegExp(`ronten_(${Object.keys(RONTEN_STEPS).join("|")})\\b`, "u");
+var RONTEN_NAME = new RegExp(`^(?:mcp[._]+)?(?:ronten[._]+)*${RONTEN_TOOL.source}$`, "u");
+function rontenToolOf(call, isRonten) {
+  const names2 = [call.name, call.title];
+  const hit = isRonten ? RONTEN_TOOL.exec([...names2, isEmpty(call.input) ? "" : JSON.stringify(call.input)].join(" ")) : names2.map((n) => RONTEN_NAME.exec(n)).find((m) => m !== null);
+  return hit?.[1] === void 0 ? null : `ronten_${hit[1]}`;
+}
+var rontenStep = (tool2) => RONTEN_STEPS[tool2.slice("ronten_".length)] ?? tool2;
+function stepText(call) {
+  const named = !/\s/u.test(call.title.trim());
+  const code = typeof call.input === "object" && call.input !== null && "code" in call.input;
+  const said = !named ? call.title : code ? "\u30B3\u30FC\u30C9\u3092\u5B9F\u884C" : commandOf(call.input) ?? (call.title || call.name);
+  const text2 = visible(said || "\u9053\u5177\u3092\u4F7F\u3046").replace(/\s+/gu, " ");
+  return text2.length > 100 ? `${text2.slice(0, 100)}\u2026` : text2;
+}
+var optionsSchema = external_exports.array(external_exports.object({ optionId: external_exports.string(), kind: external_exports.string() }));
+function outcomeOf(allow, options) {
+  const parsed = optionsSchema.safeParse(options);
+  const kind = allow ? "allow_once" : "reject_once";
+  const option = parsed.success ? parsed.data.find((o) => o.kind === kind) : void 0;
+  return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
+}
+
+// src/server/agent/activity.ts
+var ENTRY_KEEP = 80;
+var FIELD_KEEP = 2e3;
+var TEXT_KEEP = 2e4;
+var clip2 = (text2) => {
+  const shown = visible(text2.trim());
+  return shown.length > FIELD_KEEP ? `${shown.slice(0, FIELD_KEEP)}
+\u2026\uFF08\u3042\u3068 ${shown.length - FIELD_KEEP} \u5B57\uFF09` : shown;
+};
+var tidy = (title) => title.replace(/(?:\.\.\/)+(?=Users\/|home\/)/gu, "/").replaceAll(import_node_os.default.homedir(), "~");
+var orNull = (text2) => text2 === null || text2.trim() === "" ? null : clip2(text2);
+var STATES = { completed: "done", failed: "failed" };
+function createActivityLog() {
+  let entries = [];
+  let made = 0;
+  let madeText = 0;
+  const byCall = /* @__PURE__ */ new Map();
+  const ofRonten = /* @__PURE__ */ new Set();
+  let announced = [];
+  const unannounced = [];
+  const take = (list4, name) => {
+    const at3 = list4.findIndex((x2) => x2.name === name);
+    return at3 < 0 ? void 0 : list4.splice(at3, 1)[0]?.id;
+  };
+  const add2 = (entry) => {
+    const id2 = `t${++made}`;
+    entries = [...entries, { kind: "tool", id: id2, ...entry }].slice(-ENTRY_KEEP);
+    return id2;
+  };
+  const patch = (id2, next2) => {
+    entries = entries.map((e) => e.kind === "tool" && e.id === id2 ? { ...e, ...next2 } : e);
+  };
+  return {
+    get entries() {
+      return entries;
+    },
+    get worked() {
+      return made > 0;
+    },
+    get lastText() {
+      const last = entries.findLastIndex((e) => e.kind === "tool");
+      return entries.slice(last + 1).flatMap((e) => e.kind === "text" ? [e.text.trim()] : []).join("\n\n");
+    },
+    say(kind, chunk) {
+      const last = entries.at(-1);
+      if (last?.kind === kind)
+        entries = [...entries.slice(0, -1), { ...last, text: (last.text + chunk).slice(-TEXT_KEEP) }];
+      else if (chunk.trim() !== "")
+        entries = [...entries, { kind, id: `s${++madeText}`, text: chunk }].slice(-ENTRY_KEEP);
+    },
+    tool(call, isRonten) {
+      const state = STATES[call.status ?? ""] ?? "running";
+      const known = byCall.get(call.id);
+      const ronten = rontenToolOf(call, isRonten);
+      if (ronten !== null) {
+        if (known !== void 0 && ofRonten.has(known)) {
+          const waiting = announced.some((x2) => x2.id === known);
+          if (state === "running" || !waiting) return;
+          announced = announced.filter((x2) => x2.id !== known);
+          patch(known, { state, output: orNull(call.output) });
+          return;
+        }
+        const called = take(unannounced, ronten);
+        if (known !== void 0 && called !== void 0) entries = entries.filter((e) => e.id !== known);
+        const said2 = { title: rontenStep(ronten), lines: [], input: null, output: null, state };
+        const id2 = called ?? known ?? add2(said2);
+        if (called === void 0) {
+          patch(id2, said2);
+          if (state === "running") announced.push({ id: id2, name: ronten });
+        }
+        ofRonten.add(id2);
+        byCall.set(call.id, id2);
+        return;
+      }
+      const command = commandOf(call.input);
+      const said = {
+        title: tidy(stepText({ ...call, title: tidy(call.title) })),
+        lines: [],
+        input: orNull(command ?? (call.input === void 0 ? null : JSON.stringify(call.input, null, 2))),
+        output: orNull(call.output),
+        state
+      };
+      if (known === void 0) byCall.set(call.id, add2(said));
+      else patch(known, said);
+    },
+    ronten(name, said) {
+      const known = take(announced, name);
+      const next2 = { title: said ? visible(said.title) : void 0, lines: said ? said.lines.map(clip2) : [] };
+      const id2 = known ?? add2({ title: next2.title ?? rontenStep(name), lines: [], input: null, output: null, state: "running" });
+      ofRonten.add(id2);
+      if (known === void 0) unannounced.push({ id: id2, name });
+      patch(id2, { lines: next2.lines, ...next2.title === void 0 ? {} : { title: next2.title } });
+      return (r) => patch(id2, { state: r.ok ? "done" : "failed", output: orNull(r.ok ? r.value : r.errors.join("\n")) });
+    }
+  };
+}
+
 // src/server/agent/connection.ts
 var import_node_child_process2 = __toESM(require("node:child_process"), 1);
 var AcpClosed = class extends Error {
@@ -33449,104 +33672,15 @@ function connectAcp(launch, handlers) {
   };
 }
 
-// src/server/agent/permission.ts
-var callSchema = external_exports.object({
-  toolCallId: external_exports.string(),
-  kind: external_exports.string().optional(),
-  title: external_exports.string().nullish(),
-  name: external_exports.string().nullish(),
-  status: external_exports.string().nullish(),
-  rawInput: external_exports.unknown().optional(),
-  locations: external_exports.array(external_exports.object({ path: external_exports.string() })).nullish(),
-  _meta: external_exports.unknown().optional()
-});
-var isEmpty = (v2) => v2 === void 0 || v2 === null || typeof v2 === "object" && Object.keys(v2).length === 0;
-function readToolCall(raw2, before) {
-  const parsed = callSchema.safeParse(raw2);
-  if (!parsed.success) return null;
-  const c = parsed.data;
-  const old = before(c.toolCallId);
-  return {
-    id: c.toolCallId,
-    kind: c.kind ?? old?.kind ?? "other",
-    title: c.title || old?.title || "",
-    name: c.name || old?.name || "",
-    status: c.status ?? old?.status ?? null,
-    path: c.locations?.[0]?.path ?? old?.path ?? null,
-    input: isEmpty(c.rawInput) ? old?.input : c.rawInput,
-    meta: isEmpty(c._meta) ? old?.meta : c._meta
-  };
-}
-var WRITES = /* @__PURE__ */ new Set(["edit", "delete", "move", "switch_mode"]);
-var LOCAL_SEARCH = /* @__PURE__ */ new Set(["grep", "glob", "list", "ls"]);
-function decide(call, rules) {
-  if (rules.isRonten(call)) return "allow";
-  if (WRITES.has(call.kind)) return "reject";
-  if (call.kind === "think") return "allow";
-  const reads = call.kind === "read" || call.kind === "search" && LOCAL_SEARCH.has(call.name.toLowerCase());
-  return reads && call.path !== null && rules.isReadable(call.path) ? "allow" : "ask";
-}
-var visible = (text2) => text2.replace(
-  /[\p{Cc}\p{Cf}\u2028\u2029]/gu,
-  (ch) => ch === "\n" || ch === "	" ? ch : `\u27E8U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}\u27E9`
-);
-function commandOf(input2) {
-  if (typeof input2 !== "object" || input2 === null) return null;
-  for (const key2 of ["command", "cmd", "CommandLine", "commandLine", "code"]) {
-    const v2 = input2[key2];
-    if (typeof v2 === "string" && v2 !== "") return v2;
-    if (Array.isArray(v2) && v2.every((x2) => typeof x2 === "string")) return v2.join(" ");
-  }
-  return null;
-}
-function requestText(call) {
-  const command = commandOf(call.input);
-  if (command !== null) return { text: "\u30B3\u30DE\u30F3\u30C9\u3092\u5B9F\u884C\u3057\u307E\u3059", detail: visible(command) };
-  const what = call.kind === "fetch" || call.kind === "search" ? "\u5916\u306E\u30DA\u30FC\u30B8\u3092\u898B\u308B\u30FB\u691C\u7D22\u3057\u307E\u3059" : call.kind === "read" ? "\u6848\u4EF6\u306E\u5916\u3092\u8AAD\u307F\u307E\u3059" : "\u9053\u5177\u3092\u4F7F\u3044\u307E\u3059";
-  const detail = [
-    call.title || call.name,
-    ...call.path === null ? [] : [call.path],
-    ...isEmpty(call.input) ? [] : [JSON.stringify(call.input, null, 1)]
-  ].join("\n");
-  return { text: what, detail: detail === "" ? null : visible(detail) };
-}
-var RONTEN_STEPS = {
-  guide: "\u624B\u9806\u3092\u8AAD\u3080",
-  digest: "\u6848\u4EF6\u306E\u5168\u4F53\u3092\u8AAD\u3080",
-  show: "\u4E2D\u8EAB\u3092\u8AAD\u3080",
-  find: "\u8A00\u8449\u3067\u63A2\u3059",
-  next: "\u8CC7\u6599\u3092\u8AAD\u3080",
-  scan: "\u8CC7\u6599\u306E\u5909\u308F\u3063\u305F\u6240\u3092\u8ABF\u3079\u308B",
-  apply: "\u8AD6\u70B9\u30FB\u6C7A\u5B9A\u306E\u6848\u306A\u3069\u3092\u66F8\u304F",
-  report: "\u307E\u3068\u3081\u3092\u8AAD\u3080",
-  status: "\u4EF6\u6570\u3092\u898B\u308B",
-  check: "\u6574\u5408\u3092\u691C\u67FB\u3059\u308B"
-};
-var RONTEN_TOOL = new RegExp(`ronten_(${Object.keys(RONTEN_STEPS).join("|")})\\b`, "u");
-function stepText(call) {
-  const hit = RONTEN_TOOL.exec(`${call.title} ${isEmpty(call.input) ? "" : JSON.stringify(call.input)}`)?.[1];
-  const ronten = hit === void 0 ? void 0 : RONTEN_STEPS[hit];
-  if (ronten !== void 0) return ronten;
-  const text2 = visible(call.title || call.name || "\u9053\u5177\u3092\u4F7F\u3046").replace(/\s+/gu, " ");
-  return text2.length > 100 ? `${text2.slice(0, 100)}\u2026` : text2;
-}
-var optionsSchema = external_exports.array(external_exports.object({ optionId: external_exports.string(), kind: external_exports.string() }));
-function outcomeOf(allow, options) {
-  const parsed = optionsSchema.safeParse(options);
-  const kind = allow ? "allow_once" : "reject_once";
-  const option = parsed.success ? parsed.data.find((o) => o.kind === kind) : void 0;
-  return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
-}
-
 // src/server/agent/profiles.ts
 var import_node_fs13 = __toESM(require("node:fs"), 1);
-var import_node_os2 = __toESM(require("node:os"), 1);
+var import_node_os3 = __toESM(require("node:os"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 
 // src/server/agent/pi.ts
 var import_node_crypto3 = require("node:crypto");
 var import_node_fs12 = __toESM(require("node:fs"), 1);
-var import_node_os = __toESM(require("node:os"), 1);
+var import_node_os2 = __toESM(require("node:os"), 1);
 var import_node_path8 = __toESM(require("node:path"), 1);
 var GATE = "ronten-gate";
 var EXTENSION = `
@@ -33799,7 +33933,7 @@ function piDialect() {
   };
 }
 function piBridge(before, mcp) {
-  const dir = import_node_fs12.default.mkdtempSync(import_node_path8.default.join(import_node_os.default.tmpdir(), "ronten-pi-"));
+  const dir = import_node_fs12.default.mkdtempSync(import_node_path8.default.join(import_node_os2.default.tmpdir(), "ronten-pi-"));
   const file2 = import_node_path8.default.join(dir, "gate.js");
   import_node_fs12.default.writeFileSync(file2, EXTENSION, { mode: 384 });
   return {
@@ -33813,15 +33947,19 @@ function piBridge(before, mcp) {
 // src/server/agent/profiles.ts
 var MCP_NAME = "ronten";
 var never2 = () => false;
-var OMP_ARGS = String.raw`(?: +(?:[\w./:=+-]+|'[^']*'))*`;
-var OMP_CALL = `mcp__ronten_[a-z]+${OMP_ARGS}`;
+var OMP_ARGS = String.raw`(?: +(?:[\p{L}\p{N}_./:=+-]+|@-(?=\s|$)|'[^']*'))*`;
+var OMP_CALL = String.raw`mcp__ronten_[a-z]+${OMP_ARGS}(?: +2>&1)?(?: *\|\| *true)?`;
 var OMP_CALLS = new RegExp(`^${OMP_CALL}(?: *; *(?:${OMP_CALL}|echo${OMP_ARGS}))*\\s*$`, "u");
-var OMP_HEREDOC = new RegExp(`^${OMP_CALL} *<< *'(\\w+)'\\n([\\s\\S]*)\\n(\\w+)\\s*$`, "u");
+var OMP_HEREDOC = new RegExp(
+  String.raw`^(?:${OMP_CALL} *<< *'(?<to>\w+)'|cat *<< *'(?<from>\w+)' *\| *${OMP_CALL}) *\n(?<body>[\s\S]*)\n(?<end>\w+)\s*$`,
+  "u"
+);
 function isOmpRontenCommand(command) {
   if (typeof command !== "string") return false;
   if (OMP_CALLS.test(command)) return true;
-  const [, tag = "", body = "", end] = OMP_HEREDOC.exec(command) ?? [];
-  return tag !== "" && end === tag && !body.split("\n").includes(tag);
+  const { to, from, body = "", end } = OMP_HEREDOC.exec(command)?.groups ?? {};
+  const tag = to ?? from;
+  return tag !== void 0 && end === tag && !body.split("\n").includes(tag);
 }
 var at2 = (o, key2) => typeof o === "object" && o !== null && key2 in o ? o[key2] : void 0;
 var AGENT_PROFILES = [
@@ -33948,7 +34086,7 @@ function commonDirs(home) {
     ...versions.map((v2) => import_node_path9.default.join(nvm, v2, "bin"))
   ];
 }
-var searchDirs = (env = process.env, home = import_node_os2.default.homedir()) => [
+var searchDirs = (env = process.env, home = import_node_os3.default.homedir()) => [
   ...new Set([...(env.PATH ?? "").split(import_node_path9.default.delimiter), ...commonDirs(home)].filter((d) => d !== ""))
 ];
 function isExecutable(file2) {
@@ -33998,13 +34136,13 @@ function promptOf(input2) {
 }
 
 // src/server/agent/sandbox.ts
-var import_node_os3 = __toESM(require("node:os"), 1);
+var import_node_os4 = __toESM(require("node:os"), 1);
 var import_node_path10 = __toESM(require("node:path"), 1);
 var SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 var canSandbox = process.platform === "darwin";
 var quoted2 = (p) => `"${p.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 var startsWith = (p) => `(regex #"^${p.replace(/[\\.+*?()[\]{}|^$]/g, "\\$&")}")`;
-function sandboxRules(p, root, home = import_node_os3.default.homedir()) {
+function sandboxRules(p, root, home = import_node_os4.default.homedir()) {
   const inHome = (rel) => import_node_path10.default.join(home, rel);
   return [
     "(version 1)",
@@ -34061,8 +34199,6 @@ function readSettings(reply) {
 // src/server/agent/runner.ts
 var IDLE_MS = 10 * 60 * 1e3;
 var START_MS = 3e4;
-var STEP_KEEP = 30;
-var TEXT_KEEP = 2e4;
 var AUTH_REQUIRED = -32e3;
 var get2 = (o, ...keys) => keys.reduce(
   (v2, k) => typeof v2 === "object" && v2 !== null ? v2[k] : void 0,
@@ -34106,13 +34242,18 @@ function createAgentRunner(opts) {
   let forgetting = false;
   let since = null;
   let issues2 = [];
-  let text2 = "";
-  let steps = [];
+  let until = null;
+  let log = createActivityLog();
   let calls = /* @__PURE__ */ new Map();
   let request = null;
   let requests = 0;
   let error62 = null;
   let idle;
+  function clearLog() {
+    log = createActivityLog();
+    since = null;
+    until = null;
+  }
   const profileOf = (id2) => profiles.find((p) => p.id === id2);
   function disconnect() {
     closings++;
@@ -34125,21 +34266,17 @@ function createAgentRunner(opts) {
   function noteCall(raw2) {
     const call = readToolCall(raw2, (id2) => calls.get(id2));
     if (call === null) return null;
-    if (!calls.has(call.id)) text2 = "";
     calls.set(call.id, call);
-    if (call.kind === "think") return call;
-    const state = call.status === "completed" ? "done" : call.status === "failed" ? "failed" : "running";
-    const step = { id: call.id, text: stepText(call), state };
-    steps = (steps.some((s) => s.id === step.id) ? steps.map((s) => s.id === step.id ? step : s) : [...steps, step]).slice(-STEP_KEEP);
+    if (call.kind !== "think") log.tool(call, profileOf(selected)?.isRonten(call) === true);
     return call;
   }
   function onNotify(method, params) {
     if (method !== "session/update" || !busy || get2(params, "sessionId") !== session?.id) return;
     const update = get2(params, "update");
     const kind = get2(update, "sessionUpdate");
-    if (kind === "agent_message_chunk") {
+    if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
       const chunk = get2(update, "content", "text");
-      if (typeof chunk === "string") text2 = (text2 + chunk).slice(-TEXT_KEEP);
+      if (typeof chunk === "string") log.say(kind === "agent_message_chunk" ? "text" : "thought", chunk);
     } else if (kind === "tool_call" || kind === "tool_call_update") noteCall(update);
   }
   async function onRequest(method, params) {
@@ -34318,7 +34455,7 @@ function createAgentRunner(opts) {
     if (reason === "refusal") throw new AgentProblem(`${profile.label} \u304C\u7B54\u3048\u3092\u65AD\u308A\u307E\u3057\u305F`);
     if (reason === "max_tokens" || reason === "max_turn_requests")
       throw new AgentProblem(`${profile.label} \u304C\u4E0A\u9650\u306B\u9054\u3057\u3066\u9014\u4E2D\u3067\u6B62\u307E\u308A\u307E\u3057\u305F\u3002\u300C\u7D9A\u3051\u3066\u300D\u3067\u7D9A\u3051\u3089\u308C\u307E\u3059`);
-    await recordAnswer(asks2, reason === "end_turn" ? text2.trim() : "");
+    await recordAnswer(asks2, reason === "end_turn" ? log.lastText : "");
   }
   async function recordAnswer(asks2, last) {
     const now = clock.now();
@@ -34330,7 +34467,7 @@ function createAgentRunner(opts) {
     ).filter((m) => asked.has(m.id));
     if (open3.length === 0) return;
     if (last === "") throw new AgentProblem("\u554F\u3044\u306B\u7B54\u3048\u305A\u306B\u7D42\u308F\u308A\u307E\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u983C\u3080\u304B\u3001\u805E\u304D\u65B9\u3092\u5909\u3048\u3066\u304F\u3060\u3055\u3044");
-    if (steps.length === 0) throw new AgentProblem(`\u554F\u3044\u306B\u7B54\u3048\u305A\u306B\u7D42\u308F\u308A\u307E\u3057\u305F\uFF1A${last}`);
+    if (!log.worked) throw new AgentProblem(`\u554F\u3044\u306B\u7B54\u3048\u305A\u306B\u7D42\u308F\u308A\u307E\u3057\u305F\uFF1A${last}`);
     const input2 = applyInputSchema.parse({ ops: open3.map((m) => ({ op: "note", replyTo: m.id, text: last })) });
     const r = await applyAi(root, input2, clock);
     if (!r.ok) throw new AgentProblem(`\u7B54\u3048\u3092\u6B8B\u305B\u307E\u305B\u3093\u3067\u3057\u305F\uFF1A${r.errors.join("\uFF0F")}`);
@@ -34353,8 +34490,8 @@ function createAgentRunner(opts) {
       const current = kind;
       next2 = null;
       since = clock.now();
-      text2 = "";
-      steps = [];
+      until = null;
+      log = createActivityLog();
       calls = /* @__PURE__ */ new Map();
       const data = readProject(root, since);
       issues2 = data.ok ? buildView(data.value.state, data.value.config, { mode: "live", now: since }).inbox.issues : [];
@@ -34367,6 +34504,7 @@ function createAgentRunner(opts) {
       if (forgetting) {
         forgetting = false;
         error62 = null;
+        clearLog();
         disconnect();
         keep(profile.id, null);
       }
@@ -34374,7 +34512,7 @@ function createAgentRunner(opts) {
       kind = error62 === null ? next2 : null;
     }
     busy = false;
-    since = null;
+    until = since === null ? null : clock.now();
     issues2 = [];
     closeLater();
   }
@@ -34410,9 +34548,9 @@ function createAgentRunner(opts) {
         settings: { model: settingView("model"), effort: settingView("effort") },
         status: !profile ? "off" : request ? "asking" : busy ? "working" : error62 ? "failed" : "idle",
         since,
+        until,
         issues: [...issues2],
-        text: busy ? text2 : "",
-        steps: busy ? steps : [],
+        log: [...log.entries],
         request: request ? { id: request.id, text: request.text, detail: request.detail } : null,
         error: busy ? null : error62
       };
@@ -34431,6 +34569,7 @@ function createAgentRunner(opts) {
       selected = id2;
       chosen = UNCHOSEN;
       settings = null;
+      clearLog();
       if (id2 === null) writeAgentChoice(root, null);
       else keep(id2, null);
       return null;
@@ -34474,6 +34613,8 @@ function createAgentRunner(opts) {
         return `${next3.name} \u306B\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF1A${problemOf(e, profile)?.text ?? ""}`;
       }
     },
+    watch: (name, said) => busy ? log.ronten(name, said) : () => {
+    },
     poke(kind) {
       const profile = profileOf(selected);
       if (!profile || aiWaiting(root)) return;
@@ -34508,6 +34649,7 @@ function createAgentRunner(opts) {
         return;
       }
       disconnect();
+      clearLog();
       keep(profile.id, null);
     },
     close: disconnect
@@ -34721,12 +34863,119 @@ function nextSources(root, config2, state, read, opts) {
   });
 }
 
+// src/server/agent/sayOps.ts
+var OP_LABELS = {
+  add_person: "\u4EBA",
+  update_person: "\u4EBA\u306E\u76F4\u3057",
+  add_issue: "\u8AD6\u70B9",
+  update_issue: "\u8AD6\u70B9\u306E\u76F4\u3057",
+  merge_issues: "\u8AD6\u70B9\u306E\u307E\u3068\u3081",
+  link: "\u8AD6\u70B9\u306E\u95A2\u9023",
+  unlink: "\u95A2\u9023\u3092\u5916\u3059",
+  ingest: "\u3084\u308A\u53D6\u308A",
+  update_thread: "\u30B9\u30EC\u30C3\u30C9\u306E\u76F4\u3057",
+  reviewed: "\u8AAD\u3093\u3060\u5370",
+  note: "\u89E3\u8AAC",
+  draft: "\u9001\u308B\u6587\u306E\u4E0B\u66F8\u304D",
+  edit_message: "\u6587\u306E\u76F4\u3057",
+  propose_decision: "\u6C7A\u5B9A\u306E\u6848",
+  withdraw_decision: "\u6848\u306E\u53D6\u308A\u4E0B\u3052",
+  propose_conclusion: "\u7D50\u8AD6\u306E\u6848",
+  overview: "\u6848\u4EF6\u306E\u6982\u8981",
+  brief: "\u304D\u3087\u3046\u306E\u5831\u544A",
+  mark_read: "\u8CC7\u6599\u306E\u8AAD\u3093\u3060\u5370",
+  add_material: "\u8CC7\u6599",
+  update_material: "\u8CC7\u6599\u306E\u76F4\u3057",
+  read_material: "\u8CC7\u6599\u306E\u8AAD\u3093\u3060\u5370",
+  delete_issue: "\u8AD6\u70B9\u306E\u524A\u9664",
+  restore_issue: "\u8AD6\u70B9\u3092\u623B\u3059",
+  delete_thread: "\u30B9\u30EC\u30C3\u30C9\u306E\u524A\u9664",
+  restore_thread: "\u30B9\u30EC\u30C3\u30C9\u3092\u623B\u3059",
+  delete_message: "\u30E1\u30C3\u30BB\u30FC\u30B8\u306E\u524A\u9664",
+  restore_message: "\u30E1\u30C3\u30BB\u30FC\u30B8\u3092\u623B\u3059",
+  delete_material: "\u8CC7\u6599\u306E\u524A\u9664",
+  restore_material: "\u8CC7\u6599\u3092\u623B\u3059"
+};
+var labelOf = (op) => op.op === "note" && op.replyTo ? "\u7B54\u3048" : OP_LABELS[op.op];
+function gist(op) {
+  switch (op.op) {
+    case "add_material":
+      return op.title;
+    case "update_material":
+      return [op.material, op.title].filter(Boolean).join(" ");
+    case "add_person":
+      return op.name;
+    case "update_person":
+      return op.person;
+    case "add_issue":
+      return op.title;
+    case "update_issue":
+      return op.title ?? op.issue;
+    case "merge_issues":
+      return `${op.from.join("\u30FB")} \u2192 ${op.into}`;
+    case "link":
+      return `${op.issue} \u2192 ${op.to}\uFF1A${op.note}`;
+    case "unlink":
+      return `${op.issue} \u2192 ${op.to}\uFF1A${op.reason}`;
+    case "ingest":
+      return `${op.thread.label}\uFF08${op.messages.length} \u4EF6\uFF09`;
+    case "update_thread":
+    case "restore_thread":
+      return op.thread;
+    case "reviewed":
+      return op.threads.join("\u30FB");
+    case "note":
+    case "draft":
+    case "edit_message":
+    case "propose_decision":
+    case "propose_conclusion":
+    case "overview":
+    case "brief":
+      return op.text;
+    case "withdraw_decision":
+      return `${op.decision}\uFF1A${op.reason}`;
+    case "mark_read":
+      return op.path;
+    case "read_material":
+      return op.materials.join("\u30FB");
+    case "delete_issue":
+      return `${op.issue}\uFF1A${op.reason}`;
+    case "restore_issue":
+      return op.issue;
+    case "delete_thread":
+      return `${op.thread}\uFF1A${op.reason}`;
+    case "delete_message":
+      return `${op.message}\uFF1A${op.reason}`;
+    case "restore_message":
+      return op.message;
+    case "delete_material":
+      return `${op.material}\uFF1A${op.reason}`;
+    case "restore_material":
+      return op.material;
+    default:
+      return assertNever2(op);
+  }
+}
+var GIST_KEEP = 160;
+var ANSWER_KEEP = 40;
+function sayApply(ops) {
+  const counts = /* @__PURE__ */ new Map();
+  const lines = ops.map((op) => {
+    const label = labelOf(op);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    const text2 = gist(op).replace(/^\s*(?:[-*>]|#+|\d+\.)\s+|\*\*|`/gmu, "").replace(/\s+/gu, " ").trim();
+    const keep = label === "\u7B54\u3048" ? ANSWER_KEEP : GIST_KEEP;
+    return `${label}\uFF1A${text2.length > keep ? `${text2.slice(0, keep)}\u2026` : text2}`;
+  });
+  return { title: `${[...counts].map(([label, n]) => `${label} ${n}`).join("\u30FB")} \u3092\u66F8\u304F`, lines };
+}
+
 // src/server/agent/tools.ts
 var toolInput = (schema) => {
   const { $schema: _, ...rest } = external_exports.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
   return rest;
 };
-function tool(name, description, schema, readOnly, run) {
+function tool(name, description, schema, readOnly, say, run) {
   let input2;
   return {
     name,
@@ -34738,10 +34987,16 @@ function tool(name, description, schema, readOnly, run) {
     },
     async call(deps, raw2) {
       const args = parseToolArgs(schema, raw2);
-      if (!args.ok) return args;
-      const now = deps.clock.now();
-      const data = readProject(deps.root, now);
-      return data.ok ? run({ ...deps, now }, args.value, data.value) : data;
+      const said = args.ok ? say(args.value) : null;
+      const done = deps.watch?.(name, typeof said === "string" ? { title: said, lines: [] } : said);
+      const result = await (async () => {
+        if (!args.ok) return args;
+        const now = deps.clock.now();
+        const data = readProject(deps.root, now);
+        return data.ok ? run({ ...deps, now }, args.value, data.value) : data;
+      })();
+      done?.(result);
+      return result;
     }
   };
 }
@@ -34749,12 +35004,24 @@ var asJson = (r) => r.ok ? ok(mcpJson(r.value)) : r;
 var none = external_exports.object({});
 var id = external_exports.object({ id: external_exports.string().trim().min(1) });
 var GUIDES = ["SKILL", "collect", "apply", "decide", "materials", "lint", "config"];
+var GUIDE_LABELS = {
+  SKILL: "\u5168\u4F53",
+  collect: "\u53D6\u308A\u8FBC\u307F",
+  apply: "\u66F8\u304D\u65B9",
+  decide: "\u6C7A\u5B9A\u3068\u7D50\u8AD6\u306E\u8AAD\u307F\u53D6\u308A",
+  materials: "\u8CC7\u6599",
+  lint: "\u70B9\u691C",
+  config: "\u8A2D\u5B9A"
+};
+var AUDIENCES = { team: "\u793E\u5185\u5411\u3051", client: "\u5BA2\u5148\u306B\u51FA\u3059\u7248", ai: "\u5168\u4F53" };
 var TOOLS = [
   tool(
     "ronten_guide",
     "\u624B\u9806\u3092\u8AAD\u3080\u3002SKILL\uFF1D\u5168\u4F53\u306E\u624B\u9806\uFF08\u6700\u521D\u306B\u8AAD\u3080\uFF09\u3001apply\uFF1Dronten_apply \u306E op \u306E\u66F8\u304D\u65B9\u3001decide\uFF1D\u6C7A\u5B9A\u3068\u7D50\u8AD6\u306E\u8AAD\u307F\u53D6\u308A\u3001collect\uFF1D\u53D6\u308A\u8FBC\u307F\u3001materials\uFF1D\u8CC7\u6599\u3001lint\uFF1D\u70B9\u691C\u3001config\uFF1D\u8A2D\u5B9A",
-    external_exports.object({ name: external_exports.enum(GUIDES).default("SKILL") }),
+    // 知らない引数（name の書き間違い）を捨てると、頼んだものと違う手順を黙って返してしまう
+    external_exports.strictObject({ name: external_exports.enum(GUIDES).default("SKILL") }),
     true,
+    ({ name }) => `\u624B\u9806\u3092\u8AAD\u3080\uFF08${GUIDE_LABELS[name]}\uFF09`,
     async ({ skillDir }, { name }) => {
       const file2 = name === "SKILL" ? "SKILL.md" : import_node_path12.default.join("references", `${name}.md`);
       return ok(import_node_fs15.default.readFileSync(import_node_path12.default.join(skillDir, file2), "utf8"));
@@ -34765,6 +35032,7 @@ var TOOLS = [
     "\u6848\u4EF6\u306E\u4ECA\u306E\u8981\u7D04\uFF08\u4EBA\u304B\u3089\u306E\u554F\u3044\u30FBAI \u306E\u756A\u30FB\u8AD6\u70B9\u30FB\u4EBA\u30FB\u8CC7\u6599\uFF09",
     none,
     true,
+    () => "\u6848\u4EF6\u306E\u5168\u4F53\u3092\u8AAD\u3080",
     async (deps, _args, { state, config: config2 }) => ok(buildDigest(state, config2, { now: deps.now, materials: materialReader(deps.root) }))
   ),
   tool(
@@ -34772,6 +35040,7 @@ var TOOLS = [
     "1 \u4EF6\u3092\u5168\u90E8\u8AAD\u3080\uFF08\u8AD6\u70B9 I-\u2026\u30FB\u30B9\u30EC\u30C3\u30C9 S-\u2026\u30FB\u4EBA P-\u2026\u30FB\u6C7A\u5B9A D-\u2026\u30FB\u8CC7\u6599 A-\u2026\uFF09",
     id,
     true,
+    (args) => `${args.id} \u3092\u8AAD\u3080`,
     async (deps, args, { state, config: config2 }) => showRecord(state, config2, args.id, deps.now, materialReader(deps.root))
   ),
   tool(
@@ -34783,6 +35052,7 @@ var TOOLS = [
       deleted: external_exports.boolean().optional()
     }),
     true,
+    (args) => `\u300C${args.query}\u300D\u3067\u63A2\u3059`,
     async (deps, args, { state, config: config2 }) => asJson(
       findRecords(state, args.query, {
         materials: materialReader(deps.root),
@@ -34792,12 +35062,19 @@ var TOOLS = [
       })
     )
   ),
-  tool("ronten_scan", "\u8CC7\u6599\u3092\u4E00\u89A7\u306B\u3057\u3001\u65B0\u3057\u3044\u30FB\u5909\u308F\u3063\u305F\u30FB\u6D88\u3048\u305F\u8CC7\u6599\u3092\u898B\u3064\u3051\u308B", none, false, async (deps) => {
-    const r = await scanProject(deps.root, deps.clock);
-    if (!r.ok) return r;
-    const after = readProject(deps.root, deps.now);
-    return after.ok ? asJson(ok({ ...r.value, sources: countSources(after.value.state) })) : after;
-  }),
+  tool(
+    "ronten_scan",
+    "\u8CC7\u6599\u3092\u4E00\u89A7\u306B\u3057\u3001\u65B0\u3057\u3044\u30FB\u5909\u308F\u3063\u305F\u30FB\u6D88\u3048\u305F\u8CC7\u6599\u3092\u898B\u3064\u3051\u308B",
+    none,
+    false,
+    () => "\u8CC7\u6599\u306E\u5909\u308F\u3063\u305F\u6240\u3092\u8ABF\u3079\u308B",
+    async (deps) => {
+      const r = await scanProject(deps.root, deps.clock);
+      if (!r.ok) return r;
+      const after = readProject(deps.root, deps.now);
+      return after.ok ? asJson(ok({ ...r.value, sources: countSources(after.value.state) })) : after;
+    }
+  ),
   tool(
     "ronten_next",
     "\u5143\u306E\u8CC7\u6599\uFF08QA \u8868\u30FB\u8B70\u4E8B\u9332\u306A\u3069\u3002\u8A2D\u5B9A\u306E sources\uFF09\u3092\u884C\u756A\u53F7\u3064\u304D\u3067\u8AAD\u3080\u3002path \u3092\u7701\u304F\u3068\u3001\u307E\u3060\u8AAD\u3093\u3067\u3044\u306A\u3044\u6B21\u306E\u8CC7\u6599\u3002\u7D9A\u304D\u306F from\uFF08\u884C\uFF09",
@@ -34807,6 +35084,7 @@ var TOOLS = [
       limit: external_exports.number().int().min(1).max(20).optional()
     }),
     true,
+    (args) => args.path === void 0 ? "\u6B21\u306E\u8CC7\u6599\u3092\u8AAD\u3080" : `${args.path} \u3092\u8AAD\u3080`,
     async (deps, args, { state, config: config2 }) => args.from !== void 0 && args.path === void 0 ? fail("from \u306F path \u3068\u4E00\u7DD2\u306B\u4F7F\u3044\u307E\u3059") : asJson(nextSources(deps.root, config2, state, sourceReader(deps.root), args))
   ),
   tool(
@@ -34814,6 +35092,7 @@ var TOOLS = [
     "AI \u306E op \u306E\u5217\u3092\u66F8\u304F\uFF08{ops, message?}\u3002\u5168\u90E8\u3092\u691C\u67FB\u3057\u3066\u304B\u3089\u66F8\u304D\u30011 \u3064\u3067\u3082\u901A\u3089\u306A\u3051\u308C\u3070\u4F55\u3082\u66F8\u304B\u306A\u3044\u3002\u66F8\u304D\u65B9\u306F ronten_guide \u306E apply\uFF09\u3002\u6C7A\u5B9A\u30FB\u7D50\u8AD6\u306E\u78BA\u5B9A\u30FB\u5374\u4E0B\u30FB\u53D6\u308A\u6D88\u3057\u306F\u3067\u304D\u306A\u3044\uFF08\u4EBA\u304C\u753B\u9762\u3067\u6C7A\u3081\u308B\uFF09",
     applyInputSchema,
     false,
+    ({ ops }) => sayApply(ops),
     async (deps, args) => asJson(await applyAi(deps.root, args, deps.clock))
   ),
   tool(
@@ -34821,6 +35100,7 @@ var TOOLS = [
     "\u8981\u4EF6\u5B9A\u7FA9\u66F8\uFF08Markdown\uFF09\u3002team\uFF1D\u793E\u5185\u5411\u3051\u30FBclient\uFF1D\u5BA2\u5148\u306B\u51FA\u3059\u7248\u30FBai\uFF1DAI \u304C\u8AAD\u3080\u7248\uFF08\u65E2\u5B9A\uFF09",
     external_exports.object({ audience: external_exports.enum(["team", "client", "ai"]).default("ai") }),
     true,
+    (args) => `\u307E\u3068\u3081\uFF08${AUDIENCES[args.audience]}\uFF09\u3092\u8AAD\u3080`,
     async (deps, args, { state, config: config2 }) => ok(buildReport(state, config2, { now: deps.now, audience: args.audience }))
   ),
   tool(
@@ -34828,6 +35108,7 @@ var TOOLS = [
     "\u4EF6\u6570",
     none,
     true,
+    () => "\u4EF6\u6570\u3092\u898B\u308B",
     async (deps, _args, { state, config: config2 }) => ok(
       mcpJson(
         statusCounts(
@@ -34837,7 +35118,14 @@ var TOOLS = [
       )
     )
   ),
-  tool("ronten_check", "\u6574\u5408\u306E\u691C\u67FB", none, true, async (deps) => asJson(checkProject(deps.root, deps.now)))
+  tool(
+    "ronten_check",
+    "\u6574\u5408\u306E\u691C\u67FB",
+    none,
+    true,
+    () => "\u6574\u5408\u3092\u691C\u67FB\u3059\u308B",
+    async (deps) => asJson(checkProject(deps.root, deps.now))
+  )
 ];
 var agentMcp = (version2) => ({
   version: version2,
@@ -34949,7 +35237,7 @@ function createApp(opts) {
       } catch {
         return c.json(mcpParseError().body, 400);
       }
-      const reply = await handleMcp(mcp, { root, clock, skillDir: agent.skillDir }, json4);
+      const reply = await handleMcp(mcp, { root, clock, skillDir: agent.skillDir, watch: agent.runner.watch }, json4);
       return reply.body === void 0 ? new Response(null, { status: reply.status }) : new Response(JSON.stringify(reply.body), {
         status: reply.status,
         headers: { "content-type": "application/json" }
@@ -35321,8 +35609,8 @@ var COMMAND_SPECS = {
   // host <サブコマンド> [key のサブコマンド [キーの ID]]。サブコマンドごとのオプション・位置の引数は hostCommandOf で確かめる
   host: { options: [...new Set(Object.values(HOST_SUB_OPTIONS).flat())], args: Number.POSITIVE_INFINITY }
 };
-var AUDIENCES = { team: true, client: true, ai: true };
-var isAudience = (s) => Object.hasOwn(AUDIENCES, s);
+var AUDIENCES2 = { team: true, client: true, ai: true };
+var isAudience = (s) => Object.hasOwn(AUDIENCES2, s);
 function positiveInt(name, v2, errors) {
   if (typeof v2 !== "string") return void 0;
   const n = Number(v2);
@@ -36512,7 +36800,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.28" : "0.0.0-dev";
+var VERSION = true ? "0.2.29" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

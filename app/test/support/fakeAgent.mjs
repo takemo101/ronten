@@ -71,6 +71,7 @@ async function prompt(text) {
   const asks = [
     ...new Set((/届きました（([^）]*)）/u.exec(text)?.[1] ?? '').split('・').filter((x) => /^M-/u.test(x))),
   ];
+  update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '全体から見る' } });
   say('調べます。');
   update({ sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'read', title: '', rawInput: {}, status: 'pending' });
   update({
@@ -81,8 +82,17 @@ async function prompt(text) {
   });
   if (act === 'answer') {
     const ops = asks.map((id) => ({ op: 'note', replyTo: id, text: `${id} への答え` }));
+    // 知らせは道具の名前だけ（中身は、サーバーが受けた呼び出しから）
+    const t2 = { toolCallId: 't2', kind: 'other', title: 'mcp__ronten__ronten_apply' };
+    update({ sessionUpdate: 'tool_call', ...t2, status: 'pending' });
     const r = await rpc('tools/call', { name: 'ronten_apply', arguments: { ops } });
     log('apply', r.isError === true, r.content[0].text.includes('changes'));
+    update({ sessionUpdate: 'tool_call_update', ...t2, status: 'completed' });
+    await rpc('tools/call', { name: 'ronten_show', arguments: { id: 'I-001' } });
+    await rpc('tools/call', { name: 'ronten_show', arguments: {} });
+    const t3 = { toolCallId: 't3', kind: 'execute', title: 'ls', rawInput: { command: 'ls' } };
+    const output = [{ type: 'content', content: { type: 'text', text: 'memo.md\u202E' } }];
+    update({ sessionUpdate: 'tool_call', ...t3, status: 'completed', content: output });
   } else if (act === 'ask') {
     log(
       'edit',

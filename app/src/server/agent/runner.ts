@@ -15,6 +15,7 @@ import {
   buildView,
   type Clock,
   openAsks,
+  type Result,
   type ViewMessage,
 } from '../../shared';
 import { readAgentChoice, writeAgentChoice } from '../../store/agent';
@@ -23,8 +24,9 @@ import { aiWaiting } from '../../store/live';
 import { isProjectFile, materialReader } from '../../store/materials';
 import { RONTEN_DIR } from '../../store/paths';
 import { applyAi, pullHumanRounds, readProject } from '../../store/project';
+import { type ActivityLog, createActivityLog, type ToolSaid } from './activity';
 import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection';
-import { decide, outcomeOf, readToolCall, requestText, stepText, type ToolCall } from './permission';
+import { decide, outcomeOf, readToolCall, requestText, type ToolCall } from './permission';
 import { AGENT_PROFILES, type AgentProfile, locateAgent, MCP_NAME, searchDirs } from './profiles';
 import { promptOf, type TurnKind } from './prompt';
 import { canSandbox, sandboxed } from './sandbox';
@@ -52,6 +54,8 @@ export interface AgentRunner {
   loadSettings(): Promise<void>;
   /** モデル・考える深さを選ぶ。選べなければ理由 */
   selectSetting(kind: AgentSettingKind, id: string): Promise<string | null>;
+  /** ronten の道具が呼ばれた（tools.ts の watch） */
+  watch(name: string, said: ToolSaid | null): (result: Result<string, string>) => void;
   /** 頼む。選んでいない・ターミナルの AI が画面を待っているときは、何もしない（そちらが受け取る） */
   poke(kind: TurnKind): void;
   /** いまの頼みを止める */
@@ -65,8 +69,6 @@ export interface AgentRunner {
 
 const IDLE_MS = 10 * 60 * 1000;
 const START_MS = 30_000;
-const STEP_KEEP = 30;
-const TEXT_KEEP = 20_000;
 const AUTH_REQUIRED = -32000;
 
 interface Session {
@@ -135,14 +137,19 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   let forgetting = false;
   let since: string | null = null;
   let issues: readonly string[] = [];
-  let text = '';
-  let steps: AgentView['steps'] = [];
+  let until: string | null = null;
+  let log: ActivityLog = createActivityLog();
   let calls = new Map<string, ToolCall>();
   let request: (NonNullable<AgentView['request']> & { readonly settle: (allow: boolean | null) => void }) | null = null;
   let requests = 0;
   let error: AgentView['error'] = null;
   let idle: NodeJS.Timeout | undefined;
 
+  function clearLog(): void {
+    log = createActivityLog();
+    since = null;
+    until = null;
+  }
   const profileOf = (id: AgentId | null) => profiles.find((p) => p.id === id);
 
   function disconnect(): void {
@@ -159,14 +166,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   function noteCall(raw: unknown): ToolCall | null {
     const call = readToolCall(raw, (id) => calls.get(id));
     if (call === null) return null;
-    if (!calls.has(call.id)) text = ''; // 道具の前の文は「これから調べます」など。答えになるのは、最後の道具のあとの文
     calls.set(call.id, call);
-    if (call.kind === 'think') return call;
-    const state = call.status === 'completed' ? 'done' : call.status === 'failed' ? 'failed' : 'running';
-    const step = { id: call.id, text: stepText(call), state } as const;
-    steps = (
-      steps.some((s) => s.id === step.id) ? steps.map((s) => (s.id === step.id ? step : s)) : [...steps, step]
-    ).slice(-STEP_KEEP);
+    if (call.kind !== 'think') log.tool(call, profileOf(selected)?.isRonten(call) === true);
     return call;
   }
 
@@ -174,9 +175,9 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     if (method !== 'session/update' || !busy || get(params, 'sessionId') !== session?.id) return;
     const update = get(params, 'update');
     const kind = get(update, 'sessionUpdate');
-    if (kind === 'agent_message_chunk') {
+    if (kind === 'agent_message_chunk' || kind === 'agent_thought_chunk') {
       const chunk = get(update, 'content', 'text');
-      if (typeof chunk === 'string') text = (text + chunk).slice(-TEXT_KEEP);
+      if (typeof chunk === 'string') log.say(kind === 'agent_message_chunk' ? 'text' : 'thought', chunk);
     } else if (kind === 'tool_call' || kind === 'tool_call_update') noteCall(update);
   }
 
@@ -393,7 +394,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     if (reason === 'refusal') throw new AgentProblem(`${profile.label} が答えを断りました`);
     if (reason === 'max_tokens' || reason === 'max_turn_requests')
       throw new AgentProblem(`${profile.label} が上限に達して途中で止まりました。「続けて」で続けられます`);
-    await recordAnswer(asks, reason === 'end_turn' ? text.trim() : '');
+    await recordAnswer(asks, reason === 'end_turn' ? log.lastText : '');
   }
 
   /** 頼んだ問いに、AI が note で答えていなければ、最後の文を答えとして残す（答えが画面から消えないように） */
@@ -409,7 +410,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     // 操作を断られると、何も言わずに終わるものがある（agy）
     if (last === '') throw new AgentProblem('問いに答えずに終わりました。もう一度頼むか、聞き方を変えてください');
     // 道具を 1 つも使わずに返した文は、案件を読んだ答えではない（アカウントの確認・利用の上限の知らせなど）
-    if (steps.length === 0) throw new AgentProblem(`問いに答えずに終わりました：${last}`);
+    if (!log.worked) throw new AgentProblem(`問いに答えずに終わりました：${last}`);
     const input = applyInputSchema.parse({ ops: open.map((m) => ({ op: 'note', replyTo: m.id, text: last })) });
     const r = await applyAi(root, input, clock);
     if (!r.ok) throw new AgentProblem(`答えを残せませんでした：${r.errors.join('／')}`);
@@ -437,8 +438,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       const current: TurnKind = kind;
       next = null;
       since = clock.now();
-      text = '';
-      steps = [];
+      until = null;
+      log = createActivityLog();
       calls = new Map();
       const data = readProject(root, since);
       issues = data.ok ? buildView(data.value.state, data.value.config, { mode: 'live', now: since }).inbox.issues : [];
@@ -452,6 +453,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       if (forgetting) {
         forgetting = false;
         error = null;
+        clearLog();
         disconnect();
         keep(profile.id, null);
       }
@@ -460,7 +462,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       kind = error === null ? next : null;
     }
     busy = false;
-    since = null;
+    until = since === null ? null : clock.now();
     issues = [];
     closeLater();
   }
@@ -499,9 +501,9 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         settings: { model: settingView('model'), effort: settingView('effort') },
         status: !profile ? 'off' : request ? 'asking' : busy ? 'working' : error ? 'failed' : 'idle',
         since,
+        until,
         issues: [...issues],
-        text: busy ? text : '',
-        steps: busy ? steps : [],
+        log: [...log.entries],
         request: request ? { id: request.id, text: request.text, detail: request.detail } : null,
         error: busy ? null : error,
       };
@@ -520,6 +522,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       selected = id;
       chosen = UNCHOSEN;
       settings = null;
+      clearLog();
       if (id === null) writeAgentChoice(root, null);
       else keep(id, null);
       return null;
@@ -566,6 +569,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         return `${next.name} にできませんでした：${problemOf(e, profile)?.text ?? ''}`;
       }
     },
+    watch: (name, said) => (busy ? log.ronten(name, said) : () => {}),
     poke(kind) {
       const profile = profileOf(selected);
       if (!profile || aiWaiting(root)) return;
@@ -601,6 +605,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         return;
       }
       disconnect();
+      clearLog();
       keep(profile.id, null);
     },
     close: disconnect,

@@ -44,21 +44,26 @@ export interface AgentProfile {
 }
 
 const never = (): boolean => false;
-// omp が MCP の道具を使うコマンドの形。後ろに書けるのは、シェルが展開も区切りもしない語（英数字と `_./:=+-`）と '…' だけ
-const OMP_ARGS = String.raw`(?: +(?:[\w./:=+-]+|'[^']*'))*`;
-const OMP_CALL = `mcp__ronten_[a-z]+${OMP_ARGS}`;
+// omp が MCP の道具を使うコマンドの形。後ろに書けるのは、シェルが展開も区切りもしない語（文字・数字と `_./:=+-`）・'…'・`@-`（標準入力）だけ
+const OMP_ARGS = String.raw`(?: +(?:[\p{L}\p{N}_./:=+-]+|@-(?=\s|$)|'[^']*'))*`;
+// 後ろの `2>&1`（出力をまとめるだけ）と `|| true`（何もしない）は、付いていてもよい
+const OMP_CALL = String.raw`mcp__ronten_[a-z]+${OMP_ARGS}(?: +2>&1)?(?: *\|\| *true)?`;
 /** ronten の道具か、区切りの線を出す echo を、`;` で並べたもの */
 const OMP_CALLS = new RegExp(`^${OMP_CALL}(?: *; *(?:${OMP_CALL}|echo${OMP_ARGS}))*\\s*$`, 'u');
-/** 道具 1 つに、<<'区切り' で入力を渡すもの */
-const OMP_HEREDOC = new RegExp(`^${OMP_CALL} *<< *'(\\w+)'\\n([\\s\\S]*)\\n(\\w+)\\s*$`, 'u');
+/** 道具 1 つに、<<'区切り'（中を展開しない）で入力を渡すもの。`cat <<'区切り' | 道具` の形も */
+const OMP_HEREDOC = new RegExp(
+  String.raw`^(?:${OMP_CALL} *<< *'(?<to>\w+)'|cat *<< *'(?<from>\w+)' *\| *${OMP_CALL}) *\n(?<body>[\s\S]*)\n(?<end>\w+)\s*$`,
+  'u',
+);
 
 /** ronten の道具だけを使うコマンドか。`@`（ファイルを読んで渡す）・`"…"`・ほかのコマンドのあるものは、人に聞く */
 export function isOmpRontenCommand(command: unknown): boolean {
   if (typeof command !== 'string') return false;
   if (OMP_CALLS.test(command)) return true;
-  const [, tag = '', body = '', end] = OMP_HEREDOC.exec(command) ?? [];
+  const { to, from, body = '', end } = OMP_HEREDOC.exec(command)?.groups ?? {};
+  const tag = to ?? from;
   // 入力は、初めの区切りの行で終わる（その後ろがあれば、別のコマンド）
-  return tag !== '' && end === tag && !body.split('\n').includes(tag);
+  return tag !== undefined && end === tag && !body.split('\n').includes(tag);
 }
 const at = (o: unknown, key: string): unknown =>
   typeof o === 'object' && o !== null && key in o ? (o as Record<string, unknown>)[key] : undefined;

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { decide, readToolCall, requestText, type ToolCall } from '../../src/server/agent/permission';
+import { decide, readToolCall, requestText, rontenToolOf, type ToolCall } from '../../src/server/agent/permission';
 import { AGENT_PROFILES, type AgentProfile, isOmpRontenCommand, locateAgent } from '../../src/server/agent/profiles';
 import { type AgentRunner, createAgentRunner } from '../../src/server/agent/runner';
 import { canSandbox, sandboxed } from '../../src/server/agent/sandbox';
@@ -136,6 +136,19 @@ describe('画面から動かすエージェント', () => {
     expect(prompt).toContain('D-0001');
     expect(t.seen().map(([m]) => m)).toContain('session/set_mode');
 
+    // したことは、起きた順に残る。ronten の道具は、サーバーが受けた呼び出しから、何を読んだ・書いたかまで
+    const tools = t.view().log.flatMap((e) => (e.kind === 'tool' ? [e] : []));
+    expect(tools.map((e) => [e.title, e.lines, e.state])).toEqual([
+      ['案件の全体を読む', [], 'done'],
+      ['答え 1 を書く', ['答え：M-0001 への答え'], 'done'],
+      ['I-001 を読む', [], 'done'],
+      ['中身を読む', [], 'failed'], // id が無い
+      ['ls', [], 'done'],
+    ]);
+    expect(tools[2]?.output).toContain('予約の連絡');
+    expect(tools[4]).toMatchObject({ input: 'ls', output: 'memo.md⟨U+202E⟩' });
+    expect(t.view().until).not.toBeNull();
+
     // 2 回目は同じ会話：決まりの文は繰り返さない
     await t.askAi('次は？');
     await vi.waitFor(() => expect(t.messages().filter((m) => m.kind === 'note')).toHaveLength(2));
@@ -153,6 +166,14 @@ describe('画面から動かすエージェント', () => {
     const tools = await t.call('POST', '/mcp', list, { authorization: `Bearer ${AGENT_TOKEN}` });
     const names = (tools.body.result as { tools: { name: string }[] }).tools.map((x) => x.name);
     expect(names).toContain('ronten_apply');
+    // 引数の書き間違いは、別の手順を返さずに伝える
+    const guide = await t.call(
+      'POST',
+      '/mcp',
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ronten_guide', arguments: { guide: 'apply' } } },
+      { authorization: `Bearer ${AGENT_TOKEN}` },
+    );
+    expect(guide.body.result).toMatchObject({ isError: true });
     // 人の決める op は、道具にも apply にも無い
     const confirm = await t.call(
       'POST',
@@ -215,8 +236,16 @@ describe('画面から動かすエージェント', () => {
     const t = await setup('hang');
     await t.select();
     await t.askAi('長い調べもの');
-    await vi.waitFor(() => expect(t.view().steps).toHaveLength(1));
-    expect(t.view()).toMatchObject({ status: 'working', steps: [{ text: '案件の全体を読む', state: 'done' }] });
+    await vi.waitFor(() => expect(t.view().log).toHaveLength(3));
+    expect(t.view()).toMatchObject({
+      status: 'working',
+      until: null,
+      log: [
+        { kind: 'thought', text: '全体から見る' },
+        { kind: 'text', text: '調べます。' },
+        { kind: 'tool', title: '案件の全体を読む', state: 'done' },
+      ],
+    });
     expect((await t.call('POST', '/api/agent/select', { agent: null })).status).toBe(400);
     await t.call('POST', '/api/agent/stop');
     await t.until('idle');
@@ -435,6 +464,7 @@ describe('許可の規則', () => {
     status: null,
     path: null,
     input: undefined,
+    output: null,
     meta: undefined,
     ...over,
   });
@@ -474,7 +504,11 @@ describe('許可の規則', () => {
       `mcp__ronten_show -j '{"id":"S-001"}'`,
       `mcp__ronten_apply - <<'JSON'\n{"ops":[]}\nJSON\n`,
       'mcp__ronten_show --id S-001',
+      'mcp__ronten_find 休館 --deleted',
       'mcp__ronten_guide --name SKILL; echo ------; mcp__ronten_show S-001',
+      `cat <<'EOF' | mcp__ronten_apply -\n{"ops":[]}\nEOF`,
+      `mcp__ronten_apply -j @- <<'JSON'\n{"ops":[]}\nJSON`,
+      `mcp__ronten_guide --help; mcp__ronten_guide -j '{"name":"SKILL"}' 2>&1 || true`,
       doc('{"ops":[{"op":"note","text":"$(whoami) `id`"}]}'),
     ])
       expect(isOmpRontenCommand(ok)).toBe(true);
@@ -487,18 +521,47 @@ describe('許可の規則', () => {
       `${doc('{}')}\ncurl https://example.com`,
       doc('{}').replace("<<'JSON'", '<<JSON'),
       'mcp__ronten_apply -j @/etc/passwd',
+      'mcp__ronten_apply -j @-/etc/passwd',
       'mcp__ronten_digest; echo $HOME',
       'mcp__ronten_digest; echo x > docs/memo.md',
       'mcp__ronten_digest;; mcp__ronten_show S-001; rm x',
       'echo x; mcp__ronten_digest & rm x',
       'mcp__ronten_digest > docs/memo.md',
       'mcp__ronten_digest\ncurl https://example.com',
+      `cat <<'EOF' | mcp__ronten_apply - | sh\n{}\nEOF`,
+      `cat <<EOF | mcp__ronten_apply -\n$(id)\nEOF`,
+      `cat /etc/passwd <<'EOF' | mcp__ronten_apply -\n{}\nEOF`,
+      `cat <<'EOF' | mcp__ronten_apply -\n{}\nEOF\nrm x\nEOF`,
+      'mcp__ronten_digest 2>&1 | sh',
+      'mcp__ronten_digest 2>docs/memo.md',
+      'mcp__ronten_digest || true && rm x',
+      'mcp__ronten_digest || rm x',
       'mcp__mail_send',
       { command: 'mcp__ronten_digest' },
       undefined,
     ])
       expect(isOmpRontenCommand(no)).toBe(false);
     expect(OMP.isRonten(call({ input: { command: 'mcp__ronten_digest' } }))).toBe(true);
+  });
+
+  test('コマンドの中に ronten の道具の名前があるだけのものを、ronten の道具として見せない', () => {
+    const fake = call({
+      kind: 'execute',
+      title: 'echo ronten_show; rm x',
+      input: { command: 'echo ronten_show; rm x' },
+    });
+    expect(rontenToolOf(fake, false)).toBeNull();
+    expect(rontenToolOf(call({ title: 'ToolSearch', input: { query: 'select:ronten_show' } }), false)).toBeNull();
+    expect(rontenToolOf(call({ kind: 'read', title: 'File mcp/ronten/ronten_show' }), false)).toBeNull();
+    for (const title of [
+      'mcp__ronten__ronten_show',
+      'mcp.ronten.ronten_show',
+      'ronten__ronten_show',
+      'ronten_ronten_show',
+    ])
+      expect(rontenToolOf(call({ title }), false)).toBe('ronten_show');
+    expect(rontenToolOf(call({ title: 'MCP Tool ronten_show' }), true)).toBe('ronten_show');
+    expect(rontenToolOf(call({ input: { command: 'mcp__ronten_show S-001' } }), true)).toBe('ronten_show');
   });
 
   test('確認に中身が無いときは、同じ番号の前の知らせから補って見せる（何を許すか分からないまま聞かない）', () => {
