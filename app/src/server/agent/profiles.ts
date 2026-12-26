@@ -39,17 +39,21 @@ export interface AgentProfile {
 }
 
 const never = (): boolean => false;
-/**
- * omp が MCP の道具を使うコマンドの、ronten の道具 1 つだけのもの：後ろに書けるのは、シェルが展開も区切りもしない語
- * （英数字と `_./:=+-`）・'…'・終わりの <<'区切り' の入力だけ。`@`（ファイルを読んで渡す）・`"…"`・続きのあるものは、人に聞く
- */
+// omp が MCP の道具を使うコマンドの形。後ろに書けるのは、シェルが展開も区切りもしない語（英数字と `_./:=+-`）と '…' だけ
+const OMP_ARGS = String.raw`(?: +(?:[\w./:=+-]+|'[^']*'))*`;
+const OMP_CALL = `mcp__ronten_[a-z]+${OMP_ARGS}`;
+/** ronten の道具か、区切りの線を出す echo を、`;` で並べたもの */
+const OMP_CALLS = new RegExp(`^${OMP_CALL}(?: *; *(?:${OMP_CALL}|echo${OMP_ARGS}))*\\s*$`, 'u');
+/** 道具 1 つに、<<'区切り' で入力を渡すもの */
+const OMP_HEREDOC = new RegExp(`^${OMP_CALL} *<< *'(\\w+)'\\n([\\s\\S]*)\\n(\\w+)\\s*$`, 'u');
+
+/** ronten の道具だけを使うコマンドか。`@`（ファイルを読んで渡す）・`"…"`・ほかのコマンドのあるものは、人に聞く */
 export function isOmpRontenCommand(command: unknown): boolean {
   if (typeof command !== 'string') return false;
-  const m = /^mcp__ronten_[a-z]+(?: +(?:[\w./:=+-]+|'[^']*'))*(?: *<< *'(\w+)'\n([\s\S]*)\n(\w+))?\s*$/u.exec(command);
-  if (!m) return false;
-  const [, tag, body, end] = m;
+  if (OMP_CALLS.test(command)) return true;
+  const [, tag = '', body = '', end] = OMP_HEREDOC.exec(command) ?? [];
   // 入力は、初めの区切りの行で終わる（その後ろがあれば、別のコマンド）
-  return tag === undefined || (end === tag && !(body ?? '').split('\n').includes(tag));
+  return tag !== '' && end === tag && !body.split('\n').includes(tag);
 }
 const at = (o: unknown, key: string): unknown =>
   typeof o === 'object' && o !== null && key in o ? (o as Record<string, unknown>)[key] : undefined;

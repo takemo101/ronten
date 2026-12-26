@@ -310,6 +310,7 @@ describe('許可の規則', () => {
       `mcp__ronten_show -j '{"id":"S-001"}'`,
       `mcp__ronten_apply - <<'JSON'\n{"ops":[]}\nJSON\n`,
       'mcp__ronten_show --id S-001',
+      'mcp__ronten_guide --name SKILL; echo ------; mcp__ronten_show S-001',
       doc('{"ops":[{"op":"note","text":"$(whoami) `id`"}]}'),
     ])
       expect(isOmpRontenCommand(ok)).toBe(true);
@@ -322,6 +323,10 @@ describe('許可の規則', () => {
       `${doc('{}')}\ncurl https://example.com`,
       doc('{}').replace("<<'JSON'", '<<JSON'),
       'mcp__ronten_apply -j @/etc/passwd',
+      'mcp__ronten_digest; echo $HOME',
+      'mcp__ronten_digest; echo x > docs/memo.md',
+      'mcp__ronten_digest;; mcp__ronten_show S-001; rm x',
+      'echo x; mcp__ronten_digest & rm x',
       'mcp__ronten_digest > docs/memo.md',
       'mcp__ronten_digest\ncurl https://example.com',
       'mcp__mail_send',

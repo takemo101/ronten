@@ -33513,12 +33513,15 @@ var import_node_os = __toESM(require("node:os"), 1);
 var import_node_path8 = __toESM(require("node:path"), 1);
 var MCP_NAME = "ronten";
 var never2 = () => false;
+var OMP_ARGS = String.raw`(?: +(?:[\w./:=+-]+|'[^']*'))*`;
+var OMP_CALL = `mcp__ronten_[a-z]+${OMP_ARGS}`;
+var OMP_CALLS = new RegExp(`^${OMP_CALL}(?: *; *(?:${OMP_CALL}|echo${OMP_ARGS}))*\\s*$`, "u");
+var OMP_HEREDOC = new RegExp(`^${OMP_CALL} *<< *'(\\w+)'\\n([\\s\\S]*)\\n(\\w+)\\s*$`, "u");
 function isOmpRontenCommand(command) {
   if (typeof command !== "string") return false;
-  const m = /^mcp__ronten_[a-z]+(?: +(?:[\w./:=+-]+|'[^']*'))*(?: *<< *'(\w+)'\n([\s\S]*)\n(\w+))?\s*$/u.exec(command);
-  if (!m) return false;
-  const [, tag, body, end] = m;
-  return tag === void 0 || end === tag && !(body ?? "").split("\n").includes(tag);
+  if (OMP_CALLS.test(command)) return true;
+  const [, tag = "", body = "", end] = OMP_HEREDOC.exec(command) ?? [];
+  return tag !== "" && end === tag && !body.split("\n").includes(tag);
 }
 var at2 = (o, key2) => typeof o === "object" && o !== null && key2 in o ? o[key2] : void 0;
 var AGENT_PROFILES = [
