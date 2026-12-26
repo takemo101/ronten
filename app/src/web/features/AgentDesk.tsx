@@ -33,6 +33,9 @@ export function AgentBar({ view }: { readonly view: View }) {
         lines: [
           `聞くと、この案件の内容（発言・決定・資料）が ${next.provider} に送られます。ログインと料金は、この PC の ${next.label} のものです。`,
           'できるのは、案件を読むことと、答えや案を書くことだけです。案件のファイルは書き換えません。コマンドを実行するときや外のページを見るときは、そのつど聞きます。',
+          ...(next.silent === null
+            ? []
+            : [`ただし ${next.label} は、${next.silent}を、確認を出さずにすることがあります。`]),
         ],
         ok: '使う',
       });

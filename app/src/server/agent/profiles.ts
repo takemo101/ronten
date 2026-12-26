@@ -29,8 +29,10 @@ export interface AgentProfile {
   readonly meta?: Readonly<Record<string, unknown>>;
   /** 書く前に聞いてくるモード（決められなければ動かさない）。null は、モードが無い */
   readonly mode: string | null;
-  /** 書く前に聞いてくるか。聞いてこないものは、OS の制限（sandbox.ts）があるときだけ動かす */
+  /** 書く・案件の外を読む前に、必ず聞いてくるか。聞いてこないものは、OS の制限（sandbox.ts）があるときだけ動かす */
   readonly asks: boolean;
+  /** OS の制限の中でも、確認を出さずにすることがあるもの（選ぶときに見せる） */
+  readonly silent?: string;
   /** 自分の書く場所（ホームから。会話・認証・キャッシュ） */
   readonly stateDirs: readonly string[];
   /** 自分の書くファイル（ホームから。同じ頭の一時ファイルも） */
@@ -97,6 +99,20 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     isRonten: (c) => at(c.meta, 'is_mcp_tool_call') === true && at(c.input, 'server') === MCP_NAME,
   },
   {
+    id: 'agy',
+    label: 'agy（Antigravity）',
+    provider: 'Google',
+    command: 'agy',
+    args: ['acp'],
+    login: 'agy login',
+    mode: 'default',
+    // 書く・実行する前は聞いてくるが、Web の検索と、利用者の設定によっては案件の外を読むのは、聞かずにする
+    asks: false,
+    silent: 'Web の検索と、案件の外のファイルを読むこと',
+    stateDirs: ['.gemini'],
+    isRonten: (c) => c.name === 'call_mcp_tool' && at(c.input, 'ServerName') === MCP_NAME,
+  },
+  {
     id: 'omp',
     label: 'omp',
     provider: 'omp で選んだモデルの提供元',
@@ -151,6 +167,7 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     meta: { yoloMode: false },
     mode: null,
     asks: true,
+    silent: 'Web の検索',
     stateDirs: ['.grok'],
     isRonten: (c) =>
       at(c.input, 'variant') === 'UseTool' && String(at(c.input, 'tool_name')).startsWith(`${MCP_NAME}__`),
@@ -201,7 +218,12 @@ export type Located =
 
 /** この PC に入っているか（ファイルを見るだけ）。sandbox は、OS の制限をかけられるか */
 export function locateAgent(p: AgentProfile, dirs: readonly string[], sandbox: boolean): Located {
-  if (!p.asks && !sandbox) return { ok: false, why: '書く前に確認を求めないので、macOS だけで使えます', install: null };
+  if (!p.asks && !sandbox)
+    return {
+      ok: false,
+      why: '確認を求めずに書く・外を読むことがあるので、OS の制限をかけられる macOS だけで使えます',
+      install: null,
+    };
   const cli = p.adapter ? findCommand(p.adapter.cli, dirs) : undefined;
   if (p.adapter && cli === undefined) return { ok: false, why: `${p.adapter.cli} が入っていません`, install: null };
   const file = findCommand(p.command, dirs);

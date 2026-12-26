@@ -69,7 +69,7 @@ async function prompt(text) {
     });
     return 'cancelled';
   }
-  say('最後の文です。');
+  if (act !== 'silent') say('最後の文です。');
   return 'end_turn';
 }
 

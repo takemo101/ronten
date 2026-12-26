@@ -28840,7 +28840,7 @@ function parseHostData(value, label) {
 }
 
 // src/shared/model/agentView.ts
-var AGENT_IDS = ["claude", "codex", "omp", "opencode", "pi", "grok"];
+var AGENT_IDS = ["claude", "codex", "agy", "omp", "opencode", "pi", "grok"];
 var agentIdSchema = external_exports.enum(AGENT_IDS);
 var agentViewSchema = external_exports.object({
   agents: external_exports.array(
@@ -28849,6 +28849,8 @@ var agentViewSchema = external_exports.object({
       label: external_exports.string(),
       /** 案件の内容の送り先 */
       provider: external_exports.string(),
+      /** 確認を出さずにすることがあるもの（選ぶときに見せる。無ければ null） */
+      silent: external_exports.string().nullable(),
       /** この PC で起こせるか */
       ready: external_exports.boolean(),
       /** 起こせない理由と、入れ方（ターミナルで打つもの。無ければ null） */
@@ -31213,7 +31215,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.25" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.26" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -33800,6 +33802,20 @@ var AGENT_PROFILES = [
     isRonten: (c) => at2(c.meta, "is_mcp_tool_call") === true && at2(c.input, "server") === MCP_NAME
   },
   {
+    id: "agy",
+    label: "agy\uFF08Antigravity\uFF09",
+    provider: "Google",
+    command: "agy",
+    args: ["acp"],
+    login: "agy login",
+    mode: "default",
+    // 書く・実行する前は聞いてくるが、Web の検索と、利用者の設定によっては案件の外を読むのは、聞かずにする
+    asks: false,
+    silent: "Web \u306E\u691C\u7D22\u3068\u3001\u6848\u4EF6\u306E\u5916\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3080\u3053\u3068",
+    stateDirs: [".gemini"],
+    isRonten: (c) => c.name === "call_mcp_tool" && at2(c.input, "ServerName") === MCP_NAME
+  },
+  {
     id: "omp",
     label: "omp",
     provider: "omp \u3067\u9078\u3093\u3060\u30E2\u30C7\u30EB\u306E\u63D0\u4F9B\u5143",
@@ -33854,6 +33870,7 @@ var AGENT_PROFILES = [
     meta: { yoloMode: false },
     mode: null,
     asks: true,
+    silent: "Web \u306E\u691C\u7D22",
     stateDirs: [".grok"],
     isRonten: (c) => at2(c.input, "variant") === "UseTool" && String(at2(c.input, "tool_name")).startsWith(`${MCP_NAME}__`)
   }
@@ -33886,7 +33903,12 @@ function isExecutable(file2) {
 }
 var findCommand = (name, dirs) => dirs.map((d) => import_node_path9.default.join(d, name)).find(isExecutable);
 function locateAgent(p, dirs, sandbox) {
-  if (!p.asks && !sandbox) return { ok: false, why: "\u66F8\u304F\u524D\u306B\u78BA\u8A8D\u3092\u6C42\u3081\u306A\u3044\u306E\u3067\u3001macOS \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059", install: null };
+  if (!p.asks && !sandbox)
+    return {
+      ok: false,
+      why: "\u78BA\u8A8D\u3092\u6C42\u3081\u305A\u306B\u66F8\u304F\u30FB\u5916\u3092\u8AAD\u3080\u3053\u3068\u304C\u3042\u308B\u306E\u3067\u3001OS \u306E\u5236\u9650\u3092\u304B\u3051\u3089\u308C\u308B macOS \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059",
+      install: null
+    };
   const cli = p.adapter ? findCommand(p.adapter.cli, dirs) : void 0;
   if (p.adapter && cli === void 0) return { ok: false, why: `${p.adapter.cli} \u304C\u5165\u3063\u3066\u3044\u307E\u305B\u3093`, install: null };
   const file2 = findCommand(p.command, dirs);
@@ -34162,13 +34184,12 @@ function createAgentRunner(opts) {
     });
     if (stopping) return;
     const reason = get2(done, "stopReason");
-    await recordAnswer(asks2, reason === "end_turn" ? text2.trim() : "");
     if (reason === "refusal") throw new AgentProblem(`${profile.label} \u304C\u7B54\u3048\u3092\u65AD\u308A\u307E\u3057\u305F`);
     if (reason === "max_tokens" || reason === "max_turn_requests")
       throw new AgentProblem(`${profile.label} \u304C\u4E0A\u9650\u306B\u9054\u3057\u3066\u9014\u4E2D\u3067\u6B62\u307E\u308A\u307E\u3057\u305F\u3002\u300C\u7D9A\u3051\u3066\u300D\u3067\u7D9A\u3051\u3089\u308C\u307E\u3059`);
+    await recordAnswer(asks2, reason === "end_turn" ? text2.trim() : "");
   }
   async function recordAnswer(asks2, last) {
-    if (last === "") return;
     const now = clock.now();
     const data = readProject(root, now);
     if (!data.ok) throw new AgentProblem(data.errors.join("\uFF0F"));
@@ -34177,6 +34198,7 @@ function createAgentRunner(opts) {
       buildView(data.value.state, data.value.config, { mode: "live", now, materials: materialReader(root) })
     ).filter((m) => asked.has(m.id));
     if (open3.length === 0) return;
+    if (last === "") throw new AgentProblem("\u554F\u3044\u306B\u7B54\u3048\u305A\u306B\u7D42\u308F\u308A\u307E\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u983C\u3080\u304B\u3001\u805E\u304D\u65B9\u3092\u5909\u3048\u3066\u304F\u3060\u3055\u3044");
     if (steps.length === 0) throw new AgentProblem(`\u554F\u3044\u306B\u7B54\u3048\u305A\u306B\u7D42\u308F\u308A\u307E\u3057\u305F\uFF1A${last}`);
     const input2 = applyInputSchema.parse({ ops: open3.map((m) => ({ op: "note", replyTo: m.id, text: last })) });
     const r = await applyAi(root, input2, clock);
@@ -34236,6 +34258,7 @@ function createAgentRunner(opts) {
             id: p.id,
             label: p.label,
             provider: p.provider,
+            silent: p.silent ?? null,
             ready: located.ok,
             why: located.ok ? null : located.why,
             install: located.ok ? null : located.install
@@ -36291,7 +36314,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.25" : "0.0.0-dev";
+var VERSION = true ? "0.2.26" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({

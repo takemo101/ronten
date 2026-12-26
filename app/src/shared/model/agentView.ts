@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 /** 使えるエージェント */
-export const AGENT_IDS = ['claude', 'codex', 'omp', 'opencode', 'pi', 'grok'] as const;
+export const AGENT_IDS = ['claude', 'codex', 'agy', 'omp', 'opencode', 'pi', 'grok'] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 export const agentIdSchema = z.enum(AGENT_IDS);
 
@@ -18,6 +18,8 @@ export const agentViewSchema = z.object({
       label: z.string(),
       /** 案件の内容の送り先 */
       provider: z.string(),
+      /** 確認を出さずにすることがあるもの（選ぶときに見せる。無ければ null） */
+      silent: z.string().nullable(),
       /** この PC で起こせるか */
       ready: z.boolean(),
       /** 起こせない理由と、入れ方（ターミナルで打つもの。無ければ null） */

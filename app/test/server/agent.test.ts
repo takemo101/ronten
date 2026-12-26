@@ -28,7 +28,8 @@ afterEach(() => {
   for (const close of closers.splice(0)) close();
 });
 
-const [CLAUDE, , OMP] = AGENT_PROFILES as readonly [AgentProfile, AgentProfile, AgentProfile];
+const profileOf = (id: string) => AGENT_PROFILES.find((p) => p.id === id) as AgentProfile;
+const [CLAUDE, OMP] = [profileOf('claude'), profileOf('omp')];
 
 async function setup(act: string, id: 'claude' | 'pi' = 'claude') {
   const clock = fixedClock();
@@ -45,7 +46,7 @@ async function setup(act: string, id: 'claude' | 'pi' = 'claude') {
   );
   expect(made.ok).toBe(true);
   const log = path.join(root, '.ronten', 'fake.log');
-  const { adapter: _, ...base } = AGENT_PROFILES.find((p) => p.id === id) as AgentProfile;
+  const { adapter: _, ...base } = profileOf(id);
   const profile: AgentProfile = { ...base, command: 'node', args: [id === 'pi' ? FAKE_PI : FAKE, act, log] };
   const server = http.createServer().listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
@@ -181,12 +182,18 @@ describe('画面から動かすエージェント', () => {
     await t.until('idle');
     expect(t.messages().at(-1)).toMatchObject({ kind: 'note', replyTo: 'M-0001', text: '最後の文です。' });
 
-    const n = await setup('notice');
-    await n.select();
-    await n.askAi('決まったことは？');
-    await n.until('failed');
-    expect(n.view().error?.text).toContain('Verification Required');
-    expect(n.messages().some((m) => m.kind === 'note')).toBe(false);
+    // 何も言わずに終わったときも、黙って止まらない
+    for (const [act, text] of [
+      ['notice', 'Verification Required'],
+      ['silent', '問いに答えずに終わりました'],
+    ] as const) {
+      const n = await setup(act);
+      await n.select();
+      await n.askAi('決まったことは？');
+      await n.until('failed');
+      expect(n.view().error?.text).toContain(text);
+      expect(n.messages().some((m) => m.kind === 'note')).toBe(false);
+    }
   });
 
   test('許可：ファイルを書くのは聞かずに断る。コマンドは人に聞き、「今回だけ」で答える（見えない文字は見える形に）', async () => {
@@ -327,9 +334,8 @@ describe('許可の規則', () => {
     meta: undefined,
     ...over,
   });
-  const profile = (id: string) => AGENT_PROFILES.find((p) => p.id === id) as AgentProfile;
   const verdict = (id: string, over: Partial<ToolCall>) =>
-    decide(call(over), { isRonten: profile(id).isRonten, isReadable: (f) => f === 'docs/memo.md' });
+    decide(call(over), { isRonten: profileOf(id).isRonten, isReadable: (f) => f === 'docs/memo.md' });
 
   test('ronten の道具は、エージェントが組んだ欄で見分ける（題をまねただけのコマンド・ほかの MCP は人に聞く）', () => {
     expect(verdict('codex', { kind: 'execute', input: { server: 'ronten' }, meta: { is_mcp_tool_call: true } })).toBe(
@@ -340,6 +346,10 @@ describe('許可の規則', () => {
     );
     expect(verdict('grok', { input: { variant: 'UseTool', tool_name: 'ronten__ronten_show' } })).toBe('allow');
     expect(verdict('grok', { input: { variant: 'UseTool', tool_name: 'mail__send' } })).toBe('ask');
+    const viaAgy = (ServerName: string) => ({ kind: 'execute', name: 'call_mcp_tool', input: { ServerName } });
+    expect(verdict('agy', viaAgy('ronten'))).toBe('allow');
+    expect(verdict('agy', viaAgy('mail'))).toBe('ask');
+    expect(verdict('agy', { ...viaAgy('ronten'), name: 'run_command' })).toBe('ask');
     expect(verdict('claude', { meta: { claudeCode: { mcpServer: { name: 'ronten' } } } })).toBe('allow');
     expect(verdict('claude', { title: 'mcp__ronten__ronten_apply' })).toBe('ask');
   });
