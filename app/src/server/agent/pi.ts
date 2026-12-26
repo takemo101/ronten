@@ -121,6 +121,8 @@ export function piDialect(): Dialect {
   let messages = 0;
   let models: readonly unknown[] = [];
   let model = '';
+  let levels: readonly unknown[] = [];
+  let level = '';
   /** 答えを待っている session/prompt の番号 */
   let prompting: unknown;
   let stop = 'end_turn';
@@ -151,7 +153,29 @@ export function piDialect(): Dialect {
       currentValue: model,
       options: models.map((m) => ({ value: modelId(m), name: `${get(m, 'name')}（${get(m, 'provider')}）` })),
     },
+    // 考えないモデルは ["off"] だけを返す
+    ...(levels.length > 1
+      ? [
+          {
+            id: 'effort',
+            category: 'thought_level',
+            currentValue: level,
+            options: levels.map((l) => ({ value: String(l), name: String(l) })),
+          },
+        ]
+      : []),
   ];
+  /** いまのモデル・考える深さと、選べる深さ（モデルで変わる）を読み直してから、続ける */
+  const refresh = (then: () => Translated): Translated =>
+    command('get_available_thinking_levels', {}, (r) => {
+      const found = get(r, 'data', 'levels');
+      levels = Array.isArray(found) ? found : [];
+      return command('get_state', {}, (state) => {
+        model = modelId(get(state, 'data', 'model'));
+        level = String(get(state, 'data', 'thinkingLevel') ?? '');
+        return then();
+      });
+    });
 
   const requests: Readonly<Record<string, (id: unknown, params: unknown) => Translated>> = {
     // 起きたか → 確認の拡張が読み込まれたか
@@ -160,7 +184,6 @@ export function piDialect(): Dialect {
         if (state.success !== true) return fail(id, state.error);
         session = get(state, 'data', 'sessionId');
         messages = Number(get(state, 'data', 'messageCount') ?? 0);
-        model = modelId(get(state, 'data', 'model'));
         return command('get_commands', {}, (r) => {
           const found = get(r, 'data', 'commands');
           if (!Array.isArray(found) || !found.some((c) => get(c, 'name') === GATE))
@@ -168,10 +191,12 @@ export function piDialect(): Dialect {
           return command('get_available_models', {}, (list) => {
             const available = get(list, 'data', 'models');
             models = Array.isArray(available) ? available : [];
-            return reply(id, {
-              protocolVersion: 1,
-              agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
-            });
+            return refresh(() =>
+              reply(id, {
+                protocolVersion: 1,
+                agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
+              }),
+            );
           });
         });
       }),
@@ -181,15 +206,18 @@ export function piDialect(): Dialect {
       get(params, 'sessionId') === session && messages > 0
         ? reply(id, { configOptions: configOptions() })
         : fail(id, '前の会話がありません'),
-    // こちらの出す設定項目は、モデルだけ
     'session/set_config_option': (id, params) => {
-      const found = models.find((m) => modelId(m) === get(params, 'value'));
+      const value = get(params, 'value');
+      const done: Step = (r) =>
+        r.success === true ? refresh(() => reply(id, { configOptions: configOptions() })) : fail(id, r.error);
+      if (get(params, 'configId') === 'effort')
+        // pi は、知らない段階も成功と答える
+        return levels.includes(value)
+          ? command('set_thinking_level', { level: value }, done)
+          : fail(id, 'この深さは一覧にありません');
+      const found = models.find((m) => modelId(m) === value);
       if (found === undefined) return fail(id, 'モデルが一覧にありません');
-      return command('set_model', { provider: get(found, 'provider'), modelId: get(found, 'id') }, (r) => {
-        if (r.success !== true) return fail(id, r.error);
-        model = modelId(found);
-        return reply(id, { configOptions: configOptions() });
-      });
+      return command('set_model', { provider: get(found, 'provider'), modelId: get(found, 'id') }, done);
     },
     'session/prompt': (id, params) => {
       const blocks = get(params, 'prompt');

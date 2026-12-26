@@ -7,9 +7,19 @@ export const AGENT_IDS = ['claude', 'codex', 'agy', 'omp', 'opencode', 'pi', 'gr
 export type AgentId = (typeof AGENT_IDS)[number];
 export const agentIdSchema = z.enum(AGENT_IDS);
 
-/** エージェントが出したモデル（名前はエージェントの文字＝データ） */
-export const agentModelSchema = z.object({ id: z.string(), name: z.string(), group: z.string().nullable() });
-export type AgentModel = z.infer<typeof agentModelSchema>;
+/** 画面で選べる設定：モデルと、考える深さ（effort） */
+export const AGENT_SETTING_KINDS = ['model', 'effort'] as const;
+export type AgentSettingKind = (typeof AGENT_SETTING_KINDS)[number];
+
+/** エージェントが出した選択肢（名前はエージェントの文字＝データ） */
+export const agentOptionSchema = z.object({ id: z.string(), name: z.string(), group: z.string().nullable() });
+export type AgentOption = z.infer<typeof agentOptionSchema>;
+
+/** いまの値（null は、まだ分からない＝エージェントの設定のまま）と、選べるもの（null は、まだ読んでいない。空は、選ぶものが無い） */
+const agentSettingSchema = z.object({
+  current: agentOptionSchema.nullable(),
+  choices: z.array(agentOptionSchema).nullable(),
+});
 
 /**
  * off＝選んでいない（ターミナルの会話から使う）、idle＝選んである（頼むと動く）、working＝動いている、
@@ -32,8 +42,7 @@ export const agentViewSchema = z.object({
     }),
   ),
   selected: agentIdSchema.nullable(),
-  /** 使うモデル（null は、まだ分からない＝エージェントの設定のまま）と、選べるもの（null は、まだ読んでいない） */
-  model: z.object({ current: agentModelSchema.nullable(), choices: z.array(agentModelSchema).nullable() }),
+  settings: z.object({ model: agentSettingSchema, effort: agentSettingSchema }),
   status: z.enum(['off', 'idle', 'working', 'asking', 'failed']),
   /** 動き始めた時刻 */
   since: z.string().nullable(),

@@ -1,11 +1,11 @@
 // 画面から AI を動かす（live の AI に聞く欄だけ。判断 37）：
-//   AgentBar  欄の頭の 1 行：どのエージェント・モデルを使うか（メニュー）と「続けて」（画面で決めたことを渡し、AI の番を進めてもらう）
+//   AgentBar  欄の頭の 1 行：どのエージェント・モデル・考える深さを使うか（メニュー）と「続けて」（画面で決めたことを渡し、AI の番を進めてもらう）
 //   AgentLive 会話の終わり：動いている間の、していること・途中の文・「止める」／許可の確認／止まった理由
 // エージェントの文（途中の文・コマンド）はデータ：文字として描く（途中の文は Markdown）。
 import { Bot, ChevronDown, CircleAlert, Play, Square, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import type { View } from '../../shared/model';
-import type { AgentId, AgentView } from '../../shared/model/agentView';
+import type { AgentId, AgentSettingKind, AgentView } from '../../shared/model/agentView';
 import { agentOf, SAY_CONTINUE } from '../aiTurn';
 import { useCanAct, useRonten, useRontenStore } from '../context';
 import { AiText } from './AiText';
@@ -91,7 +91,7 @@ export function AgentBar({ view }: { readonly view: View }) {
             {SAY_CONTINUE}
             {count > 0 ? <span className="ai-count num">{count}</span> : null}
           </button>
-          <ModelPick key={current.id} agent={agent} busy={busy} />
+          <AgentPicks key={current.id} agent={agent} busy={busy} />
         </>
       ) : null}
       {missing?.install ? (
@@ -107,45 +107,65 @@ export function AgentBar({ view }: { readonly view: View }) {
 /** これより多い一覧には、しぼる欄を出す */
 const SEARCH_FROM = 12;
 
-/** モデルを選ぶ。一覧は、初めて開いたときにエージェントを起こして読む */
-function ModelPick({ agent, busy }: { readonly agent: AgentView; readonly busy: boolean }) {
+const SETTINGS = {
+  model: { label: 'モデル', search: 'モデルをしぼる', button: (name: string) => name },
+  effort: { label: '考える深さ', search: '深さをしぼる', button: (name: string) => `深さ：${name}` },
+} as const satisfies Record<AgentSettingKind, object>;
+
+/** モデルと考える深さを選ぶ。選べるものは、初めて開いたときにエージェントを起こして読む */
+function AgentPicks({ agent, busy }: { readonly agent: AgentView; readonly busy: boolean }) {
   const store = useRontenStore();
-  const [waiting, setWaiting] = useState<string | null>(null);
-  const { current, choices } = agent.model;
-  const wait = async (text: string, act: () => Promise<void>) => {
-    setWaiting(text);
+  /** 待っている間は、どちらのメニューも押せない（loading は、開いたまま待つ） */
+  const [waiting, setWaiting] = useState<{ readonly kind: AgentSettingKind; readonly text: string } | null>(null);
+  const wait = async (kind: AgentSettingKind, text: string, act: () => Promise<void>) => {
+    setWaiting({ kind, text });
     await act();
     setWaiting(null);
   };
+  const pick = (kind: AgentSettingKind) => {
+    const { label, search, button } = SETTINGS[kind];
+    const { current, choices } = agent.settings[kind];
+    // 考える深さの無いモデル
+    if (kind === 'effort' && choices?.length === 0) return null;
+    const mine = waiting?.kind === kind ? waiting.text : null;
+    return (
+      <Menu
+        label={label}
+        className={`btn quiet compact agent-pick agent-${kind}`}
+        disabled={busy || (waiting !== null && choices !== null)}
+        onOpen={() => {
+          if (choices === null && waiting === null)
+            void wait(kind, '読み込み中…', () => store.getState().loadAgentSettings());
+        }}
+        note={
+          waiting?.text ??
+          (choices === null ? '読み込めませんでした' : choices.length === 0 ? `選べる${label}がありません` : null)
+        }
+        search={choices && choices.length >= SEARCH_FROM ? search : undefined}
+        button={
+          <>
+            <span className="agent-pick-name">{mine ?? (current ? button(current.name) : label)}</span>
+            <ChevronDown className="ic-s" aria-hidden="true" />
+          </>
+        }
+        choices={(choices ?? []).map((o) => ({
+          key: o.id,
+          label: o.name,
+          checked: o.id === current?.id,
+          ...(o.group === null ? {} : { group: o.group }),
+          onSelect: () => {
+            if (o.id !== current?.id)
+              void wait(kind, '切り替え中…', () => store.getState().selectAgentSetting(kind, o.id));
+          },
+        }))}
+      />
+    );
+  };
   return (
-    <Menu
-      label="モデル"
-      className="btn quiet compact agent-pick agent-model"
-      disabled={busy || waiting === '切り替え中…'}
-      onOpen={() => {
-        if (choices === null && waiting === null) void wait('読み込み中…', () => store.getState().loadModels());
-      }}
-      note={
-        waiting ??
-        (choices === null ? 'モデルを読み込めませんでした' : choices.length === 0 ? '選べるモデルがありません' : null)
-      }
-      search={choices && choices.length >= SEARCH_FROM ? 'モデルをしぼる' : undefined}
-      button={
-        <>
-          <span className="agent-model-name">{waiting ?? (current ? `モデル：${current.name}` : 'モデル')}</span>
-          <ChevronDown className="ic-s" aria-hidden="true" />
-        </>
-      }
-      choices={(choices ?? []).map((m) => ({
-        key: m.id,
-        label: m.name,
-        checked: m.id === current?.id,
-        ...(m.group === null ? {} : { group: m.group }),
-        onSelect: () => {
-          if (m.id !== current?.id) void wait('切り替え中…', () => store.getState().selectModel(m.id));
-        },
-      }))}
-    />
+    <div className="agent-picks">
+      {pick('model')}
+      {pick('effort')}
+    </div>
   );
 }
 

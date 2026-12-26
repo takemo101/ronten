@@ -64,10 +64,20 @@ const MODELS = [
   { provider: 'a', id: 'x/1', name: 'X1' },
   { provider: 'b', id: 'y', name: 'Y' },
 ];
+let model = MODELS[0];
+let level = 'low';
 const handlers = {
-  get_state: () => ({ sessionId, messageCount, model: MODELS[0] }),
+  get_state: () => ({ sessionId, messageCount, model, thinkingLevel: level }),
+  get_available_thinking_levels: () => ({ levels: model.id === 'y' ? ['off'] : ['off', 'low', 'high'] }),
+  set_thinking_level: (m) => {
+    level = m.level;
+    log('set_thinking_level', level);
+  },
   get_available_models: () => ({ models: MODELS }),
-  set_model: (m) => log('set_model', `${m.provider}|${m.modelId}`),
+  set_model: (m) => {
+    model = MODELS.find((x) => x.id === m.modelId);
+    log('set_model', `${m.provider}|${m.modelId}`);
+  },
   get_commands: () => ({ commands }),
   prompt: () => ({ disposition: 'started' }),
 };
