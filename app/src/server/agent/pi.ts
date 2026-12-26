@@ -119,6 +119,8 @@ export function piDialect(): Dialect {
   let sent = 0;
   let session: unknown = null;
   let messages = 0;
+  let models: readonly unknown[] = [];
+  let model = '';
   /** 答えを待っている session/prompt の番号 */
   let prompting: unknown;
   let stop = 'end_turn';
@@ -140,6 +142,17 @@ export function piDialect(): Dialect {
     toClient: [{ method: 'session/update', params: { sessionId: session, update: fields } }],
   });
 
+  const modelId = (m: unknown): string => `${get(m, 'provider')}/${get(m, 'id')}`;
+  /** モデルの一覧を ACP の設定項目の形で */
+  const configOptions = () => [
+    {
+      id: 'model',
+      category: 'model',
+      currentValue: model,
+      options: models.map((m) => ({ value: modelId(m), name: `${get(m, 'name')}（${get(m, 'provider')}）` })),
+    },
+  ];
+
   const requests: Readonly<Record<string, (id: unknown, params: unknown) => Translated>> = {
     // 起きたか → 確認の拡張が読み込まれたか
     initialize: (id) =>
@@ -147,20 +160,37 @@ export function piDialect(): Dialect {
         if (state.success !== true) return fail(id, state.error);
         session = get(state, 'data', 'sessionId');
         messages = Number(get(state, 'data', 'messageCount') ?? 0);
+        model = modelId(get(state, 'data', 'model'));
         return command('get_commands', {}, (r) => {
           const found = get(r, 'data', 'commands');
           if (!Array.isArray(found) || !found.some((c) => get(c, 'name') === GATE))
             return fail(id, '確認を求める拡張を読み込めないので、動かしません');
-          return reply(id, {
-            protocolVersion: 1,
-            agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
+          return command('get_available_models', {}, (list) => {
+            const available = get(list, 'data', 'models');
+            models = Array.isArray(available) ? available : [];
+            return reply(id, {
+              protocolVersion: 1,
+              agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
+            });
           });
         });
       }),
     // 会話は起動の引数（--session-id）で決まっている
-    'session/new': (id) => reply(id, { sessionId: session }),
+    'session/new': (id) => reply(id, { sessionId: session, configOptions: configOptions() }),
     'session/resume': (id, params) =>
-      get(params, 'sessionId') === session && messages > 0 ? reply(id, {}) : fail(id, '前の会話がありません'),
+      get(params, 'sessionId') === session && messages > 0
+        ? reply(id, { configOptions: configOptions() })
+        : fail(id, '前の会話がありません'),
+    // こちらの出す設定項目は、モデルだけ
+    'session/set_config_option': (id, params) => {
+      const found = models.find((m) => modelId(m) === get(params, 'value'));
+      if (found === undefined) return fail(id, 'モデルが一覧にありません');
+      return command('set_model', { provider: get(found, 'provider'), modelId: get(found, 'id') }, (r) => {
+        if (r.success !== true) return fail(id, r.error);
+        model = modelId(found);
+        return reply(id, { configOptions: configOptions() });
+      });
+    },
     'session/prompt': (id, params) => {
       const blocks = get(params, 'prompt');
       prompting = id;

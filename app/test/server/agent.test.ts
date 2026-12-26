@@ -263,6 +263,58 @@ describe('画面から動かすエージェント', () => {
     expect(t.seen().filter(([m]) => m === 'session/new')).toHaveLength(2);
   });
 
+  test('モデルを選ぶ：一覧は起こして読む（何も頼まない）。選んだものは起動し直しても使い、もう無ければ黙って別のモデルで進めない', async () => {
+    const t = await setup('answer');
+    await t.select();
+    expect(t.view().model).toEqual({ current: null, choices: null });
+    const small = { id: 'small', name: 'Small', group: null };
+    const large = { id: 'large', name: 'Large⟨U+202E⟩', group: '大きいもの' };
+    expect((await t.call('POST', '/api/agent/models')).body).toMatchObject({
+      agent: { status: 'idle', model: { current: small, choices: [small, large] } },
+    });
+    expect(t.seen().map(([m]) => m)).not.toContain('session/prompt');
+
+    expect((await t.call('POST', '/api/agent/model', { model: 'no-such' })).status).toBe(400);
+    expect((await t.call('POST', '/api/agent/model', { model: 'large' })).body).toMatchObject({
+      agent: { model: { current: large } },
+    });
+    // 替えたあとも、確認を求めるモードで終わる
+    expect(t.seen().at(-1)?.[0]).toBe('session/set_mode');
+
+    t.restart();
+    expect(t.view().model).toEqual({ current: large, choices: null });
+    await t.askAi('決まったことは？');
+    await t.until('idle');
+    expect(t.seen().filter(([m]) => m === 'session/set_config_option')).toEqual([
+      ['session/set_config_option', 'large'],
+      ['session/set_config_option', 'large'],
+    ]);
+
+    t.restart();
+    fs.writeFileSync(path.join(t.root, '.ronten', 'fake.log.gone'), '');
+    await t.askAi('次は？');
+    await t.until('failed');
+    expect(t.view().error?.text).toContain('前に選んだモデル（Large⟨U+202E⟩）にできませんでした');
+    expect(t.view().model.current).toEqual(small);
+    expect(t.seen().filter(([m]) => m === 'session/prompt')).toHaveLength(1);
+
+    // 選び直すと、エージェントの設定のモデルに戻る
+    await t.call('POST', '/api/agent/select', { agent: null });
+    await t.select();
+    expect(t.view().model).toEqual({ current: null, choices: null });
+  });
+
+  test('モデルを読めないとき（ログイン切れ）は、理由と直し方を出す', async () => {
+    const t = await setup('login');
+    await t.select();
+    await t.call('POST', '/api/agent/models');
+    expect(t.view()).toMatchObject({
+      status: 'failed',
+      error: { command: 'claude auth login' },
+      model: { choices: null },
+    });
+  });
+
   test('ターミナルの AI が画面を待っている間は動かさない（問いは、そちらが受け取る）', async () => {
     const t = await setup('answer');
     await t.select();
@@ -305,6 +357,19 @@ describe('pi（ACP を話さない：RPC を訳し、こちらの拡張で道具
       ['bash', 'ran'],
       ['bash', 'blocked'],
     ]);
+  });
+
+  test('モデルを選ぶ：提供元と名前の組を、pi の命令に戻す', async () => {
+    const t = await setup('ok', 'pi');
+    await t.select();
+    await t.call('POST', '/api/agent/models');
+    expect(t.view().model.choices?.map((m) => [m.id, m.name])).toEqual([
+      ['a/x/1', 'X1（a）'],
+      ['b/y', 'Y（b）'],
+    ]);
+    await t.call('POST', '/api/agent/model', { model: 'b/y' });
+    expect(t.view().model.current?.id).toBe('b/y');
+    expect(t.seen().at(-1)).toEqual(['set_model', 'b|y']);
   });
 
   test('確認の拡張を読み込めない pi は動かさない。提供元の失敗は、理由を出す（答えにしない）', async () => {

@@ -158,6 +158,9 @@ export interface RontenState {
   /** エージェントの今を読む（終わっていたら、案件も読み直す） */
   refreshAgent(): Promise<void>;
   selectAgent(id: AgentId | null): Promise<void>;
+  /** 選べるモデルを読む（数秒かかる） */
+  loadModels(): Promise<void>;
+  selectModel(model: string): Promise<void>;
   /** 「続けて」：画面で決めたことを渡して、AI の番を進めてもらう */
   runAgent(): Promise<void>;
   stopAgent(): Promise<void>;
@@ -410,6 +413,8 @@ export function createRontenStore(options: {
       setCopied: (copied) => set({ copied }),
       refreshAgent: () => acceptAgent(agentApi?.state(), false),
       selectAgent: (id) => acceptAgent(agentApi?.select(id), true),
+      loadModels: () => acceptAgent(agentApi?.models(), true),
+      selectModel: (model) => acceptAgent(agentApi?.selectModel(model), true),
       runAgent: () => acceptAgent(agentApi?.run(), true),
       stopAgent: () => acceptAgent(agentApi?.stop(), true),
       answerAgent: (request, allow) => acceptAgent(agentApi?.answer(request, allow), true),

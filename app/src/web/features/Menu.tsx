@@ -97,6 +97,9 @@ export function Menu({
   className,
   choices,
   disabled = false,
+  onOpen,
+  note,
+  search,
 }: {
   /** 読み上げの名前（ボタンとメニュー） */
   readonly label: string;
@@ -104,9 +107,15 @@ export function Menu({
   readonly className: string;
   readonly choices: readonly MenuChoice[];
   readonly disabled?: boolean;
+  readonly onOpen?: () => void;
+  /** 選択肢の代わりに出す文（読み込んでいる・選ぶものが無い） */
+  readonly note?: string | null;
+  /** 選択肢を言葉でしぼる欄の名前（省くと出さない） */
+  readonly search?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<MenuPlace>(PLACE_DEFAULT);
+  const [query, setQuery] = useState('');
   const wrap = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   useDismiss(wrap, open, setOpen);
@@ -147,6 +156,11 @@ export function Menu({
       </button>
     );
   };
+  const words = query.toLowerCase().split(/\s+/u);
+  const shown = search
+    ? choices.filter((c) => words.every((w) => `${c.group ?? ''} ${c.label}`.toLowerCase().includes(w)))
+    : choices;
+  const message = note ?? (shown.length === 0 ? '合うものがありません' : null);
   return (
     <div ref={wrap} className="menu-wrap">
       <button
@@ -157,7 +171,13 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) {
+            setQuery('');
+            onOpen?.();
+          }
+          setOpen(!open);
+        }}
       >
         {button}
       </button>
@@ -170,7 +190,23 @@ export function Menu({
           data-start={place.start ? '' : undefined}
           data-up={place.up ? '' : undefined}
         >
-          {runsOf(choices).map((run) =>
+          {search && !note ? (
+            <span className="search menu-search">
+              <input
+                type="search"
+                aria-label={search}
+                placeholder={search}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </span>
+          ) : null}
+          {message ? (
+            <p className="menu-note small muted" role="status">
+              {message}
+            </p>
+          ) : null}
+          {runsOf(shown).map((run) =>
             run.group === undefined ? (
               run.choices.map(item)
             ) : (

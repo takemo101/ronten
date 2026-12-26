@@ -12,6 +12,20 @@ let mcp = null;
 let seq = 1000;
 let cancelled = () => {};
 const waiting = new Map();
+let model = 'small';
+const configOptions = () => [
+  { id: 'effort', category: 'thought_level', type: 'select', currentValue: 'low', options: [] },
+  {
+    id: 'model',
+    category: 'model',
+    type: 'select',
+    currentValue: model,
+    options: [
+      { value: 'small', name: 'Small' },
+      { group: 'big', name: '大きいもの', options: [{ value: 'large', name: 'Large\u202E' }] },
+    ],
+  },
+];
 const ask = (toolCall) =>
   new Promise((resolve) => {
     const id = ++seq;
@@ -81,19 +95,35 @@ const handlers = {
   'session/new': (p) => {
     session = `new-${process.pid}`;
     [mcp] = p.mcpServers;
-    return { sessionId: session, modes: { availableModes: act === 'nomode' ? [{ id: 'auto' }] : [{ id: 'default' }] } };
+    return {
+      sessionId: session,
+      configOptions: configOptions(),
+      modes: { availableModes: act === 'nomode' ? [{ id: 'auto' }] : [{ id: 'default' }] },
+    };
   },
   'session/resume': (p) => {
     session = p.sessionId;
     [mcp] = p.mcpServers;
-    return {};
+    return { configOptions: configOptions() };
+  },
+  'session/set_config_option': (p) => {
+    model = p.value;
+    return { configOptions: configOptions() };
   },
 };
 
 readline.createInterface({ input: process.stdin }).on('line', async (line) => {
   const m = JSON.parse(line);
   if (m.method === undefined) return waiting.get(m.id)?.(m.result.outcome);
-  log(m.method, m.method === 'session/prompt' ? m.params.prompt[0].text : (m.params?.sessionId ?? null));
+  log(
+    m.method,
+    m.method === 'session/prompt' ? m.params.prompt[0].text : (m.params?.value ?? m.params?.sessionId ?? null),
+  );
+  // 前に選んだモデルが、もう無い
+  if (m.method === 'session/set_config_option' && fs.existsSync(`${logFile}.gone`))
+    return send({ id: m.id, error: { code: -32602, message: 'model not found' } });
+  if (m.method === 'session/new' && act === 'login')
+    return send({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
   if (m.method === 'session/cancel') return cancelled();
   if (m.method === 'session/set_mode' && act === 'nomode')
     return send({ id: m.id, error: { code: -32602, message: 'unknown mode' } });

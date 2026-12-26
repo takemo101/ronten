@@ -7,6 +7,10 @@ export const AGENT_IDS = ['claude', 'codex', 'agy', 'omp', 'opencode', 'pi', 'gr
 export type AgentId = (typeof AGENT_IDS)[number];
 export const agentIdSchema = z.enum(AGENT_IDS);
 
+/** エージェントが出したモデル（名前はエージェントの文字＝データ） */
+export const agentModelSchema = z.object({ id: z.string(), name: z.string(), group: z.string().nullable() });
+export type AgentModel = z.infer<typeof agentModelSchema>;
+
 /**
  * off＝選んでいない（ターミナルの会話から使う）、idle＝選んである（頼むと動く）、working＝動いている、
  * asking＝人の許可を待っている、failed＝動かせなかった・途中で止まった
@@ -28,6 +32,8 @@ export const agentViewSchema = z.object({
     }),
   ),
   selected: agentIdSchema.nullable(),
+  /** 使うモデル（null は、まだ分からない＝エージェントの設定のまま）と、選べるもの（null は、まだ読んでいない） */
+  model: z.object({ current: agentModelSchema.nullable(), choices: z.array(agentModelSchema).nullable() }),
   status: z.enum(['off', 'idle', 'working', 'asking', 'failed']),
   /** 動き始めた時刻 */
   since: z.string().nullable(),

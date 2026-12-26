@@ -17944,13 +17944,13 @@ var recordProcessor = (schema, ctx, _json, params) => {
   const keyType = def.keyType;
   const patterns = aggregateChecks(keyType).patterns;
   if (def.mode === "loose" && patterns && patterns.size > 0) {
-    const valueSchema = processSchema(def.valueType, ctx, {
+    const valueSchema2 = processSchema(def.valueType, ctx, {
       ...params,
       path: [...params.path, "patternProperties", "*"]
     });
     json4.patternProperties = {};
     for (const pattern of patterns) {
-      assignProp(json4.patternProperties, exactPattern(pattern).source, valueSchema);
+      assignProp(json4.patternProperties, exactPattern(pattern).source, valueSchema2);
     }
   } else {
     if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
@@ -28842,6 +28842,7 @@ function parseHostData(value, label) {
 // src/shared/model/agentView.ts
 var AGENT_IDS = ["claude", "codex", "agy", "omp", "opencode", "pi", "grok"];
 var agentIdSchema = external_exports.enum(AGENT_IDS);
+var agentModelSchema = external_exports.object({ id: external_exports.string(), name: external_exports.string(), group: external_exports.string().nullable() });
 var agentViewSchema = external_exports.object({
   agents: external_exports.array(
     external_exports.object({
@@ -28859,6 +28860,8 @@ var agentViewSchema = external_exports.object({
     })
   ),
   selected: agentIdSchema.nullable(),
+  /** 使うモデル（null は、まだ分からない＝エージェントの設定のまま）と、選べるもの（null は、まだ読んでいない） */
+  model: external_exports.object({ current: agentModelSchema.nullable(), choices: external_exports.array(agentModelSchema).nullable() }),
   status: external_exports.enum(["off", "idle", "working", "asking", "failed"]),
   /** 動き始めた時刻 */
   since: external_exports.string().nullable(),
@@ -31215,7 +31218,7 @@ function createHostApp(deps) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.2.26" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.2.27" : "0.0.0-dev";
 
 // src/store/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -31959,7 +31962,11 @@ var import_node_path11 = __toESM(require("node:path"), 1);
 
 // src/store/agent.ts
 var import_node_fs4 = __toESM(require("node:fs"), 1);
-var choiceSchema = external_exports.object({ agent: agentIdSchema, session: external_exports.string().nullable() });
+var choiceSchema = external_exports.object({
+  agent: agentIdSchema,
+  session: external_exports.string().nullable(),
+  model: agentModelSchema.nullable().default(null)
+});
 function readAgentChoice(root) {
   const raw2 = readIfExists(agentFile(root));
   if (raw2 === void 0) return null;
@@ -33526,6 +33533,31 @@ function outcomeOf(allow, options) {
   return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
 }
 
+// src/server/agent/models.ts
+var valueSchema = external_exports.object({ value: external_exports.string(), name: external_exports.string() });
+var optionSchema = external_exports.object({
+  id: external_exports.string(),
+  category: external_exports.string().nullish(),
+  currentValue: external_exports.string(),
+  options: external_exports.array(external_exports.union([valueSchema, external_exports.object({ name: external_exports.string(), options: external_exports.array(valueSchema) })]))
+});
+function readModels(reply) {
+  const options = external_exports.object({ configOptions: external_exports.array(external_exports.unknown()) }).safeParse(reply);
+  if (!options.success) return null;
+  for (const raw2 of options.data.configOptions) {
+    const o = optionSchema.safeParse(raw2);
+    if (!o.success || (o.data.category ?? o.data.id) !== "model") continue;
+    return {
+      configId: o.data.id,
+      current: o.data.currentValue,
+      choices: o.data.options.flatMap(
+        (c) => "options" in c ? c.options.map((m) => ({ id: m.value, name: visible(m.name), group: visible(c.name) })) : [{ id: c.value, name: visible(c.name), group: null }]
+      )
+    };
+  }
+  return null;
+}
+
 // src/server/agent/profiles.ts
 var import_node_fs13 = __toESM(require("node:fs"), 1);
 var import_node_os2 = __toESM(require("node:os"), 1);
@@ -33616,6 +33648,8 @@ function piDialect() {
   let sent = 0;
   let session = null;
   let messages = 0;
+  let models = [];
+  let model = "";
   let prompting;
   let stop2 = "end_turn";
   let failure3 = null;
@@ -33633,25 +33667,49 @@ function piDialect() {
   const update = (fields) => ({
     toClient: [{ method: "session/update", params: { sessionId: session, update: fields } }]
   });
+  const modelId = (m) => `${get(m, "provider")}/${get(m, "id")}`;
+  const configOptions = () => [
+    {
+      id: "model",
+      category: "model",
+      currentValue: model,
+      options: models.map((m) => ({ value: modelId(m), name: `${get(m, "name")}\uFF08${get(m, "provider")}\uFF09` }))
+    }
+  ];
   const requests = {
     // 起きたか → 確認の拡張が読み込まれたか
     initialize: (id2) => command("get_state", {}, (state) => {
       if (state.success !== true) return fail2(id2, state.error);
       session = get(state, "data", "sessionId");
       messages = Number(get(state, "data", "messageCount") ?? 0);
+      model = modelId(get(state, "data", "model"));
       return command("get_commands", {}, (r) => {
         const found = get(r, "data", "commands");
         if (!Array.isArray(found) || !found.some((c) => get(c, "name") === GATE))
           return fail2(id2, "\u78BA\u8A8D\u3092\u6C42\u3081\u308B\u62E1\u5F35\u3092\u8AAD\u307F\u8FBC\u3081\u306A\u3044\u306E\u3067\u3001\u52D5\u304B\u3057\u307E\u305B\u3093");
-        return reply(id2, {
-          protocolVersion: 1,
-          agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } }
+        return command("get_available_models", {}, (list4) => {
+          const available = get(list4, "data", "models");
+          models = Array.isArray(available) ? available : [];
+          return reply(id2, {
+            protocolVersion: 1,
+            agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } }
+          });
         });
       });
     }),
     // 会話は起動の引数（--session-id）で決まっている
-    "session/new": (id2) => reply(id2, { sessionId: session }),
-    "session/resume": (id2, params) => get(params, "sessionId") === session && messages > 0 ? reply(id2, {}) : fail2(id2, "\u524D\u306E\u4F1A\u8A71\u304C\u3042\u308A\u307E\u305B\u3093"),
+    "session/new": (id2) => reply(id2, { sessionId: session, configOptions: configOptions() }),
+    "session/resume": (id2, params) => get(params, "sessionId") === session && messages > 0 ? reply(id2, { configOptions: configOptions() }) : fail2(id2, "\u524D\u306E\u4F1A\u8A71\u304C\u3042\u308A\u307E\u305B\u3093"),
+    // こちらの出す設定項目は、モデルだけ
+    "session/set_config_option": (id2, params) => {
+      const found = models.find((m) => modelId(m) === get(params, "value"));
+      if (found === void 0) return fail2(id2, "\u30E2\u30C7\u30EB\u304C\u4E00\u89A7\u306B\u3042\u308A\u307E\u305B\u3093");
+      return command("set_model", { provider: get(found, "provider"), modelId: get(found, "id") }, (r) => {
+        if (r.success !== true) return fail2(id2, r.error);
+        model = modelId(found);
+        return reply(id2, { configOptions: configOptions() });
+      });
+    },
     "session/prompt": (id2, params) => {
       const blocks = get(params, "prompt");
       prompting = id2;
@@ -33803,7 +33861,7 @@ var AGENT_PROFILES = [
   },
   {
     id: "agy",
-    label: "agy\uFF08Antigravity\uFF09",
+    label: "agy",
     provider: "Google",
     command: "agy",
     args: ["acp"],
@@ -34007,8 +34065,13 @@ function createAgentRunner(opts) {
     if (folder) return sandbox && rel.split(import_node_path11.default.sep)[0] !== RONTEN_DIR2;
     return inProject(rel.split(import_node_path11.default.sep).join("/"));
   };
-  let selected = readAgentChoice(root)?.agent ?? null;
+  const saved = readAgentChoice(root);
+  let selected = saved?.agent ?? null;
+  let chosen = saved?.model ?? null;
+  let models = null;
   let session = null;
+  let opening = null;
+  let closings = 0;
   let busy = false;
   let next2 = null;
   let stopping = false;
@@ -34024,6 +34087,8 @@ function createAgentRunner(opts) {
   let idle;
   const profileOf = (id2) => profiles.find((p) => p.id === id2);
   function disconnect() {
+    closings++;
+    opening = null;
     clearTimeout(idle);
     request?.settle(null);
     session?.connection.close();
@@ -34071,9 +34136,42 @@ function createAgentRunner(opts) {
     });
     return allow === null ? { outcome: { outcome: "cancelled" } } : outcomeOf(allow, options);
   }
+  const keep = (agent, id2) => writeAgentChoice(root, { agent, session: id2, model: chosen });
+  async function ensure(profile) {
+    if (session?.connection.alive) return session;
+    session = null;
+    if (opening) return opening;
+    const mine = connect2(profile);
+    opening = mine;
+    try {
+      session = await mine;
+      return session;
+    } finally {
+      if (opening === mine) opening = null;
+    }
+  }
+  async function setModel(connection, id2, model) {
+    const params = { sessionId: id2, configId: models?.configId ?? "model", value: model.id };
+    models = readModels(await connection.request("session/set_config_option", params, START_MS)) ?? models;
+  }
+  async function restoreModel(connection, id2, profile) {
+    if (chosen === null || models?.current === chosen.id) return;
+    const { name } = chosen;
+    try {
+      await setModel(connection, id2, chosen);
+    } catch (e) {
+      if (!(e instanceof AcpRemote)) throw e;
+      chosen = null;
+      keep(profile.id, id2);
+      throw new AgentProblem(
+        `\u524D\u306B\u9078\u3093\u3060\u30E2\u30C7\u30EB\uFF08${name}\uFF09\u306B\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF08${e.message}\uFF09\u3002\u3082\u3046\u4E00\u5EA6\u983C\u3080\u3068\u3001\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u306E\u8A2D\u5B9A\u306E\u30E2\u30C7\u30EB\u3067\u52D5\u304D\u307E\u3059`
+      );
+    }
+  }
   async function connect2(profile) {
     const located = locateAgent(profile, dirs, sandbox);
     if (!located.ok) throw new AgentProblem(located.why, located.install);
+    const closed = closings;
     const before = readAgentChoice(root)?.session ?? null;
     const bridge = profile.bridge?.(before, opts.mcp);
     const argv = [located.file, ...profile.args, ...bridge?.args ?? []];
@@ -34117,9 +34215,12 @@ function createAgentRunner(opts) {
       const opened = resumed ?? await connection.request("session/new", params, START_MS);
       const id2 = resumed ? before : get2(opened, "sessionId");
       if (typeof id2 !== "string") throw new AgentProblem(`${profile.label} \u304C\u4F1A\u8A71\u3092\u59CB\u3081\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F`);
+      models = readModels(opened) ?? models;
+      await restoreModel(connection, id2, profile);
       await setMode(connection, id2, opened, profile);
-      writeAgentChoice(root, { agent: profile.id, session: id2 });
-      return { connection, id: id2, fresh: resumed === null };
+      if (closed !== closings) throw new AcpClosed("\u9589\u3058\u307E\u3057\u305F");
+      keep(profile.id, id2);
+      return { connection, id: id2, opened, fresh: resumed === null };
     } catch (e) {
       connection.close();
       throw e;
@@ -34160,12 +34261,8 @@ function createAgentRunner(opts) {
     throw new AgentProblem(`${profile.label} \u3092\u3001\u78BA\u8A8D\u3092\u6C42\u3081\u308B\u30E2\u30FC\u30C9\uFF08${mode}\uFF09\u306B\u3067\u304D\u306A\u3044\u306E\u3067\u3001\u52D5\u304B\u3057\u307E\u305B\u3093`);
   }
   async function turn(profile, kind) {
-    if (!session?.connection.alive) {
-      session = null;
-      session = await connect2(profile);
-    }
+    const current = await ensure(profile);
     if (stopping) return;
-    const current = session;
     const pulled = await pullHumanRounds(root, clock);
     if (!pulled.ok) throw new AgentProblem(pulled.errors.join("\uFF0F"));
     const now = clock.now();
@@ -34237,7 +34334,7 @@ function createAgentRunner(opts) {
         forgetting = false;
         error62 = null;
         disconnect();
-        writeAgentChoice(root, { agent: profile.id, session: null });
+        keep(profile.id, null);
       }
       stopping = false;
       kind = error62 === null ? next2 : null;
@@ -34245,6 +34342,10 @@ function createAgentRunner(opts) {
     busy = false;
     since = null;
     issues2 = [];
+    closeLater();
+  }
+  function closeLater() {
+    clearTimeout(idle);
     idle = setTimeout(disconnect, opts.idleMs ?? IDLE_MS);
     idle.unref();
   }
@@ -34265,6 +34366,10 @@ function createAgentRunner(opts) {
           };
         }),
         selected: profile ? selected : null,
+        model: {
+          current: chosen ?? models?.choices.find((m) => m.id === models?.current) ?? null,
+          choices: models ? [...models.choices] : null
+        },
         status: !profile ? "off" : request ? "asking" : busy ? "working" : error62 ? "failed" : "idle",
         since,
         issues: [...issues2],
@@ -34286,8 +34391,43 @@ function createAgentRunner(opts) {
       disconnect();
       error62 = null;
       selected = id2;
-      writeAgentChoice(root, id2 === null ? null : { agent: id2, session: null });
+      chosen = null;
+      models = null;
+      if (id2 === null) writeAgentChoice(root, null);
+      else keep(id2, null);
       return null;
+    },
+    async loadModels() {
+      const profile = profileOf(selected);
+      if (!profile || busy) return;
+      const closed = closings;
+      try {
+        await ensure(profile);
+        error62 = null;
+        if (!busy) closeLater();
+      } catch (e) {
+        if (closed === closings && !busy) error62 = problemOf(e, profile);
+      }
+    },
+    async selectModel(id2) {
+      const profile = profileOf(selected);
+      if (!profile) return "\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u3092\u9078\u3093\u3067\u3044\u307E\u305B\u3093";
+      if (busy) return "AI \u304C\u52D5\u3044\u3066\u3044\u307E\u3059\u3002\u6B62\u3081\u3066\u304B\u3089\u66FF\u3048\u3066\u304F\u3060\u3055\u3044";
+      const next3 = models?.choices.find((m) => m.id === id2);
+      if (!next3) return "\u305D\u306E\u30E2\u30C7\u30EB\u306F\u9078\u3079\u307E\u305B\u3093";
+      try {
+        const current = await ensure(profile);
+        await setModel(current.connection, current.id, next3);
+        await setMode(current.connection, current.id, current.opened, profile);
+        chosen = next3;
+        keep(profile.id, current.id);
+        error62 = null;
+        if (!busy) closeLater();
+        return null;
+      } catch (e) {
+        disconnect();
+        return `${next3.name} \u306B\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF1A${problemOf(e, profile)?.text ?? ""}`;
+      }
     },
     poke(kind) {
       const profile = profileOf(selected);
@@ -34323,7 +34463,7 @@ function createAgentRunner(opts) {
         return;
       }
       disconnect();
-      writeAgentChoice(root, { agent: profile.id, session: null });
+      keep(profile.id, null);
     },
     close: disconnect
   };
@@ -34680,6 +34820,7 @@ function loadTemplate(publicDir2) {
 // src/server/app.ts
 var BODY_LIMIT = 1024 * 1024;
 var selectSchema = external_exports.object({ agent: agentIdSchema.nullable() });
+var modelSchema = external_exports.object({ model: external_exports.string() });
 var answerSchema = external_exports.object({ request: external_exports.number().int(), allow: external_exports.boolean() });
 var sha2563 = (s) => import_node_crypto4.default.createHash("sha256").update(s).digest();
 function createApp(opts) {
@@ -34815,6 +34956,18 @@ function createApp(opts) {
       const input2 = parseJsonWith(selectSchema, body.text, "\u672C\u6587");
       if (!input2.ok) return failure3(c, input2.errors);
       const why = runner.select(input2.value.agent);
+      return why === null ? now(c) : failure3(c, [why]);
+    });
+    app.post("/api/agent/models", async (c) => {
+      await runner.loadModels();
+      return now(c);
+    });
+    app.post("/api/agent/model", async (c) => {
+      const body = await readBody(c);
+      if (!body.ok) return body.res;
+      const input2 = parseJsonWith(modelSchema, body.text, "\u672C\u6587");
+      if (!input2.ok) return failure3(c, input2.errors);
+      const why = await runner.selectModel(input2.value.model);
       return why === null ? now(c) : failure3(c, [why]);
     });
     app.post("/api/agent/run", (c) => {
@@ -36314,7 +36467,7 @@ async function host(root, args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.2.26" : "0.0.0-dev";
+var VERSION = true ? "0.2.27" : "0.0.0-dev";
 
 // src/cli/run.ts
 var json3 = (out, code = out.ok ? 0 : 1, stderr = "") => ({
