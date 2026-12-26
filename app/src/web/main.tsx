@@ -3,7 +3,8 @@
 import { createRoot } from 'react-dom/client';
 import { viewSchema } from '../shared/model/viewSchema';
 import { App } from './App';
-import { createHttpApi } from './api';
+import { agentText } from './aiTurn';
+import { createAgentApi, createHttpApi } from './api';
 import { type BootRead, readBoot } from './boot';
 import { StoreProvider } from './context';
 import { browserDensityMemory } from './density';
@@ -12,7 +13,7 @@ import { browserNotifyMemory, createNotifier } from './notify';
 import { browserResumeMemory } from './resume';
 import { startRouting } from './route';
 import { browserBellSeen, browserFirstVisit, browserSeenRounds } from './seen';
-import { createRontenStore, startPolling } from './store';
+import { createRontenStore, startAgentPolling, startPolling } from './store';
 import { browserThemeMemory } from './theme';
 import './styles/app.css';
 
@@ -67,6 +68,7 @@ async function boot(): Promise<void> {
     mode,
     view,
     api,
+    ...(mode === 'live' ? { agentApi: createAgentApi() } : {}),
     ...(materialTexts ? { materialTexts } : {}),
     seen: browserSeenRounds(),
     bellSeen: browserBellSeen(),
@@ -85,6 +87,15 @@ async function boot(): Promise<void> {
       const { sound, popup } = store.getState().notify;
       return sound || popup;
     });
+  }
+  if (mode === 'live') {
+    // 許可の確認・止まったことは、ほかのタブを見ていても気づけるように
+    store.subscribe((s, p) => {
+      const status = s.agent?.status;
+      if (status === p.agent?.status || (status !== 'asking' && status !== 'failed')) return;
+      notifier?.attention(s.view?.project || 'ronten', agentText(s.agent));
+    });
+    startAgentPolling(store);
   }
   // 図・数式の chunk（assets/）は、サーバーが配る live・host の画面（と開発）だけで読む。build の単体 HTML は、図はコード・数式は文字のまま
   root.render(

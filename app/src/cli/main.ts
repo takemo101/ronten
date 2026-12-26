@@ -10,6 +10,7 @@ import { runServer, systemClock } from '../server/serve';
 import { Fault } from '../store/fault';
 import type { CliContext, ProcessOutcome, ProcessRequest } from './context';
 import { runCli } from './run';
+import { VERSION } from './version';
 
 /** 雛形の場所：ronten.js の横の public/（RONTEN_PUBLIC_DIR で差し替えられる） */
 const publicDir = publicDirFrom(path.join(__dirname, 'public'));
@@ -89,7 +90,7 @@ async function main(): Promise<void> {
     launcher: { command: process.execPath, args: [fs.realpathSync(process.argv[1] ?? __filename)] },
     openUrl,
     serve: async (root) => {
-      await runServer({ root, publicDir });
+      await runServer({ root, publicDir, version: VERSION });
     },
     sleep,
     pid: process.pid,

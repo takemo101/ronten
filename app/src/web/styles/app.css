@@ -585,6 +585,27 @@
   .ai-title { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-body); font-weight: 600; color: var(--ai-ink); }
   .ai-title-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--ai-soft); background: var(--ai); }
   .ai-fold, .ai-close { width: var(--control-h-s); height: var(--control-h-s); }
+  /* 画面から AI を動かす：欄の頭の 1 行（どのエージェントか・続けて）と、会話の終わりの、動いている間の様子・許可の確認・止まった理由 */
+  .agent-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-width: 0; margin: 0 calc(-1 * var(--s-2)); }
+  .agent-bar .menu { right: auto; left: 0; max-width: min(320px, calc(100vw - 2 * var(--s-4))); }
+  .agent-hint { display: grid; gap: var(--s-1); width: 100%; min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--ai-line); border-radius: var(--r-s); background: var(--surface); }
+  .agent-cmd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+  .agent-cmd code { min-width: 0; font: var(--fs-cap)/1.6 var(--mono); overflow-wrap: anywhere; user-select: all; }
+  .agent-live { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3) var(--s-3); border: 1px dashed var(--ai); border-radius: var(--r-m); background: var(--surface); font-size: var(--fs-note); }
+  .agent-live[data-kind="failed"] { border: 1px solid var(--warn); }
+  .agent-live > .btn { justify-self: start; }
+  .agent-live-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font-weight: 600; color: var(--ai-ink); }
+  .agent-live[data-kind="failed"] .agent-live-head, .agent-request .agent-live-head { color: var(--warn); }
+  .ai-mark.agent-spin { flex: none; width: 10px; height: 10px; border: 2px solid var(--ai); border-right-color: transparent; border-radius: 50%; animation: spin 900ms linear infinite; }
+  .agent-steps { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
+  .agent-steps > li { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+  .agent-step-mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); transform: translateY(-1px); }
+  .agent-steps > li[data-state="running"] > .agent-step-mark { background: var(--ai); }
+  .agent-steps > li[data-state="failed"] > .agent-step-mark { background: var(--warn); }
+  .agent-step-text { min-width: 0; overflow-wrap: anywhere; }
+  .agent-text { min-width: 0; color: var(--ink-2); }
+  .agent-request { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3); border: 1.5px solid var(--warn); border-radius: var(--r-s); background: var(--warn-soft); }
+  .agent-detail { max-height: 30dvh; overflow: auto; margin: 0; padding: var(--s-2); border-radius: var(--r-s); background: var(--surface); font: var(--fs-cap)/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
   .ai-target { display: grid; gap: var(--s-1); min-width: 0; padding: 0 var(--s-4) var(--s-2); border-bottom: 1px solid var(--ai-line); }
   .ai-scope { justify-self: start; max-width: 100%; overflow-x: auto; background: color-mix(in oklch, var(--ai-line) 45%, var(--ai-soft)); }
   .ai-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -732,8 +753,8 @@
   .ai-mark { flex: none; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink-2); }
   .ai-state[data-kind="waiting"] .ai-mark { border-color: var(--ink); background: var(--ink); transform: scale(0.75); }
   .ai-state[data-kind="busy"] .ai-mark { border-color: var(--ink); border-top-color: transparent; animation: spin 0.9s linear infinite; }
-  .ai-state[data-kind="quiet"] { color: var(--warn); }
-  .ai-state[data-kind="quiet"] .ai-mark { border-color: var(--warn); }
+  .ai-state:is([data-kind="quiet"], [data-kind="asking"], [data-kind="failed"]) { color: var(--warn); }
+  .ai-state:is([data-kind="quiet"], [data-kind="asking"], [data-kind="failed"]) .ai-mark { border-color: var(--warn); }
   .ai-count, .host-count { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: var(--fs-cap); font-weight: 600; line-height: 18px; text-align: center; color: var(--paper); background: var(--ink); }
   .ai-count-wrap { display: inline-flex; align-items: center; gap: var(--s-1); }
   .ai-count-label { font-size: var(--fs-cap); color: var(--ink-2); }

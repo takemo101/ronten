@@ -1,0 +1,195 @@
+// 画面から動かすエージェントごとの違い：起こし方・確認を求めてくるモード・自分の書く場所・ronten の道具の見分け方。
+// 許可の挙動は、エージェントごとに実測してから足す（SPEC §6。claude は、同じ作者の voice-control の実測とアダプターのコードから）。
+// 起こすのは利用者がこの PC に入れたものだけ（取りに行かない・ログインは各エージェントのものを使う）。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AgentId } from '../../shared';
+import type { ToolCall } from './permission';
+
+/** MCP のサーバーの名前（道具は ronten_…） */
+export const MCP_NAME = 'ronten';
+
+export interface AgentProfile {
+  readonly id: AgentId;
+  readonly label: string;
+  readonly provider: string;
+  /** 起こすコマンド（PATH と、よくある置き場から探す）と引数 */
+  readonly command: string;
+  readonly args: readonly string[];
+  /** command が別に入れるアダプターのとき：その入れ方と、包む本体（本体の場所を env で渡す） */
+  readonly adapter?: { readonly install: string; readonly cli: string; readonly env: string };
+  /** ログインの切れたときに打つもの */
+  readonly login: string;
+  readonly env?: Readonly<Record<string, string>>;
+  /** session/new・resume に足す `_meta` */
+  readonly meta?: Readonly<Record<string, unknown>>;
+  /** 書く前に聞いてくるモード（決められなければ動かさない）。null は、モードが無い */
+  readonly mode: string | null;
+  /** 書く前に聞いてくるか。聞いてこないものは、OS の制限（sandbox.ts）があるときだけ動かす */
+  readonly asks: boolean;
+  /** 自分の書く場所（ホームから。会話・認証・キャッシュ） */
+  readonly stateDirs: readonly string[];
+  /** 自分の書くファイル（ホームから。同じ頭の一時ファイルも） */
+  readonly stateFiles?: readonly string[];
+  /** 自分の書く絶対の場所の頭 */
+  readonly statePrefixes?: readonly string[];
+  /** この呼び出しが ronten の MCP の道具か（エージェントが組んだ欄で見分ける。題の文字だけでは決めない） */
+  readonly isRonten: (call: ToolCall) => boolean;
+}
+
+const never = (): boolean => false;
+/**
+ * omp が MCP の道具を使うコマンドの、ronten の道具 1 つだけのもの：後ろに書けるのは、シェルが展開も区切りもしない語
+ * （英数字と `_./:=+-`）・'…'・終わりの <<'区切り' の入力だけ。`@`（ファイルを読んで渡す）・`"…"`・続きのあるものは、人に聞く
+ */
+export function isOmpRontenCommand(command: unknown): boolean {
+  if (typeof command !== 'string') return false;
+  const m = /^mcp__ronten_[a-z]+(?: +(?:[\w./:=+-]+|'[^']*'))*(?: *<< *'(\w+)'\n([\s\S]*)\n(\w+))?\s*$/u.exec(command);
+  if (!m) return false;
+  const [, tag, body, end] = m;
+  // 入力は、初めの区切りの行で終わる（その後ろがあれば、別のコマンド）
+  return tag === undefined || (end === tag && !(body ?? '').split('\n').includes(tag));
+}
+const at = (o: unknown, key: string): unknown =>
+  typeof o === 'object' && o !== null && key in o ? (o as Record<string, unknown>)[key] : undefined;
+
+export const AGENT_PROFILES: readonly AgentProfile[] = [
+  {
+    id: 'claude',
+    label: 'Claude Code',
+    provider: 'Anthropic',
+    command: 'claude-agent-acp',
+    args: [],
+    adapter: {
+      install: 'npm install -g @agentclientprotocol/claude-agent-acp',
+      cli: 'claude',
+      env: 'CLAUDE_CODE_EXECUTABLE',
+    },
+    login: 'claude auth login',
+    // 初めのモードは auto（聞かずに書く）
+    mode: 'default',
+    asks: true,
+    stateDirs: ['.claude', '.config/claude', '.cache/claude', 'Library/Caches/claude-cli-nodejs'],
+    stateFiles: ['.claude.json'],
+    statePrefixes: ['/private/tmp/claude-'],
+    isRonten: (c) => at(at(at(c.meta, 'claudeCode'), 'mcpServer'), 'name') === MCP_NAME,
+  },
+  {
+    id: 'codex',
+    label: 'Codex',
+    provider: 'OpenAI',
+    command: 'codex-acp',
+    args: [],
+    adapter: { install: 'npm install -g @agentclientprotocol/codex-acp', cli: 'codex', env: 'CODEX_PATH' },
+    login: 'codex login',
+    // read-only だけが、書く・実行する前に聞いてくる
+    mode: 'read-only',
+    asks: true,
+    stateDirs: ['.codex'],
+    isRonten: (c) => at(c.meta, 'is_mcp_tool_call') === true && at(c.input, 'server') === MCP_NAME,
+  },
+  {
+    id: 'omp',
+    label: 'omp',
+    provider: 'omp で選んだモデルの提供元',
+    command: 'omp',
+    args: ['acp'],
+    login: 'omp（起動して /login）',
+    mode: 'default',
+    // コマンドは聞いてくるが、ファイルは聞かずに書く
+    asks: false,
+    stateDirs: ['.omp', 'Library/Application Support/Tern', 'Library/Caches/omp', '.cache'],
+    // MCP の道具を、コマンドの形（`mcp__ronten_apply …`）で使う
+    isRonten: (c) => isOmpRontenCommand(at(c.input, 'command')),
+  },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    provider: 'OpenCode で選んだモデルの提供元',
+    command: 'opencode',
+    args: ['acp'],
+    login: 'opencode auth login',
+    // 何も渡さないと、聞かずに書く・実行する。ronten の道具だけは聞かない
+    env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { '*': 'ask', [`${MCP_NAME}_*`]: 'allow' } }) },
+    mode: 'build',
+    asks: true,
+    stateDirs: ['.local/share/opencode', '.local/state/opencode', '.cache/opencode', '.config/opencode', '.opencode'],
+    isRonten: never,
+  },
+  {
+    id: 'grok',
+    label: 'Grok',
+    provider: 'xAI',
+    command: 'grok',
+    // --no-leader：常駐のプロセスにつなぐと、フォルダと OS の制限が効かない
+    args: ['agent', '--no-leader', 'stdio'],
+    login: 'grok login',
+    // モードが無く、利用者の設定（いつも許可）が効いてしまうので、聞いてもらう
+    meta: { yoloMode: false },
+    mode: null,
+    asks: true,
+    stateDirs: ['.grok'],
+    isRonten: (c) =>
+      at(c.input, 'variant') === 'UseTool' && String(at(c.input, 'tool_name')).startsWith(`${MCP_NAME}__`),
+  },
+];
+
+/** よくある置き場（サーバーを起こしたシェルの PATH に無いことがある） */
+function commonDirs(home: string): string[] {
+  const nvm = path.join(home, '.nvm/versions/node');
+  const versions = fs.existsSync(nvm)
+    ? fs.readdirSync(nvm).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    : [];
+  return [
+    ...['.local/bin', '.bun/bin', '.npm-global/bin', '.volta/bin', '.cargo/bin', '.deno/bin'].map((d) =>
+      path.join(home, d),
+    ),
+    // 同じ作者の voice-control が入れたアダプター
+    ...['claude', 'codex'].map((a) => path.join(home, '.voice-control/adapters', a, 'node_modules/.bin')),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+    ...versions.map((v) => path.join(nvm, v, 'bin')),
+  ];
+}
+
+/** 探す場所（PATH → よくある置き場。重ならない） */
+export const searchDirs = (env = process.env, home = os.homedir()): string[] => [
+  ...new Set([...(env.PATH ?? '').split(path.delimiter), ...commonDirs(home)].filter((d) => d !== '')),
+];
+
+function isExecutable(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    // 無い・動かせない：次の置き場を見る
+    return false;
+  }
+}
+
+export const findCommand = (name: string, dirs: readonly string[]): string | undefined =>
+  dirs.map((d) => path.join(d, name)).find(isExecutable);
+
+/** 起こせるなら実行ファイル、起こせないなら理由 */
+export type Located =
+  | { readonly ok: true; readonly file: string; readonly env: Readonly<Record<string, string>> }
+  | { readonly ok: false; readonly why: string; readonly install: string | null };
+
+/** この PC に入っているか（ファイルを見るだけ）。sandbox は、OS の制限をかけられるか */
+export function locateAgent(p: AgentProfile, dirs: readonly string[], sandbox: boolean): Located {
+  if (!p.asks && !sandbox) return { ok: false, why: '書く前に確認を求めないので、macOS だけで使えます', install: null };
+  const cli = p.adapter ? findCommand(p.adapter.cli, dirs) : undefined;
+  if (p.adapter && cli === undefined) return { ok: false, why: `${p.adapter.cli} が入っていません`, install: null };
+  const file = findCommand(p.command, dirs);
+  if (file === undefined)
+    return p.adapter
+      ? { ok: false, why: '画面から動かすためのアダプターが要ります', install: p.adapter.install }
+      : { ok: false, why: `${p.command} が入っていません`, install: null };
+  return {
+    ok: true,
+    file,
+    env: { PATH: dirs.join(path.delimiter), ...(p.adapter && cli ? { [p.adapter.env]: cli } : {}), ...p.env },
+  };
+}

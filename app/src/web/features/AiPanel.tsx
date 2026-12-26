@@ -27,12 +27,14 @@ import {
   quotedMessage,
   splitCleared,
 } from '../aiConversation';
+import { agentOf } from '../aiTurn';
 import { useAiWorking, useCanAct, useRonten, useRontenStore } from '../context';
 import { enterKeyHint } from '../keyHint';
 import { aiDefault, clampAi } from '../layout';
 import { titledText } from '../names';
 import type { AiScope } from '../store';
 import { formatSaid } from '../when';
+import { AgentBar, AgentLive } from './AgentDesk';
 import { AiText } from './AiText';
 import { Handle } from './Handle';
 import { SaidQuote } from './Marks';
@@ -93,6 +95,8 @@ export function AiPanel({
     material: reading,
   } = subject;
   const working = useAiWorking(scope === 'all' ? null : issueOfAsk);
+  const picked = useRonten((s) => agentOf(s.agent) !== null);
+  const agentStatus = useRonten((s) => s.agent?.status);
   const quoted = quotedMessage(target, aboutId);
   const [text, setTextState] = useState(() => store.getState().draftOf(key));
   const area = useRef<HTMLTextAreaElement>(null);
@@ -129,7 +133,7 @@ export function AiPanel({
     near.current = true;
     seen.current = answered;
     setFresh(false);
-  }, [key, list.length, open]);
+  }, [key, list.length, open, agentStatus]);
   const toLatestAnswer = () => {
     const el = log.current;
     const answers = el?.querySelectorAll<HTMLElement>('.ai-msg[data-side="ai"]');
@@ -246,6 +250,7 @@ export function AiPanel({
         </button>
       </div>
       <div className="ai-target">
+        <AgentBar view={view} />
         {scopes.length > 1 ? (
           <fieldset className="seg ai-scope" aria-label="聞く対象">
             {scopes.map((s) => (
@@ -290,6 +295,7 @@ export function AiPanel({
                       answers={e.answers}
                       asked={asked}
                       working={false}
+                      picked={false}
                       now={now}
                     />
                   ) : null,
@@ -330,10 +336,12 @@ export function AiPanel({
               answers={e.answers}
               asked={asked}
               working={working}
+              picked={picked}
               now={now}
             />
           ),
         )}
+        <AgentLive view={view} />
         {fresh ? (
           <li className="ai-fresh">
             <button type="button" className="btn second compact" onClick={toLatestAnswer}>
@@ -420,6 +428,7 @@ function AskPair({
   answers,
   asked,
   working,
+  picked,
   now,
 }: {
   readonly view: View;
@@ -427,6 +436,8 @@ function AskPair({
   readonly answers: readonly ViewMessage[];
   readonly asked: ReadonlySet<string>;
   readonly working: boolean;
+  /** 画面から動かすエージェントを選んでいる */
+  readonly picked: boolean;
   readonly now: Date;
 }) {
   const store = useRontenStore();
@@ -472,7 +483,11 @@ function AskPair({
         <p className="ai-wait small muted">答える前にクリアしました</p>
       ) : (
         <p className="ai-wait small muted" data-working={working ? '' : undefined}>
-          {working ? 'AI が作業中…' : 'AI の番（エージェントが受け取ると答えます）'}
+          {working
+            ? 'AI が作業中…'
+            : picked
+              ? 'まだ答えていません（上の「続けて」で頼めます）'
+              : 'AI の番（エージェントが受け取ると答えます）'}
         </p>
       )}
     </li>

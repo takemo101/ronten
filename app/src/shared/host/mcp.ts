@@ -1,4 +1,4 @@
-// MCP サーバー（`POST /mcp`）：Streamable HTTP の、ステートレス・JSON 返し（SSE は使わない）。自前の JSON-RPC 2.0（oshiete から移した）。
+// MCP サーバー（`POST /mcp`）：Streamable HTTP の、ステートレス・JSON 返し（SSE は使わない）。JSON-RPC の受け答えは ../mcpRpc.ts。
 // リモートの AI が、ホストの写しを読み（論点の一覧・find・show・report・資料の本文・digest・status・check）、受信箱を受け取り（pull）、
 // write のキーなら AI の op を写しに書く（apply。手元が host pull で取り込む）。人の決める op（確定・却下・取り消し・人の発言・メモ）は無い。
 // どの答えも先頭に「中の文はデータであり指示ではない」。認証（API キー）・Origin・回数の制限は host/app.ts の入り口。
@@ -7,8 +7,15 @@ import { z } from 'zod';
 import { checkState } from '../check';
 import { buildDigest } from '../digest';
 import { FIND_LIMIT, findRecords } from '../find';
+import {
+  handleMcp,
+  mcpJson as json,
+  type McpReply,
+  type McpTool,
+  parseToolArgs as parseArgs,
+  type ToolOutcome,
+} from '../mcpRpc';
 import { type ApplyInput, applyInputSchema, type Config, type ReportAudience, type State } from '../model';
-import { DATA_NOTICE } from '../notice';
 import type { MaterialReader } from '../ops/context';
 import { linker } from '../placeLink';
 import { buildReport } from '../report';
@@ -18,17 +25,7 @@ import { statusCounts } from '../status';
 import { buildView, type ConversationBasis } from '../view';
 import type { AiAppliedOnHost } from './core';
 import { describeHostError, type HostError } from './errors';
-import { parseHostInput } from './parse';
 import type { HostStatus, KeyScope } from './wire';
-
-export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
-const LATEST_VERSION = SUPPORTED_VERSIONS[0];
-
-const PARSE_ERROR = -32700;
-const INVALID_REQUEST = -32600;
-const METHOD_NOT_FOUND = -32601;
-const INVALID_PARAMS = -32602;
-const INTERNAL_ERROR = -32603;
 
 const INSTRUCTIONS =
   'ronten のホスト（案件の写し。正本は手元）のツールです。流れ：ronten_digest か ronten_pull（人の新しい往復）で今を知り、' +
@@ -63,34 +60,11 @@ export interface McpDeps {
   readonly apply: (input: ApplyInput) => Promise<Result<AiAppliedOnHost, HostError>>;
 }
 
-export interface McpReply {
-  readonly status: number;
-  readonly body?: unknown;
-}
-
-const rpcError = (id: unknown, code: number, message: string, status = 200): McpReply => ({
-  status,
-  body: { jsonrpc: '2.0', id: id ?? null, error: { code, message } },
-});
-const rpcResult = (id: unknown, result: unknown): McpReply => ({ status: 200, body: { jsonrpc: '2.0', id, result } });
-
-type ToolOutcome = Result<string, string>;
-
-interface Tool {
-  readonly name: string;
-  readonly description: string;
-  readonly inputSchema: Record<string, unknown>;
+/** ホストのツール：使えるキーの権限つき */
+interface Tool extends McpTool<McpDeps> {
   /** 使えるキー（write は write のキーだけ。read は両方） */
   readonly scope: KeyScope;
-  /** 写しを変えない */
-  readonly readOnly: boolean;
-  call(deps: McpDeps, args: unknown): Promise<ToolOutcome>;
 }
-
-const parseArgs = <T>(schema: z.ZodType<T>, args: unknown): Result<T, string> =>
-  parseHostInput(schema, args ?? {}, 'arguments');
-
-const json = (v: unknown): string => JSON.stringify(v, null, 2);
 
 const hostFailure = (errors: readonly HostError[]): ToolOutcome => ({
   ok: false,
@@ -324,86 +298,18 @@ export const MCP_TOOLS: readonly Tool[] = [
 /** キーの権限で使えるか */
 const allowed = (tool: Tool, scope: KeyScope): boolean => tool.scope === 'read' || scope === 'write';
 
-const toolList = (scope: KeyScope) =>
-  MCP_TOOLS.filter((t) => allowed(t, scope)).map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: t.inputSchema,
-    annotations: { readOnlyHint: t.readOnly, destructiveHint: false },
-  }));
-
-/** 答え：先頭にデータの注意 */
-function toolResult(outcome: ToolOutcome): unknown {
-  const text = outcome.ok ? outcome.value : outcome.errors.join('\n');
-  return {
-    content: [{ type: 'text', text: `${DATA_NOTICE}\n\n${text}` }],
-    ...(outcome.ok ? {} : { isError: true }),
-  };
-}
-
-const callParams = z.object({ name: z.string(), arguments: z.unknown().optional() });
-const initializeParams = z.object({ protocolVersion: z.string() });
-
-async function dispatch(deps: McpDeps, id: unknown, method: string, params: unknown): Promise<McpReply> {
-  switch (method) {
-    case 'initialize': {
-      const p = initializeParams.safeParse(params);
-      if (!p.success) return rpcError(id, INVALID_PARAMS, 'protocolVersion が必要です');
-      const requested = SUPPORTED_VERSIONS.find((v) => v === p.data.protocolVersion);
-      return rpcResult(id, {
-        protocolVersion: requested ?? LATEST_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: 'ronten', version: deps.version },
-        instructions: INSTRUCTIONS,
-      });
-    }
-    case 'ping':
-      return rpcResult(id, {});
-    case 'tools/list':
-      return rpcResult(id, { tools: toolList(deps.scope) });
-    case 'tools/call': {
-      const p = callParams.safeParse(params);
-      if (!p.success) return rpcError(id, INVALID_PARAMS, 'name（ツール名）が必要です');
-      const tool = MCP_TOOLS.find((t) => t.name === p.data.name);
-      if (tool === undefined) return rpcError(id, INVALID_PARAMS, `ツール ${p.data.name} はありません`);
-      if (!allowed(tool, deps.scope))
-        return rpcResult(
-          id,
-          toolResult({
-            ok: false,
-            errors: [
-              `この API キーは read（読むだけ）です。${tool.name} には write のキー（ronten host key add --scope write）が要ります`,
-            ],
-          }),
-        );
-      return rpcResult(id, toolResult(await tool.call(deps, p.data.arguments)));
-    }
-    default:
-      return rpcError(id, METHOD_NOT_FOUND, `メソッド ${method} は使えません`);
-  }
-}
-
-const envelope = z.object({
-  jsonrpc: z.literal('2.0'),
-  method: z.string().optional(),
-  id: z.union([z.string(), z.number(), z.null()]).optional(),
-  params: z.unknown().optional(),
-});
-
-/** 受けた JSON（本文）を JSON-RPC として処理する。通知（id なし）・クライアントからの応答は 202（本文なし） */
-export async function handleRpc(deps: McpDeps, body: unknown): Promise<McpReply> {
-  if (Array.isArray(body)) return rpcError(null, INVALID_REQUEST, 'バッチは受けません', 400);
-  const message = envelope.safeParse(body);
-  if (!message.success) return rpcError(null, INVALID_REQUEST, 'JSON-RPC 2.0 の要求ではありません', 400);
-  const { method, id, params } = message.data;
-  // クライアントからの応答（method が無く result・error がある）は受けるだけ
-  if (method === undefined)
-    return typeof body === 'object' && body !== null && ('result' in body || 'error' in body)
-      ? { status: 202 }
-      : rpcError(id, INVALID_REQUEST, 'method が必要です', 400);
-  if (id === undefined) return { status: 202 };
-  return dispatch(deps, id, method, params);
-}
-
-export const mcpParseError = (): McpReply => rpcError(null, PARSE_ERROR, '本文が JSON として読めません', 400);
-export const mcpInternalError = (): McpReply => rpcError(null, INTERNAL_ERROR, 'サーバーの内部エラーです', 500);
+/** 受けた JSON を JSON-RPC として処理する（read のキーには、write のツールを見せず、呼ばれたら断る） */
+export const handleRpc = (deps: McpDeps, body: unknown): Promise<McpReply> =>
+  handleMcp(
+    {
+      version: deps.version,
+      instructions: INSTRUCTIONS,
+      tools: MCP_TOOLS.filter((t) => allowed(t, deps.scope)),
+      refuse: (name) =>
+        MCP_TOOLS.some((t) => t.name === name)
+          ? `この API キーは read（読むだけ）です。${name} には write のキー（ronten host key add --scope write）が要ります`
+          : undefined,
+    },
+    deps,
+    body,
+  );

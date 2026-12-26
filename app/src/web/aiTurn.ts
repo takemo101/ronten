@@ -3,6 +3,7 @@
 
 import { isOpenAsk } from '../shared/conversation';
 import type { View, ViewMessage } from '../shared/model';
+import type { AgentView } from '../shared/model/agentView';
 import { allMessages } from './names';
 
 /**
@@ -20,12 +21,20 @@ export function aiWorkingOn(
   return allMessages(view).some((m) => isOpenAsk(m) && m.issue === issue);
 }
 
+/** 画面から動かすエージェント（選んでいなければ null） */
+export const agentOf = (agent: AgentView | null): AgentView['agents'][number] | null =>
+  agent?.agents.find((a) => a.id === agent.selected) ?? null;
+
+/** 画面から動かしたエージェントが、いま作業しているか（「AI が作業中」を出す所の決め方は、受信箱を渡した AI と同じ） */
+export const agentBusy = (agent: AgentView | null) =>
+  agent && (agent.status === 'working' || agent.status === 'asking') ? { issues: agent.issues, stalled: false } : null;
+
 export const SAY_CONTINUE = '続けて';
 /** 画面のサーバーが止まっているときに、エージェントに言うこと */
 export const SAY_OPEN = '論点ボードを開いて';
 
-/** AI の状態の印の種類：考え中・応答なし・待機中・未接続・画面のサーバー停止 */
-export type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down';
+/** AI の状態の印の種類：考え中・応答なし・待機中・未接続・画面のサーバー停止。画面から動かすエージェントは、許可待ち・止まった、も */
+export type AiKind = 'busy' | 'quiet' | 'waiting' | 'off' | 'down' | 'asking' | 'failed';
 
 /** AI の状態：種類・全文（読み上げ・title・重ね表示の 1 行目）・止まっているか（未接続・応答なし。伝えることの数と『続けて』を出す） */
 export interface AiState {
@@ -34,13 +43,42 @@ export interface AiState {
   readonly stopped: boolean;
 }
 
+const AGENT_KINDS: Readonly<Record<AgentView['status'], AiKind>> = {
+  off: 'off',
+  idle: 'waiting',
+  working: 'busy',
+  asking: 'asking',
+  failed: 'failed',
+};
+
+/** 画面から動かすエージェントの今の 1 文 */
+export function agentText(agent: AgentView | null): string {
+  const label = agentOf(agent)?.label ?? 'AI';
+  switch (agent?.status) {
+    case 'asking':
+      return `${label} が、あなたの許可を待っています`;
+    case 'working':
+      return `${label} が作業しています`;
+    case 'failed':
+      return `${label} が止まりました：${agent.error?.text ?? ''}`;
+    default:
+      return `${label} を使えます。聞くか「${SAY_CONTINUE}」を押すと、動いて答えます`;
+  }
+}
+
 /**
  * 今の AI の状態。優先の順に：画面のサーバーにつながらない → 伝えることを届けている（AI が待っているとき）→
- * 応答なし（渡してから長く応答が無い）→ 考え中 → 待機中 → 未接続
+ * 応答なし（渡してから長く応答が無い）→ 考え中 → 待機中 → 未接続。画面から動かすエージェントを選んでいれば、その状態
  */
-export function aiState(view: View, thinking: { readonly stalled: boolean } | null, offline: boolean): AiState {
+export function aiState(
+  view: View,
+  thinking: { readonly stalled: boolean } | null,
+  offline: boolean,
+  agent: AgentView | null = null,
+): AiState {
   const of = (kind: AiKind, text: string): AiState => ({ kind, text, stopped: kind === 'off' || kind === 'quiet' });
   if (offline) return of('down', '画面のサーバーにつながりません（止まっています）');
+  if (agentOf(agent) && agent) return of(AGENT_KINDS[agent.status], agentText(agent));
   if (view.inbox.count > 0 && view.ai.live) return of('busy', '決めたことを AI に届けています');
   if (thinking?.stalled)
     return of('quiet', `AI から応答がありません。エージェントに『${SAY_CONTINUE}』と言ってください`);

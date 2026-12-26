@@ -7,7 +7,7 @@
 import { useRef, useState } from 'react';
 import { clip } from '../../shared/labels';
 import type { View } from '../../shared/model';
-import { type AiKind, aiState, SAY_CONTINUE, SAY_OPEN, waitingAsks } from '../aiTurn';
+import { type AiKind, agentOf, aiState, SAY_CONTINUE, SAY_OPEN, waitingAsks } from '../aiTurn';
 import { useRonten, useRontenStore } from '../context';
 import { PlainText } from './AiText';
 import { CopyButton } from './Copy';
@@ -19,19 +19,24 @@ const SHORT: Readonly<Record<AiKind, string>> = {
   waiting: 'AI 待機中',
   off: 'AI 未接続',
   down: '画面のサーバー停止',
+  asking: '許可待ち',
+  failed: 'AI が停止',
 };
 
 export function AiStatus({ view }: { readonly view: View }) {
   const store = useRontenStore();
   const thinking = useRonten((s) => s.thinking);
   const offline = useRonten((s) => s.offline);
+  const agent = useRonten((s) => s.agent);
+  const picked = agentOf(agent) !== null;
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const { kind, text, stopped } = aiState(view, thinking, offline);
+  const { kind, text, stopped } = aiState(view, thinking, offline, agent);
   const { count, changes } = view.inbox;
   const asks = waitingAsks(view);
   // 止まっている（未接続・応答なし）ときは、伝えることの数と『続けて』を出す
-  const name = `${text}${count > 0 && stopped ? `（AI に伝えること ${count} 件）` : ''}`;
+  const pending = count > 0 && (stopped || (picked && kind === 'waiting'));
+  const name = `${text}${pending ? `（AI に伝えること ${count} 件）` : ''}`;
 
   // 外を押す・Esc で閉じる
   useDismiss(wrap, open, setOpen);
@@ -49,7 +54,7 @@ export function AiStatus({ view }: { readonly view: View }) {
       >
         <span className="ai-mark" aria-hidden="true" />
         <span className="ai-label">{SHORT[kind]}</span>
-        {count > 0 && stopped ? (
+        {pending ? (
           <span className="ai-count-wrap" aria-hidden="true">
             {/* 狭い幅は「伝える n」（ai-count-long を隠す） */}
             <span className="ai-count-label">
@@ -76,9 +81,11 @@ export function AiStatus({ view }: { readonly view: View }) {
             <>
               <p>
                 AI に伝えることが <b className="num">{count}</b> 件あります。
-                {view.ai.live
-                  ? '少し待つと AI が受け取ります。'
-                  : `エージェントに『${SAY_CONTINUE}』と言ってください。`}
+                {picked
+                  ? `AI に聞く欄の「${SAY_CONTINUE}」か、次の問いと一緒に渡します。`
+                  : view.ai.live
+                    ? '少し待つと AI が受け取ります。'
+                    : `エージェントに『${SAY_CONTINUE}』と言ってください。`}
               </p>
               {view.ai.live ? null : (
                 <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
@@ -96,6 +103,18 @@ export function AiStatus({ view }: { readonly view: View }) {
                 </ul>
               </details>
             </>
+          ) : null}
+          {picked ? (
+            <button
+              type="button"
+              className="btn second compact"
+              onClick={() => {
+                setOpen(false);
+                store.getState().openAi();
+              }}
+            >
+              AI に聞く欄を開く
+            </button>
           ) : null}
           {kind === 'quiet' && count === 0 ? (
             <CopyButton text={SAY_CONTINUE} label={`『${SAY_CONTINUE}』をコピー`} className="btn second compact" />
@@ -131,7 +150,8 @@ export function AiStatus({ view }: { readonly view: View }) {
           {kind === 'off' ? (
             <p className="small muted">
               エージェントに『{SAY_CONTINUE}』と言うと、たまったことを受け取って進めます。『画面で続けよう』と言うと、AI
-              が画面を待ち、決めるたびにすぐ続けます。
+              が画面を待ち、決めるたびにすぐ続けます。AI に聞く欄の「この画面から AI
+              を動かす」で、画面から直接動かすこともできます。
             </p>
           ) : null}
         </section>
