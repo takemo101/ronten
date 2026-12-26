@@ -36,7 +36,7 @@ const OFF: AgentView = {
     },
   ],
   selected: null,
-  model: { current: null, choices: null },
+  settings: { model: { current: null, choices: null }, effort: { current: null, choices: null } },
   status: 'off',
   since: null,
   issues: [],
@@ -57,7 +57,7 @@ function fakeAgent(first: AgentView) {
       return { ok: true, value: fake.now };
     };
   const api = Object.fromEntries(
-    ['state', 'select', 'models', 'selectModel', 'run', 'stop', 'answer'].map((n) => [n, reply(n)]),
+    ['state', 'select', 'settings', 'selectSetting', 'run', 'stop', 'answer'].map((n) => [n, reply(n)]),
   ) as unknown as AgentApi;
   return { fake, api };
 }
@@ -80,18 +80,23 @@ describe('画面から AI を動かす', () => {
   it('モデル：開いたときに一覧を読み、多ければ言葉でしぼって選ぶ', async () => {
     const t = await open(IDLE);
     const choices = Array.from({ length: 20 }, (_, i) => ({ id: `m${i}`, name: `Model ${i}`, group: null }));
-    t.fake.now = { ...IDLE, model: { current: choices[3] ?? null, choices } };
+    t.fake.now = {
+      ...IDLE,
+      settings: { model: { current: choices[3] ?? null, choices }, effort: { current: null, choices: [] } },
+    };
     await t.user.click(t.panel().getByRole('button', { name: 'モデル' }));
-    expect(t.fake.calls).toEqual([['models']]);
+    expect(t.fake.calls).toEqual([['settings']]);
     const menu = within(await t.panel().findByRole('menu', { name: 'モデル' }));
     expect(await menu.findByRole('menuitemradio', { name: 'Model 3', checked: true })).toBeVisible();
     await t.user.type(menu.getByRole('searchbox', { name: 'モデルをしぼる' }), 'model 17');
     expect(menu.getAllByRole('menuitemradio')).toHaveLength(1);
     await t.user.click(menu.getByRole('menuitemradio', { name: 'Model 17' }));
-    expect(t.fake.calls.at(-1)).toEqual(['selectModel', 'm17']);
+    expect(t.fake.calls.at(-1)).toEqual(['selectSetting', 'model', 'm17']);
+    // 考える深さの無いモデルでは、深さのメニューを出さない
+    expect(t.panel().queryByRole('button', { name: '考える深さ' })).toBeNull();
     // もう読んであるので、開き直しても読み直さない
     await t.user.click(t.panel().getByRole('button', { name: 'モデル' }));
-    expect(t.fake.calls.filter(([c]) => c === 'models')).toHaveLength(1);
+    expect(t.fake.calls.filter(([c]) => c === 'settings')).toHaveLength(1);
   });
 
   it('選ぶ：どこへ何が送られるかを確かめてから。入れていないアダプターは、入れ方を見せる', async () => {

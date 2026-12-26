@@ -266,23 +266,24 @@ describe('画面から動かすエージェント', () => {
   test('モデルを選ぶ：一覧は起こして読む（何も頼まない）。選んだものは起動し直しても使い、もう無ければ黙って別のモデルで進めない', async () => {
     const t = await setup('answer');
     await t.select();
-    expect(t.view().model).toEqual({ current: null, choices: null });
+    expect(t.view().settings.model).toEqual({ current: null, choices: null });
     const small = { id: 'small', name: 'Small', group: null };
+    const plain = { id: 'plain', name: 'Plain', group: null };
     const large = { id: 'large', name: 'Large⟨U+202E⟩', group: '大きいもの' };
-    expect((await t.call('POST', '/api/agent/models')).body).toMatchObject({
-      agent: { status: 'idle', model: { current: small, choices: [small, large] } },
+    expect((await t.call('POST', '/api/agent/settings')).body).toMatchObject({
+      agent: { status: 'idle', settings: { model: { current: small, choices: [small, plain, large] } } },
     });
     expect(t.seen().map(([m]) => m)).not.toContain('session/prompt');
 
-    expect((await t.call('POST', '/api/agent/model', { model: 'no-such' })).status).toBe(400);
-    expect((await t.call('POST', '/api/agent/model', { model: 'large' })).body).toMatchObject({
-      agent: { model: { current: large } },
+    expect((await t.call('POST', '/api/agent/setting', { kind: 'model', value: 'no-such' })).status).toBe(400);
+    expect((await t.call('POST', '/api/agent/setting', { kind: 'model', value: 'large' })).body).toMatchObject({
+      agent: { settings: { model: { current: large } } },
     });
     // 替えたあとも、確認を求めるモードで終わる
     expect(t.seen().at(-1)?.[0]).toBe('session/set_mode');
 
     t.restart();
-    expect(t.view().model).toEqual({ current: large, choices: null });
+    expect(t.view().settings.model).toEqual({ current: large, choices: null });
     await t.askAi('決まったことは？');
     await t.until('idle');
     expect(t.seen().filter(([m]) => m === 'session/set_config_option')).toEqual([
@@ -295,23 +296,55 @@ describe('画面から動かすエージェント', () => {
     await t.askAi('次は？');
     await t.until('failed');
     expect(t.view().error?.text).toContain('前に選んだモデル（Large⟨U+202E⟩）にできませんでした');
-    expect(t.view().model.current).toEqual(small);
+    expect(t.view().settings.model.current).toEqual(small);
     expect(t.seen().filter(([m]) => m === 'session/prompt')).toHaveLength(1);
 
     // 選び直すと、エージェントの設定のモデルに戻る
     await t.call('POST', '/api/agent/select', { agent: null });
     await t.select();
-    expect(t.view().model).toEqual({ current: null, choices: null });
+    expect(t.view().settings.model).toEqual({ current: null, choices: null });
+  });
+
+  test('考える深さ：モデルを替えると段階も変わる。同じ段階があれば保ち、無ければそのモデルの既定に、無いモデルでは選べない', async () => {
+    const t = await setup('answer');
+    await t.select();
+    await t.call('POST', '/api/agent/settings');
+    const effort = () => {
+      const { current, choices } = t.view().settings.effort;
+      return [current?.name, choices?.map((o) => o.name)];
+    };
+    const set = (kind: string, value: string) => t.call('POST', '/api/agent/setting', { kind, value });
+    expect(effort()).toEqual(['LOW', ['LOW', 'HIGH']]);
+    expect((await set('effort', 'max')).status).toBe(400);
+    await set('effort', 'high');
+    expect(effort()).toEqual(['HIGH', ['LOW', 'HIGH']]);
+    await set('model', 'large'); // high が無い
+    expect(effort()).toEqual(['LOW', ['LOW', 'MAX']]);
+    await set('effort', 'max');
+    t.restart();
+    await t.askAi('決まったことは？');
+    await t.until('idle');
+    // 起こし直したら、モデル → 深さの順にかけ直す
+    expect(effort()).toEqual(['MAX', ['LOW', 'MAX']]);
+    expect(
+      t
+        .seen()
+        .filter(([m]) => m === 'session/set_config_option')
+        .map(([, v]) => v),
+    ).toEqual(['high', 'large', 'max', 'large', 'max']);
+    await set('model', 'plain');
+    expect(effort()).toEqual([undefined, []]);
+    expect((await set('effort', 'low')).status).toBe(400);
   });
 
   test('モデルを読めないとき（ログイン切れ）は、理由と直し方を出す', async () => {
     const t = await setup('login');
     await t.select();
-    await t.call('POST', '/api/agent/models');
+    await t.call('POST', '/api/agent/settings');
     expect(t.view()).toMatchObject({
       status: 'failed',
       error: { command: 'claude auth login' },
-      model: { choices: null },
+      settings: { model: { choices: null } },
     });
   });
 
@@ -362,14 +395,20 @@ describe('pi（ACP を話さない：RPC を訳し、こちらの拡張で道具
   test('モデルを選ぶ：提供元と名前の組を、pi の命令に戻す', async () => {
     const t = await setup('ok', 'pi');
     await t.select();
-    await t.call('POST', '/api/agent/models');
-    expect(t.view().model.choices?.map((m) => [m.id, m.name])).toEqual([
+    await t.call('POST', '/api/agent/settings');
+    expect(t.view().settings.model.choices?.map((m) => [m.id, m.name])).toEqual([
       ['a/x/1', 'X1（a）'],
       ['b/y', 'Y（b）'],
     ]);
-    await t.call('POST', '/api/agent/model', { model: 'b/y' });
-    expect(t.view().model.current?.id).toBe('b/y');
+    await t.call('POST', '/api/agent/setting', { kind: 'model', value: 'b/y' });
+    expect(t.view().settings.model.current?.id).toBe('b/y');
     expect(t.seen().at(-1)).toEqual(['set_model', 'b|y']);
+    // 考えないモデル（off だけ）には、深さを出さない
+    expect(t.view().settings.effort.choices).toEqual([]);
+    await t.call('POST', '/api/agent/setting', { kind: 'model', value: 'a/x/1' });
+    await t.call('POST', '/api/agent/setting', { kind: 'effort', value: 'high' });
+    expect(t.view().settings.effort.current?.id).toBe('high');
+    expect(t.seen().at(-1)).toEqual(['set_thinking_level', 'high']);
   });
 
   test('確認の拡張を読み込めない pi は動かさない。提供元の失敗は、理由を出す（答えにしない）', async () => {

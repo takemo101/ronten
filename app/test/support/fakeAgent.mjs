@@ -13,8 +13,21 @@ let seq = 1000;
 let cancelled = () => {};
 const waiting = new Map();
 let model = 'small';
+let effort = 'low';
 const configOptions = () => [
-  { id: 'effort', category: 'thought_level', type: 'select', currentValue: 'low', options: [] },
+  { id: 'fast', category: 'model_config', type: 'boolean', currentValue: false },
+  // 段階はモデルで変わる：small は low・high、large は low・max、plain には無い
+  ...(model === 'plain'
+    ? []
+    : [
+        {
+          id: 'reasoning',
+          category: 'thought_level',
+          type: 'select',
+          currentValue: effort,
+          options: ['low', model === 'large' ? 'max' : 'high'].map((v) => ({ value: v, name: v.toUpperCase() })),
+        },
+      ]),
   {
     id: 'model',
     category: 'model',
@@ -22,6 +35,7 @@ const configOptions = () => [
     currentValue: model,
     options: [
       { value: 'small', name: 'Small' },
+      { value: 'plain', name: 'Plain' },
       { group: 'big', name: '大きいもの', options: [{ value: 'large', name: 'Large\u202E' }] },
     ],
   },
@@ -107,7 +121,11 @@ const handlers = {
     return { configOptions: configOptions() };
   },
   'session/set_config_option': (p) => {
-    model = p.value;
+    if (p.configId === 'reasoning') effort = p.value;
+    else {
+      model = p.value;
+      effort = 'low';
+    }
     return { configOptions: configOptions() };
   },
 };

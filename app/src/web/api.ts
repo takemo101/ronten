@@ -7,7 +7,7 @@ import { type ZodType, z } from 'zod';
 import { type HostKey, type KeyAddBody, type KeyCreated, keyCreatedSchema, keyListSchema } from '../shared/host/wire';
 import type { MaterialId } from '../shared/ids';
 import type { HumanOp, View } from '../shared/model';
-import { type AgentId, type AgentView, agentViewSchema } from '../shared/model/agentView';
+import { type AgentId, type AgentSettingKind, type AgentView, agentViewSchema } from '../shared/model/agentView';
 import { viewSchema } from '../shared/model/viewSchema';
 import { firstProblem } from './boot';
 
@@ -70,9 +70,9 @@ export function createHostKeysApi(base = ''): HostKeysApi {
 export interface AgentApi {
   state(): Promise<Answer<AgentView>>;
   select(agent: AgentId | null): Promise<Answer<AgentView>>;
-  /** 選べるモデルを読む（エージェントを起こすので、数秒かかる） */
-  models(): Promise<Answer<AgentView>>;
-  selectModel(model: string): Promise<Answer<AgentView>>;
+  /** 選べるモデル・考える深さを読む（エージェントを起こすので、数秒かかる） */
+  settings(): Promise<Answer<AgentView>>;
+  selectSetting(kind: AgentSettingKind, value: string): Promise<Answer<AgentView>>;
   run(): Promise<Answer<AgentView>>;
   stop(): Promise<Answer<AgentView>>;
   answer(request: number, allow: boolean): Promise<Answer<AgentView>>;
@@ -88,8 +88,8 @@ export function createAgentApi(base = ''): AgentApi {
   return {
     state: () => call('GET', ''),
     select: (agent) => call('POST', '/select', { agent }),
-    models: () => call('POST', '/models'),
-    selectModel: (model) => call('POST', '/model', { model }),
+    settings: () => call('POST', '/settings'),
+    selectSetting: (kind, value) => call('POST', '/setting', { kind, value }),
     run: () => call('POST', '/run'),
     stop: () => call('POST', '/stop'),
     answer: (request, allow) => call('POST', '/answer', { request, allow }),

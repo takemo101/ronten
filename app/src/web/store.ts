@@ -4,7 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { IssueId, MaterialId, MessageId, ThreadId } from '../shared/ids';
 import { clip } from '../shared/labels';
 import type { HumanOp, ReportAudience, View, ViewMode } from '../shared/model';
-import type { AgentId, AgentView } from '../shared/model/agentView';
+import type { AgentId, AgentSettingKind, AgentView } from '../shared/model/agentView';
 import type { ViewChange } from './aiNotice';
 import { agentBusy } from './aiTurn';
 import type { AgentApi, Answer, Reply, RontenApi, TextReply } from './api';
@@ -158,9 +158,9 @@ export interface RontenState {
   /** エージェントの今を読む（終わっていたら、案件も読み直す） */
   refreshAgent(): Promise<void>;
   selectAgent(id: AgentId | null): Promise<void>;
-  /** 選べるモデルを読む（数秒かかる） */
-  loadModels(): Promise<void>;
-  selectModel(model: string): Promise<void>;
+  /** 選べるモデル・考える深さを読む（数秒かかる） */
+  loadAgentSettings(): Promise<void>;
+  selectAgentSetting(kind: AgentSettingKind, value: string): Promise<void>;
   /** 「続けて」：画面で決めたことを渡して、AI の番を進めてもらう */
   runAgent(): Promise<void>;
   stopAgent(): Promise<void>;
@@ -413,8 +413,8 @@ export function createRontenStore(options: {
       setCopied: (copied) => set({ copied }),
       refreshAgent: () => acceptAgent(agentApi?.state(), false),
       selectAgent: (id) => acceptAgent(agentApi?.select(id), true),
-      loadModels: () => acceptAgent(agentApi?.models(), true),
-      selectModel: (model) => acceptAgent(agentApi?.selectModel(model), true),
+      loadAgentSettings: () => acceptAgent(agentApi?.settings(), true),
+      selectAgentSetting: (kind, value) => acceptAgent(agentApi?.selectSetting(kind, value), true),
       runAgent: () => acceptAgent(agentApi?.run(), true),
       stopAgent: () => acceptAgent(agentApi?.stop(), true),
       answerAgent: (request, allow) => acceptAgent(agentApi?.answer(request, allow), true),

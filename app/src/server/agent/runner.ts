@@ -5,8 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AGENT_SETTING_KINDS,
   type AgentId,
-  type AgentModel,
+  type AgentOption,
+  type AgentSettingKind,
   type AgentView,
   applyInputSchema,
   buildDigest,
@@ -22,11 +24,11 @@ import { isProjectFile, materialReader } from '../../store/materials';
 import { RONTEN_DIR } from '../../store/paths';
 import { applyAi, pullHumanRounds, readProject } from '../../store/project';
 import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection';
-import { type AgentModels, readModels } from './models';
 import { decide, outcomeOf, readToolCall, requestText, stepText, type ToolCall } from './permission';
 import { AGENT_PROFILES, type AgentProfile, locateAgent, MCP_NAME, searchDirs } from './profiles';
 import { promptOf, type TurnKind } from './prompt';
 import { canSandbox, sandboxed } from './sandbox';
+import { type AgentSettings, readSettings } from './settings';
 
 export interface AgentRunnerOptions {
   readonly root: string;
@@ -46,10 +48,10 @@ export interface AgentRunner {
   view(): AgentView;
   /** エージェントを選ぶ（null でやめる）。選べなければ理由 */
   select(id: AgentId | null): string | null;
-  /** 選べるモデルを読む（エージェントを起こして会話を始める。案件の内容は送らない）。読めなければ、理由を view の error に */
-  loadModels(): Promise<void>;
-  /** モデルを選ぶ。選べなければ理由 */
-  selectModel(id: string): Promise<string | null>;
+  /** 選べるモデル・考える深さを読む（エージェントを起こして会話を始める。案件の内容は送らない）。読めなければ、理由を view の error に */
+  loadSettings(): Promise<void>;
+  /** モデル・考える深さを選ぶ。選べなければ理由 */
+  selectSetting(kind: AgentSettingKind, id: string): Promise<string | null>;
   /** 頼む。選んでいない・ターミナルの AI が画面を待っているときは、何もしない（そちらが受け取る） */
   poke(kind: TurnKind): void;
   /** いまの頼みを止める */
@@ -93,6 +95,10 @@ class AgentProblem extends Error {
   }
 }
 
+type Chosen = Readonly<Record<AgentSettingKind, AgentOption | null>>;
+const UNCHOSEN: Chosen = { model: null, effort: null };
+const KIND_LABELS: Readonly<Record<AgentSettingKind, string>> = { model: 'モデル', effort: '考える深さ' };
+
 export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   const { clock } = opts;
   const root = fs.realpathSync(opts.root);
@@ -112,10 +118,10 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
 
   const saved = readAgentChoice(root);
   let selected = saved?.agent ?? null;
-  /** 人の選んだモデル（null は、エージェントの設定のまま） */
-  let chosen: AgentModel | null = saved?.model ?? null;
-  /** 選べるモデル（起こすまでは分からない。閉じても、選び直すまで覚えておく） */
-  let models: AgentModels | null = null;
+  /** 人の選んだもの（null は、エージェントの設定のまま） */
+  let chosen: Chosen = { model: saved?.model ?? null, effort: saved?.effort ?? null };
+  /** 選べるもの（起こすまでは分からない。閉じても、選び直すまで覚えておく） */
+  let settings: AgentSettings | null = null;
   let session: Session | null = null;
   /** 起こしている途中（一覧を読む間に頼まれても、2 つ起こさない） */
   let opening: Promise<Session> | null = null;
@@ -200,8 +206,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
 
   // ---------- 会話を始める ----------
 
-  const keep = (agent: AgentId, id: string | null): void =>
-    writeAgentChoice(root, { agent, session: id, model: chosen });
+  const keep = (agent: AgentId, id: string | null): void => writeAgentChoice(root, { agent, session: id, ...chosen });
 
   async function ensure(profile: AgentProfile): Promise<Session> {
     if (session?.connection.alive) return session;
@@ -217,24 +222,36 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     }
   }
 
-  async function setModel(connection: AcpConnection, id: string, model: AgentModel): Promise<void> {
-    const params = { sessionId: id, configId: models?.configId ?? 'model', value: model.id };
-    models = readModels(await connection.request('session/set_config_option', params, START_MS)) ?? models;
+  /** 設定を 1 つ替える（いまの値と同じなら、何もしない） */
+  async function change(
+    connection: AcpConnection,
+    id: string,
+    kind: AgentSettingKind,
+    next: AgentOption,
+  ): Promise<void> {
+    const setting = settings?.[kind];
+    if (setting?.current === next.id) return;
+    if (!setting) throw new AcpRemote(0, `${KIND_LABELS[kind]}を選べません`);
+    const params = { sessionId: id, configId: setting.configId, value: next.id };
+    settings = readSettings(await connection.request('session/set_config_option', params, START_MS)) ?? settings;
   }
 
-  /** 起こしたとき、前に選んだモデルにする。もう使えないものを、黙って別のモデルで進めない（選びを消して、止める） */
-  async function restoreModel(connection: AcpConnection, id: string, profile: AgentProfile): Promise<void> {
-    if (chosen === null || models?.current === chosen.id) return;
-    const { name } = chosen;
-    try {
-      await setModel(connection, id, chosen);
-    } catch (e) {
-      if (!(e instanceof AcpRemote)) throw e;
-      chosen = null;
-      keep(profile.id, id);
-      throw new AgentProblem(
-        `前に選んだモデル（${name}）にできませんでした（${e.message}）。もう一度頼むと、エージェントの設定のモデルで動きます`,
-      );
+  /** 起こしたとき、前に選んだモデル・深さにする。もう使えないものを、黙って別のもので進めない（選びを消して、止める） */
+  async function restoreChosen(connection: AcpConnection, id: string, profile: AgentProfile): Promise<void> {
+    for (const kind of AGENT_SETTING_KINDS) {
+      const want = chosen[kind];
+      if (want === null) continue;
+      try {
+        await change(connection, id, kind, want);
+      } catch (e) {
+        if (!(e instanceof AcpRemote)) throw e;
+        chosen = { ...chosen, [kind]: null };
+        keep(profile.id, id);
+        const label = KIND_LABELS[kind];
+        throw new AgentProblem(
+          `前に選んだ${label}（${want.name}）にできませんでした（${e.message}）。もう一度頼むと、エージェントの設定の${label}で動きます`,
+        );
+      }
     }
   }
 
@@ -285,9 +302,9 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       const opened = resumed ?? (await connection.request('session/new', params, START_MS));
       const id = resumed ? before : get(opened, 'sessionId');
       if (typeof id !== 'string') throw new AgentProblem(`${profile.label} が会話を始められませんでした`);
-      models = readModels(opened) ?? models;
+      settings = readSettings(opened) ?? settings;
       // モデルを替えるとモードが変わるものがあっても、確認を求めるモードで終わるように、モードは後
-      await restoreModel(connection, id, profile);
+      await restoreChosen(connection, id, profile);
       await setMode(connection, id, opened, profile);
       if (closed !== closings) throw new AcpClosed('閉じました');
       keep(profile.id, id);
@@ -454,6 +471,14 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     idle.unref();
   }
 
+  const settingView = (kind: AgentSettingKind): AgentView['settings'][AgentSettingKind] => {
+    const now = settings?.[kind];
+    return {
+      current: chosen[kind] ?? now?.choices.find((o) => o.id === now.current) ?? null,
+      choices: settings ? [...(now?.choices ?? [])] : null,
+    };
+  };
+
   return {
     view() {
       const profile = profileOf(selected);
@@ -471,10 +496,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
           };
         }),
         selected: profile ? selected : null,
-        model: {
-          current: chosen ?? models?.choices.find((m) => m.id === models?.current) ?? null,
-          choices: models ? [...models.choices] : null,
-        },
+        settings: { model: settingView('model'), effort: settingView('effort') },
         status: !profile ? 'off' : request ? 'asking' : busy ? 'working' : error ? 'failed' : 'idle',
         since,
         issues: [...issues],
@@ -496,13 +518,13 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       disconnect();
       error = null;
       selected = id;
-      chosen = null;
-      models = null;
+      chosen = UNCHOSEN;
+      settings = null;
       if (id === null) writeAgentChoice(root, null);
       else keep(id, null);
       return null;
     },
-    async loadModels() {
+    async loadSettings() {
       const profile = profileOf(selected);
       if (!profile || busy) return;
       const closed = closings;
@@ -515,17 +537,25 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         if (closed === closings && !busy) error = problemOf(e, profile);
       }
     },
-    async selectModel(id) {
+    async selectSetting(kind, id) {
       const profile = profileOf(selected);
       if (!profile) return 'エージェントを選んでいません';
       if (busy) return 'AI が動いています。止めてから替えてください';
-      const next = models?.choices.find((m) => m.id === id);
-      if (!next) return 'そのモデルは選べません';
+      const next = settings?.[kind]?.choices.find((o) => o.id === id);
+      if (!next) return `その${KIND_LABELS[kind]}は選べません`;
       try {
         const current = await ensure(profile);
-        await setModel(current.connection, current.id, next);
+        await change(current.connection, current.id, kind, next);
+        let picked: Chosen = { ...chosen, [kind]: next };
+        // モデルで段階が変わる：選んだ深さがあればかけ直し、無ければ、そのモデルの既定に
+        const { effort } = picked;
+        if (kind === 'model' && effort) {
+          if (settings?.effort?.choices.some((o) => o.id === effort.id))
+            await change(current.connection, current.id, 'effort', effort);
+          else picked = { ...picked, effort: null };
+        }
         await setMode(current.connection, current.id, current.opened, profile);
-        chosen = next;
+        chosen = picked;
         keep(profile.id, current.id);
         error = null;
         if (!busy) closeLater();

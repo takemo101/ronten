@@ -590,12 +590,13 @@
   /* 一覧は、ボタンでなく欄の幅に合わせて、ボタンの行の下に出す（長いモデル名） */
   .agent-bar .menu { top: calc(var(--control-h) + var(--s-1)); right: auto; bottom: auto; left: 0; width: min(100%, 360px); max-height: min(50dvh, 420px); overflow-y: auto; }
   .agent-bar .menu-wrap { position: static; }
-  .agent-bar > .menu-wrap:has(.agent-model) { width: 100%; }
-  .agent-bar > .menu-wrap:has(.agent-model) .menu { top: calc(2 * var(--control-h) + 2 * var(--s-1)); }
+  .agent-picks { position: relative; display: flex; gap: var(--s-1); width: 100%; min-width: 0; }
+  .agent-picks > .menu-wrap:first-child { min-width: 0; }
   .agent-bar .menu-item { white-space: normal; overflow-wrap: anywhere; }
   .agent-bar .menu-check { flex: none; }
-  .agent-model { min-width: 0; max-width: 100%; color: var(--ink-2); }
-  .agent-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-model, .agent-effort { min-width: 0; max-width: 100%; color: var(--ink-2); }
+  .agent-effort { flex: none; }
+  .agent-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu-search { position: sticky; top: 0; z-index: 1; padding-bottom: var(--s-1); background: var(--surface); }
   .menu-note { padding: var(--s-2) var(--s-3); }
   .agent-hint { display: grid; gap: var(--s-1); width: 100%; min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--ai-line); border-radius: var(--r-s); background: var(--surface); }

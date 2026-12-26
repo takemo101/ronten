@@ -7,7 +7,7 @@
 //   GET  /api/material/:id  資料の本文 → {ok, text}（無い ID・本文のファイルが無いは 404）
 //   GET  /api/ping     CLI の疎通の確認
 //   GET  /api/agent    画面から動かすエージェントの今（agentViewSchema）
-//   POST /api/agent/select {agent}・/models（選べるモデルを読む）・/model {model}・/run・/stop・/answer {request, allow} → {ok, agent}
+//   POST /api/agent/select {agent}・/settings（選べるモデル・考える深さを読む）・/setting {kind, value}・/run・/stop・/answer {request, allow} → {ok, agent}
 //   POST /mcp          そのエージェントの道具（JSON-RPC。起動ごとのエージェント用の合言葉。画面の合言葉では入れない）
 //   GET  /assets/:file 画面の重い部品（図・数式の chunk とフォント）。`<publicDir>/assets/` の中だけ。合言葉は要らない
 //
@@ -20,7 +20,16 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { pageAssetType } from '../host/page-assets';
 import { bodyTooLargeMessage, readBodyBytes } from '../host/request-body';
-import { agentIdSchema, type Clock, handleMcp, humanOpSchema, MATERIAL_ID, mcpParseError, renderPage } from '../shared';
+import {
+  AGENT_SETTING_KINDS,
+  agentIdSchema,
+  type Clock,
+  handleMcp,
+  humanOpSchema,
+  MATERIAL_ID,
+  mcpParseError,
+  renderPage,
+} from '../shared';
 import { materialReader } from '../store/materials';
 import { parseJsonWith } from '../store/parse';
 import { applyHuman, type ProjectData, projectView, readProject } from '../store/project';
@@ -50,7 +59,7 @@ export interface AppOptions {
 }
 
 const selectSchema = z.object({ agent: agentIdSchema.nullable() });
-const modelSchema = z.object({ model: z.string() });
+const settingSchema = z.object({ kind: z.enum(AGENT_SETTING_KINDS), value: z.string() });
 const answerSchema = z.object({ request: z.number().int(), allow: z.boolean() });
 
 const sha256 = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
@@ -210,16 +219,16 @@ export function createApp(opts: AppOptions): Hono {
       const why = runner.select(input.value.agent);
       return why === null ? now(c) : failure(c, [why]);
     });
-    app.post('/api/agent/models', async (c) => {
-      await runner.loadModels();
+    app.post('/api/agent/settings', async (c) => {
+      await runner.loadSettings();
       return now(c);
     });
-    app.post('/api/agent/model', async (c) => {
+    app.post('/api/agent/setting', async (c) => {
       const body = await readBody(c);
       if (!body.ok) return body.res;
-      const input = parseJsonWith(modelSchema, body.text, '本文');
+      const input = parseJsonWith(settingSchema, body.text, '本文');
       if (!input.ok) return failure(c, input.errors);
-      const why = await runner.selectModel(input.value.model);
+      const why = await runner.selectSetting(input.value.kind, input.value.value);
       return why === null ? now(c) : failure(c, [why]);
     });
     app.post('/api/agent/run', (c) => {
