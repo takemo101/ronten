@@ -96,15 +96,15 @@ describe('ホスト型の画面：AI のものを出さない', () => {
     expect(screen.queryByText(/見るだけ/u)).toBeNull();
   });
 
-  it('使い方：AI に聞く欄・エージェントに言うことは無く、取り込みの説明', async () => {
+  it('使い方：AI に聞く・エージェントに言うことは無く、取り込みの説明', async () => {
     const user = userEvent.setup();
     renderHost();
     await user.click(screen.getByRole('button', { name: '使い方' }));
     const help = screen.getByRole('dialog', { name: '使い方' });
     expect(help).toHaveTextContent('手元で host pull すると');
-    expect(help).not.toHaveTextContent('AI に聞く欄');
+    expect(help).not.toHaveTextContent('AI に聞く');
     expect(help).not.toHaveTextContent('資料にする');
-    expect(within(help).queryByRole('heading', { name: 'エージェントに言うこと' })).toBeNull();
+    expect(within(help).queryByRole('button', { name: /をコピー$/u })).toBeNull();
   });
 });
 
