@@ -70,6 +70,9 @@ export function createHostKeysApi(base = ''): HostKeysApi {
 export interface AgentApi {
   state(): Promise<Answer<AgentView>>;
   select(agent: AgentId | null): Promise<Answer<AgentView>>;
+  /** 選べるモデルを読む（エージェントを起こすので、数秒かかる） */
+  models(): Promise<Answer<AgentView>>;
+  selectModel(model: string): Promise<Answer<AgentView>>;
   run(): Promise<Answer<AgentView>>;
   stop(): Promise<Answer<AgentView>>;
   answer(request: number, allow: boolean): Promise<Answer<AgentView>>;
@@ -85,6 +88,8 @@ export function createAgentApi(base = ''): AgentApi {
   return {
     state: () => call('GET', ''),
     select: (agent) => call('POST', '/select', { agent }),
+    models: () => call('POST', '/models'),
+    selectModel: (model) => call('POST', '/model', { model }),
     run: () => call('POST', '/run'),
     stop: () => call('POST', '/stop'),
     answer: (request, allow) => call('POST', '/answer', { request, allow }),

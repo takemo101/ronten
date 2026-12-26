@@ -100,7 +100,7 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
   },
   {
     id: 'agy',
-    label: 'agy（Antigravity）',
+    label: 'agy',
     provider: 'Google',
     command: 'agy',
     args: ['acp'],

@@ -31,7 +31,7 @@
 | `.ronten/lock` | 書き込みの排他（中身は `<pid> <印>`。印は取るたびの乱数で、離すときは自分の印の排他だけを消す。捨てられた排他（pid が生きていない・空のまま 5 秒）の取り直しは、`lock.reclaim.tmp` を排他的に作れた 1 人だけが、もう一度確かめてから消す） |
 | `.ronten/commit.json` | 書き込みの途中だけ：`{renames: [{from, to}]}`（rename する組。パスは `.ronten/` からの相対）（[書き込み](#書き込みコミット)）。残っていれば、次に排他を取ったときに続きを終える |
 | `.ronten/ai-waiting` | エージェントが `pull --wait` で待っている間だけ（pid） |
-| `.ronten/agent.json` | 画面から動かすエージェントの選びと、続きから始めるための会話の番号（`{agent, session}`。権限 600。この PC だけのもの）（[画面から動かすエージェント](#画面から動かすエージェントacp)） |
+| `.ronten/agent.json` | 画面から動かすエージェントの選びと、続きから始めるための会話の番号（`{agent, session, model}`。model は選んだモデルで、無ければエージェントの設定のまま。権限 600。この PC だけのもの）（[画面から動かすエージェント](#画面から動かすエージェントacp)） |
 | `.ronten/host.json` | ホスト型の接続先：`{url, auth: "basic"｜"access", pulled}`（`pulled` は取り込み済みの op の番号）。秘密は置かない。`host deploy`・`--url` で書く（URL が変われば `pulled` は 0 から） |
 | `.ronten/host/` | ホスト型のデプロイの材料（`host init`）：`wrangler.jsonc`（Worker の名前・`vars`）・`worker.js`・`public/`（画面の写し）・`.gitignore`（`.wrangler/`・`node_modules/`・`worker.js`・`public/`） |
 | `.ronten/host-dev/` | 手元で試すホスト（`host dev`）の写し・op の列・API キーのハッシュ（`host.json`。権限 600） |
@@ -531,7 +531,7 @@ Markdown（`renderReport`）：`# 〈案件名〉 要件定義書（社内向け
 - `GET /api/state` → `View`
 - `POST /api/op` 本文 `HumanOp` → 適用して `{ok: true, view}`、失敗は 400 `{ok: false, errors}`。本文は上限（1MB）まで流れで読み、超えたらそこで読むのをやめて 413 `{ok: false, errors}`（宣言された `Content-Length` が上限を超えていれば読まずに 413。宣言が無い・違っていても、読んだ量で止める）。想定していない例外は 500 `{ok: false, errors: ["サーバーの内部エラー：…"]}`
 - `GET /api/ping` → CLI からの確認用
-- `GET /api/agent`・`POST /api/agent/select`（`{agent: ID | null}`）・`/run`（「続けて」）・`/stop`・`/answer`（`{request, allow}`）→ `{ok, agent: AgentView}`（[画面から動かすエージェント](#画面から動かすエージェントacp)）
+- `GET /api/agent`・`POST /api/agent/select`（`{agent: ID | null}`）・`/models`（選べるモデルを読む。読み終わるまで待つ）・`/model`（`{model}`）・`/run`（「続けて」）・`/stop`・`/answer`（`{request, allow}`）→ `{ok, agent: AgentView}`（[画面から動かすエージェント](#画面から動かすエージェントacp)）
 - `POST /mcp` → そのエージェントの道具。エージェント用の合言葉（起動ごと。`Authorization: Bearer`）だけで入れ、画面の合言葉では入れない。逆も入れない
 - `GET /api/material/:id` → `{ok: true, text}`（資料の本文。合言葉が要る。無い ID は 404）
 - `GET /assets/:file` → `skills/ronten/public/assets/` の中のファイルだけ（名前は `[\w.-]+`、拡張子は js・css・woff2・woff・ttf・svg。ほかは 404。Host の検査は今どおり。合言葉なしで可：コードとフォントで、案件のデータではない）
@@ -561,6 +561,7 @@ sequenceDiagram
 - **動かすとき**：問い（`ask_ai`）と「続けて」だけ。決定の確定などは受信箱にたまり、次に頼んだときに一緒に渡る。動いている間に来た問いは、終わってから続けて渡す。ターミナルのエージェントが `pull --wait` で待っていれば、動かさない（そちらが受け取る）。10 分使わなければ閉じる。
 - **答え**：エージェントが `note`（`replyTo`）で書く。書かずに終わった問いには、最後の道具のあとの文をサーバーが `note` にする。道具を 1 つも使わずに返した文（アカウントの確認・上限の知らせなど）は答えにせず、止まった理由として出す。何も言わずに終わったとき（agy は、操作を断られるとそうなる）も、そう知らせる。
 - **会話**：1 つの案件に 1 つ。番号を `.ronten/agent.json` に覚え、サーバーを起動し直しても続きから（`session/resume` か `session/load`。できなければ新しく）。`clear_ai` で忘れる。
+- **モデル**（`models.ts`）：一覧は、エージェントが会話を始めたときに出す設定項目（`configOptions` の `category: "model"`）から読み、`session/set_config_option` で替える（pi は RPC の `get_available_models`・`set_model` を同じ形に訳す）。ronten はモデルの名前を持たない。替えたあとは、確認を求めるモードをかけ直す。選んだものは `agent.json` に覚え、起こすたびにかけ直す。かけられなければ選びを消し、頼まずに止める（料金や賢さの違うモデルで、黙って進めない）。選べるのは、動いていないときだけ。
 - **道具**（`server/agent/tools.ts`。`POST /mcp`）：`ronten_guide`（SKILL.md・`references/`）・`digest`・`show`・`find`・`scan`・`next`・`apply`・`report`・`status`・`check`。中身は同じ名前の CLI と同じ。人の決める op は無い。JSON-RPC の受け答えは、ホストの MCP と同じ `shared/mcpRpc.ts`。
 - **許可**（`permission.ts`。純粋）：ronten の道具・案件のファイルを読む → 聞かずに許す／書く・消す・移す・モードを変える → 聞かずに断る／ほか（コマンド・外のページ・案件の外を読む・知らないもの）→ 人に聞く（全文を見せ、見えない文字は `⟨U+202E⟩` の形に。「今回だけ」だけで、「いつも許可」は無い）。ronten の道具かは、題の文字でなく、エージェントが組んだ欄で見分ける（`profiles.ts` の `isRonten`）。
 - **OS の制限**（`sandbox.ts`。macOS の Seatbelt）：書けるのはエージェント自身の置き場と一時フォルダだけで、案件のファイルにも `.ronten/` にも書けない。鍵の置き場（`~/.ssh`・`~/.aws`・`~/.gnupg`）と `server.json`・`agent.json` は読めない。許可の確認は、エージェントが聞いてきたときだけ働くので、こちらが最後の壁。かけられない OS では、聞かずに書く・案件の外を読むことのあるエージェント（omp・agy）を選べない。確認を出さずにすることがあるもの（agy・Grok の Web 検索など）は、選ぶときに見せる（`silent`）。Windows では動かさない。

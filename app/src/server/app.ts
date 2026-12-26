@@ -7,7 +7,7 @@
 //   GET  /api/material/:id  資料の本文 → {ok, text}（無い ID・本文のファイルが無いは 404）
 //   GET  /api/ping     CLI の疎通の確認
 //   GET  /api/agent    画面から動かすエージェントの今（agentViewSchema）
-//   POST /api/agent/select {agent}・/run・/stop・/answer {request, allow} → {ok, agent}
+//   POST /api/agent/select {agent}・/models（選べるモデルを読む）・/model {model}・/run・/stop・/answer {request, allow} → {ok, agent}
 //   POST /mcp          そのエージェントの道具（JSON-RPC。起動ごとのエージェント用の合言葉。画面の合言葉では入れない）
 //   GET  /assets/:file 画面の重い部品（図・数式の chunk とフォント）。`<publicDir>/assets/` の中だけ。合言葉は要らない
 //
@@ -50,6 +50,7 @@ export interface AppOptions {
 }
 
 const selectSchema = z.object({ agent: agentIdSchema.nullable() });
+const modelSchema = z.object({ model: z.string() });
 const answerSchema = z.object({ request: z.number().int(), allow: z.boolean() });
 
 const sha256 = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
@@ -207,6 +208,18 @@ export function createApp(opts: AppOptions): Hono {
       const input = parseJsonWith(selectSchema, body.text, '本文');
       if (!input.ok) return failure(c, input.errors);
       const why = runner.select(input.value.agent);
+      return why === null ? now(c) : failure(c, [why]);
+    });
+    app.post('/api/agent/models', async (c) => {
+      await runner.loadModels();
+      return now(c);
+    });
+    app.post('/api/agent/model', async (c) => {
+      const body = await readBody(c);
+      if (!body.ok) return body.res;
+      const input = parseJsonWith(modelSchema, body.text, '本文');
+      if (!input.ok) return failure(c, input.errors);
+      const why = await runner.selectModel(input.value.model);
       return why === null ? now(c) : failure(c, [why]);
     });
     app.post('/api/agent/run', (c) => {

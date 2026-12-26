@@ -1,5 +1,5 @@
 // 画面から AI を動かす（live の AI に聞く欄だけ。判断 37）：
-//   AgentBar  欄の頭の 1 行：どのエージェントを使うか（メニュー）と「続けて」（画面で決めたことを渡し、AI の番を進めてもらう）
+//   AgentBar  欄の頭の 1 行：どのエージェント・モデルを使うか（メニュー）と「続けて」（画面で決めたことを渡し、AI の番を進めてもらう）
 //   AgentLive 会話の終わり：動いている間の、していること・途中の文・「止める」／許可の確認／止まった理由
 // エージェントの文（途中の文・コマンド）はデータ：文字として描く（途中の文は Markdown）。
 import { Bot, ChevronDown, CircleAlert, Play, Square, TriangleAlert } from 'lucide-react';
@@ -91,6 +91,7 @@ export function AgentBar({ view }: { readonly view: View }) {
             {SAY_CONTINUE}
             {count > 0 ? <span className="ai-count num">{count}</span> : null}
           </button>
+          <ModelPick key={current.id} agent={agent} busy={busy} />
         </>
       ) : null}
       {missing?.install ? (
@@ -100,6 +101,51 @@ export function AgentBar({ view }: { readonly view: View }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** これより多い一覧には、しぼる欄を出す */
+const SEARCH_FROM = 12;
+
+/** モデルを選ぶ。一覧は、初めて開いたときにエージェントを起こして読む */
+function ModelPick({ agent, busy }: { readonly agent: AgentView; readonly busy: boolean }) {
+  const store = useRontenStore();
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const { current, choices } = agent.model;
+  const wait = async (text: string, act: () => Promise<void>) => {
+    setWaiting(text);
+    await act();
+    setWaiting(null);
+  };
+  return (
+    <Menu
+      label="モデル"
+      className="btn quiet compact agent-pick agent-model"
+      disabled={busy || waiting === '切り替え中…'}
+      onOpen={() => {
+        if (choices === null && waiting === null) void wait('読み込み中…', () => store.getState().loadModels());
+      }}
+      note={
+        waiting ??
+        (choices === null ? 'モデルを読み込めませんでした' : choices.length === 0 ? '選べるモデルがありません' : null)
+      }
+      search={choices && choices.length >= SEARCH_FROM ? 'モデルをしぼる' : undefined}
+      button={
+        <>
+          <span className="agent-model-name">{waiting ?? (current ? `モデル：${current.name}` : 'モデル')}</span>
+          <ChevronDown className="ic-s" aria-hidden="true" />
+        </>
+      }
+      choices={(choices ?? []).map((m) => ({
+        key: m.id,
+        label: m.name,
+        checked: m.id === current?.id,
+        ...(m.group === null ? {} : { group: m.group }),
+        onSelect: () => {
+          if (m.id !== current?.id) void wait('切り替え中…', () => store.getState().selectModel(m.id));
+        },
+      }))}
+    />
   );
 }
 

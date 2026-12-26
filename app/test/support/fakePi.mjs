@@ -60,8 +60,14 @@ async function run() {
   send({ type: 'agent_settled', aborted: false });
 }
 
+const MODELS = [
+  { provider: 'a', id: 'x/1', name: 'X1' },
+  { provider: 'b', id: 'y', name: 'Y' },
+];
 const handlers = {
-  get_state: () => ({ sessionId, messageCount }),
+  get_state: () => ({ sessionId, messageCount, model: MODELS[0] }),
+  get_available_models: () => ({ models: MODELS }),
+  set_model: (m) => log('set_model', `${m.provider}|${m.modelId}`),
   get_commands: () => ({ commands }),
   prompt: () => ({ disposition: 'started' }),
 };
@@ -75,7 +81,7 @@ process.stdin.setEncoding('utf8').on('data', async (chunk) => {
     if (m.type === 'extension_ui_response') dialogs.get(m.id)(m.cancelled === true ? 'cancelled' : m.confirmed);
     else {
       if (m.type === 'prompt') log('prompt', sessionId);
-      send({ type: 'response', id: m.id, command: m.type, success: true, data: handlers[m.type]?.() });
+      send({ type: 'response', id: m.id, command: m.type, success: true, data: handlers[m.type]?.(m) });
       if (m.type === 'prompt') void run();
     }
   }
